@@ -2684,6 +2684,26 @@ end
 -------------------------------------------------------------------------------
 --  Setup Bar: Creates bar frame, buttons, paging, layout
 -------------------------------------------------------------------------------
+-- Pet bar visibility via a secure state driver, so the bar also appears when
+-- the pet is (re)summoned IN COMBAT (e.g. after dying in M+). Insecure
+-- Show()/Hide() on the protected bar frame is blocked in combat, which left
+-- the pet bar missing until the next pet change out of combat.
+local PET_BAR_VIS_DRIVER = "[petbattle] hide; [@pet,exists] show; hide"
+local function SetPetBarVisibilityDriver(frame, enable)
+    if not frame or InCombatLockdown() then return end
+    local fd = GFD(frame)
+    if enable then
+        if not fd.petVisDriver then
+            RegisterStateDriver(frame, "visibility", PET_BAR_VIS_DRIVER)
+            fd.petVisDriver = true
+        end
+    elseif fd.petVisDriver then
+        UnregisterStateDriver(frame, "visibility")
+        fd.petVisDriver = nil
+    end
+end
+ns._SetPetBarVisibilityDriver = SetPetBarVisibilityDriver
+
 local function SetupBar(info)
     if InCombatLockdown() then return end
 
@@ -2697,6 +2717,7 @@ local function SetupBar(info)
         if not barFrames[info.key] then
             CreateBarFrame(info)
         end
+        if info.isPetBar then SetPetBarVisibilityDriver(barFrames[info.key], false) end
         if barFrames[info.key] then barFrames[info.key]:Hide() end
         return
     end
@@ -2707,16 +2728,9 @@ local function SetupBar(info)
         if numForms == 0 then return end
     end
 
-    -- Auto-hide pet bar when no pet is active
-    if info.isPetBar then
-        local hasPet = UnitExists("pet")
-        if not hasPet then
-            -- Still create the frame but keep it hidden
-            local frame = barFrames[info.key] or CreateBarFrame(info)
-            frame:Hide()
-            return
-        end
-    end
+    -- Pet bar: buttons are built even without an active pet, so the bar can be
+    -- shown in combat by its visibility driver when the pet is (re)summoned.
+    -- (Previously the build was skipped here and could not happen in combat.)
 
     -- Create bar frame
     local frame = barFrames[info.key] or CreateBarFrame(info)
@@ -2905,8 +2919,10 @@ local function SetupBar(info)
         frame._pagingConditions = nil
     end
 
-    -- Show (pet bar only if pet is active)
+    -- Show (pet bar only if pet is active; the state driver keeps it in sync,
+    -- also in combat)
     if info.isPetBar then
+        SetPetBarVisibilityDriver(frame, true)
         if UnitExists("pet") then frame:Show() else frame:Hide() end
     else
         frame:Show()
@@ -3306,6 +3322,7 @@ function ns.RefreshActionBars()
         -- Cleanup: reset all bars
         fadeFrame:SetScript("OnUpdate", nil)
         for barKey, frame in pairs(barFrames) do
+            if barKey == "PetBar" then SetPetBarVisibilityDriver(frame, false) end
             frame:Hide()
         end
 
