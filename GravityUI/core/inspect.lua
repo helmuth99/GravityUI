@@ -900,6 +900,150 @@ local function SetupInspectTitleArea()
 end
 
 ---------------------------------------------------------------------------
+-- Bottom Tabs (Character / PvP / Guild) in GravityUI design
+-- + per-tab header visibility (ilvl / M+ header only on the Character tab)
+---------------------------------------------------------------------------
+local INSPECT_TAB_COUNT = 3
+local skinnedInspectTabs = setmetatable({}, { __mode = "k" })  -- tab -> underline texture
+local ownTabTextures = setmetatable({}, { __mode = "k" })      -- our own textures (skip on re-suppress)
+local inspectTabHooksInstalled = false
+
+local function GetInspectAccent()
+    if ns.GetAccentColor then return ns.GetAccentColor() end
+    return 0.2, 0.6, 1
+end
+
+local function UpdateInspectTabVisuals()
+    if not InspectFrame then return end
+    local selected = PanelTemplates_GetSelectedTab(InspectFrame) or 1
+    local tr, tg, tb = GetInspectAccent()
+    for i = 1, INSPECT_TAB_COUNT do
+        local tab = _G["InspectFrameTab" .. i]
+        local underline = tab and skinnedInspectTabs[tab]
+        if underline then
+            local isActive = (selected == i)
+            -- tab.isDisabled = set by PanelTemplates_DisableTab (e.g. Guild tab without guild)
+            local isDisabled = tab.isDisabled and not isActive
+            local txt = tab.Text or (tab.GetFontString and tab:GetFontString())
+            if txt then
+                txt:SetTextColor(1, 1, 1, 1)
+                txt:SetAlpha(isDisabled and 0.35 or 1)
+            end
+            underline:SetColorTexture(tr, tg, tb, 1)
+            underline:SetShown(isActive)
+        end
+    end
+end
+
+local function SkinInspectTabs()
+    if not InspectFrame then return end
+    local tr, tg, tb = GetInspectAccent()
+    for i = 1, INSPECT_TAB_COUNT do
+        local tab = _G["InspectFrameTab" .. i]
+        if tab and not skinnedInspectTabs[tab] then
+            -- Suppress Blizzard tab art (keep font strings)
+            for j = 1, select("#", tab:GetRegions()) do
+                local region = select(j, tab:GetRegions())
+                if region and region:IsObjectType("Texture") then
+                    region:SetAlpha(0)
+                end
+            end
+            if tab.GetHighlightTexture then
+                local ht = tab:GetHighlightTexture()
+                if ht then ht:SetAlpha(0) end
+            end
+            tab:HookScript("OnShow", function(self)
+                for j = 1, select("#", self:GetRegions()) do
+                    local region = select(j, self:GetRegions())
+                    if region and region:IsObjectType("Texture") and not ownTabTextures[region] then
+                        region:SetAlpha(0)
+                    end
+                end
+            end)
+
+            -- Dark background
+            local tabBg = tab:CreateTexture(nil, "BACKGROUND", nil, -1)
+            tabBg:SetAllPoints(tab)
+            local bg = C.bg or { 0.08, 0.08, 0.08 }
+            tabBg:SetColorTexture(bg[1] * 1.2, bg[2] * 1.2, bg[3] * 1.2, 0.92)
+            ownTabTextures[tabBg] = true
+
+            -- Hover tint
+            local hoverBg = tab:CreateTexture(nil, "HIGHLIGHT")
+            hoverBg:SetAllPoints(tab)
+            hoverBg:SetColorTexture(tr, tg, tb, 0.18)
+            ownTabTextures[hoverBg] = true
+
+            -- Active indicator: 2px accent underline
+            local underline = tab:CreateTexture(nil, "OVERLAY", nil, 6)
+            underline:SetHeight(2)
+            underline:SetPoint("BOTTOMLEFT",  tab, "BOTTOMLEFT",  2, 2)
+            underline:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 2)
+            underline:SetColorTexture(tr, tg, tb, 1)
+            underline:Hide()
+            ownTabTextures[underline] = true
+            skinnedInspectTabs[tab] = underline
+
+            -- Keep Blizzard's own text white (PanelTemplates recolors it on select/deselect)
+            local txt = tab.Text or (tab.GetFontString and tab:GetFontString())
+            if txt then
+                txt:SetTextColor(1, 1, 1, 1)
+                hooksecurefunc(txt, "SetTextColor", function(self, r, g, b)
+                    if not (r == 1 and g == 1 and b == 1) then
+                        self:SetTextColor(1, 1, 1, 1)
+                    end
+                end)
+            end
+
+            tab:HookScript("OnClick", function()
+                C_Timer.After(0, UpdateInspectTabVisuals)
+            end)
+        end
+    end
+    UpdateInspectTabVisuals()
+end
+
+-- Header (name/spec left, ilvl + M+ right) belongs to the Character tab only.
+-- On PvP / Guild show Blizzard's own title instead (same behavior as the character frame).
+local function ApplyInspectTabState()
+    if not InspectFrame then return end
+    local settings = GetSettings()
+    if not settings.inspectEnabled then return end
+
+    local onPaperDoll = (PanelTemplates_GetSelectedTab(InspectFrame) or 1) == 1
+    if InspectFrame._guiILvlDisplay then InspectFrame._guiILvlDisplay:SetShown(onPaperDoll) end
+    if InspectFrame._guiCenterILvl then InspectFrame._guiCenterILvl:SetShown(onPaperDoll) end
+
+    local titleText = InspectFrame.TitleContainer and InspectFrame.TitleContainer.TitleText
+    if titleText then
+        if onPaperDoll then
+            titleText:Hide()
+            titleText:SetAlpha(0)
+        else
+            titleText:SetAlpha(1)
+            titleText:Show()
+        end
+    end
+
+    UpdateInspectTabVisuals()
+end
+
+local function InstallInspectTabHooks()
+    if inspectTabHooksInstalled or not InspectFrame then return end
+    inspectTabHooksInstalled = true
+    -- Global Blizzard tab switch (also used by InspectFrame_Show -> tab 1)
+    if type(InspectSwitchTabs) == "function" then
+        hooksecurefunc("InspectSwitchTabs", function() ApplyInspectTabState() end)
+    end
+    -- Enable/disable of tabs (Guild tab) -> refresh text dimming
+    if type(PanelTemplates_UpdateTabs) == "function" then
+        hooksecurefunc("PanelTemplates_UpdateTabs", function(frame)
+            if frame == InspectFrame then UpdateInspectTabVisuals() end
+        end)
+    end
+end
+
+---------------------------------------------------------------------------
 -- Layout Positioning
 ---------------------------------------------------------------------------
 local function RepositionInspectCloseButton(extended)
@@ -981,7 +1125,7 @@ local function RepositionInspectSlots()
         if tab then
             tab:ClearAllPoints()
             if prevTab then
-                tab:SetPoint("LEFT", prevTab, "RIGHT", 2, 0)
+                tab:SetPoint("LEFT", prevTab, "RIGHT", 4, 0)
             else
                 tab:SetPoint("BOTTOMLEFT", InspectFrame, "BOTTOMLEFT", 10, -92)
             end
@@ -1212,6 +1356,11 @@ local function InitializeInspectUI()
         PositionInspectModelScene()
         inspectLayoutApplied = true
     end
+
+    -- Bottom tabs + header visibility per tab (all idempotent)
+    SkinInspectTabs()
+    InstallInspectTabHooks()
+    ApplyInspectTabState()
 end
 
 ---------------------------------------------------------------------------

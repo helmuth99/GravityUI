@@ -18,10 +18,12 @@ local issecretvalue = issecretvalue or function() return false end
 -- Forward refs (declared early so HideBlizzardDecorations assigns the upvalues, not globals)
 local _updateBottomTabs = nil       -- set by HideBlizzardDecorations
 local _resetSidebarToStats = nil    -- resets sidebar to Tab1 visually
+local resetSidebarTabsImpl = nil    -- set by the sidebar skinning block in HideBlizzardDecorations
 -- Forward refs for functions/state defined further below (kept out of _G)
 local UpdateStatValues
 local ScheduleStatUpdate, ScheduleGearUpdate
 local pendingStatUpdate, pendingGearUpdate = false, false
+local keepHiddenHooked = setmetatable({}, { __mode = "k" })  -- Blizzard decorations kept hidden via Show hooks
 
 ---------------------------------------------------------------------------
 -- Module Constants
@@ -1122,6 +1124,10 @@ local function HideBlizzardDecorations()
             end
         end
         C_Timer.After(0.05, UpdateSidebarTabVisuals)
+        resetSidebarTabsImpl = function()
+            activeSidebarTab = 1
+            UpdateSidebarTabVisuals()
+        end
     end
 
     -- Move close button 30px right to align with extended panel
@@ -1160,10 +1166,14 @@ local function HideBlizzardDecorations()
     end
     _updateBottomTabs = UpdateBottomTabVisuals  -- expose to module scope
 
-    -- Expose sidebar reset for use in tab-switch hooks
+    -- Expose sidebar reset for use in tab-switch hooks.
+    -- NOTE: activeSidebarTab / UpdateSidebarTabVisuals are locals of the sidebar
+    -- skinning block above and NOT in scope here -> go through resetSidebarTabsImpl
+    -- (set inside that block). Calling them directly errored ("attempt to call a nil
+    -- value") and aborted the tab-switch cleanup, leaving the ilvl/M+ header and the
+    -- character layout visible on the Reputation/Currency tabs.
     _resetSidebarToStats = function()
-        activeSidebarTab = 1
-        UpdateSidebarTabVisuals()
+        if resetSidebarTabsImpl then resetSidebarTabsImpl() end
     end
 
     for i = 1, BOTTOM_TAB_COUNT do
@@ -1428,6 +1438,34 @@ local function HideBlizzardDecorations()
     -- Hide model control frame (rotate/zoom buttons)
     if CharacterModelScene and CharacterModelScene.ControlFrame then
         CharacterModelScene.ControlFrame:Hide()
+    end
+
+    -- 12.1.7: Blizzard now re-shows the inner borders, model backgrounds and the
+    -- model control frame on every sheet open / sidebar switch
+    -- (PaperDollFrame_OnShow -> ControlFrame:Show(), PaperDollFrame_ShowSidebar ->
+    -- PaperDollInnerBorder*:Show() ...). Keep them hidden with Show hooks.
+    -- Flags live in a local table, never on the Blizzard objects.
+    local keepHidden = {
+        "PaperDollInnerBorderBottom", "PaperDollInnerBorderBottom2",
+        "PaperDollInnerBorderBottomLeft", "PaperDollInnerBorderBottomRight",
+        "PaperDollInnerBorderLeft", "PaperDollInnerBorderRight",
+        "PaperDollInnerBorderTop", "PaperDollInnerBorderTopLeft",
+        "PaperDollInnerBorderTopRight",
+        "CharacterModelFrameBackgroundTopLeft", "CharacterModelFrameBackgroundBotLeft",
+        "CharacterModelFrameBackgroundTopRight", "CharacterModelFrameBackgroundBotRight",
+        "CharacterModelFrameBackgroundOverlay",
+    }
+    local function KeepHidden(obj)
+        if not obj or not obj.Hide or keepHiddenHooked[obj] then return end
+        keepHiddenHooked[obj] = true
+        obj:Hide()
+        hooksecurefunc(obj, "Show", function(self) self:Hide() end)
+    end
+    for _, name in ipairs(keepHidden) do
+        KeepHidden(_G[name])
+    end
+    if CharacterModelScene and CharacterModelScene.ControlFrame then
+        KeepHidden(CharacterModelScene.ControlFrame)
     end
 end
 
