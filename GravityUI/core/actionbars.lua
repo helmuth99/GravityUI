@@ -283,8 +283,8 @@ local function QuietlyHideBlizzButton(btn)
     -- the hidden stock buttons (e.g. opening Talents -> MultiActionBar_ShowAllGrids
     -- -> bar:SetShowGrid -> button methods -> bar:UpdateFrameStrata). Running our
     -- replacement functions there taints that path and SetFrameStrata gets
-    -- blocked (ADDON_ACTION_BLOCKED MultiBarBottomLeft:SetFrameStrata). EllesmereUI
-    -- likewise leaves these methods untouched on Forever.
+    -- blocked (ADDON_ACTION_BLOCKED MultiBarBottomLeft:SetFrameStrata). So these
+    -- methods stay untouched on Forever.
     if not ns.IS_FOREVER then
         if btn.UpdatePressAndHoldAction then btn.UpdatePressAndHoldAction = function() end end
         if btn.UpdateAction then btn.UpdateAction = function() end end
@@ -389,7 +389,7 @@ do
     -- ACTIONBAR_SLOT_CHANGED etc. registrations. Once we unregister them, nothing
     -- of ours can put them back untainted -> picking a totem in the flyout kept
     -- the old icon (tooltip was right). For shamans on Forever we therefore never
-    -- touch ActionBarButtonEventsFrame (same approach as EllesmereUI). Our own
+    -- touch ActionBarButtonEventsFrame. Our own
     -- buttons are removed from its frames list, so it only reaches Blizzard's.
     local _keepBlizzABEF
     local function KeepBlizzABEF()
@@ -436,7 +436,7 @@ do
         -- GravityUI bars are enabled: selective broadcaster management
         local want = (_vehNeed or _extraNeed) and "full"
             or ((_phNeed or ClassMayPressHold()) and "ph" or "off")
-        -- Forever (like EllesmereUI): never the tick set. Our registrations taint
+        -- Forever: never the tick set. Our registrations taint
         -- every dispatch, and Blizzard's handlers then write tainted fields onto
         -- its own buttons, which later breaks secure paths (blocked SetShown /
         -- SetFrameStrata in combat).
@@ -612,7 +612,7 @@ local function BuildPagingConditions(barKey, pagingConfig, defaultPage)
     end
 
     -- Forever: every class pages bar 1 by its stance/form offset (6 + offset);
-    -- cover all offsets after any explicit per-form pick (same as EllesmereUI).
+    -- cover all offsets after any explicit per-form pick.
     if barKey == "MainBar" and ns.IS_FOREVER then
         parts[#parts + 1] = "[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9; [bonusbar:4] 10"
     end
@@ -773,7 +773,7 @@ local function GetOrCreateButton(slot, parent, info, index)
             btn.UpdateUsable = function() end  -- assertion spam on custom buttons
             btn.Update = function() end
 
-            -- Pickup modifier support (EllesmereUI approach).
+            -- Pickup modifier support.
             -- When shift-click (or configured PICKUPACTION modifier) is held,
             -- flip useOnKeyDown to false so the DOWN edge doesn't cast.
             -- The UP edge then fires Blizzard's ActionBarButtonTemplate handler
@@ -866,7 +866,7 @@ local function GetOrCreateButton(slot, parent, info, index)
         -- UpdateAction never re-registers it, so the client kept up to 120 buttons
         -- mapped to that bogus slot. When talents / dual spec rebuild the action
         -- slots, the client walks those registrations and crashed (ACCESS_VIOLATION).
-        -- EllesmereUI keeps UpdateAction alive, which re-registers on every change.
+        -- Fix: keep the registration in sync with every action change.
         local function SyncActionUIButton(b, action)
             if ns.IS_FOREVER and action and C_ActionBar and C_ActionBar.RegisterActionUIButton then
                 pcall(C_ActionBar.RegisterActionUIButton, b, action, b.cooldown)
@@ -3705,7 +3705,7 @@ function ns.RefreshActionBars()
         -- Instead, we create a proxy mover that repositions the container via SetPoint.
         C_Timer.After(0.5, function()
             if InCombatLockdown() then return end
-            if ns.IS_FOREVER then return end  -- Forever: container is left to Blizzard (like EllesmereUI)
+            if ns.IS_FOREVER then return end  -- Forever: container is left to Blizzard
             if _G["GravityUI_ExtraAbilities_Proxy"] then return end
 
             -- Force-load the Blizzard addon that creates ExtraAbilityContainer
@@ -4204,12 +4204,45 @@ if ZoneAbilityFrame then
     end)
 end
 
+-------------------------------------------------------------------------------
+--  ExtraActionBarFrame click-through (Retail)
+--  Blizzard's ExtraActionBarFrame is a 256x128 mouse-enabled frame that
+--  ExtraAbilityContainer parents into MEDIUM strata at frame level 70+, i.e.
+--  ABOVE our bars. Only the 52x52 ExtraActionButton1 needs the mouse; the rest
+--  of the frame invisibly swallows clicks and hover (incl. Quick Keybind mode)
+--  on our buttons underneath - always while an extra button is up, and also
+--  when it is left shown at alpha 0 (outro / Quick Keybind force-show).
+--  Fix: disable mouse on the frame itself (out of combat),
+--  the button keeps its own mouse handling.
+-------------------------------------------------------------------------------
+local function DisableExtraBarFrameMouse()
+    if ns.IS_FOREVER or InCombatLockdown() then return end
+    local f = _G.ExtraActionBarFrame
+    if f and f.IsMouseEnabled and f:IsMouseEnabled() then
+        f:EnableMouse(false)
+    end
+end
+
+local extraContainerHooked = false
+local function HookExtraAbilityContainer()
+    if extraContainerHooked or ns.IS_FOREVER then return end
+    local container = _G.ExtraAbilityContainer
+    if not (container and container.AddFrame) then return end
+    extraContainerHooked = true
+    hooksecurefunc(container, "AddFrame", function()
+        C_Timer_After(0, DisableExtraBarFrameMouse)
+    end)
+end
+HookExtraAbilityContainer()
+
 local zoneAbilityHookFrame = CreateFrame("Frame")
 zoneAbilityHookFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 zoneAbilityHookFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 zoneAbilityHookFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 zoneAbilityHookFrame:RegisterEvent("UPDATE_EXTRA_ACTIONBAR")
 zoneAbilityHookFrame:SetScript("OnEvent", function(_, event)
+    HookExtraAbilityContainer()
+    DisableExtraBarFrameMouse()
     if event == "PLAYER_REGEN_ENABLED" then
         if zoneKeybindPending then
             C_Timer_After(0.1, ApplyZoneAbilityKeybind)

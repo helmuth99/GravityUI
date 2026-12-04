@@ -3057,7 +3057,7 @@ end
 -- Get color for item level (tiered based on gear quality)
 ---------------------------------------------------------------------------
 local function GetILvlColor(ilvl)
-    -- Quality-based coloring (future-proof, like EllesmereUI)
+    -- Quality-based coloring (future-proof)
     -- Average equipped ilvl in endgame is always epic-quality gear
     local r, g, b = C_Item.GetItemQualityColor(4)  -- 4 = Epic (purple)
     if r then
@@ -4100,7 +4100,7 @@ pcall(function() eventFrame:RegisterEvent("ITEM_INTERACTION_CLOSE") end)
 
 -- High-frequency stat events: only registered while the Character Panel is open.
 -- UNIT_STATS, COMBAT_RATING_UPDATE etc. fire hundreds of times/sec in combat;
--- dispatching them when the panel is closed wastes CPU (EllesmereUI pattern).
+-- dispatching them when the panel is closed wastes CPU.
 local _STAT_EVENTS = {
     "UNIT_STATS", "COMBAT_RATING_UPDATE", "UNIT_SPELL_HASTE",
     "MASTERY_UPDATE", "SPELL_POWER_CHANGED",

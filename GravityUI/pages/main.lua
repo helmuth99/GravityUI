@@ -5,7 +5,7 @@ local GUI = ns.GUI
 local C = GUI.Colors
 
 ---------------------------------------------------------------------------
--- Gravity RECOMMENDED FPS SETTINGS (1:1 identical to EllesmereUI)
+-- Gravity RECOMMENDED FPS SETTINGS
 ---------------------------------------------------------------------------
 local Gravity_FPS_CVARS = {
     -- Graphics Quality

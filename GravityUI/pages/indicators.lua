@@ -526,7 +526,7 @@ local function BuildManaLustBRTracker(parent)
     hmMoverBtn:SetPoint("TOPLEFT", 10, -10 - (content.rowCount * (ROW_HEIGHT + 5)))
     content.rowCount = content.rowCount + 1.6
 
-    -- Forever: Battle Res / Bloodlust trackers are disabled there (like EllesmereUI)
+    -- Forever: Battle Res / Bloodlust trackers are disabled there
     if ns.IS_FOREVER then
         content:SetHeight(50 + (content.rowCount * (ROW_HEIGHT + 5)))
         return

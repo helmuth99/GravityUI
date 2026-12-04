@@ -705,7 +705,7 @@ function ns.Chat.SetChannelAbbrev(on)
 end
 
 -- URL message filter — registered once, covers ALL channels including whisper.
--- EllesmereUI (field-tested 2026-07-25) confirms CHAT_MSG_WHISPER is safe to
+-- Field-tested (2026-07-25): CHAT_MSG_WHISPER is safe to
 -- filter directly in Midnight 12.x without tainting chatEditLastTell.
 local guiMessageFilterRegistered = false
 local HookTransformText -- forward declaration (defined below)
@@ -1436,7 +1436,7 @@ local function StyleEditBox(chatFrame)
             end
         end
     end
-    -- Plain Up/Down = chat input recall (EllesmereUI pattern: hook AddHistoryLine instance method)
+    -- Plain Up/Down = chat input recall (hook AddHistoryLine instance method)
     -- SetAltArrowKeyMode(false): paired with OnKeyDown hook so plain Up/Down reach our handler
     -- Alt+Up/Down stays untouched (engine's own recall for secure commands)
     editBox:SetAltArrowKeyMode(false)

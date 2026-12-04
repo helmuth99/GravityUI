@@ -799,7 +799,7 @@ local function UpdateButtonVisibility()
     end
     
     -- Missions (Expansion Landing Page)
-    -- Forever: left untouched (like EllesmereUI) - no landing page there and
+    -- Forever: left untouched - no landing page there and
     -- replacing methods on the Blizzard button would only spread taint.
     if ExpansionLandingPageMinimapButton and not ns.IS_FOREVER then
         -- Fix for SetText crash (missing title)

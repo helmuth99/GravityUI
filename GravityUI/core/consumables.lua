@@ -1397,7 +1397,7 @@ local FONT = ns.GetFont()
 --- On BAG_UPDATE_DELAYED we rebuild item counts and diff against a previous
 --- snapshot. Any tracked item whose count decreased was used → save as
 --- "last used" in SavedVariables so the update functions prioritize it.
---- Approach inspired by EllesmereUI's AuraBuffReminders.
+--- Counts are diffed against the previous snapshot on every bag update.
 -------------------------------------------------------------------------------
 
 -- Sets for O(1) lookup: itemID → category key in SavedVariables

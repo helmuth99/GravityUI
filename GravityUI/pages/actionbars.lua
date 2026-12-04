@@ -571,8 +571,8 @@ ns.GUI:RegisterPage("actionbars", {
             { name = "Bar Layout",           builder = BuildBarLayoutSettings },
             { name = "Mouseover Settings",   builder = BuildMouseoverSettings },
         }
-        -- Forever: no Extra Action Button / Zone Ability there (EllesmereUI leaves
-        -- the container to Blizzard as well) -> tab hidden
+        -- Forever: no Extra Action Button / Zone Ability there (the container is
+        -- left to Blizzard) -> tab hidden
         if not ns.IS_FOREVER then
             table.insert(tabs, { name = "Extra Action Buttons", builder = BuildSpecialButtons })
         end

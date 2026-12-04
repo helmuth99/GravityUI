@@ -839,7 +839,7 @@ local function InitHooks()
     -- so the Spell/Ability hooks above never fire for them. GetSpell() also
     -- returns nil on a macro tooltip. The spell #showtooltip resolved to
     -- (honoring conditionals) is exposed as the FIRST tooltip line's tooltipID,
-    -- which we read from tooltip:GetTooltipData(). Approach mirrors EllesmereUI.
+    -- which we read from tooltip:GetTooltipData().
     ---------------------------------------------------------------------------
     if Enum.TooltipDataType.Macro then
         TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Macro, function(tooltip, _data)

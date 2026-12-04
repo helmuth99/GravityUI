@@ -2131,6 +2131,38 @@ SlashCmdList["GUIEDIT"] = function(msg)
     end
 end
 
+-- Diagnose: list all frames under the mouse cursor (finds invisible click blockers).
+-- Usage: hover the blocked action button, type /guiblock and press Enter.
+SLASH_GUIBLOCK1 = "/guiblock"
+SlashCmdList["GUIBLOCK"] = function()
+    local foci
+    if GetMouseFoci then
+        foci = GetMouseFoci()
+    elseif GetMouseFocus then
+        foci = { GetMouseFocus() }
+    end
+    if not foci or #foci == 0 then
+        ns.Print("guiblock: no frame under the mouse.")
+        return
+    end
+    ns.Print("guiblock: frames under the mouse (top first):")
+    for i, f in ipairs(foci) do
+        local ok, line = pcall(function()
+            if f.IsForbidden and f:IsForbidden() then return "<forbidden frame>" end
+            local name = (f.GetDebugName and f:GetDebugName()) or (f.GetName and f:GetName()) or "<anonymous>"
+            local strata = f.GetFrameStrata and f:GetFrameStrata() or "?"
+            local level = f.GetFrameLevel and f:GetFrameLevel() or 0
+            local alpha = f.GetEffectiveAlpha and f:GetEffectiveAlpha() or 1
+            local click = f.IsMouseClickEnabled and f:IsMouseClickEnabled()
+            local w, h = 0, 0
+            if f.GetSize then w, h = f:GetSize() end
+            return string.format("%s  [%s/%d] alpha=%.2f click=%s size=%dx%d",
+                name, strata, level, alpha, tostring(click), math.floor((w or 0) + 0.5), math.floor((h or 0) + 0.5))
+        end)
+        ns.Print(string.format("  %d. %s", i, ok and line or "<error>"))
+    end
+end
+
 -- Debug command to export current settings for defaults.lua
 SLASH_GUIEXPORT1 = "/gui"
 SlashCmdList["GUIEXPORT"] = function(msg)

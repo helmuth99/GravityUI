@@ -5,7 +5,7 @@ ns.BattleResTracker = ns.BattleResTracker or {}
 ns.BloodlustTracker = ns.BloodlustTracker or {}
 
 -- Forever: no Mythic+ / shared brez pool and no lust debuff handling there
--- (EllesmereUI disables these trackers on Forever as well). Stand down.
+-- -> trackers are disabled on Forever. Stand down.
 if ns.IS_FOREVER then return end
 
 local BREZ_SPELL_ID = 20484 -- Rebirth (canonical shared brez pool spell ID)
