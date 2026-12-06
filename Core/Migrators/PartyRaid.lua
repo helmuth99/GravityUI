@@ -2026,7 +2026,7 @@ local function ConvertLayoutVisuals(S, l, ctx, kind)
     return rep
 end
 
-local function ConvertGeneral(S, eui, g, ctx)
+local function ConvertGeneral(S, _, g, ctx)
     local R = S.R
     g.texture = H.Statusbar(R("healthBarTexture"))
     local raw = R("healthBarTexture")
@@ -2045,13 +2045,14 @@ local function ConvertGeneral(S, eui, g, ctx)
         g.dispelColors[t] = { c[1], c[2], c[3] }
         if c[4] <= 0 then ctx:Unmapped(KEY, "dispelColor" .. t .. ".a=0", "every dispel type is highlighted") end
     end
-    -- the suite always parks Blizzard's party / raid frames; its "party panel"
-    -- toggle is the raid manager side panel
+    -- the suite always parks Blizzard's party / raid frames. Its "party panel"
+    -- toggle (root.hideBlizzardPartyFrame = the raid manager side panel) is
+    -- owned by Quality of Life > Autohide now and mapped by the QoL migrator
+    -- (autohide.raidManager); a partial section here would replace the whole
+    -- qol section on a single-module import, so it is not written here.
     g.hideBlizzardParty, g.hideBlizzardRaid = true, true
-    local root = type(eui.root) == "table" and eui.root or {}
-    g.hideRaidManager = root.hideBlizzardPartyFrame == true
-    ctx:Mapped(KEY, "smoothBars / statusColorOffline / statusColorDead / dispelColor* / hideBlizzardPartyFrame",
-        "general.smooth / offlineColor / deadColor / dispelColors / hideRaidManager")
+    ctx:Mapped(KEY, "smoothBars / statusColorOffline / statusColorDead / dispelColor*",
+        "general.smooth / offlineColor / deadColor / dispelColors")
 end
 
 local function ReportExtras(S, ctx)

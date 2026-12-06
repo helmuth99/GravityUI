@@ -57,9 +57,8 @@ local function ParkRaid()
     if PR:L("raid").enabled and g.hideBlizzardRaid then
         Park(_G.CompactRaidFrameContainer)
     end
-    if g.hideRaidManager then
-        Park(_G.CompactRaidFrameManager)
-    end
+    -- the raid manager side panel is not touched here: Quality of Life >
+    -- Autohide fades it (alpha only, independent of this parking)
 end
 
 local function ParkParty()

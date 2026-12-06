@@ -189,7 +189,7 @@ local DEFAULTS = {
     general = {
         hideBlizzardParty = true,
         hideBlizzardRaid  = true,
-        hideRaidManager   = false,       -- the side panel of Blizzard's raid frames
+        -- (the raid manager side panel lives in Quality of Life > Autohide)
         texture = "",                    -- "" = theme statusbar
         font    = "",                    -- "" = theme font
         smooth  = true,
@@ -415,6 +415,17 @@ end
 function PR:Validate()
     local db = self.db
     if type(db) ~= "table" then return end
+    -- "Hide Blizzard raid manager" moved to Quality of Life > Autohide (once:
+    -- the key is removed afterwards and no longer part of the defaults)
+    if type(db.general) == "table" and db.general.hideRaidManager ~= nil then
+        local prof = GUI.db and GUI.db.profile
+        local qol = prof and prof[self.key] == db and type(prof.qol) == "table" and prof.qol
+        if db.general.hideRaidManager == true and qol then
+            qol.autohide = type(qol.autohide) == "table" and qol.autohide or {}
+            qol.autohide.raidManager = true
+        end
+        if qol or db.general.hideRaidManager ~= true then db.general.hideRaidManager = nil end
+    end
     for _, kind in ipairs(self.KINDS) do UpgradeLegacy(db[kind]) end
     -- every top-level section (later files add their own, e.g. pets / boss)
     for k, v in pairs(DEFAULTS) do

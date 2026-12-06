@@ -744,8 +744,10 @@ function GB.Blizzard(L)
         "Only while the GravityUI party frames are enabled. Needs a reload.")
     S:Toggle("Hide Blizzard raid frames", Get(g, "hideBlizzardRaid"), Set(g, "hideBlizzardRaid", Reload),
         "Only while the GravityUI raid frames are enabled. Needs a reload.")
-    S:Toggle("Hide Blizzard raid manager", Get(g, "hideRaidManager"), Set(g, "hideRaidManager", Reload),
-        "The side panel of Blizzard's raid frames (markers, ready check, world markers). Needs a reload.")
+    S:Button(nil, "Open Quality of Life", function() GUI.Options:Open("qol", "autohide") end, nil,
+        "Blizzard's raid manager (the side panel with markers, ready check and world markers) is hidden in " ..
+        "Quality of Life > Autohide > Raid frame manager (fades in on mouseover, no reload).")
+    L:Text("The Blizzard raid manager is set in Quality of Life > Autohide.")
 end
 
 function GB.Look(L)
@@ -853,7 +855,7 @@ GUI.Options:RegisterPage({
     desc = "Party and raid frames: layouts, sorting, size tiers, health, absorbs, indicators, range and dispel highlight.",
     keywords = "party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel " ..
         "debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups " ..
-        "blizzard raid manager preview",
+        "blizzard frames preview",
     tabs = {
         { key = "general", label = "General", subtabs = {
             { key = "preview", label = "Preview & Blizzard", build = Tab(nil, GB.Preview, GB.Blizzard) },
