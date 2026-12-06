@@ -159,6 +159,25 @@ local function FrameRows(S, l)
     S:Dropdown("Tooltip", TOOLTIP_MODES, Get(l, "tooltip"), Set(l, "tooltip", R))
 end
 
+-- the extra groups (portraits, pets, targets, boss, extra) preview together
+-- with the party / raid preview: one switch on every extras tab
+local function PreviewOn()
+    local s = PR.previewShown or {}
+    return (s.party or s.raid) and true or false
+end
+
+local function PreviewToggle(S)
+    S:Toggle("Show preview", PreviewOn, function(v)
+        if not PR.TogglePreview then return end
+        if v then
+            PR:TogglePreview(IsInRaid() and "raid" or "party", true)
+        else
+            PR:TogglePreview("party", false)
+            PR:TogglePreview("raid", false)
+        end
+    end, "Shows sample frames (with the party or raid preview), so you can see these frames without a group. Closes in combat.")
+end
+
 function XB.Portrait(L, kind)
     local p = LRef(kind, "portrait")
     local b = LRef(kind, "portrait", "border")
@@ -183,6 +202,7 @@ function XB.Portrait(L, kind)
 end
 
 function XB.Portraits(L)
+    PreviewToggle(L:Section("Preview"))
     XB.Portrait(L, "party")
     XB.Portrait(L, "raid")
 end
@@ -194,7 +214,7 @@ function XB.PetsFrame(L, kind)
         "Pets of your party members next to the party frames (own mover \"Pet Frames\" in Edit Mode).")
     S:Toggle("Show pets in raids", Get(l, "raid"), Set(l, "raid", RL), "Pets of every raid member.")
     S:Toggle("Include your own pet", Get(l, "includeOwn"), Set(l, "includeOwn", RL))
-    S:Skip()
+    PreviewToggle(S)
     FrameRows(S, l)
 
     S = L:Section("Pet Layout")
@@ -213,12 +233,12 @@ function XB.TargetsFrame(L, kind)
     local S = L:Section("Party Targets")
     S:Toggle("Enable party targets", Get(l, "enabled"), Set(l, "enabled", RL),
         "A small frame with the target of every party member. Shown with the party frames.")
+    PreviewToggle(S)
     S:Toggle("Include your own target", Get(l, "includeOwn"), Set(l, "includeOwn", RL))
     S:Dropdown("Position", TARGET_MODES, Get(l, "mode"), Set(l, "mode", RL),
         "\"Own column\" places the frames in their own mover \"Party Target Frames\" (Edit Mode).")
     S:Dropdown("Side", TARGET_SIDES, Get(l, "side"), Set(l, "side", RL), "Beside the party frames only.")
     S:Slider("Gap", 0, 40, 1, Get(l, "gap"), Set(l, "gap", RL), "Beside the party frames only.")
-    S:Skip()
     S:Slider("Offset X", -100, 100, 1, Get(l, "x"), Set(l, "x", RL))
     S:Slider("Offset Y", -100, 100, 1, Get(l, "y"), Set(l, "y", RL))
 
@@ -234,6 +254,7 @@ function XB.BossFrame(L, kind)
     local l = LRef(kind)
     local S = L:Section("Boss Frames")
     S:Toggle("Enable boss frames", Get(l, "enabled"), Set(l, "enabled", RL))
+    PreviewToggle(S)
     S:Dropdown("Show", DISPLAY, Get(l, "display"), Set(l, "display", function()
         RL()
         local t = l()
@@ -249,17 +270,6 @@ function XB.BossFrame(L, kind)
     S:Toggle("Fill the first slots", Get(l, "collapse"), Set(l, "collapse", RL),
         "Visible bosses move up into the first slots (also in combat). Off: every boss keeps its own slot.")
     PositionSection(L, l, "Boss Frames")
-end
-
--- the healer mana list lives in Group Trackers now: only a pointer here
-function XB.HealerMana(L)
-    local S = L:Section("Healer Mana")
-    S:Custom(nil, W:Label(S, "The healer mana list moved to Group Trackers (one display with icons, mana bar, "
-        .. "\"Drinking\" tag and all former options). Your settings were taken over there.", 11, "textDim",
-        S:GetWidth() - 28), true)
-    S:Button(nil, "Open Group Trackers", function()
-        if GUI.Options and GUI.Options.Open then GUI.Options:Open("grouptrackers", "healermana") end
-    end, "primary")
 end
 
 function XB.PlayerGroup(L)
@@ -313,12 +323,12 @@ function XB.ExtraFrame(L, kind)
     local S = L:Section("Extra Frames")
     S:Toggle("Enable extra frames", Get(l, "enabled"), Set(l, "enabled", RL),
         "A second frame for the tanks and chosen players (own mover \"Extra Frames\" in Edit Mode).")
+    PreviewToggle(S)
     S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL))
     S:Toggle("Tanks (assigned role)", Get(l, "tanks"), Set(l, "tanks", RL))
     S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),
         "Also members the raid leader marked as main tank or main assist.")
     S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL))
-    S:Skip()
     S:Edit("Chosen players", PlayersGet(l), PlayersSet(l), true,
         "Names separated by commas, as the raid shows them (Name or Name-Realm). Changes apply out of combat.")
     S:Button(nil, "Add my target", function()
@@ -367,7 +377,6 @@ PR.optionTabs.extras = {
           build = Tab("boss", XB.BossFrame, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
         { key = "extra", label = "Extra Frames",
           build = Tab("extra", XB.ExtraFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
-        { key = "healermana", label = "Healer Mana", build = Tab(nil, XB.HealerMana) },
         { key = "playergroup", label = "Group Label", build = Tab(nil, XB.PlayerGroup) },
     },
 }
