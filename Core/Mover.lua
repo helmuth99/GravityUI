@@ -534,7 +534,15 @@ local function PositionTab(m)
     end
 end
 
-local PANEL_H, PANEL_EMPTY_H = 360, 44
+local PANEL_H, PANEL_EMPTY_H = 520, 44
+
+-- settings area height: as tall as PANEL_H, but never past the screen bottom
+local function PanelHeight(p)
+    local bar = p:GetParent()
+    local bottom = bar and bar:GetBottom()
+    if not bottom then return PANEL_H end
+    return math.floor(math.max(240, math.min(PANEL_H, bottom - 4 - 8)))
+end
 
 local function BuildPanel(bar)
     local W = GUI.Widgets
@@ -684,7 +692,7 @@ local function BuildPanel(bar)
             self:SetHeight(PANEL_EMPTY_H)
         else
             tabBar:Show()
-            self:SetHeight(PANEL_H)
+            self:SetHeight(PanelHeight(self))
         end
         local w, h = m.holder:GetSize()
         local pos = GetPos(m)
@@ -815,7 +823,12 @@ local function BuildBar()
     bar:SetMovable(true)
     bar:RegisterForDrag("LeftButton")
     bar:SetScript("OnDragStart", bar.StartMoving)
-    bar:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); self:SetUserPlaced(false) end)
+    bar:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing(); self:SetUserPlaced(false)
+        -- the settings area grows/shrinks with the space below the bar
+        local p = _G.GravityUIv2_EditPanel
+        if p and p.Refresh and p:IsShown() then p:Refresh() end
+    end)
     GUI:Style(bar, "window")
 
     local logo = bar:CreateTexture(nil, "ARTWORK")
