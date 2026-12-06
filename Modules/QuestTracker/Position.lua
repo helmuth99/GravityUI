@@ -146,6 +146,9 @@ function QT:SetupMover()
     end
     GUI:SetMoverEnabled(self.MOVER, on)
     if on then
+        -- Blizzard tracker positioned by coordinates (not anchored to the holder):
+        -- register it so the Edit Mode "Show" filter fades it out with the element
+        if GUI.SetMoverContent then GUI:SetMoverContent(self.MOVER, otf) end
         GUI:SetMoverSize(self.MOVER, MoverSize(otf))
         CaptureIntoMover()
         self:ApplyPosition()

@@ -407,6 +407,9 @@ function A:SetupMover(kind)
     end
     GUI:SetMoverEnabled(info.mover, on)
     if on then
+        -- Blizzard frame positioned by coordinates (not anchored to the holder):
+        -- register it so the Edit Mode "Show" filter fades it out with the element
+        if GUI.SetMoverContent then GUI:SetMoverContent(info.mover, f) end
         local w, h = FrameSize(f)
         GUI:SetMoverSize(info.mover, w, h)
         CaptureIntoMover(kind)

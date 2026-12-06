@@ -13,14 +13,37 @@ local _, GUI = ...
 
 local pairs, next, type, xpcall, geterrorhandler = pairs, next, type, xpcall, geterrorhandler
 
+-- Handlers may (un)register owners for the event / message that is being
+-- dispatched (e.g. a module toggling its events on UNLOCK_CHANGED). Adding keys
+-- to a table while pairs() walks it breaks the traversal ("invalid key to
+-- 'next'"), so the owners are copied into a snapshot first. One buffer per
+-- nesting depth (Fire inside a handler), reused, so dispatching allocates
+-- nothing. Owners removed meanwhile are skipped, owners added meanwhile get
+-- the next dispatch.
+local snapshots, depth = {}, 0
+
 local function Dispatch(list, ...)
-    for owner, handler in pairs(list) do
-        local fn = handler
+    depth = depth + 1
+    local snap = snapshots[depth]
+    if not snap then
+        snap = {}
+        snapshots[depth] = snap
+    end
+    local n = 0
+    for owner in pairs(list) do
+        n = n + 1
+        snap[n] = owner
+    end
+    for i = 1, n do
+        local owner = snap[i]
+        snap[i] = nil
+        local fn = list[owner]
         if type(fn) == "string" then fn = owner[fn] end
         if fn then
             xpcall(fn, geterrorhandler(), owner, ...)
         end
     end
+    depth = depth - 1
 end
 
 -------------------------------------------------------------------------------

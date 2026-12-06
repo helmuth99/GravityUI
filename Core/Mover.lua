@@ -302,6 +302,7 @@ local GROUP_OF_FOLDER = {
     Skyriding = "Skyriding", Cursor = "Cursor", AltManager = "Alt Manager",
     GroupTrackers = "Group Trackers",
     CombatAlerts = "Combat Alerts",
+    AFKScreen = "AFK Screen", Chat = "Chat", Tooltip = "Tooltip", Mail = "Mail",
 }
 local function DetectGroup(label)
     if type(label) == "string" and label:find("^Resources:") then return "Resources" end
@@ -314,7 +315,7 @@ local EDIT_PRESETS = {
     { key = "all",    label = "All" },
     { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding", "Combat Alerts" } },
     { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter", "Group Trackers" } },
-    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Other" } },
+    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "AFK Screen", "Other" } },
 }
 
 local function FilterDB()
@@ -329,22 +330,238 @@ local function IsFiltered(m)
     return m and m.group and FilterDB().hidden[m.group] and true or false
 end
 
--- overlays + (while unlocked) the holder of filtered elements are hidden;
--- content parented to the holder disappears with it, everything returns on Done
+local function AnyFiltered()
+    for _, m in ipairs(moverOrder) do
+        if IsFiltered(m) then return true end
+    end
+    return false
+end
+
+-------------------------------------------------------------------------------
+-- Filter: element content
+-- Many elements parent their content to UIParent and only ANCHOR it to the
+-- holder, so fading the holder alone leaves the content (and its Edit Mode
+-- preview) on screen. While Edit Mode is open, everything that belongs to a
+-- filtered element is faded to alpha 0:
+--   * the holder (its children inherit the alpha)
+--   * frames registered with GUI:SetMoverContent(key, ...)
+--   * frames anchored to a holder / registered content, found by a scan that
+--     follows anchor chains a few levels deep. A frame anchored to several
+--     elements stays visible as long as one of them is shown.
+-- Alpha only: no Hide/Show/SetParent/EnableMouse, so secure frames (unit
+-- frames, action bars, group headers) and Blizzard frames are never touched
+-- beyond their alpha. State lives in weak tables, never as fields on frames.
+-- A SetAlpha post-hook keeps hidden frames at 0 and remembers the value the
+-- module asked for meanwhile; that value is restored on Done / filter off.
+-------------------------------------------------------------------------------
+local issecret = issecretvalue or function() return false end
+local fHidden = setmetatable({}, { __mode = "k" })  -- frame -> true while forced to 0
+local fAlpha  = setmetatable({}, { __mode = "k" })  -- frame -> alpha to restore
+local fHooked = setmetatable({}, { __mode = "k" })  -- frame -> SetAlpha hook installed
+local holderOf = setmetatable({}, { __mode = "k" }) -- holder -> mover
+local alphaGuard = false
+local SCAN_DEPTH, SCAN_TICK = 4, 1.5
+local scanF, scanFirst, scanRel = {}, {}, {}        -- reused scan buffers
+local contentTicker, contentQueued
+local contentEvents = {}                            -- owner for GUI:On
+
+local function OnSetAlpha(f, a)
+    if alphaGuard or not fHidden[f] then return end
+    if a ~= nil and not issecret(a) then fAlpha[f] = a end
+    alphaGuard = true
+    pcall(f.SetAlpha, f, 0)
+    alphaGuard = false
+end
+
+local function HideContent(f)
+    if fHidden[f] then
+        -- alpha changed through a path the hook does not see (e.g. a base
+        -- widget method): take it as the value to restore, force 0 again
+        local ok, a = pcall(f.GetAlpha, f)
+        if ok and a ~= nil and not issecret(a) and a > 0 then
+            fAlpha[f] = a
+            alphaGuard = true
+            pcall(f.SetAlpha, f, 0)
+            alphaGuard = false
+        end
+        return
+    end
+    local ok, a = pcall(f.GetAlpha, f)
+    if not ok or a == nil or issecret(a) then return end
+    if not fHooked[f] then
+        if not pcall(hooksecurefunc, f, "SetAlpha", OnSetAlpha) then return end
+        fHooked[f] = true
+    end
+    fAlpha[f] = a
+    fHidden[f] = true
+    alphaGuard = true
+    pcall(f.SetAlpha, f, 0)
+    alphaGuard = false
+end
+
+local function RestoreContent(f)
+    if not fHidden[f] then return end
+    local a = fAlpha[f]
+    fHidden[f], fAlpha[f] = nil, nil
+    alphaGuard = true
+    pcall(f.SetAlpha, f, a or 1)
+    alphaGuard = false
+end
+
+local function RestoreAllContent()
+    for f in pairs(fHidden) do RestoreContent(f) end
+end
+
+-- frames worth looking at: not forbidden, no tooltips, not another element's
+-- holder (that one follows its own filter state), not a child of a holder
+-- (inherits the holder's alpha anyway)
+local function Scannable(f)
+    if holderOf[f] then return false end
+    if f.IsForbidden and f:IsForbidden() then return false end
+    local okT, ot = pcall(f.GetObjectType, f)
+    if not okT or ot == "GameTooltip" then return false end
+    local okP, parent = pcall(f.GetParent, f)
+    if okP and parent ~= nil and not issecret(parent) and holderOf[parent] then return false end
+    return true
+end
+
+-- frame -> owning mover for every holder, registered content and every frame
+-- anchored (directly or through a short chain) to one of them
+local function CollectOwners()
+    local owner = {}
+    for _, m in ipairs(moverOrder) do
+        owner[m.holder] = m
+    end
+    for _, m in ipairs(moverOrder) do
+        if m.content and not m.disabled then
+            for _, f in ipairs(m.content) do
+                if owner[f] == nil then owner[f] = m end
+            end
+        end
+    end
+    if not EnumerateFrames then return owner end
+
+    -- one pass over all frames: remember their (non-secret) anchor targets
+    local nf, nr = 0, 0
+    local f = EnumerateFrames()
+    while f do
+        if owner[f] == nil and Scannable(f) then
+            local okN, n = pcall(f.GetNumPoints, f)
+            if okN and not issecret(n) and type(n) == "number" and n > 0 then
+                local first = nr + 1
+                for i = 1, n do
+                    local ok, _, rel = pcall(f.GetPoint, f, i)
+                    if ok and rel ~= nil and not issecret(rel) and type(rel) == "table" and rel ~= UIParent then
+                        nr = nr + 1
+                        scanRel[nr] = rel
+                    end
+                end
+                if nr >= first then
+                    nf = nf + 1
+                    scanF[nf], scanFirst[nf] = f, first
+                end
+            end
+        end
+        f = EnumerateFrames(f)
+    end
+    scanFirst[nf + 1] = nr + 1
+
+    -- follow anchor chains; prefer a shown owner over a filtered one
+    for _ = 1, SCAN_DEPTH do
+        local changed = false
+        for i = 1, nf do
+            local fr = scanF[i]
+            if owner[fr] == nil then
+                local pick
+                for k = scanFirst[i], scanFirst[i + 1] - 1 do
+                    local o = owner[scanRel[k]]
+                    if o and (pick == nil or (IsFiltered(pick) and not IsFiltered(o))) then pick = o end
+                end
+                if pick then
+                    owner[fr] = pick
+                    changed = true
+                end
+            end
+        end
+        if not changed then break end
+    end
+    for i = 1, nf + 1 do scanF[i], scanFirst[i] = nil, nil end
+    for i = 1, nr do scanRel[i] = nil end
+    return owner
+end
+
+local function RefreshContent()
+    if not (unlocked and AnyFiltered()) then
+        if contentTicker then contentTicker:Cancel(); contentTicker = nil end
+        RestoreAllContent()
+        return
+    end
+    -- previews may be created / re-anchored later (events, settings): re-check
+    if not contentTicker and C_Timer and C_Timer.NewTicker then
+        contentTicker = C_Timer.NewTicker(SCAN_TICK, function() RefreshContent() end)
+    end
+    local want = {}
+    for f, m in pairs(CollectOwners()) do
+        if IsFiltered(m) then want[f] = true end
+    end
+    -- children of faded frames inherit the alpha: leave them alone
+    local inherit = {}
+    for f in pairs(want) do
+        local ok, parent = pcall(f.GetParent, f)
+        if ok and parent ~= nil and not issecret(parent) and want[parent] then inherit[f] = true end
+    end
+    for f in pairs(inherit) do want[f] = nil end
+    for f in pairs(fHidden) do
+        if not want[f] then RestoreContent(f) end
+    end
+    for f in pairs(want) do HideContent(f) end
+end
+
+local function QueueRefreshContent(delay)
+    if contentQueued or not unlocked then return end
+    contentQueued = true
+    C_Timer.After(delay or 0, function()
+        contentQueued = false
+        RefreshContent()
+    end)
+end
+
+-- settings changes can rebuild / re-anchor previews
+GUI:On("SETTINGS_CHANGED", contentEvents, function()
+    if unlocked and AnyFiltered() then QueueRefreshContent(0.25) end
+end)
+
+-- overlays of filtered elements are hidden, their content faded out (see
+-- above); modules with own preview logic react to EDITMODE_FILTER_CHANGED.
+-- Everything returns on Done.
 local function ApplyFilter()
     for _, m in ipairs(moverOrder) do
-        local filtered = unlocked and IsFiltered(m)
-        if m.overlay then m.overlay:SetShown(unlocked and not m.disabled and not filtered) end
-        if filtered and not m.filterHidden then
-            m.filterHidden = true
-            m.holder:SetAlpha(0)
-        elseif not filtered and m.filterHidden then
-            m.filterHidden = nil
-            m.holder:SetAlpha(1)
-        end
+        if m.overlay then m.overlay:SetShown(unlocked and not m.disabled and not IsFiltered(m)) end
     end
     if selected and IsFiltered(selected) then Select(nil) end
     GUI:Fire("EDITMODE_FILTER_CHANGED")
+    RefreshContent()
+end
+
+-- Frames that belong to an element but are NOT anchored to its holder (e.g.
+-- Blizzard frames positioned by coordinates, content anchored elsewhere).
+-- They are faded out together with the element while it is filtered in Edit
+-- Mode (alpha only). Additive; nil / non-frame arguments are ignored.
+function GUI:SetMoverContent(key, ...)
+    local m = movers[key]
+    if not m then return end
+    m.content = m.content or {}
+    for i = 1, select("#", ...) do
+        local f = select(i, ...)
+        if type(f) == "table" and f.SetAlpha and f.GetAlpha then
+            local dup = false
+            for _, g in ipairs(m.content) do
+                if g == f then dup = true break end
+            end
+            if not dup then m.content[#m.content + 1] = f end
+        end
+    end
+    if unlocked then RefreshContent() end
 end
 
 function GUI:IsMoverFiltered(key)
@@ -361,6 +578,7 @@ function GUI:CreateMover(key, label, width, height, default)
     holder:SetClampedToScreen(true)
     if holder.SetDontSavePosition then holder:SetDontSavePosition(true) end
     m.holder = holder
+    holderOf[holder] = m
     movers[key] = m
     moverOrder[#moverOrder + 1] = m
 
@@ -1081,11 +1299,18 @@ function GUI:SetUnlocked(state)
     else
         for _, m in ipairs(moverOrder) do
             if m.overlay then m.overlay:Hide() end
-            if m.filterHidden then m.filterHidden = nil; m.holder:SetAlpha(1) end
         end
+        -- filter only applies in Edit Mode: restore every faded alpha BEFORE the
+        -- modules hear UNLOCK_CHANGED (they hide their previews in the same frame)
+        RefreshContent()
     end
     if not unlocked then Select(nil) else panel:Refresh() end
     self:Fire("UNLOCK_CHANGED", unlocked)
+    if unlocked then
+        -- previews built in reaction to UNLOCK_CHANGED: catch them right away
+        RefreshContent()
+        QueueRefreshContent(0.5)
+    end
 end
 
 function GUI:ToggleUnlocked()
