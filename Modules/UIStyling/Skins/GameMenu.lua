@@ -32,7 +32,8 @@ local TITLE_H = 24        -- own title strip on top of the box
 local GROUP_GAP = 16      -- gap between the GravityUI button and Blizzard's buttons
 
 -- own objects (module locals, never fields on Blizzard frames)
-local titleText, gravityButton
+local titleText, gravityButton, gravityLogo
+local LOGO_GAP = 6        -- gap between the logo and the button text
 local highlights = U.WeakTable()     -- pooled button -> { t, b, l, r } hover lines
 local btnW, btnH                     -- size of Blizzard's menu buttons (last seen)
 local origScale, scaled
@@ -164,6 +165,28 @@ local function UpdateGravityButton(skin, menu)
     b:SetSize(btnW or 200, btnH or 30)
     skin:Button(b, { size = Num(db.buttonFontSize, 14) })
     Highlight(b)
+    -- logo left of the text, logo + text centered as one group
+    local fs = b:GetFontString()
+    if db.showLogo ~= false and fs then
+        if not gravityLogo then
+            gravityLogo = b:CreateTexture(nil, "OVERLAY")
+            gravityLogo:SetTexture(GUI.Media.tex.logoS)
+            US.own[gravityLogo] = true
+        end
+        local s = math.max(12, math.floor((btnH or 30) - 10))
+        gravityLogo:SetSize(s, s)
+        gravityLogo:ClearAllPoints()
+        gravityLogo:SetPoint("RIGHT", fs, "LEFT", -LOGO_GAP, 0)
+        gravityLogo:Show()
+        fs:ClearAllPoints()
+        fs:SetPoint("CENTER", b, "CENTER", math.floor((s + LOGO_GAP) / 2), 0)
+    else
+        if gravityLogo then gravityLogo:Hide() end
+        if fs then
+            fs:ClearAllPoints()
+            fs:SetPoint("CENTER", b, "CENTER", 0, 0)
+        end
+    end
     b:Show()
 end
 
@@ -296,7 +319,8 @@ US:RegisterSkin({
         showTitle      = true,       -- own title strip above the buttons
         menuScale      = 1,          -- scale of the whole menu (out of combat)
         showButton     = true,       -- own "GravityUI" button
-        buttonPosition = "bottom",   -- bottom | top | off (inside the box, below / above the buttons)
+        buttonPosition = "top",      -- top | bottom | off (inside the box, above / below the buttons)
+        showLogo       = true,       -- GravityUI logo on the button
     },
     v1 = "styling.gamemenu.enabled", v1Default = true,
     note = "Button font size needs the theme font (Global Settings). The GravityUI button continues the button "
@@ -305,6 +329,12 @@ US:RegisterSkin({
     setup = function(skin)
         local menu = Menu()
         if not menu then return end
+        -- one-time: the button moved from below to above Blizzard's buttons
+        local d = skin:DB()
+        if not d.topMoved then
+            if d.buttonPosition == "bottom" then d.buttonPosition = "top" end
+            d.topMoved = true
+        end
         -- InitButtons runs on every show (and on store / trial events while shown)
         skin:SecureHook(menu, "InitButtons", function(m) SkinButtons(skin, m) end)
         -- Blizzard's layout pass (also when other addons add buttons) / size changes
@@ -343,9 +373,9 @@ US:RegisterSkin({
         S:Slider("Menu scale", 0.5, 1.5, 0.05, H.Get(ref, "menuScale"), H.Set(ref, "menuScale"),
             "Scale of the whole menu. Applied out of combat.", "%.2f")
         S = L:Section("GravityUI Button")
-        S:Dropdown("GravityUI button", H.Items({ { "bottom", "Below the buttons" }, { "top", "Above the buttons" },
+        S:Dropdown("GravityUI button", H.Items({ { "top", "Above the buttons" }, { "bottom", "Below the buttons" },
                                                   { "off", "Off" } }),
-            function() local d = ref() return d.showButton == false and "off" or (d.buttonPosition or "bottom") end,
+            function() local d = ref() return d.showButton == false and "off" or (d.buttonPosition or "top") end,
             function(v)
                 local d = ref()
                 d.buttonPosition = v
@@ -353,5 +383,6 @@ US:RegisterSkin({
                 H.Refresh()
             end,
             "Opens the GravityUI options and closes the menu (in combat the options open after combat).")
+        S:Toggle("Show logo", H.Get(ref, "showLogo"), H.Set(ref, "showLogo"), "GravityUI logo next to the button text.")
     end,
 })
