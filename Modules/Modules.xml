@@ -171,11 +171,13 @@
     <Script file="Cursor\Trail.lua"/>
     <Script file="Cursor\Crosshair.lua"/>
     <Script file="Cursor\Options.lua"/>
-    <!-- Combat Alerts (pet warnings, combat status text, death announcer) -->
+    <!-- Combat Alerts (pet warnings, combat status text, death announcer, raid warnings, gateway usable) -->
     <Script file="CombatAlerts\CombatAlerts.lua"/>
     <Script file="CombatAlerts\Pet.lua"/>
     <Script file="CombatAlerts\CombatStatus.lua"/>
     <Script file="CombatAlerts\Deaths.lua"/>
+    <Script file="CombatAlerts\RaidWarnings.lua"/>
+    <Script file="CombatAlerts\Gateway.lua"/>
     <Script file="CombatAlerts\Options.lua"/>
     <!-- Sound Alerts (own sounds in Blizzard's Cooldown Manager alerts) -->
     <Script file="SoundAlerts\SoundAlerts.lua"/>

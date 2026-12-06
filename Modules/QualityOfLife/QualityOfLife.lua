@@ -89,6 +89,8 @@ local Q = GUI:NewModule("QualityOfLife", {
         mapCoords = false,
         durability = false,
         durabilityThreshold = 25,
+        durabilityCombat = false,           -- also show it in combat
+        durabilityText = { font = "", outline = "global", size = 18, color = { 1, 0.31, 0.31, 1 } },
         -- Cosmetics
         transforms = false,
         transformCats = { professions = true, holiday = true, toys = true, items = true },

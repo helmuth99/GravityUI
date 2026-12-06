@@ -2,7 +2,8 @@
 -- GravityUI v2 - Migration: Quality of Life + Combat Logging
 --
 --   v1         : uiimprovements (Automation / QoL / Autohide pages) and the
---                "Dungeon & Raid" auto logging switches
+--                "Dungeon & Raid" auto logging switches; the durability text
+--                of v1's Raid Warnings (raidWarnings.textInfos)
 --   legacy_eui : account-wide QoL switches of the suite (EllesmereUIDB root)
 --                and its auto logging block (EllesmereUIDB.autoLogging)
 --
@@ -68,6 +69,10 @@ local V1_MAP = {
 }
 
 local REPAIR = { off = "off", personal = "personal", guild = "guild" }
+local V1_TEXTINFOS = {
+    durabilityEnabled = false, durabilityThreshold = 25, durabilitySize = 24,
+    durabilityColor = { 1, 0.2, 0.2, 1 }, durabilityX = 0, durabilityY = 200,
+}
 local INVITES = { off = "off", all = "all", friends = "friends", guild = "guild", both = "both" }
 
 local function Bool(v) return v and true or false end
@@ -288,6 +293,37 @@ local function FromV1(v1, out, ctx)
     cl.raidMythic = Bool(ui.autoCombatLogRaidMythic)
     ctx:Mapped("combatlogging", "uiimprovements.autoCombatLog", "combatlogging.mplus")
     ctx:Mapped("combatlogging", "uiimprovements.autoCombatLogRaidNormal/Heroic/Mythic", "combatlogging.raidNormal/raidHeroic/raidMythic")
+
+    -- Raid Warnings > Text Infos (durability text) -> low durability warning.
+    -- Only when v1 stored that block (AceDB keeps changed values only), so an
+    -- untouched v1 default does not switch off the suite's repair warning.
+    local rw = type(v1.raidWarnings) == "table" and v1.raidWarnings or nil
+    local rawTi = rw and type(rw.textInfos) == "table" and rw.textInfos or nil
+    if rawTi then
+        local ti = H.V1(rawTi, V1_TEXTINFOS)
+        local general = type(v1.general) == "table" and v1.general or {}
+        local font = H.Font(rw.font)
+        if not font or font == "Gravity" or font == H.Font(general.font) then font = "" end
+        qol.durability = rw.enabled ~= false and ti.durabilityEnabled == true
+        local thr = H.Clamp(ti.durabilityThreshold, 5, 75)
+        qol.durabilityThreshold = thr and math.floor(thr + 0.5) or 25
+        qol.durabilityCombat = true   -- v1 showed it in combat as well
+        local size = H.Clamp(ti.durabilitySize, 10, 48)
+        qol.durabilityText = {
+            font = font, outline = "global",
+            size = size and math.floor(size + 0.5) or 18,
+            color = H.Color(ti.durabilityColor, true) or { 1, 0.2, 0.2, 1 },
+        }
+        ctx:Mapped("qol", "raidWarnings.textInfos (durability check, threshold, size, color)",
+            "qol.durability / durabilityThreshold / durabilityCombat / durabilityText")
+        ctx:SetMover(out, "QoL_Durability",
+            ctx:Pos("v1", "CENTER", "UIParent", "CENTER", H.Num(ti.durabilityX, 0), H.Num(ti.durabilityY, 200)))
+        ctx:Mapped("qol", "raidWarnings.textInfos.durabilityX/Y", "movers.QoL_Durability (CENTER of UIParent)")
+        if rw.showInGroup == false or rw.showInRaid == false then
+            ctx:Unmapped("qol", "raidWarnings.showInGroup/showInRaid (durability text)",
+                "the v2 durability warning shows solo and in every group")
+        end
+    end
 end
 
 GUI:RegisterMigrator("qol", {

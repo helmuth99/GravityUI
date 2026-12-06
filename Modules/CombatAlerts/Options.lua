@@ -1,6 +1,7 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Combat Alerts: options
--- One tab per registered alert type (Pet | Combat Status | Deaths). The alert
+-- One tab per registered alert type (Pet | Combat Status | Deaths | Raid
+-- Warnings | Gateway). The alert
 -- files build their own sections (A:Sections(L, O, edit)) with the helpers
 -- below; the SAME builders feed the Edit Mode panel of each element (where
 -- the panel adds "Position" itself), so both always edit the same values.
@@ -106,12 +107,43 @@ end
 -------------------------------------------------------------------------------
 -- Tabs
 -------------------------------------------------------------------------------
+local function Disabled(L)
+    if not CA:IsEnabled() then
+        L:Text("|cffff5555The Combat Alerts module is disabled.|r Use the power button next to \"Combat Alerts\" in the sidebar.")
+    end
+end
+
+-- alert.dynamic: the tab can rebuild itself (lists that grow / shrink);
+-- A:Sections gets the rebuild handle as 4th argument
+local function DynamicTab(alert, edit)
+    return function(content, width)
+        local D = {}
+        function D:Rebuild()
+            if self.page then self.page:Hide() end
+            local page = CreateFrame("Frame", nil, content)
+            page:SetPoint("TOPLEFT")
+            page:SetWidth(width + 16)
+            local L = W:Layout(page, width)
+            Disabled(L)
+            alert:Sections(L, O, edit, self)
+            if not edit then O.Position(L, alert) end
+            L:CloseSection()
+            content:SetHeight(page:GetHeight())
+            self.page, self.L = page, L
+        end
+        function D:Refresh()
+            if self.L then self.L:Refresh() end
+        end
+        D:Rebuild()
+        return D
+    end
+end
+
 local function Tab(alert, edit)
+    if alert.dynamic then return DynamicTab(alert, edit) end
     return function(content, width)
         local L = W:Layout(content, width)
-        if not CA:IsEnabled() then
-            L:Text("|cffff5555The Combat Alerts module is disabled.|r Use the power button next to \"Combat Alerts\" in the sidebar.")
-        end
+        Disabled(L)
         alert:Sections(L, O, edit)
         if not edit then O.Position(L, alert) end
         return L
@@ -134,9 +166,11 @@ end
 GUI.Options:RegisterPage({
     key = "combatalerts", label = "Combat Alerts", order = 52, group = "Modules",
     module = "CombatAlerts",
-    desc = "Pet warnings (dead, missing, not attacking), +Combat / -Combat text and group death announcements.",
+    desc = "Pet warnings (dead, missing, not attacking), +Combat / -Combat text, group death announcements, "
+        .. "raid warnings (Soulwell, Feast, Repair Bot, Portal ...) and the Gateway usable text.",
     keywords = "combat alerts pet warning summon pet dead missing not attacking hunter warlock unholy frost mage "
         .. "water elemental combat status +combat -combat enter leave combat death announcer deaths died group raid "
-        .. "indicators sound",
+        .. "indicators sound raid warnings soulwell healthstone summoning ritual feast repair bot refreshment table "
+        .. "mage table portal demonic gateway gateway control shard usable custom spells",
     tabs = tabs,
 })

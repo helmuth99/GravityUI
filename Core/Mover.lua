@@ -304,7 +304,7 @@ local GROUP_OF_FOLDER = {
     CombatAlerts = "Combat Alerts",
     AFKScreen = "AFK Screen", Chat = "Chat", Tooltip = "Tooltip", Mail = "Mail",
     UIStyling = "UI Styling",
-    Extras = "Extras",
+    Extras = "Extras", QualityOfLife = "Quality of Life",
 }
 local function DetectGroup(label)
     if type(label) == "string" and label:find("^Resources:") then return "Resources" end

@@ -2,7 +2,7 @@
 -- GravityUI v2 - Quality of Life: interface helpers
 --   preyBar     progress bar of the active Prey hunt (Midnight)
 --   mapCoords   player / cursor coordinates on the world map
---   durability  low durability warning (out of combat)
+--   durability  low durability warning (movable Edit Mode element)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local Q = GUI:GetModule("QualityOfLife")
@@ -191,10 +191,15 @@ function Coords:Update(active)
 end
 
 -------------------------------------------------------------------------------
--- Low durability warning (out of combat, at or below the threshold)
+-- Low durability warning (at or below the threshold; out of combat unless
+-- "also in combat"). Own Edit Mode element "Low Durability Warning": the
+-- text is a child of the mover holder, font from the per-text override
+-- chain (durabilityText.font / outline / size), label in durabilityText.color.
 -------------------------------------------------------------------------------
 local Dura = Q:Feature("durability", {})
-local duraText
+local DURA_MOVER = "QoL_Durability"
+local duraHolder, duraText, duraW, duraH
+local duraPreviewUntil = 0
 
 local function LowestDurability()
     if not GetInventoryItemDurability then return nil end
@@ -209,14 +214,73 @@ local function LowestDurability()
     return low
 end
 
+local function DuraCfg()
+    local c = DB().durabilityText
+    return type(c) == "table" and c or {}
+end
+
+local function BuildDura()
+    if duraText then return duraText end
+    duraHolder = GUI:CreateMover(DURA_MOVER, "Low Durability Warning", 320, 28, { "TOP", "TOP", 0, -170 })
+    GUI:SetMoverEnabled(DURA_MOVER, false)
+    local f = CreateFrame("Frame", nil, duraHolder)
+    f:SetAllPoints(duraHolder)
+    f:SetFrameStrata("HIGH")
+    f:EnableMouse(false)
+    local fs = f:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(fs, 18, "OUTLINE")
+    fs:SetPoint("CENTER")
+    fs:SetWordWrap(false)
+    f.text = fs
+    f:Hide()
+    duraText = f
+    return f
+end
+
+local function ShowDura(pct)
+    local cfg = DuraCfg()
+    local fs = duraText.text
+    T:ApplyTextFont(fs, cfg, cfg.size or 18, "OUTLINE")
+    local c = type(cfg.color) == "table" and cfg.color or { 1, 0.31, 0.31, 1 }
+    fs:SetTextColor(1, 1, 1, c[4] or 1)
+    fs:SetFormattedText("|cff%02x%02x%02xLow durability:|r %d%%  -  repair soon",
+        math.floor((c[1] or 1) * 255 + 0.5), math.floor((c[2] or 0.31) * 255 + 0.5), math.floor((c[3] or 0.31) * 255 + 0.5),
+        math.floor(pct + 0.5))
+    local w = math.max(80, math.ceil((fs:GetUnboundedStringWidth() or 300) + 16))
+    local h = math.max(16, math.ceil((fs:GetStringHeight() or 18) + 8))
+    if w ~= duraW or h ~= duraH then
+        duraW, duraH = w, h
+        GUI:SetMoverSize(DURA_MOVER, w, h)
+    end
+    duraText:Show()
+end
+
 local function UpdateDurability()
-    local want = Q:IsEnabled() and DB().durability and not InCombatLockdown()
-    local low = want and LowestDurability()
-    if low and low <= (DB().durabilityThreshold or 25) then
-        duraText = duraText or Q.ScreenText(18, "TOP", -170)
-        duraText.text:SetFormattedText("|cffff5050Low durability:|r %d%%  -  repair soon", math.floor(low + 0.5))
-        duraText:Show()
-    elseif duraText then
+    local db = DB()
+    local on = Q:IsEnabled() and db.durability and true or false
+    if not on then
+        if duraText then
+            duraText:Hide()
+            GUI:SetMoverEnabled(DURA_MOVER, false)
+        end
+        return
+    end
+    BuildDura()
+    GUI:SetMoverEnabled(DURA_MOVER, true)
+    local threshold = db.durabilityThreshold or 25
+    if GUI:IsUnlocked() then
+        -- Edit Mode: a sample (unless the element is filtered out)
+        if GUI:IsMoverFiltered(DURA_MOVER) then duraText:Hide() else ShowDura(math.min(threshold, 20)) end
+        return
+    end
+    if GetTime() < duraPreviewUntil then
+        ShowDura(math.min(threshold, 20))
+        return
+    end
+    local low = (db.durabilityCombat or not InCombatLockdown()) and LowestDurability()
+    if low and low <= threshold then
+        ShowDura(low)
+    else
         duraText:Hide()
     end
 end
@@ -228,7 +292,26 @@ function Dura:Update(active)
     UpdateDurability()
 end
 
--- options: re-evaluate after the threshold slider moved
+-- Edit Mode / theme changes: sample, filter, font
+local function DuraRefresh()
+    if duraText or (Q:IsEnabled() and DB().durability) then UpdateDurability() end
+end
+GUI:On("UNLOCK_CHANGED", Dura, DuraRefresh)
+GUI:On("EDITMODE_FILTER_CHANGED", Dura, DuraRefresh)
+GUI:On("THEME_CHANGED", Dura, DuraRefresh)
+
+-- options: re-evaluate after a setting changed
 function Q:RefreshDurability()
     UpdateDurability()
+end
+
+-- options preview: the warning for 5 seconds
+function Q:PreviewDurability()
+    if not (self:IsEnabled() and DB().durability) then
+        self:Print("Turn on \"Low durability warning\" first.")
+        return
+    end
+    duraPreviewUntil = GetTime() + 5
+    UpdateDurability()
+    C_Timer.After(5.05, UpdateDurability)
 end

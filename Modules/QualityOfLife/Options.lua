@@ -223,9 +223,25 @@ local function BuildGeneral(content, width)
     Toggle(S, "World map coordinates", P, "mapCoords", "mapCoords",
         "Shows player and cursor coordinates at the bottom of the world map.")
     Toggle(S, "Low durability warning", P, "durability", "durability",
-        "Shows a warning out of combat when your gear needs repairs.")
+        "Shows a warning when your gear needs repairs. Movable in Edit Mode (\"Low Durability Warning\").")
     Slider(S, "Warning threshold", 5, 75, 5, P, "durabilityThreshold", "durability",
         "Warn at or below this durability.", "%d%%", Is(P, "durability"), function() Q:RefreshDurability() end)
+    Toggle(S, "Durability warning in combat", P, "durabilityCombat", "durability",
+        "Off: the warning waits until combat ends.", Is(P, "durability"))
+    local function DT() return DB().durabilityText end
+    local function DurSet(k) return function(v) DT()[k] = v; Q:RefreshDurability() end end
+    Dep(S:Dropdown("Durability font", function() return GUI.Theme:FontOverrideItems() end,
+        function() return DT().font end, DurSet("font"), "Global font = the theme font."), Is(P, "durability"))
+    Dep(S:Dropdown("Durability outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS,
+        function() return DT().outline end, DurSet("outline")), Is(P, "durability"))
+    Dep(S:Slider("Durability font size", 10, 48, 1, function() return DT().size end, DurSet("size")), Is(P, "durability"))
+    Dep(S:Color("Durability label color", function()
+        local c = DT().color or { 1, 0.31, 0.31, 1 }
+        return c[1], c[2], c[3], c[4] or 1
+    end, function(r, g, b, a) DT().color = { r, g, b, a or 1 }; Q:RefreshDurability() end, true,
+        "Color of \"Low durability:\"; the alpha applies to the whole text."), Is(P, "durability"))
+    Dep(S:Button(nil, "Preview durability warning", function() Q:PreviewDurability() end), Is(P, "durability"))
+    Dep(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end), Is(P, "durability"))
 
     return L
 end
@@ -332,7 +348,7 @@ GUI.Options:RegisterPage({
     desc = "Automation and convenience for the default interface, plus hiding Blizzard elements.",
     keywords = "qol automation loot containers repair junk vendor quest gossip cinematic movie skip delete release "
         .. "resurrection invite whisper keystone group finder lfg reset auction trainer transform bonus roll prey "
-        .. "coordinates durability autohide objective tracker talking head error tutorial privacy toast",
+        .. "coordinates durability repair warning edit mode autohide objective tracker talking head error tutorial privacy toast",
     tabs = {
         { key = "general",  label = "General",  build = BuildGeneral },
         { key = "autohide", label = "Autohide", build = BuildAutohide },

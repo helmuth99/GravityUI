@@ -5,6 +5,8 @@
 --   Pet            pet dead / missing, pet not attacking         (Pet.lua)
 --   Combat Status  "+Combat" / "-Combat" when combat starts / ends (CombatStatus.lua)
 --   Deaths         a group / raid member died                    (Deaths.lua)
+--   Raid Warnings  Soulwell / Feast / Repair Bot / Portal ... put down (RaidWarnings.lua)
+--   Gateway        "Gateway usable!" near a Demonic Gateway      (Gateway.lua)
 --
 -- Alert types register themselves (new type = one file + its Modules.xml line):
 --   local A = CA:RegisterAlert({
@@ -35,7 +37,7 @@ local DEFAULTS = {}
 
 local CA = GUI:NewModule("CombatAlerts", {
     label = "Combat Alerts",
-    desc  = "Pet warnings, combat start / end text and group death announcements.",
+    desc  = "Pet warnings, combat start / end text, group death announcements and raid warnings.",
     key   = "combatalerts",
     order = 52,
     enabledByDefault = true,
