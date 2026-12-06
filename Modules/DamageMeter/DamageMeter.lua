@@ -123,6 +123,7 @@ local DEFAULTS = {
         height = 22, color = { 0.106, 0.106, 0.106 }, alpha = 1,
         lineSize = 0, lineColor = { 0, 0, 0, 1 },
         buttonSize = 24,          -- header button size (pixels, clamped to the header)
+        buttonSpacing = 2,        -- gap between header buttons (pixels)
         mouseoverIcons = false,
         iconColorMode = "accent", -- accent | white | custom
         iconColor = { 1, 1, 1 }, iconAlpha = 1,

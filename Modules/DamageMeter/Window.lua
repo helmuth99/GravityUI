@@ -595,12 +595,13 @@ function Window:LayoutButtons()
     order[#order + 1] = "action"
     self.btn.reset:SetShown(not db.hideReset)
     local x = -2
-    for _, k in ipairs(order) do
+    local gap = tonumber(h.buttonSpacing) or 2
+    for i, k in ipairs(order) do
         local btn = self.btn[k]
         btn:SetSize(size, size)
         btn:ClearAllPoints()
         btn:SetPoint("RIGHT", self.header, "RIGHT", x, 0)
-        x = x - size
+        x = x - size - ((i < #order) and gap or 0)
     end
     self.btnLeft = self.btn.action
     self.buttonsWidth = -x

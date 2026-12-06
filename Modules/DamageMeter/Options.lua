@@ -349,6 +349,7 @@ function B.LookHeader(L)
 
     S = L:Section("Header Buttons")
     S:Slider("Button size", 14, 32, 1, Get(h, "buttonSize"), Set(h, "buttonSize", R), "Never taller than the header + 6 pixels.")
+    S:Slider("Button spacing", -4, 12, 1, Get(h, "buttonSpacing"), Set(h, "buttonSpacing", R), "Gap between the header buttons in pixels.")
     S:Toggle("Show only on mouseover", Get(h, "mouseoverIcons"), Set(h, "mouseoverIcons", R),
         "The title uses the full width while the buttons are hidden.")
     S:Dropdown("Icon color", ICON_COLOR, Get(h, "iconColorMode"), Set(h, "iconColorMode", R))
