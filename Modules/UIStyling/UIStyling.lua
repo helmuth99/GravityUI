@@ -73,6 +73,7 @@ local US = GUI:NewModule("UIStyling", {
         bubbles    = {
             enabled = true, font = "", outline = "OUTLINE", size = 8,             -- bubble font
             skin = false, bgColor = { 0, 0, 0, 0.75 }, border = "accent", borderColor = { 0, 0, 0, 1 }, hideTail = true,
+            compact = true, padding = 5,                                          -- box hugs the text
         },
         bubblesMigrated = false,         -- chat.bubbles moved here (one time, per profile)
     },

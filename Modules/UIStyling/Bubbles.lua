@@ -76,6 +76,16 @@ local function Holder(bubble)
     return nil
 end
 
+-- the bubble's text (a font string region of the holder)
+local function TextOf(holder)
+    if Usable(holder.String) then return holder.String end
+    for i = 1, select("#", holder:GetRegions()) do
+        local r = select(i, holder:GetRegions())
+        if r and r.GetObjectType and r:GetObjectType() == "FontString" then return r end
+    end
+    return nil
+end
+
 local function BorderColor(d)
     if d.border == "none" then return nil end
     if d.border == "custom" then
@@ -119,6 +129,40 @@ local function Style(holder)
         tail:SetAlpha(d.hideTail and 0 or 1)
     end
     local f = s.frame
+    -- compact box: hug the text (padding in UI units) instead of Blizzard's
+    -- roomy bubble size; falls back to the full bubble when the text can't
+    -- be measured (secret / not laid out yet)
+    f:ClearAllPoints()
+    local fs = TextOf(holder)
+    local pad = math.max(0, math.min(30, tonumber(d.padding) or 5))
+    local w, h
+    if fs and d.compact ~= false then
+        local okw, sw = pcall(fs.GetStringWidth, fs)
+        local okh, sh = pcall(fs.GetStringHeight, fs)
+        local okW, fw = pcall(fs.GetWidth, fs)
+        if okw and okh and type(sw) == "number" and type(sh) == "number" and not issecretvalue(sw) and not issecretvalue(sh)
+            and sw > 0 and sh > 0 then
+            -- wrapped text: the string is as wide as its box
+            if okW and type(fw) == "number" and not issecretvalue(fw) and fw > 0 and sw > fw then sw = fw end
+            w, h = sw + pad * 2, sh + pad * 2
+        end
+    end
+    if w then
+        f:SetPoint("CENTER", fs, "CENTER", 0, 0)
+        f:SetSize(w, h)
+    else
+        f:SetAllPoints(holder)
+    end
+    -- the tail follows the compact box
+    if Usable(tail) and not d.hideTail and w then
+        if not s.tailPoints then
+            local pts = {}
+            for i = 1, (tail.GetNumPoints and tail:GetNumPoints() or 0) do pts[i] = { tail:GetPoint(i) } end
+            s.tailPoints = pts
+        end
+        pcall(tail.ClearAllPoints, tail)
+        pcall(tail.SetPoint, tail, "TOP", f, "BOTTOM", 0, 1)
+    end
     local c = d.bgColor or {}
     f.bg:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.75)
     local px = GUI:Pixel(f)
@@ -139,7 +183,13 @@ local function Unstyle(holder)
     if not s then return end
     if Usable(holder) then
         for r, a in pairs(s.faded) do pcall(r.SetAlpha, r, a) end
+        local tail = holder.Tail
+        if s.tailPoints and Usable(tail) then
+            pcall(tail.ClearAllPoints, tail)
+            for _, p in ipairs(s.tailPoints) do pcall(tail.SetPoint, tail, unpack(p)) end
+        end
     end
+    s.tailPoints = nil
     wipe(s.faded)
     -- in instances the bubble (and with it our child frame) can be forbidden
     if Usable(s.frame) then s.frame:Hide() end

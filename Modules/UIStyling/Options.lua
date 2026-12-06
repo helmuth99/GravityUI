@@ -364,6 +364,8 @@ local function BuildBubbles(content, width)
                                  { "none", "No border" } }), Get(ref, "border"), Set(ref, "border"))
     S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true)
     S:Toggle("Hide the tail", Get(ref, "hideTail"), Set(ref, "hideTail"), "The little arrow below the bubble.")
+    S:Toggle("Compact box", Get(ref, "compact"), Set(ref, "compact"), "The box hugs the text instead of Blizzard's roomy bubble size.")
+    S:Slider("Padding", 0, 20, 1, Get(ref, "padding"), Set(ref, "padding"), "Space between the text and the box edge (Compact box).")
 
     S = L:Section("Blizzard Settings")
     Note(S, "Account-wide game settings, not part of the profile.")
