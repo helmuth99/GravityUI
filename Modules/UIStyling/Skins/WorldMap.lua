@@ -156,7 +156,14 @@ local function SkinQuestLog(skin)
         end
         local d = qf.DetailsFrame
         if Usable(d) then
-            -- Bg (parchment) stays: QuestInfo texts are dark (Skins\Quest.lua)
+            -- parchment faded (Skins\Quest.lua lightens the quest texts while it
+            -- is faded); "Keep details parchment" keeps Blizzard's page + dark text
+            if not skin:DB().keepDetailsParchment then
+                FadeKeys(skin, d, { "Bg", "SealMaterialBG", "BackgroundTexture" })
+                if Usable(d.RewardsFrameContainer) then
+                    skin:FadeRegions(d.RewardsFrameContainer, { layers = { BACKGROUND = true, BORDER = true } })
+                end
+            end
             LogBorder(skin, d.BorderFrame)
             if Usable(d.BackFrame) then
                 skin:FadeRegions(d.BackFrame, { layers = { BORDER = true, BACKGROUND = true } })
@@ -249,6 +256,18 @@ US:RegisterSkin({
     desc = "Map frame, title, maximize / minimize and the quest log side panel. The map itself stays untouched.",
     addon = "Blizzard_WorldMap",
     default = "gravity",
+    defaults = { keepDetailsParchment = false },
     apply = Apply,
-    note = "Quest texts and reward buttons in the details belong to the Quest skin; their parchment stays for readability.",
+    note = "Quest texts in the details are lightened by the Quest skin while the details parchment is faded.",
+    options = function(L, ref, H, skin)
+        local S = L:Section("Quest Details")
+        S:Toggle("Keep details parchment", H.Get(ref, "keepDetailsParchment"), H.Set(ref, "keepDetailsParchment", function()
+            if skin:IsActive() then
+                skin:RestoreTracked()
+                US:Call(skin, "apply")
+                local q = US:GetSkin("quest")
+                if q and q:IsActive() then US:Call(q, "apply") end
+            end
+        end), "Blizzard's parchment page with dark text in the quest details of the map.")
+    end,
 })

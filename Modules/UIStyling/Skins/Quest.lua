@@ -102,6 +102,33 @@ local function LightenTree(frame, c, group, depth)
     for _, ch in ipairs(children) do LightenTree(ch, c, group, depth + 1) end
 end
 
+local function AccentColor()
+    local r, g, b = T:Accent()
+    return { r, g, b }
+end
+
+-- headings of the quest pages / quest info (accent colored, fixed)
+local HEADERS = { "CurrentQuestsText", "AvailableQuestsText", "QuestProgressTitleText", "QuestProgressRequiredItemsText",
+                  "QuestInfoTitleHeader", "QuestInfoDescriptionHeader", "QuestInfoObjectivesHeader" }
+local HEADER_SET = {}
+
+local function Headers(group, onlyInfo)
+    local c = AccentColor()
+    for _, n in ipairs(HEADERS) do
+        local fs = G(n)
+        local isInfo = n:find("^QuestInfo") ~= nil
+        if Usable(fs) and (onlyInfo == nil or onlyInfo == isInfo) then
+            HEADER_SET[fs] = true
+            Lighten(fs, c, true, isInfo and "info" or group)
+        end
+    end
+    local rf = G("QuestInfoRewardsFrame")
+    if onlyInfo ~= false and rf and Usable(rf.Header) then
+        HEADER_SET[rf.Header] = true
+        Lighten(rf.Header, c, true, "info")
+    end
+end
+
 -- back to Blizzard's color where the text still shows ours
 local function Revert(group)
     for fs, e in pairs(lit) do
@@ -254,11 +281,47 @@ local function GossipRow(row)
     if skin:DB().keepParchment then return end
     local c = LightColor(skin)
     if row.GreetingText then
+        -- registered with Blizzard's theme container: fixed color keeps it
         Lighten(row.GreetingText, c, true, "gossip")
     elseif type(row.GetFontString) == "function" then
         local fs = row:GetFontString()
         if fs then Lighten(fs, c, true, "gossip") end
     end
+end
+
+-- free space under the title: the content starts right below the title
+-- strip while no friendship bar / portrait text needs that room
+local LIFT = 34
+local lifted = U.WeakTable()     -- frame -> { points, height }
+
+local function Lift(frame, on)
+    if not Usable(frame) then return end
+    local o = lifted[frame]
+    if on and not o then
+        o = { points = {}, height = frame:GetHeight(), single = frame:GetNumPoints() == 1 }
+        for i = 1, frame:GetNumPoints() do o.points[i] = { frame:GetPoint(i) } end
+        lifted[frame] = o
+        frame:ClearAllPoints()
+        for _, p in ipairs(o.points) do
+            local dy = (type(p[1]) == "string" and p[1]:find("TOP")) and LIFT or 0
+            frame:SetPoint(p[1], p[2], p[3], p[4], (p[5] or 0) + dy)
+        end
+        if o.single and type(o.height) == "number" then frame:SetHeight(o.height + LIFT) end
+    elseif not on and o then
+        frame:ClearAllPoints()
+        for _, p in ipairs(o.points) do frame:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+        if o.single and type(o.height) == "number" then frame:SetHeight(o.height) end
+        lifted[frame] = nil
+    end
+end
+
+local function LiftGossip()
+    local gf = G("GossipFrame")
+    local panel = gf and gf.GreetingPanel
+    if not (Usable(panel) and Usable(panel.ScrollBox)) then return end
+    local bar = gf.FriendshipStatusBar
+    local want = GossipSkin:IsActive() and not (Usable(bar) and bar:IsShown())
+    Lift(panel.ScrollBox, want)
 end
 
 -- UpdateTheme (end of every GossipFrame:Update) puts the parchment colors back
@@ -274,6 +337,8 @@ local function GossipUndo()
     -- Revert puts Blizzard's recorded colors back; no Blizzard method is called
     -- from here (an insecure UpdateTheme call would run Blizzard code tainted)
     Revert("gossip")
+    local gf = G("GossipFrame")
+    if gf and gf.GreetingPanel then Lift(gf.GreetingPanel.ScrollBox, false) end
 end
 
 local function GossipApply(skin)
@@ -290,6 +355,13 @@ local function GossipApply(skin)
         if Usable(panel.ScrollBox) then skin:EachRow(panel.ScrollBox, GossipRow) end
     end
     skin:SecureHook(gf, "UpdateTheme", OnGossipTheme, "gossip-theme")
+    local bar = gf.FriendshipStatusBar
+    if Usable(bar) then
+        skin:HookScript(bar, "OnShow", LiftGossip, "gossip-lift-show")
+        skin:HookScript(bar, "OnHide", LiftGossip, "gossip-lift-hide")
+    end
+    skin:HookScript(gf, "OnShow", LiftGossip, "gossip-lift")
+    LiftGossip()
     UpdateTextScale()
 end
 
@@ -321,17 +393,69 @@ local function IsQuestFrameInfo(parent)
     return parent ~= nil and (parent == G("QuestDetailScrollChildFrame") or parent == G("QuestRewardScrollChildFrame"))
 end
 
+-- quest details of the world map: light text only while the map skin has
+-- faded their parchment (Skins\WorldMap.lua)
+local function IsMapInfo(parent)
+    local qmf = G("QuestMapFrame")
+    local d = qmf and qmf.DetailsFrame
+    if not (parent and Usable(d)) then return false end
+    local f = parent
+    for _ = 1, 5 do
+        if f == d then
+            local map = US:GetSkin("worldmap")
+            return map and map:IsActive() and not (map:DB().keepDetailsParchment) or false
+        end
+        f = f.GetParent and f:GetParent()
+        if not f then return false end
+    end
+    return false
+end
+
+local function InfoLight(parent)
+    return IsQuestFrameInfo(parent) or IsMapInfo(parent)
+end
+
 -- QuestInfo_Display(template, parentFrame, ...): QuestFrame or world map
 local function OnQuestInfo(_, parentFrame)
     local skin = QuestSkin
-    if IsQuestFrameInfo(parentFrame) then
-        skin:Safe(RewardButtons, skin)
-        if not skin:DB().keepParchment then
-            LightenTree(G("QuestInfoFrame"), LightColor(skin), "info")
-        end
+    if IsQuestFrameInfo(parentFrame) then skin:Safe(RewardButtons, skin) end
+    if InfoLight(parentFrame) and not skin:DB().keepParchment then
+        LightenTree(G("QuestInfoFrame"), LightColor(skin), "info")
+        Headers("quest", true)
     else
         Revert("info")
     end
+end
+
+-- Blizzard's own color setters of the quest pages (also called without a
+-- panel show, e.g. QUEST_LOG_UPDATE re-runs the greeting setup)
+local function InQuestInfo(fs)
+    local info = G("QuestInfoFrame")
+    local f = fs
+    for _ = 1, 6 do
+        f = f and f.GetParent and f:GetParent()
+        if not f then return false end
+        if f == info then return true end
+    end
+    return false
+end
+
+local function OnSetTextColor(fs)
+    if QuestSkin:DB().keepParchment or not Usable(fs) then return end
+    if InQuestInfo(fs) then
+        local info = G("QuestInfoFrame")
+        if not InfoLight(info:GetParent()) then return end
+        Lighten(fs, HEADER_SET[fs] and AccentColor() or LightColor(QuestSkin), HEADER_SET[fs] and true or false, "info")
+    else
+        Lighten(fs, LightColor(QuestSkin), false, "quest")
+    end
+end
+
+local function OnSetTitleTextColor(fs)
+    if QuestSkin:DB().keepParchment or not Usable(fs) then return end
+    if InQuestInfo(fs) and not InfoLight(G("QuestInfoFrame"):GetParent()) then return end
+    HEADER_SET[fs] = true
+    Lighten(fs, AccentColor(), true, InQuestInfo(fs) and "info" or "quest")
 end
 
 -- panel OnShow (after Blizzard set the material colors)
@@ -340,6 +464,7 @@ local function ColorPanel(panel)
     if not Usable(panel) or skin:DB().keepParchment then return end
     local c = LightColor(skin)
     LightenTree(panel, c, "quest")
+    Headers("quest", false)
     -- quest title buttons of the greeting panel carry inline black color codes
     local pool = panel.titleButtonPool
     if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
@@ -350,9 +475,16 @@ local function ColorPanel(panel)
     end
 end
 
+local QUEST_SCROLLS_LIFT = SCROLLS
+
+local function LiftQuest(on)
+    for _, n in ipairs(QUEST_SCROLLS_LIFT) do Lift(G(n), on) end
+end
+
 local function QuestUndo()
     Revert("quest")
     Revert("info")
+    LiftQuest(false)
 end
 
 local function QuestApply(skin)
@@ -376,6 +508,15 @@ local function QuestApply(skin)
     Buttons(skin, QUEST_BUTTONS)
     for i = 1, 6 do skin:Safe(RewardButton, skin, G("QuestProgressItem" .. i)) end
     skin:SecureHook("QuestInfo_Display", OnQuestInfo, "quest-info")
+    skin:SecureHook("QuestInfo_ShowRewards", function()
+        local info = G("QuestInfoFrame")
+        if Usable(info) then OnQuestInfo(nil, info:GetParent()) end
+    end, "quest-rewards")
+    skin:SecureHook("QuestFrame_SetTextColor", OnSetTextColor, "quest-textcolor")
+    skin:SecureHook("QuestFrame_SetTitleTextColor", OnSetTitleTextColor, "quest-titlecolor")
+    skin:SecureHook("QuestFrameGreetingPanel_OnShow", function() ColorPanel(G("QuestFrameGreetingPanel")) end, "quest-greeting")
+    skin:SecureHook("QuestFrameProgressItems_Update", function() ColorPanel(G("QuestFrameProgressPanel")) end, "quest-progress")
+    LiftQuest(true)
 
     -- open right now: color what is shown
     if qf:IsShown() then
