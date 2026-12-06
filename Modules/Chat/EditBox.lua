@@ -1,0 +1,174 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Chat: input box
+--
+-- Re-anchoring and re-texturing the input box does not taint it; what would
+-- taint the send path (secure slash commands, whisper targets) is writing
+-- fields / attributes / scripts on it or hooking its show / focus / text
+-- scripts. So: Blizzard's art at alpha 0, own textures drawn on the box
+-- (no hooks), plain anchors, font, and the native history browsing (the
+-- engine's own AddHistoryLine list: SetAltArrowKeyMode(false) lets plain
+-- Up / Down browse it, no text is ever set by addon code).
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local CH = GUI:GetModule("Chat")
+if not CH then return end
+
+local U = GUI.Utils
+local DB = CH.DB
+
+local ART_NAMES = { "Left", "Mid", "Right" }
+local ART_KEYS = { "focusLeft", "focusMid", "focusRight" }
+
+local skins = U.WeakTable()      -- edit box -> { bg, border = { t, b, l, r } }
+local artHidden = U.WeakTable()  -- region -> true
+local touched = U.WeakTable()    -- edit box -> original { altArrow }
+
+local function NewTex(eb, layer, sub)
+    local t = eb:CreateTexture(nil, layer, nil, sub)
+    t:SetTexture(GUI.Media.tex.white)
+    t:SetSnapToPixelGrid(false)
+    t:SetTexelSnappingBias(0)
+    return t
+end
+
+local function Skin(eb)
+    local s = skins[eb]
+    if s then return s end
+    s = { bg = NewTex(eb, "BACKGROUND", -8), border = {} }
+    s.bg:SetAllPoints(eb)
+    for _, k in ipairs({ "t", "b", "l", "r" }) do s.border[k] = NewTex(eb, "BACKGROUND", -7) end
+    skins[eb] = s
+    return s
+end
+
+local function LayoutBorder(eb, s, size)
+    local px = GUI:Pixel(eb) * size
+    local b = s.border
+    b.t:ClearAllPoints(); b.t:SetPoint("TOPLEFT", eb); b.t:SetPoint("TOPRIGHT", eb); b.t:SetHeight(px)
+    b.b:ClearAllPoints(); b.b:SetPoint("BOTTOMLEFT", eb); b.b:SetPoint("BOTTOMRIGHT", eb); b.b:SetHeight(px)
+    b.l:ClearAllPoints(); b.l:SetPoint("TOPLEFT", eb, "TOPLEFT", 0, -px); b.l:SetPoint("BOTTOMLEFT", eb, "BOTTOMLEFT", 0, px); b.l:SetWidth(px)
+    b.r:ClearAllPoints(); b.r:SetPoint("TOPRIGHT", eb, "TOPRIGHT", 0, -px); b.r:SetPoint("BOTTOMRIGHT", eb, "BOTTOMRIGHT", 0, px); b.r:SetWidth(px)
+end
+
+local function HideArt(eb, on)
+    local name = eb:GetName()
+    local list = {}
+    if name then for _, k in ipairs(ART_NAMES) do list[#list + 1] = _G[name .. k] end end
+    for _, k in ipairs(ART_KEYS) do list[#list + 1] = eb[k] end
+    for _, r in ipairs(list) do
+        if r and r.SetAlpha then
+            if on then
+                if r:GetAlpha() > 0 then
+                    artHidden[r] = true
+                    r:SetAlpha(0)
+                end
+            elseif artHidden[r] then
+                artHidden[r] = nil
+                r:SetAlpha(1)
+            end
+        end
+    end
+end
+
+local function Place(cf, eb)
+    local d = DB().editBox
+    local x, y = d.x or 0, d.y or 0
+    local w = math.max(0, d.width or 0)
+    eb:ClearAllPoints()
+    if d.top then
+        if w > 0 then
+            eb:SetPoint("BOTTOM", cf, "TOP", x, y)
+            eb:SetWidth(w)
+        else
+            eb:SetPoint("BOTTOMLEFT", cf, "TOPLEFT", -8 + x, y)
+            eb:SetPoint("BOTTOMRIGHT", cf, "TOPRIGHT", 8 + x, y)
+        end
+    else
+        if w > 0 then
+            eb:SetPoint("TOP", cf, "BOTTOM", x, -2 + y)
+            eb:SetWidth(w)
+        else
+            eb:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -5 + x, -2 + y)
+            eb:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", 5 + x, -2 + y)
+        end
+    end
+    eb:SetHeight(math.max(10, d.height or 24))
+end
+
+local function StyleFont(cf, eb)
+    local d = DB().editBox
+    local size = (d.font.size or 0) > 0 and d.font.size or CH:ChatFontSize(cf)
+    local path, sz, flags = CH.Font(d.font, size)
+    pcall(eb.SetFont, eb, path, sz, flags)
+    for _, key in ipairs({ "header", "headerSuffix", "languageHeader", "prompt" }) do
+        local fs = eb[key]
+        if fs and fs.SetFont then pcall(fs.SetFont, fs, path, sz, flags) end
+    end
+end
+
+local function SkinOne(cf)
+    local eb = cf.editBox
+    if type(eb) ~= "table" or not eb.GetObjectType then return end
+    local d = DB().editBox
+    if not touched[eb] then
+        touched[eb] = { height = CH.Num(eb:GetHeight()), fontObject = eb.GetFontObject and eb:GetFontObject() or nil }
+    end
+    -- the box itself
+    local s = Skin(eb)
+    local skin = d.skin ~= false
+    HideArt(eb, skin)
+    s.bg:SetShown(skin)
+    s.bg:SetVertexColor(CH.Color(d.color, { 0, 0, 0, 0.6 }))
+    local size = skin and math.max(0, math.min(4, d.border or 0)) or 0
+    for _, t in pairs(s.border) do t:SetShown(size > 0) end
+    if size > 0 then
+        LayoutBorder(eb, s, size)
+        local r, g, b, a = CH.BorderColor(d)
+        for _, t in pairs(s.border) do t:SetVertexColor(r, g, b, a) end
+    end
+    Place(cf, eb)
+    StyleFont(cf, eb)
+    if eb.SetAltArrowKeyMode then eb:SetAltArrowKeyMode(not d.arrows) end
+end
+
+function CH:SkinEditBoxes()
+    self.EachFrame(SkinOne)
+end
+
+-- back to Blizzard's look and its XML anchors (TOPLEFT to the window's
+-- BOTTOMLEFT -5,-2, RIGHT to the scroll bar)
+function CH:RestoreEditBoxes()
+    for eb, orig in pairs(touched) do
+        HideArt(eb, false)
+        local s = skins[eb]
+        if s then
+            s.bg:Hide()
+            for _, t in pairs(s.border) do t:Hide() end
+        end
+        if eb.SetAltArrowKeyMode then eb:SetAltArrowKeyMode(true) end
+        local cf = eb.chatFrame
+        if type(cf) == "table" and cf.GetObjectType then
+            eb:ClearAllPoints()
+            eb:SetPoint("TOPLEFT", cf, "BOTTOMLEFT", -5, -2)
+            if cf.ScrollBar then
+                eb:SetPoint("RIGHT", cf.ScrollBar, "RIGHT", 8, 0)
+            else
+                eb:SetPoint("TOPRIGHT", cf, "BOTTOMRIGHT", 5, -2)
+            end
+            if orig.height and orig.height > 0 then eb:SetHeight(orig.height) end
+            local fontObj = orig.fontObject or rawget(_G, "ChatFontNormal")
+            if fontObj then pcall(eb.SetFontObject, eb, fontObj) end
+        end
+    end
+    wipe(touched)
+end
+
+-- typing in the box keeps the chat awake (idle fade)
+local registered = false
+function CH:HookEditBoxEvents()
+    if registered or not EventRegistry or not EventRegistry.RegisterCallback then return end
+    registered = true
+    local function Wake() if CH:IsEnabled() then CH:Wake() end end
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusGained", Wake, CH)
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxShow", Wake, CH)
+end

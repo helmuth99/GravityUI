@@ -126,6 +126,14 @@
     <Script file="QuestTracker\Visibility.lua"/>
     <Script file="QuestTracker\Extras.lua"/>
     <Script file="QuestTracker\Options.lua"/>
+    <!-- Chat (chat box, tabs, input box, message extras, bubbles) -->
+    <Script file="Chat\Chat.lua"/>
+    <Script file="Chat\Frames.lua"/>
+    <Script file="Chat\Tabs.lua"/>
+    <Script file="Chat\EditBox.lua"/>
+    <Script file="Chat\Messages.lua"/>
+    <Script file="Chat\Position.lua"/>
+    <Script file="Chat\Options.lua"/>
     <!-- Guild Tools (rank invites /guiinv + raid assistants) -->
     <Script file="GuildTools\GuildTools.lua"/>
     <Script file="GuildTools\Invite.lua"/>
