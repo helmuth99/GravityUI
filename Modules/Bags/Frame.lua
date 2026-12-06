@@ -43,36 +43,34 @@ local function Tip(frame, title, text)
 end
 B.Tip = Tip
 
--- square icon button; icon = file path / file ID or { atlas = "name" }
+-- flat glyph button (white glyphs of Media\Icons tinted: dim, hover / active = accent)
+-- icon = glyph name ("gear" -> Media\Icons\bags_gear) or a texture path
+function B.Glyph(name)
+    if type(name) == "string" and not name:find("\\") then return GUI.mediaPath .. "Icons\\bags_" .. name end
+    return name
+end
+
 function B.IconButton(parent, icon, title, text, onClick)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(BTN, BTN)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    GUI:CreateBackdrop(b)
     local t = b:CreateTexture(nil, "ARTWORK")
-    t:SetPoint("TOPLEFT", 3, -3)
-    t:SetPoint("BOTTOMRIGHT", -3, 3)
-    if type(icon) == "table" and icon.atlas then
-        t:SetAtlas(icon.atlas)
-    else
-        t:SetTexture(icon)
-        if type(icon) == "number" or (type(icon) == "string" and icon:find("Icons\\")) then
-            t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        end
-    end
-    local active = false
-    local function Paint(hover)
-        local r, g, bl, a = T:Color("panelLight")
-        GUI:SetBackdropColor(b, r, g, bl, a)
+    t:SetPoint("TOPLEFT", 2, -2)
+    t:SetPoint("BOTTOMRIGHT", -2, 2)
+    t:SetTexture(B.Glyph(icon))
+    local active, hover = false, false
+    local function Paint()
         if active or hover then
-            GUI:SetBorderColor(b, T:Accent())
+            t:SetVertexColor(T:Accent())
         else
-            GUI:SetBorderColor(b, T:Color("border"))
+            t:SetVertexColor(T:Color("textDim"))
         end
     end
-    T:Bind(b, function() Paint(false) end, "style")
-    b:SetScript("OnEnter", function() Paint(true) end)
-    b:SetScript("OnLeave", function() Paint(false) end)
+    T:Bind(b, function() Paint() end, "style")
+    b:SetScript("OnEnter", function() hover = true Paint() end)
+    b:SetScript("OnLeave", function() hover = false Paint() end)
+    b:SetScript("OnMouseDown", function() t:SetPoint("TOPLEFT", 3, -3) t:SetPoint("BOTTOMRIGHT", -1, 1) end)
+    b:SetScript("OnMouseUp", function() t:SetPoint("TOPLEFT", 2, -2) t:SetPoint("BOTTOMRIGHT", -2, 2) end)
     b:SetScript("OnClick", function(self, mouse)
         PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
         onClick(self, mouse)
@@ -81,7 +79,7 @@ function B.IconButton(parent, icon, title, text, onClick)
     local api = { frame = b, icon = t }
     function api:SetActive(on)
         active = on and true or false
-        Paint(false)
+        Paint()
     end
     return api
 end
@@ -449,7 +447,7 @@ function Win:Layout(sections, s)
                 w.holder:SetPoint("TOPLEFT", self.content, "TOPLEFT", x + col * cell, -(y + secTitleH + row * cell))
                 w.holder:Show()
                 S:Update(w, e.rec, e.ctx, db)
-                if e.free then S:SetFreeCount(w, e.free) end
+                if e.free then S:SetFreeCount(w, e.free, e.freeKind) end
                 placed[w] = true
             end
             local h = secTitleH + rows * cell - sp
@@ -481,16 +479,18 @@ function Win:Resize(width, height, s)
     local chrome = HEADER_H + barH + FOOTER_H + pad * 2
     local maxH = UIParent:GetHeight() * U.Clamp((tonumber(s.maxHeight) or 80) / 100, 0.3, 1) / (s.scale or 1)
     local visible = math.min(height, math.max(80, maxH - chrome))
+    local scrolls = height > visible + 0.5
+    local extra = scrolls and 10 or 0          -- room for the scroll bar right of the icons
     local f = self.frame
     f:SetScale(U.Clamp(tonumber(s.scale) or 1, 0.5, 2))
     local minW = self.minWidth or 260
-    local fw = math.max(width + pad * 2, minW)
+    local fw = math.max(width + pad * 2 + extra, minW)
     f:SetSize(fw, chrome + visible)
     local sf = self.scroll
     sf:ClearAllPoints()
     sf:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(HEADER_H + barH + pad))
     sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, FOOTER_H + pad)
-    self.content:SetSize(fw - pad * 2, height)
+    self.content:SetSize(fw - pad * 2 - extra, height)
     if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll()) end
     -- search box fills the space between title and buttons
     local sb = self.search
@@ -507,14 +507,7 @@ end
 -------------------------------------------------------------------------------
 function Win:MoneyTooltip(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_TOPLEFT")
-    GameTooltip:AddLine(MONEY or "Money", 1, 1, 1)
-    GameTooltip:AddDoubleLine(UnitName("player") or "", B.Money(GetMoney()), 1, 1, 1, 1, 1, 1)
-    if C_Bank and C_Bank.FetchDepositedMoney then
-        local ok, m = pcall(C_Bank.FetchDepositedMoney, B.BANK_ACCOUNT)
-        if ok and m then
-            GameTooltip:AddDoubleLine(ACCOUNT_BANK_PANEL_TITLE or "Warband Bank", B.Money(m), 0.0, 0.8, 1, 1, 1, 1)
-        end
-    end
+    B:GoldTooltip(GameTooltip)
     if self.def.moneyTooltip then self.def.moneyTooltip(self, GameTooltip) end
     GameTooltip:Show()
 end
@@ -553,7 +546,7 @@ function Win:LayoutFooter()
     local footer = self.footer
     local x = 8
     if db.showMoney ~= false and not self.def.noMoney then
-        self.moneyText:SetText(B.Money(GetMoney(), false))
+        self.moneyText:SetText(B.Money(GetMoney()))
         self.money:SetWidth(self.moneyText:GetStringWidth() + 2)
         self.money:Show()
         x = x + self.money:GetWidth() + 12
@@ -565,6 +558,23 @@ function Win:LayoutFooter()
     local freeTxt = self.def.freeText and self.def.freeText(self) or ""
     self.freeText:SetText(freeTxt)
     if freeTxt ~= "" then right = right + self.freeText:GetStringWidth() + 10 end
+    local hit = self.freeHit
+    if not hit then
+        hit = CreateFrame("Frame", nil, footer)
+        hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(h)
+            if not self.def.freeTip then return end
+            GameTooltip:SetOwner(h, "ANCHOR_TOPRIGHT")
+            self.def.freeTip(self, GameTooltip)
+            GameTooltip:Show()
+        end)
+        hit:SetScript("OnLeave", GameTooltip_Hide)
+        self.freeHit = hit
+    end
+    hit:ClearAllPoints()
+    hit:SetPoint("RIGHT", self.freeText, "RIGHT", 2, 0)
+    hit:SetSize(self.freeText:GetStringWidth() + 4, FOOTER_H)
+    hit:SetShown(freeTxt ~= "")
     for _, b in ipairs(self.footerButtons) do
         if b:IsShown() then
             b:ClearAllPoints()
@@ -669,4 +679,9 @@ end
 
 function B:ClearSearch()
     if (self.searchText or "") ~= "" then self:SetSearch("") end
+end
+
+-- only a real search dims items (Blizzard may flag containers as filtered otherwise)
+function B:SearchActive()
+    return (self.searchText or "") ~= ""
 end

@@ -52,6 +52,8 @@ local B = GUI:NewModule("Bags", {
         sortMode = "quality",       -- visual order inside categories
         freeFormat = "free_total",  -- "free_total" | "used_total" | "free"
         showMoney = true,
+        moneySymbol = "icon",     -- "icon" | "letter" | "none"
+        moneyCoins = true,          -- silver / copper after the gold
         showCurrencies = true,
         -- layout
         columns = 12,
@@ -107,7 +109,7 @@ local B = GUI:NewModule("Bags", {
 })
 
 -- account-wide: manual junk marks and manual category assignments (by item ID)
-GUI:RegisterGlobalDefaults("bags", { junk = {}, notJunk = {}, assign = {} })
+GUI:RegisterGlobalDefaults("bags", { junk = {}, notJunk = {}, assign = {}, gold = {} })
 
 local function DB() return GUI.db.profile.bags end
 local function G() return GUI.db.global.bags end
@@ -236,25 +238,156 @@ function B:Colors()
     return db.bgColor, db.borderColor
 end
 
--- money: 12345678 -> "1,234|cffffd100g|r 56|cffc7c7cfs|r 78|cffeda55fc|r"
-function B.Money(copper, short)
+-- 1234567 -> "1,234,567" (client separator through BreakUpLargeNumbers)
+function B.Thousands(n)
+    n = math.floor(tonumber(n) or 0)
+    local f = rawget(_G, "BreakUpLargeNumbers")
+    if f then
+        local ok, s = pcall(f, n)
+        if ok and type(s) == "string" then return s end
+    end
+    local s = tostring(math.abs(n))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    return (n < 0 and "-" or "") .. out
+end
+
+local COIN_ICON = {
+    g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
+    s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
+    c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
+}
+local COIN_HEX = { g = "|cffffd100", s = "|cffc7c7cf", c = "|cffeda55f" }
+local function Coin(kind, symbol)
+    if symbol == "icon" then return COIN_ICON[kind] end
+    if symbol == "none" then return "" end
+    return COIN_HEX[kind] .. kind .. "|r"
+end
+
+B.MONEY_SYMBOLS = {
+    { value = "icon", text = "Coin icons" },
+    { value = "letter", text = "Letters (1,234g)" },
+    { value = "none", text = "Number only" },
+}
+
+-- money text; coins: silver / copper too (nil = setting), symbol: nil = setting
+function B.Money(copper, coins, symbol)
     copper = B.Safe(copper)
     copper = math.floor(tonumber(copper) or 0)
-    local CI = C_CurrencyInfo
-    if not short and CI and CI.GetCoinTextureString then
-        local ok, s = pcall(CI.GetCoinTextureString, copper)
-        if ok and s then return s end
+    local db = GUI.db and GUI.db.profile.bags
+    if coins == nil then coins = not db or db.moneyCoins ~= false end
+    symbol = symbol or (db and db.moneySymbol) or "icon"
+    local neg = copper < 0
+    copper = math.abs(copper)
+    local g, s, c = math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100
+    local text
+    if coins then
+        local sep = symbol == "none" and "." or " "
+        if g > 0 then
+            text = B.Thousands(g) .. Coin("g", symbol) .. sep .. s .. Coin("s", symbol) .. sep .. c .. Coin("c", symbol)
+        elseif s > 0 then
+            text = s .. Coin("s", symbol) .. sep .. c .. Coin("c", symbol)
+        else
+            text = c .. Coin("c", symbol)
+        end
+    else
+        text = B.Thousands(g) .. Coin("g", symbol)
     end
-    local g = math.floor(copper / 10000)
-    local s = math.floor((copper % 10000) / 100)
-    local c = copper % 100
-    local gs = BreakUpLargeNumbers and BreakUpLargeNumbers(g) or tostring(g)
-    if short then
-        if g > 0 then return gs .. "|cffffd100g|r" end
-        if s > 0 then return s .. "|cffc7c7cfs|r" end
-        return c .. "|cffeda55fc|r"
+    return (neg and "-" or "") .. text
+end
+
+-------------------------------------------------------------------------------
+-- Gold of every character (tooltip of the money in the footer)
+-- Own record per character (global.bags.gold), merged with the gold data of
+-- the Data Panels (global.datapanels.gold) and the Alt Manager
+-- (global.altmanager.characters) - the same character only once.
+-------------------------------------------------------------------------------
+local function CharKey(name, realm)
+    name = tostring(name or ""):lower()
+    realm = tostring(realm or ""):gsub("[%s%-']", ""):lower()
+    return name .. "-" .. realm
+end
+
+function B:SaveGold()
+    local g = GUI.db and GUI.db.global.bags
+    if not g then return end
+    local money = B.Safe(GetMoney())
+    if not money then return end
+    g.gold = type(g.gold) == "table" and g.gold or {}
+    local _, class = UnitClass("player")
+    local name, realm = UnitName("player"), GetRealmName()
+    if B.Safe(name) == nil or B.Safe(realm) == nil then return end
+    g.gold[name .. " - " .. realm] = { money = money, class = class, name = name, realm = realm }
+end
+
+function B:AllGold()
+    local list, seen = {}, {}
+    local function Add(name, realm, money, class)
+        money = tonumber(money)
+        if not (name and money) then return end
+        local k = CharKey(name, realm)
+        if seen[k] then return end
+        seen[k] = true
+        list[#list + 1] = { name = name, realm = realm or "", money = money, class = class }
     end
-    return ("%s|cffffd100g|r %d|cffc7c7cfs|r %d|cffeda55fc|r"):format(gs, s, c)
+    local glob = GUI.db and GUI.db.global or {}
+    local own = glob.bags and glob.bags.gold
+    if type(own) == "table" then
+        for _, d in pairs(own) do
+            if type(d) == "table" then Add(d.name, d.realm, d.money, d.class) end
+        end
+    end
+    local am = glob.altmanager and glob.altmanager.characters
+    if type(am) == "table" then
+        for _, d in pairs(am) do
+            if type(d) == "table" and not d.hidden then Add(d.name, d.realm, d.money, d.class) end
+        end
+    end
+    local dp = glob.datapanels and glob.datapanels.gold
+    if type(dp) == "table" then
+        for key, d in pairs(dp) do
+            local name, realm = tostring(key):match("^(.-) %- (.+)$")
+            local money = type(d) == "table" and d.money or d
+            Add(name or tostring(key), realm, money, type(d) == "table" and d.class or nil)
+        end
+    end
+    table.sort(list, function(a, b) return a.money > b.money end)
+    return list
+end
+
+function B:GoldTooltip(tt)
+    local list = self:AllGold()
+    local me = CharKey(UnitName("player"), GetRealmName())
+    local myRealm = tostring(GetRealmName() or ""):gsub("[%s%-']", ""):lower()
+    local total = 0
+    tt:AddLine(MONEY or "Gold", 1, 1, 1)
+    local shown = 0
+    for _, c in ipairs(list) do
+        total = total + c.money
+        shown = shown + 1
+        local key = CharKey(c.name, c.realm)
+        if shown <= 20 or key == me then
+            local r, g, b = U.ClassColor(c.class)
+            local realm = tostring(c.realm or "")
+            local realmText = (realm ~= "" and realm:gsub("[%s%-']", ""):lower() ~= myRealm) and (" |cff8a8a8a" .. realm .. "|r") or ""
+            tt:AddDoubleLine((key == me and "• " or "") .. U.Colorize(c.name, r, g, b) .. realmText, B.Money(c.money, false),
+                1, 1, 1, 1, 1, 1)
+        end
+    end
+    if #list == 0 then
+        tt:AddDoubleLine(UnitName("player") or "", B.Money(GetMoney(), false), 1, 1, 1, 1, 1, 1)
+        total = B.Safe(GetMoney()) or 0
+    end
+    if C_Bank and C_Bank.FetchDepositedMoney then
+        local ok, m = pcall(C_Bank.FetchDepositedMoney, B.BANK_ACCOUNT)
+        m = ok and B.Safe(m) or nil
+        if m and m > 0 then
+            tt:AddLine(" ")
+            tt:AddDoubleLine(ACCOUNT_BANK_PANEL_TITLE or "Warband Bank", B.Money(m, false), 0.0, 0.8, 1, 1, 1, 1)
+            total = total + m
+        end
+    end
+    tt:AddLine(" ")
+    tt:AddDoubleLine(TOTAL or "Total", B.Money(total, false), 1, 0.82, 0, 1, 1, 1)
 end
 
 -------------------------------------------------------------------------------
@@ -535,6 +668,7 @@ local function OnEvent(_, event, a1, a2)
     elseif event == "INVENTORY_SEARCH_UPDATE" then
         EachWindow("UpdateSearch")
     elseif event == "PLAYER_MONEY" or event == "ACCOUNT_MONEY" or event == "CURRENCY_DISPLAY_UPDATE" then
+        if event == "PLAYER_MONEY" then B:SaveGold() end
         EachWindow("UpdateFooter")
     elseif event == "BAG_CONTAINER_UPDATE" or event == "PLAYERBANKSLOTS_CHANGED" then
         B:Refresh("all", 0.1)
@@ -592,6 +726,7 @@ function B:OnEnable()
         if B.EditTabs then GUI:SetMoverSettings(key, B.EditTabs(key)) end
     end
     self.atMerchant = G_("MerchantFrame") and MerchantFrame:IsShown() or false
+    self:SaveGold()
     self:HideBlizzardBags()
     self:HideBlizzardBank()
     self:UpdateCharacterHook()

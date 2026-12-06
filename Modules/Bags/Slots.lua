@@ -208,7 +208,7 @@ function S:Update(w, rec, ctx, db)
     if btn.UpgradeIcon then btn.UpgradeIcon:SetShown(db.upgradeArrow and rec.upgrade and not empty or false) end
     btn:UpdateCooldown(tex)
     btn:SetReadable(rec.readable)
-    btn:SetMatchesSearch(not rec.filtered)
+    btn:SetMatchesSearch(not (rec.filtered and B:SearchActive()))
     if btn.UpdateItemContextMatching then btn:UpdateItemContextMatching() end
     -- (the button's own SetAlpha would also reset the icon / border alpha)
     w.holder:SetAlpha((ctx and ctx.dim) and 0.35 or 1)
@@ -248,19 +248,61 @@ function S:Update(w, rec, ctx, db)
         w.bind:Hide()
     end
     if w.freeText then w.freeText:Hide() end
+    if w.freeIcon then w.freeIcon:Hide() end
+    w.freeKind = nil
 end
 
--- "Free Slots" tile in the category view: count of empty slots on top
-function S:SetFreeCount(w, n)
+-- "Free Slots" tile in the category view: count of empty slots, a small
+-- glyph (bag = regular bag slots, flask = reagent bag slots) and a tooltip
+local FREE_TIP = {
+    bags = { "Free bag slots", "Empty slots of your bags (backpack and equipped bags). Drop an item here to put it into the first one." },
+    reagent = { "Free reagent bag slots", "Empty slots of the reagent bag - only reagents fit in. Drop a reagent here to put it into the first one." },
+    bank = { "Free bank slots", "Empty slots of the shown bank tabs. Drop an item here to put it into the first one." },
+}
+S.REAGENT_COLOR = { 0.0, 0.8, 1.0 }
+
+local function FreeTooltip(b)
+    local w = byButton[b]
+    local tip = w and w.freeKind and FREE_TIP[w.freeKind]
+    if not tip then return end
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(tip[1], 1, 1, 1)
+    GameTooltip:AddLine(("%d free"):format(w.freeCount or 0), 0.75, 0.77, 0.8)
+    GameTooltip:AddLine(tip[2], 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+end
+
+function S:SetFreeCount(w, n, kind)
     if not w.freeText then
         w.freeText = w.ov:CreateFontString(nil, "OVERLAY")
         w.freeText:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
-        w.freeText:SetPoint("CENTER")
+        w.freeIcon = w.ov:CreateTexture(nil, "OVERLAY")
+        w.btn:HookScript("OnEnter", FreeTooltip)
     end
+    kind = kind or "bags"
+    w.freeKind, w.freeCount = kind, n or 0
+    local size = w.size or 36
+    w.freeText:ClearAllPoints()
+    w.freeText:SetPoint("CENTER", w.btn, "CENTER", 0, math.floor(size * 0.12))
     B.ApplyFont(w.freeText, B.DB().countFont, "OUTLINE")
-    w.freeText:SetTextColor(T:Color("textDim"))
-    w.freeText:SetText(n and n > 0 and tostring(n) or "")
+    w.freeText:SetText(n and n > 0 and tostring(n) or "0")
+    local icon = w.freeIcon
+    icon:SetTexture(B.Glyph and B.Glyph(kind == "reagent" and "reagent" or "bag") or nil)
+    local is = math.max(8, math.floor(size * 0.32))
+    icon:SetSize(is, is)
+    icon:ClearAllPoints()
+    icon:SetPoint("BOTTOM", w.btn, "BOTTOM", 0, 2)
+    if kind == "reagent" then
+        local c = S.REAGENT_COLOR
+        w.freeText:SetTextColor(c[1], c[2], c[3])
+        icon:SetVertexColor(c[1], c[2], c[3], 0.9)
+    else
+        w.freeText:SetTextColor(T:Color("text"))
+        local r, g, b = T:Color("textDim")
+        icon:SetVertexColor(r, g, b, 0.9)
+    end
     w.freeText:Show()
+    icon:Show()
 end
 
 function S:UpdateLock(w)
@@ -275,7 +317,7 @@ end
 
 function S:UpdateSearch(w)
     local info = C_Container.GetContainerItemInfo(w.bag, w.slot)
-    w.btn:SetMatchesSearch(not (info and info.isFiltered))
+    w.btn:SetMatchesSearch(not (info and info.isFiltered and B:SearchActive()))
     if w.rec then w.rec.filtered = info and info.isFiltered end
 end
 

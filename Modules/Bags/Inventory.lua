@@ -120,7 +120,9 @@ function B:CategorySections(all, opts)
                         end
                     end
                     for _, e in ipairs(tiles) do
-                        e.free = count[(e.rec.bag == REAGENT) and "r" or "n"]
+                        local isR = e.rec.bag == REAGENT
+                        e.free = count[isR and "r" or "n"]
+                        e.freeKind = isR and "reagent" or (opts.bank and "bank" or "bags")
                     end
                     g = tiles
                 end
@@ -167,8 +169,14 @@ function B:CategorySections(all, opts)
     return out
 end
 
-local function FreeText(win)
-    local db = B.DB()
+-- glyph as text markup, tinted (r, g, b 0-1)
+function B.GlyphMarkup(name, size, r, g, b)
+    size = size or 13
+    return ("|T%s:%d:%d:0:0:64:64:0:64:0:64:%d:%d:%d|t"):format(B.Glyph(name), size, size,
+        math.floor((r or 1) * 255), math.floor((g or 1) * 255), math.floor((b or 1) * 255))
+end
+
+local function FreeCounts()
     local free, total, rfree, rtotal = 0, 0, 0, 0
     for _, bag in ipairs(B.INVENTORY) do
         local n = D:NumSlots(bag)
@@ -179,16 +187,37 @@ local function FreeText(win)
             total, free = total + n, free + f
         end
     end
-    local fmt = db.freeFormat
-    local function One(fr, to)
-        if fmt == "used_total" then return ("%d/%d"):format(to - fr, to) end
-        if fmt == "free" then return tostring(fr) end
-        return ("%d/%d"):format(fr, to)
+    return free, total, rfree, rtotal
+end
+
+function B.FreeFormat(fr, to)
+    local fmt = B.DB().freeFormat
+    if fmt == "used_total" then return ("%d/%d"):format(to - fr, to) end
+    if fmt == "free" then return tostring(fr) end
+    return ("%d/%d"):format(fr, to)
+end
+
+local function FreeText()
+    local free, total, rfree, rtotal = FreeCounts()
+    local dr, dg, db_ = T:Color("textDim")
+    local txt = B.GlyphMarkup("bag", 13, dr, dg, db_) .. " " .. B.FreeFormat(free, total)
+    if rtotal > 0 then
+        local c = S.REAGENT_COLOR
+        txt = txt .. "   " .. B.GlyphMarkup("reagent", 13, c[1], c[2], c[3]) .. " |cff00ccff" .. B.FreeFormat(rfree, rtotal) .. "|r"
     end
-    local txt = One(free, total)
-    if rtotal > 0 then txt = txt .. "  |cff00ccff" .. One(rfree, rtotal) .. "|r" end
-    win.freeTip = fmt == "used_total" and "Used / total slots" or "Free / total slots"
     return txt
+end
+
+local function FreeTip(_, tt)
+    local free, total, rfree, rtotal = FreeCounts()
+    local used = B.DB().freeFormat == "used_total"
+    tt:AddLine(used and "Used / total slots" or "Free / total slots", 1, 1, 1)
+    tt:AddDoubleLine(B.GlyphMarkup("bag", 13) .. " Bags", B.FreeFormat(free, total), 0.85, 0.85, 0.85, 1, 1, 1)
+    if rtotal > 0 then
+        local c = S.REAGENT_COLOR
+        tt:AddDoubleLine(B.GlyphMarkup("reagent", 13, c[1], c[2], c[3]) .. " Reagent bag", B.FreeFormat(rfree, rtotal),
+            c[1], c[2], c[3], 1, 1, 1)
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -392,10 +421,11 @@ end
 function B:CreateInventory()
     local win
     win = self:NewWindow({
-        key = "Bags", name = "GravityUIv2Bags", title = BAGSLOTTEXT or "Bags", moverLabel = "Bags",
+        key = "Bags", name = "GravityUIv2Bags", title = "Bags", moverLabel = "Bags",
         mover = { "BOTTOMRIGHT", "BOTTOMRIGHT", -60, 110 },
         settings = function() return B.DB() end,
         freeText = FreeText,
+        freeTip = FreeTip,
         preClick = function(w, mouse)
             if mouse == "RightButton" and B.Bank and B.Bank.RouteDeposit then B.Bank:RouteDeposit(w) end
         end,
@@ -442,11 +472,11 @@ function B:CreateInventory()
     })
 
     -- header buttons (right to left)
-    win:AddHeaderButton(GUI.mediaPath .. "DamageMeter\\gear", "Bag settings", "Opens the Bags page of the GravityUI options.",
+    win:AddHeaderButton("gear", "Bag settings", "Opens the Bags page of the GravityUI options.",
         function()
             if GUI.Options and GUI.Options.Open then GUI.Options:Open("bags") end
         end)
-    win:AddHeaderButton({ atlas = "bags-button-autosort-up" }, BAG_CLEANUP_BAGS or "Clean Up Bags",
+    win:AddHeaderButton("sort", BAG_CLEANUP_BAGS or "Clean Up Bags",
         "Blizzard's clean up (physical sort). The category view always sorts visually on top.",
         function()
             if InCombatLockdown() then return end
@@ -459,7 +489,7 @@ function B:CreateInventory()
             PlaySound(SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 or 73271)
             C_Container.SortBags()
         end)
-    win.viewButton = win:AddHeaderButton(GUI.mediaPath .. "DamageMeter\\menu", "View",
+    win.viewButton = win:AddHeaderButton("view", "View",
         function()
             return ("Current: %s. Click: next view, right-click: previous."):format(VIEW_LABEL[B.DB().view] or "?")
         end,
@@ -472,14 +502,14 @@ function B:CreateInventory()
             B:Set("view", VIEWS[idx], "items")
             GUI:NotifySettingsChanged()
         end)
-    win.barToggle = win:AddHeaderButton(133633, "Bag bar", "Shows the equipped bags: drag bags to equip or swap, hover to see their items.",
+    win.barToggle = win:AddHeaderButton("bag", "Bag bar", "Shows the equipped bags: drag bags to equip or swap, hover to see their items.",
         function()
             local db = B.DB()
             db.showBagBar = not db.showBagBar
             B:Refresh("layout", 0)
             GUI:NotifySettingsChanged()
         end)
-    win.junkButton = win:AddHeaderButton({ atlas = "bags-junkcoin" }, "Mark junk",
+    win.junkButton = win:AddHeaderButton("junk", "Mark junk",
         "Click items to mark or unmark them as junk (account-wide). Grey items can be unmarked. \"Sell junk\" at a merchant sells all of them.",
         function(btn)
             local on = not win.markMode

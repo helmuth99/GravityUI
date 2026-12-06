@@ -100,7 +100,10 @@ function O.General(L)
         "Visual only - items stay where they are. The broom button runs Blizzard's clean up (physical sort).")
     S:Dropdown("Slot counter", FREE_ITEMS, Get(DB, "freeFormat"), Set(DB, "freeFormat", "layout"))
     S:Toggle("Show gold", Get(DB, "showMoney"), Set(DB, "showMoney", "layout"),
-        "Hover the gold for your Warband bank gold.")
+        "Hover the gold for every character's gold (class colors, sorted), the Warband bank and the total.")
+    S:Dropdown("Gold symbol", B.MONEY_SYMBOLS, Get(DB, "moneySymbol"), Set(DB, "moneySymbol", "layout"))
+    S:Toggle("Silver and copper", Get(DB, "moneyCoins"), Set(DB, "moneyCoins", "layout"),
+        "Footer: silver and copper after the gold. The tooltip always shows whole gold.")
     S:Toggle("Show tracked currencies", Get(DB, "showCurrencies"), Set(DB, "showCurrencies", "layout"),
         "The currencies you track in Blizzard's currency tab (\"Show on backpack\").")
     S:Toggle("Show bag bar", Get(DB, "showBagBar"), Set(DB, "showBagBar", "layout"),

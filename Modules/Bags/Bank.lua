@@ -47,7 +47,27 @@ local function LockedReason(kind)
     return ok and v or nil
 end
 
--- purchased tabs of a bank type: { { ID, name, icon, depositFlags } }
+-- purchased tabs of a bank type: { { ID, name, icon, depositFlags, index, label } }
+local QUESTION_ICON = 134400
+-- default tab names the game stores ("<word> <number>", in the language of
+-- the client that bought the tab) -> shown as our own default "Tab <n>"
+local DEFAULT_WORDS = { onglet = true, tab = true, reiter = true, ["pesta\195\177a"] = true, scheda = true, aba = true,
+                        ["\208\178\208\186\208\187\208\176\208\180\208\186\208\176"] = true }
+
+local function TabLabel(tab, index)
+    local name = type(tab.name) == "string" and tab.name or ""
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return ("Tab %d"):format(index) end
+    local word, num = name:match("^(%S+)%s+(%d+)$")
+    if word and DEFAULT_WORDS[word:lower()] then return ("Tab %s"):format(num) end
+    return name
+end
+
+local function HasOwnIcon(tab)
+    local tex = tab.icon
+    return tex ~= nil and tex ~= 0 and tex ~= (rawget(_G, "QUESTION_MARK_ICON") or QUESTION_ICON) and tex ~= QUESTION_ICON
+end
+
 local function Tabs(kind)
     local out = {}
     if C_Bank and C_Bank.FetchPurchasedBankTabData then
@@ -60,9 +80,13 @@ local function Tabs(kind)
     end
     if #out == 0 then
         -- data not there yet: containers that have slots
-        for i, id in ipairs(kind == "account" and B.ACCOUNT_TABS or B.CHAR_TABS) do
-            if D:NumSlots(id) > 0 then out[#out + 1] = { ID = id, name = ("Tab %d"):format(i) } end
+        for _, id in ipairs(kind == "account" and B.ACCOUNT_TABS or B.CHAR_TABS) do
+            if D:NumSlots(id) > 0 then out[#out + 1] = { ID = id } end
         end
+    end
+    for i, t in ipairs(out) do
+        t.index = i
+        t.label = TabLabel(t, i)
     end
     return out
 end
@@ -128,7 +152,7 @@ StaticPopupDialogs["GRAVITYUIV2_BANKTAB_RENAME"] = {
 local function TabMenu(owner, kind, tab)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        root:CreateTitle(tab.name or "")
+        root:CreateTitle(tab.label or tab.name or "")
         root:CreateButton("Rename", function()
             StaticPopup_Show("GRAVITYUIV2_BANKTAB_RENAME", nil, nil, { kind = kind, tab = tab })
         end)
@@ -205,6 +229,7 @@ local function TabButton(win)
         self.tab = tab
         if tab == "all" then
             icon:SetTexture(GUI.Media.tex.white)
+            icon:SetTexCoord(0, 1, 0, 1)
             icon:SetVertexColor(T:Color("panelLight"))
             if not self.allText then
                 self.allText = b:CreateFontString(nil, "OVERLAY")
@@ -215,11 +240,25 @@ local function TabButton(win)
             self.allText:SetText(ALL or "All")
             self.allText:Show()
         else
-            icon:SetVertexColor(1, 1, 1)
-            local tex = tab.icon
-            if not tex or tex == 0 then tex = 133784 end
-            icon:SetTexture(tex)
-            if self.allText then self.allText:Hide() end
+            if HasOwnIcon(tab) then
+                icon:SetTexture(tab.icon)
+                icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                icon:SetVertexColor(1, 1, 1)
+                if self.allText then self.allText:Hide() end
+            else
+                -- no icon picked: bag glyph with the tab number
+                icon:SetTexture(B.Glyph("bag"))
+                icon:SetTexCoord(0.12, 0.88, 0.12, 0.88)
+                icon:SetVertexColor(T:Color("textDim"))
+                if not self.allText then
+                    self.allText = b:CreateFontString(nil, "OVERLAY")
+                    self.allText:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
+                    self.allText:SetPoint("CENTER")
+                end
+                T:ApplyFont(self.allText, 11, "OUTLINE", "text")
+                self.allText:SetText(tostring(tab.index or ""))
+                self.allText:Show()
+            end
         end
         local r, g, bl, a = T:Color("panelLight")
         GUI:SetBackdropColor(b, r, g, bl, a)
@@ -241,22 +280,17 @@ local function TabButton(win)
         if tab == "all" then
             GameTooltip:AddLine(("All tabs (%s)"):format(TYPE_LABEL[win.kind]), 1, 1, 1)
         elseif type(tab) == "table" then
-            GameTooltip:AddLine(tab.name or "", 1, 1, 1)
+            GameTooltip:AddLine(tab.label or tab.name or "", 1, 1, 1)
+            if tab.name and tab.label ~= tab.name and tab.name ~= "" then
+                GameTooltip:AddLine(("Saved name: %s (right-click to rename)"):format(tab.name), 0.6, 0.6, 0.6)
+            end
             local n = D:NumSlots(tab.ID)
             GameTooltip:AddLine(("%d / %d free"):format(D:FreeSlots(tab.ID), n), 0.75, 0.77, 0.8)
             GameTooltip:AddLine("Right-click: rename, deposit types", 0.6, 0.6, 0.6)
-            win.hoverTab = tab.ID
-            for w in pairs(win.placed) do w.holder:SetAlpha(w.bag == tab.ID and 1 or 0.25) end
         end
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function()
-        GameTooltip_Hide()
-        if win.hoverTab then
-            win.hoverTab = nil
-            for w in pairs(win.placed) do w.holder:SetAlpha(1) end
-        end
-    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
     return btn
 end
 
@@ -268,7 +302,7 @@ local function PurchaseButton(win)
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetPoint("CENTER")
     icon:SetSize(14, 14)
-    icon:SetTexture(GUI.mediaPath .. "DamageMeter\\plus")
+    icon:SetTexture(B.Glyph("plus"))
     local hl = b:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
     hl:SetTexture(GUI.Media.tex.white)
@@ -465,10 +499,18 @@ function B:CreateBank()
                 total = total + D:NumSlots(id)
             end
             if total == 0 then return "" end
-            local fmt = B.DB().freeFormat
-            if fmt == "used_total" then return ("%d/%d"):format(total - free, total) end
-            if fmt == "free" then return tostring(free) end
-            return ("%d/%d"):format(free, total)
+            local dr, dg, db_ = T:Color("textDim")
+            return B.GlyphMarkup("bag", 13, dr, dg, db_) .. " " .. B.FreeFormat(free, total)
+        end,
+        freeTip = function(self, tt)
+            tt:AddLine(B.DB().freeFormat == "used_total" and "Used / total slots" or "Free / total slots", 1, 1, 1)
+            for _, t in ipairs(self.tabs or {}) do
+                local shown = false
+                for _, id in ipairs(self.shownTabs or {}) do if id == t.ID then shown = true end end
+                if shown then
+                    tt:AddDoubleLine(t.label or t.name or "", B.FreeFormat(D:FreeSlots(t.ID), D:NumSlots(t.ID)), 0.85, 0.85, 0.85, 1, 1, 1)
+                end
+            end
         end,
         collect = function(self)
             local db = BankDB()
@@ -512,7 +554,7 @@ function B:CreateBank()
             if sel == "all" and #shown > 1 then
                 local sections, byTab = {}, {}
                 for _, t in ipairs(self.tabs) do
-                    local sec = { title = t.name or "", entries = {} }
+                    local sec = { title = t.label or t.name or "", entries = {} }
                     byTab[t.ID] = sec
                     sections[#sections + 1] = sec
                 end
@@ -562,18 +604,18 @@ function B:CreateBank()
     function win:RouteDeposit(w) RouteDeposit(self, w) end
 
     -- header buttons
-    win:AddHeaderButton(GUI.mediaPath .. "DamageMeter\\gear", "Bank settings", "Opens the Bags page (Bank tab) of the GravityUI options.",
+    win:AddHeaderButton("gear", "Bank settings", "Opens the Bags page (Bank tab) of the GravityUI options.",
         function()
             if GUI.Options and GUI.Options.Open then GUI.Options:Open("bags", "bank") end
         end)
-    win:AddHeaderButton({ atlas = "bags-button-autosort-up" }, BAG_CLEANUP_BANK or "Clean Up Bank",
+    win:AddHeaderButton("sort", BAG_CLEANUP_BANK or "Clean Up Bank",
         "Blizzard's clean up of the shown bank (character or Warband).",
         function()
             if InCombatLockdown() or not (C_Container and C_Container.SortBank) then return end
             PlaySound(SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 or 73271)
             pcall(C_Container.SortBank, TYPE_ENUM[win.kind])
         end)
-    win.viewButton = win:AddHeaderButton(GUI.mediaPath .. "DamageMeter\\menu", "Group by category",
+    win.viewButton = win:AddHeaderButton("grid", "Group by category",
         "Click: switch between slot order and categories.",
         function()
             local db = BankDB()
