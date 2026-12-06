@@ -606,11 +606,6 @@ local STEPS = {
     { title = "Profiles and spec profiles",
       text = "Every character uses a profile. Create, copy and switch profiles, let your specializations switch them automatically and share complete profiles or single modules as import strings.",
       buttons = { GoBtn("Profiles", "profiles", "profiles"), GoBtn("Import / Export", "profiles", "sharing") } },
-    { title = "Coming from the previous GravityUI?",
-      text = function() return "Type " .. Cmd(GUI.slash .. " import") .. " to list every module with settings to bring over, then "
-          .. Cmd(GUI.slash .. " import <module>") .. " to import one of them into the active profile. Every import keeps a backup - "
-          .. Cmd(GUI.slash .. " import <module> undo") .. " restores it." end,
-      buttons = { { label = "List importable modules", fn = RunSlash("import") } } },
     { title = "Turn modules on or off",
       text = "Every module has a power switch next to its name in the sidebar (and on its tile in Features). Disabled modules stay completely inactive; some changes ask for a reload.",
       buttons = { GoBtn("Module overview", "info", "features") } },
@@ -636,8 +631,6 @@ local COMMANDS = {
     { SL, "Open or close the options (also /gravityui)" },
     { SL .. " edit", "Toggle Edit Mode (move frames)" },
     { SL .. " kb", "Quick Keybind Mode (also /kb)" },
-    { SL .. " import", "List modules with settings to import" },
-    { SL .. " import <module>", "Import one module (add \"undo\" to revert)" },
     { SL .. " profile <name>", "Switch to another profile" },
     { SL .. " reset movers", "Reset all frame positions of this profile" },
     { SL .. " reset window", "Reset size, position and scale of the options window" },

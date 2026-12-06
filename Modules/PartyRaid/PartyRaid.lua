@@ -642,13 +642,3 @@ function PR:OnCombatEnd()
     for frame in pairs(self.frames) do self:UpdateCombatIcons(frame) end
 end
 
--------------------------------------------------------------------------------
--- Re-apply the old settings of the external suite (slash command, P3)
--------------------------------------------------------------------------------
-function PR:ApplyImported(section)
-    GUI.db.profile[self.key] = section
-    U.MergeDefaults(section, DEFAULTS)
-    self.db = section
-    if self:IsEnabled() then self:OnProfileChanged() else self:OnInitialize() end
-    GUI:NotifySettingsChanged()
-end

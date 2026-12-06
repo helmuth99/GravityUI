@@ -8,7 +8,6 @@
 --   /gui profile <name>  switch profile
 --   /gui debug           toggle debug output
 --   /gui block           list the frames under the mouse (click blockers)
---   /gui import [<module> [v1|eui|all] [undo]]  import one module's old settings
 -- Standalone (registered after login, only where no other addon owns the
 -- command): /rl, /kb, /cdm, /alt, /guic, /gcl, /glog, /gravityreset
 --
@@ -215,7 +214,6 @@ local function Help()
     Line(c .. " edit", "Edit Mode (move frames)")
     Line(c .. " kb", "Quick Keybind Mode")
     Line(c .. " profile <name>", "switch profile")
-    Line(c .. " import", "import one module's settings of GravityUI v1 / EllesmereUI")
     Line(c .. " reset movers", "reset all frame positions")
     Line(c .. " reset window", "reset size, position and scale of the options window")
     Line(c .. " perf", "Performance Monitor")
@@ -273,48 +271,6 @@ local function Main(msg)
     elseif cmd == "migrate" then
         -- hidden (testing): re-open the first-start welcome / import window
         if GUI.Migration then GUI.Migration:ShowWelcome(true) end
-    elseif cmd == "import" then
-        -- import ONE module's settings of GravityUI v1 and / or the external
-        -- suite into the active profile (backup + undo per module):
-        --   /gui import                          list modules with data
-        --   /gui import <module> [v1|eui|all]    (default all)
-        --   /gui import <module> [v1|eui|all] undo
-        local M = GUI.Migration
-        if not (M and M.ImportIntoActive) then return end
-        local words = {}
-        for w in rest:lower():gmatch("%S+") do words[#words + 1] = w end
-        local undo, mode = false, "all"
-        local name = {}
-        for _, w in ipairs(words) do
-            if w == "undo" then undo = true
-            elseif w == "v1" or w == "eui" or w == "all" then mode = w
-            else name[#name + 1] = w end
-        end
-        local key = table.concat(name, " ")
-        if key == "" then
-            local items, missing = M:ImportList()
-            GUI:Print("Usage: |cFF30D1FF" .. GUI.slash .. " import <module> [v1|eui|all] [undo]|r")
-            GUI:Print("Modules with settings to import: " .. (#items > 0 and table.concat(items, ", ") or "none"))
-            for _, m in ipairs(missing) do GUI:Print("|cFF808080" .. m .. "|r") end
-            return
-        end
-        if undo then
-            local ok, text, k = M:UndoImportInto(key)
-            -- backups of the old nameplate-only command
-            local NP = GUI:GetModule("Nameplates")
-            if not ok and k == "nameplates" and NP and NP.UndoImport and GUI.db.global.npBackup then
-                ok, text = NP:UndoImport()
-            end
-            GUI:Print(text)
-            return
-        end
-        local ok, text, unmapped, hints, k = M:ImportIntoActive(key, mode)
-        GUI:Print(text)
-        if ok and type(unmapped) == "table" then
-            for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. tostring(u)) end
-        end
-        for _, h in ipairs(hints or {}) do GUI:Print("|cFFFFAA00" .. h .. "|r") end
-        if ok then GUI:Print("Undo with |cFF30D1FF" .. GUI.slash .. " import " .. tostring(k) .. " undo|r") end
     elseif cmd == "perf" then
         -- Performance Monitor window; start / stop for macros
         local P = GUI.Perf

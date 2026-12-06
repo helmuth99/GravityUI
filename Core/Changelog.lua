@@ -29,7 +29,6 @@ CL.entries = {
             { "new", "Tooltip: anchor modes, target of target, item level, Mythic+ rating, health text and IDs." },
             { "new", "Group Trackers (healer mana, battle res, Bloodlust), Combat Alerts, Sound Alerts, AFK Screen, Mail, Cursor & Crosshair and Frame Mover." },
             { "new", "Own GravityUI role icons (shield, cross, sword) - colorable and used by Unit Frames and Party & Raid." },
-            { "new", "/gui import <module> for every module: bring over the settings of single modules from the previous GravityUI version - every import can be undone." },
             { "improved", "Cooldown Manager keybinds: macros, trinket macros (/use 13) and direct action buttons are resolved reliably." },
             { "improved", "Party & Raid: previews stay attached to the visible frames, with captions and dimmed previews for disabled features." },
             { "improved", "Aura durations use a compact number format (9, 2m) on Nameplates, Unit Frames and Party & Raid." },
