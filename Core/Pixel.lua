@@ -6,6 +6,7 @@
 --   GUI:SetBackdropColor(frame, r, g, b, a)
 --   GUI:SetBorderColor(frame, r, g, b, a)
 --   GUI:Style(frame, "window"|"panel"|"control"|"transparent")  -- theme-bound
+--   GUI:RefreshPixels()                     -- re-layout every border (UI scale changed)
 --
 -- No BackdropTemplate: plain textures stay crisp at any UI scale and never
 -- touch Blizzard backdrop mixins.
@@ -90,6 +91,15 @@ end
 function GUI:SetShadowShown(frame, shown)
     local d = data[frame]
     if d and d.shadow then d.shadow:SetShown(shown) end
+end
+
+-- The size of one physical pixel changed (UI scale / resolution): fixed-size
+-- frames get no OnSizeChanged, so every border is laid out again here.
+function GUI:RefreshPixels()
+    for frame, d in pairs(data) do
+        if (d.borderSize or 1) > 0 then LayoutBorder(frame, d) end
+    end
+    self:Fire("PIXEL_SCALE_CHANGED")
 end
 
 -- Border thickness in physical pixels (0 hides the border)

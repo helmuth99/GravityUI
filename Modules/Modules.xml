@@ -35,4 +35,6 @@
     <Script file="CooldownManager\ResourceTotems.lua"/>
     <Script file="CooldownManager\ResourceOptions.lua"/>
     <Script file="CooldownManager\Options.lua"/>
+    <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
+    <Script file="Auras\Auras.lua"/>
 </Ui>

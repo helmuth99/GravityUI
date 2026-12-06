@@ -32,6 +32,10 @@ Core\Pixel.lua
 Core\Modules.lua
 Core\Serialize.lua
 Core\Mover.lua
+Core\CVars.lua
+Core\Scale.lua
+Core\Performance.lua
+Core\Combat.lua
 
 # Widgets
 Widgets\Base.lua
@@ -41,6 +45,10 @@ Widgets\Window.lua
 
 # Options
 Options\Options.lua
+Options\Pages\Scale.lua
+Options\Pages\Performance.lua
+Options\Pages\Combat.lua
+Options\Pages\Auras.lua
 Options\Pages\General.lua
 Options\Pages\Profiles.lua
 

@@ -945,6 +945,19 @@ GUI:RegisterEvent("PLAYER_ENTERING_WORLD", moverOrder, function()
 end)
 
 GUI:On("PROFILE_CHANGED", movers, function() GUI:ApplyAllMovers() end)
+
+-- UI scale / resolution changed: saved offsets were on the old pixel grid.
+-- Re-snap them to the new one (moves by less than one pixel) and re-apply.
+GUI:On("PIXEL_SCALE_CHANGED", movers, function()
+    if not GUI.db then return end
+    local stored = GUI.db.profile.movers
+    for _, m in ipairs(moverOrder) do
+        local pos = stored[m.key]
+        if pos and pos.point then SetPos(m, pos) end
+        ApplyPosition(m)
+    end
+    if panel and panel:IsShown() then panel:Refresh() end
+end)
 GUI:On("THEME_CHANGED", movers, function()
     for _, m in ipairs(moverOrder) do
         if m.overlay then UpdateOverlayColors(m) end

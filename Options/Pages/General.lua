@@ -204,12 +204,25 @@ local function BuildTheme(content, width)
     return L
 end
 
-GUI.Options:RegisterPage({
-    key = "general", label = "Global Settings", order = 1, quick = true,
-    desc = "Theme, colors and fonts shared by every GravityUI module.",
-    keywords = "theme accent color font texture shadow class power resource reaction runes combo",
-    tabs = {
+-- Further tabs live in their own files (loaded before this one):
+-- Options\Pages\Scale.lua, Performance.lua, Combat.lua, Auras.lua
+local function GlobalTabs()
+    local tabs = {
         { key = "theme",  label = "Theme",  build = BuildTheme },
         { key = "colors", label = "Colors", build = BuildColors },
-    },
+    }
+    local extra = GUI.GlobalTabs or {}
+    for _, key in ipairs({ "scale", "performance", "combat", "auras" }) do
+        if extra[key] then tabs[#tabs + 1] = extra[key] end
+    end
+    return tabs
+end
+
+GUI.Options:RegisterPage({
+    key = "general", label = "Global Settings", order = 1, quick = true,
+    desc = "Theme, colors, UI scale, performance, combat and buff settings shared by every GravityUI module.",
+    keywords = "theme accent color font texture shadow class power resource reaction runes combo "
+        .. "scale ui scale pixel perfect resolution fps performance graphics shadow cvar preset "
+        .. "combat text spell queue lag tolerance buffs debuffs auras",
+    tabs = GlobalTabs(),
 })
