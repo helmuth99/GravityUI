@@ -301,6 +301,7 @@ local function UpdateOverflow()
         overflowFace:EnableMouse(false)
         GUI:CreateBackdrop(overflowFace)
         overflowFace.text = overflowFace:CreateFontString(nil, "OVERLAY")
+        overflowFace.text:SetFontObject(GameFontNormalSmall)   -- a font before any SetText
         overflowFace.text:SetPoint("CENTER", 0, -2)
         overflowFace.text:SetText(">>")
     end
