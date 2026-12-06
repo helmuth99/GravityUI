@@ -1104,6 +1104,17 @@ local function SkinToken(skin)
     end
 end
 
+-- row stylers shared with Skins\CharacterForever.lua (WoW Forever path); they
+-- read the settings of the registered skin (SKIN) like the retail path does
+US.CharShared = {
+    HeaderColor = HeaderColor,
+    StyleStatElement = StyleStatElement,
+    StyleGearRow = StyleGearRow,
+    StyleTitleRow = StyleTitleRow,
+    StyleHeaderRow = StyleHeaderRow,
+    FadeGlobals = FadeGlobals,
+}
+
 -------------------------------------------------------------------------------
 -- Wide layout (Skins\CharacterLayout.lua): slot lanes with room for the
 -- overlay texts, model in its own lane, stats column with own rows and stat
@@ -1273,13 +1284,21 @@ end
 -------------------------------------------------------------------------------
 local tokenOwner = {}
 
+-- WoW Forever: own path in Skins\CharacterForever.lua (US.CharacterForever);
+-- none of the retail functions below (wide layout, overlays, gems, Mythic+,
+-- stats panel) run there
+local FOREVER = GUI.isForever and true or false
+local function ForeverPath() return FOREVER and US.CharacterForever or nil end
+
 SKIN = US:RegisterSkin({
     key = "character", label = "Character Sheet", order = 20,
-    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
-    desc = "Character window, item slot overlays (item level, enchants, gems), stats, reputation and currency.",
+    clients = { retail = true, forever = true },
+    desc = FOREVER and "Character window: flat window, item slots, stats pane, side tabs, reputation, skills and currency."
+        or "Character window, item slot overlays (item level, enchants, gems), stats, reputation and currency.",
     group = "windows",
     default = "gravity",
-    v1 = "uiimprovements.character.enabled", v1Default = true,
+    -- v1 has no character skin on WoW Forever
+    v1 = (not FOREVER) and "uiimprovements.character.enabled" or nil, v1Default = true,
     defaults = {
         panelScale = 1,
         showItemName = true, showItemLevel = true, showEnchants = true, showGems = true,
@@ -1301,13 +1320,29 @@ SKIN = US:RegisterSkin({
         gemClick = true,                        -- click a gem / socket icon: socket window
         rightClickSockets = true,               -- right click a socketed item: socket window
     },
-    note = "Wide layout: the paper doll gets lanes for the slot texts and the model, the stats column own rows "
+    note = FOREVER and ("WoW Forever: flat window, item slots with quality borders, stats pane, sidebar and side "
+        .. "tabs. Slot overlays, the wide layout and the Mythic+ rating are retail only. Reputation and skill bars, "
+        .. "the PvP page and the gear set icon picker keep Blizzard's look. Stays off while EllesmereUI Blizzard "
+        .. "Skins styles the character sheet.")
+        or ("Wide layout: the paper doll gets lanes for the slot texts and the model, the stats column own rows "
         .. "with bars (values and tooltips from Blizzard). The window itself keeps Blizzard's size for the panel "
         .. "manager, the styled area extends to the right - a panel opened next to it can overlap the stats column. "
         .. "Stat format changes show on the next stats update. The gear set icon picker and the currency transfer "
-        .. "log keep Blizzard's look.",
+        .. "log keep Blizzard's look."),
+
+    -- WoW Forever: EllesmereUI Blizzard Skins styles the sheet there -> stay off
+    Wanted = function(self)
+        local F = ForeverPath()
+        if F and F.Blocked() then return false end
+        return US.SkinMethods.Wanted(self)
+    end,
 
     setup = function(skin)
+        if FOREVER then
+            local F = ForeverPath()
+            if F then F.Setup(skin) end
+            return
+        end
         for _, s in ipairs(SO.SLOTS) do
             local btn = _G["Character" .. s[1] .. "Slot"]
             if Usable(btn) then slotOf[btn] = { id = s[2], side = s[3] } end
@@ -1343,6 +1378,12 @@ SKIN = US:RegisterSkin({
     apply = function(skin)
         if not Usable(_G.CharacterFrame) then return end
         local db = skin:DB()
+        if FOREVER then
+            local F = ForeverPath()
+            if F then F.Apply(skin) end
+            ApplyScale(skin, _G.CharacterFrame, db.panelScale)
+            return
+        end
         if US.CharLayout and not LAY then LAY = US.CharLayout.New(_G.CharacterFrame) end
         BuildCfg()
         SkinWindow(skin)
@@ -1357,6 +1398,12 @@ SKIN = US:RegisterSkin({
     end,
 
     restore = function(skin)
+        if FOREVER then
+            local F = ForeverPath()
+            if F then F.Restore(skin) end
+            RestoreScale(skin, _G.CharacterFrame)
+            return
+        end
         SO.HideAll("character")
         if LAY then
             LAY:RestoreAll()
@@ -1369,6 +1416,9 @@ SKIN = US:RegisterSkin({
     end,
 
     options = function(L, ref, H)
+        local F = ForeverPath()
+        if F then return F.Options(L, ref, H) end
+        if FOREVER then return end
         local S = L:Section("Character Sheet")
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),

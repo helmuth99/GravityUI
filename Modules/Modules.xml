@@ -230,6 +230,7 @@
     <Script file="UIStyling\Skins\Mail.lua"/>
     <Script file="UIStyling\Skins\CharacterLayout.lua"/>
     <Script file="UIStyling\Skins\Character.lua"/>
+    <Script file="UIStyling\Skins\CharacterForever.lua"/>
     <Script file="UIStyling\Skins\Inspect.lua"/>
     <Script file="UIStyling\Skins\Merchant.lua"/>
     <Script file="UIStyling\Skins\Trade.lua"/>
