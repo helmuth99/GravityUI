@@ -1301,8 +1301,10 @@ function Win:ColsRender()
         h.icon:SetTexture(ClassIcon(c))
         h.icon:SetDesaturated(c.hidden and true or false)
         h.fs:SetText(Cols.NameText(c))
-        local il = c.ilvl and ("%.1f"):format(c.ilvl.equipped or 0) or "-"
-        h.sub:SetText(il .. "  ·  " .. (c.realm or ""))
+        -- name on top, specialization below (item level / realm have own rows)
+        local spec = type(c.spec) == "table" and c.spec or nil
+        h.sub:SetText(spec and spec.name or "")
+        if spec and spec.icon then h.icon:SetTexture(spec.icon) end
         h:SetAlpha(c.hidden and 0.55 or 1)
         self:PaintHead(h)
         local bg = self.colbgs[j]

@@ -569,7 +569,7 @@ local STATIC = {
           end,
           headerTip = Tip("Keystone in the bags (resets with the weekly reset).") },
         { key = "gold", label = "Gold", width = 76, align = "RIGHT",
-          text = function(c) return c.money and Hex(GOLD, AM.Money(c.money, true)) or DASH end,
+          text = function(c) return c.money and Hex(GOLD, AM.Money(c.money)) or DASH end,
           sort = function(c) return c.money end,
           tip = function(c, ctx, tt)
               tt:AddLine(AM.ClassName(c) .. Hex(DIM, " - Gold"))
