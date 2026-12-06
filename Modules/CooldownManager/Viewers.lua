@@ -376,19 +376,115 @@ function CDM:InstallAlertHooks()
 end
 
 -------------------------------------------------------------------------------
--- Blizzard settings panel (plain Show / Hide only - its setters taint)
+-- Opening Blizzard's Cooldown Manager settings without taint
+--   Show() from addon code would run Blizzard's OnShow tainted (it creates the
+--   layout restore point there - a later "Revert" would carry the taint into
+--   the layout). Instead one shared SecureActionButton runs Blizzard's own
+--   slash command (SLASH_COOLDOWNMANAGER1) as a macro: the hardware click
+--   executes Blizzard's handler securely. The secure button is laid over the
+--   visible options button while the mouse is on it (out of combat only, no
+--   anchoring to our frames, so nothing of ours becomes protected).
+--   CDM:AttachSettingsOpener(button[, tip])   used by every such button
+--   CDM:ToggleBlizzardSettings()              fallback click (combat / no command): hint only
 -------------------------------------------------------------------------------
+local opener
+
+local function SettingsSlash()
+    local c = rawget(_G, "SLASH_COOLDOWNMANAGER1")
+    if type(c) == "string" and not issecretvalue(c) and c:sub(1, 1) == "/" then return c end
+    return nil
+end
+CDM.SettingsSlash = SettingsSlash
+
+local function ParkOpener()
+    if not opener or InCombatLockdown() then return end
+    local t = opener.target
+    opener.target = nil
+    opener:Hide()
+    opener:ClearAllPoints()
+    if t and not t.isDisabled then GUI:SetBorderColor(t, GUI.Theme:Color("border")) end
+end
+
+local function Opener()
+    if opener then return opener end
+    if InCombatLockdown() then return nil end
+    local b = CreateFrame("Button", "GravityUIv2_CDMSettingsOpener", UIParent, "SecureActionButtonTemplate")
+    b:SetFrameStrata("TOOLTIP")
+    b:SetFrameLevel(100)
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "macro")
+    b:Hide()
+    b:SetScript("OnEnter", function(self)
+        local t = self.target
+        if not t then return end
+        GUI:SetBorderColor(t, GUI.Theme:Accent())
+        if self.tip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(self.title or "Blizzard settings", 1, 1, 1)
+            GameTooltip:AddLine(self.tip, 0.75, 0.77, 0.8, true)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function()
+        GameTooltip_Hide()
+        ParkOpener()
+    end)
+    b:SetScript("PostClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        C_Timer.After(0.1, ParkOpener)
+    end)
+    -- a protected frame can only be hidden before the lockdown starts
+    GUI:RegisterEvent("PLAYER_REGEN_DISABLED", b, function() ParkOpener() end)
+    opener = b
+    return b
+end
+
+-- lay the secure button over `target` (absolute screen position, no anchor to it)
+local function PlaceOpener(target)
+    if InCombatLockdown() or target.isDisabled or not target:IsVisible() then return end
+    local cmd = SettingsSlash()
+    if not cmd then return end
+    local b = Opener()
+    if not b then return end
+    local l, bt, w, h = target:GetRect()
+    if not l then return end
+    local s = target:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    b:SetAttribute("macrotext", cmd)
+    b:ClearAllPoints()
+    b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * s, bt * s)
+    b:SetSize(w * s, h * s)
+    b.target = target
+    b.tip = U.FrameData(target).cdmOpenerTip
+    b.title = target.text and target.text:GetText() or nil
+    b:Show()
+end
+
+function CDM:AttachSettingsOpener(target, tip)
+    if not target then return target end
+    local fd = U.FrameData(target)
+    fd.cdmOpenerTip = tip
+    if fd.cdmOpener then return target end
+    fd.cdmOpener = true
+    target:HookScript("OnEnter", PlaceOpener)
+    target:HookScript("OnHide", function(self)
+        if opener and opener.target == self then ParkOpener() end
+    end)
+    return target
+end
+
+-- normal click on the visible button: only reached when the secure overlay is
+-- not up (combat, command unavailable). Never Show() the panel from here.
 function CDM:ToggleBlizzardSettings()
-    local s = _G.CooldownViewerSettings
-    if not s then
-        self:Print("Blizzard's Cooldown Manager settings are not available.")
-        return
-    end
     if InCombatLockdown() then
-        self:Print("Not available in combat.")
+        self:Print("Blizzard's Cooldown Manager settings can't be opened from GravityUI in combat.")
         return
     end
-    if s:IsShown() then s:Hide() else s:Show() end
+    local cmd = SettingsSlash()
+    if cmd then
+        self:Print(("Type %s in chat to open Blizzard's Cooldown Manager settings."):format(cmd))
+    else
+        self:Print("Open Blizzard's Cooldown Manager settings with its key binding (Key Bindings > Interface) or from Edit Mode.")
+    end
 end
 
 -------------------------------------------------------------------------------

@@ -62,7 +62,14 @@ local function Build(content, width)
     S:Dropdown("Sound channel", CHANNEL_ITEMS, function() return SA:Channel() end,
         function(v) DB().channel = v end,
         "Volume channel the GravityUI sounds play on (Blizzard's own alert sounds keep theirs).")
-    local open = S:Button(nil, "Open Cooldown Manager settings", function() SA:OpenBlizzardSettings() end, nil, OpenTip())
+    -- opened through the Cooldown Manager's secure opener (Blizzard's own slash
+    -- command run by a SecureActionButton): Show() from addon code would taint
+    -- Blizzard's settings window and its restore point
+    local CDM = GUI:GetModule("CooldownManager")
+    local open = S:Button(nil, "Open Cooldown Manager settings", function()
+        if CDM and CDM.ToggleBlizzardSettings then CDM:ToggleBlizzardSettings() end
+    end, nil, OpenTip())
+    if CDM and CDM.AttachSettingsOpener then CDM:AttachSettingsOpener(open, OpenTip()) end
     function open:Refresh() W:SetEnabled(self, SA:CanOpenBlizzardSettings()) end
     open:Refresh()
 

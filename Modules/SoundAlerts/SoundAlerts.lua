@@ -506,17 +506,16 @@ function SA:SlashCommand()
     return type(cmd) == "string" and cmd or nil
 end
 
+-- Never Show() Blizzard's settings from addon code (taints its OnShow /
+-- restore point); the options button opens them through the Cooldown
+-- Manager's secure macro overlay, this is only the fallback hint.
 function SA:OpenBlizzardSettings()
-    local s = self:BlizzardSettings()
-    if not s then
-        self:Print("Blizzard's Cooldown Manager settings are not available.")
-        return
+    local CDM = GUI:GetModule("CooldownManager")
+    if CDM and CDM.ToggleBlizzardSettings then
+        CDM:ToggleBlizzardSettings()
+    elseif SLASH_COOLDOWNMANAGER1 then
+        self:Print("Type " .. SLASH_COOLDOWNMANAGER1 .. " to open Blizzard's Cooldown Manager settings.")
     end
-    if InCombatLockdown() then
-        self:Print("Not available in combat.")
-        return
-    end
-    if not s:IsShown() then s:Show() end
 end
 
 -------------------------------------------------------------------------------

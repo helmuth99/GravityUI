@@ -92,6 +92,13 @@ local function AddRefresh(L, fn)
     end
 end
 
+-- the visible button; a secure overlay opens Blizzard's settings taint-free (see Viewers.lua)
+local function BlizzButton(S, tip)
+    local b = S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil, tip)
+    CDM:AttachSettingsOpener(b, tip)
+    return b
+end
+
 local function Confirm(text, fn)
     StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
 end
@@ -158,8 +165,7 @@ function B.Bar(L, key, _, _, inHeader)
                     function() CDM:SyncBarNow(key, true) end)
             end
         end, nil, "Imports Blizzard's current list for this group: adds missing spells, drops spells Blizzard no longer tracks (items, racial and your own spells stay) and adopts Blizzard's order.")
-        S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
-            "Blizzard's Cooldown Manager decides which spells are tracked. Spells you add or move here are routed on top of that.")
+        BlizzButton(S, "Blizzard's Cooldown Manager decides which spells are tracked. Spells you add or move here are routed on top of that.")
     end
 
     S = L:Section("Icons (this specialization)")
@@ -382,8 +388,7 @@ local function BuildGeneral(content, width)
 
     local S = L:Section("Tools")
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary", "Move and size every group.")
-    S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
-        "Blizzard's Cooldown Settings choose which spells, auras and timer bars are tracked.")
+    BlizzButton(S, "Blizzard's Cooldown Settings choose which spells, auras and timer bars are tracked.")
     S:Button(nil, "Check Edit Mode layout", function() CDM:CheckEditModeLayout(true) end, nil,
         "Blizzard's cooldown viewers must stay visible (\"Always\") in your Edit Mode layout.")
     S:Toggle("Check the layout at login", Get(g, "editModeCheck"), Set(g, "editModeCheck"))
@@ -721,8 +726,7 @@ function B_TB.General(L)
         ref().enabled = v
         if v then CDM:RefreshTracking() else GUI:RequestReload() end
     end, "Off: Blizzard shows its own tracked bars again (reload).")
-    S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
-        "Choose the spells under \"Tracked Bars\" in Blizzard's Cooldown Settings.")
+    BlizzButton(S, "Choose the spells under \"Tracked Bars\" in Blizzard's Cooldown Settings.")
     L:Text("Aura timers mirror Blizzard's \"Tracked Bars\" (Cooldown Settings) live, in Blizzard's order: add, remove or reorder spells there. "
         .. "GravityUI draws its own timer bars and copies Blizzard's values, so everything keeps working in combat.")
 end
