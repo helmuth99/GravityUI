@@ -689,7 +689,9 @@ local function HideLater(delay)
     if not delay or delay <= 0 then return end
     RS.hideTimer = C_Timer.NewTimer(delay, function()
         RS.hideTimer = nil
-        if not GUI:IsUnlocked() then BR:HideRaidStatus() end
+        -- still in Edit Mode: try again shortly (closing then is our job)
+        if GUI:IsUnlocked() then HideLater(2) return end
+        BR:HideRaidStatus()
     end)
 end
 
@@ -872,6 +874,12 @@ function BR:ApplyRaidStatus()
         RS.frame:Show()
         self:RenderRaidStatus()
     elseif not GUI:IsUnlocked() and RS.frame:IsShown() then
+        -- stale states must not keep the window: a ready check whose time ran
+        -- out (missed READY_CHECK_FINISHED) and a test without its timer
+        if RS.rcActive and not (RS.rcEnd and GetTime() < RS.rcEnd + 2) then
+            RS.rcActive, RS.rcDone = false, true
+        end
+        if RS.test and not RS.hideTimer then RS.test = false end
         -- leaving Edit Mode: the window only stays for a running ready check,
         -- test mode or when it was opened by hand before entering Edit Mode
         if not RS.rcActive and not RS.test and not RS.manualShown and not RS.hideTimer then
