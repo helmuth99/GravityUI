@@ -130,6 +130,8 @@ local function BarDefaults(o)
         macro         = Text(9, "BOTTOM", 0, 3, { 0.75, 0.75, 0.75 }),
         count         = Text(11, "BOTTOMRIGHT", -2, 3, { 1, 1, 1 }),
         cooldown      = { text = true, size = 14, x = 0, y = 0, color = { 1, 1, 1 }, fit = true,
+                          fitScale = 0.34,     -- number size relative to the button when fit is on
+                          abbrev = true,       -- "2m" instead of "1:44" above one minute
                           swipeAlpha = 0.75, edge = true, font = "", outline = "global" },
     }
     t.hotkey.hideEmpty = false

@@ -557,9 +557,14 @@ function AB:ApplyCooldownFont(btn)
     self:FD(btn).cdFontPending = nil
     local size = c.size or 14
     if c.fit then
+        -- scales with the button: ~1/3 of its height keeps "1:44" inside
         local w, h = btn:GetSize()
         local dim = math.min(w or 36, h or 36)
-        size = math.min(size, math.max(6, math.floor(dim * 0.42)))
+        size = math.max(6, math.floor(dim * (c.fitScale or 0.34) + 0.5))
+    end
+    -- above one minute show "2m" instead of "1:44" (client side formatting)
+    if cd.SetCountdownAbbrevThreshold then
+        pcall(cd.SetCountdownAbbrevThreshold, cd, (c.abbrev ~= false) and 60 or 86400)
     end
     self:ApplyFont(fs, size, c)
     fs:ClearAllPoints()

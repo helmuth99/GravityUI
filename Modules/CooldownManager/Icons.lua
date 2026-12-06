@@ -192,6 +192,22 @@ local function CountdownFS(cd)
     return nil
 end
 
+-- Countdown numbers: size follows the icon (fit) or is fixed; "2m" above 1 min
+local function StyleCountdownText(fs, cd, bar, scale)
+    if not fs then return end
+    local cfg = bar.cooldownText
+    local size = cfg.size
+    if cfg.fit ~= false and bar.iconSize then
+        size = math.max(6, math.floor(bar.iconSize * (cfg.fitScale or 0.34) + 0.5))
+    end
+    CDM:ApplyFont(fs, cfg, size, scale)
+    fs:ClearAllPoints()
+    fs:SetPoint(cfg.point or "CENTER", cd, cfg.point or "CENTER", (cfg.x or 0) / scale, (cfg.y or 0) / scale)
+    if cd and cd.SetCountdownAbbrevThreshold then
+        pcall(cd.SetCountdownAbbrevThreshold, cd, (cfg.abbrev ~= false) and 60 or 86400)
+    end
+end
+
 -- style the countdown numbers once the client created their font string
 function CDM:StyleCountdown(f)
     local d = self:PeekFD(f)
@@ -200,7 +216,7 @@ function CDM:StyleCountdown(f)
     local fs = CountdownFS(d.cd)
     if not fs then return end
     d.cdFontPending = nil
-    StyleText(fs, d.cd, bar.cooldownText, d.scale or 1)
+    StyleCountdownText(fs, d.cd, bar, d.scale or 1)
 end
 
 -------------------------------------------------------------------------------
@@ -245,7 +261,7 @@ function CDM:SkinIcon(f, key)
             local fs = CountdownFS(d.cd)
             if fs then
                 d.cdFontPending = nil
-                StyleText(fs, d.cd, bar.cooldownText, scale)
+                StyleCountdownText(fs, d.cd, bar, scale)
             end
         end
         if bar.keybind.show then d.keyText:SetText(self:KeyForFrame(d) or "") end
@@ -286,7 +302,7 @@ function CDM:SkinIcon(f, key)
         local fs = CountdownFS(cd)
         -- the countdown font string appears with the first cooldown: retry later
         d.cdFontPending = not fs or nil
-        if fs then StyleText(fs, cd, bar.cooldownText, scale) end
+        if fs then StyleCountdownText(fs, cd, bar, scale) end
     end
 
     -- stack / charge counts (Blizzard owns visibility; we only use alpha)

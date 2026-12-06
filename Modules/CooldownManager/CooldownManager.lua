@@ -63,6 +63,13 @@ local function Text(size, point, x, y, show)
              color = { 1, 1, 1 }, font = "", outline = "global" }
 end
 
+-- cooldown numbers scale with the icon by default and use "2m" above 1 min
+local function CooldownTextDefaults()
+    local t = Text(14, "CENTER", 0, 0)
+    t.fit, t.fitScale, t.abbrev = true, 0.34, true
+    return t
+end
+
 local function BarDefaults(barType)
     local size = (barType == "cooldowns" and 42) or (barType == "utility" and 36) or 32
     return {
@@ -88,7 +95,7 @@ local function BarDefaults(barType)
         procGlow      = true,
         pandemic      = "blizzard",         -- blizzard | hide (buff icons)
         -- texts
-        cooldownText  = Text(14, "CENTER", 0, 0),
+        cooldownText  = CooldownTextDefaults(),
         countText     = Text(11, "BOTTOMRIGHT", -1, 2),
         keybind       = Text(10, "TOPLEFT", 2, -2, false),
         -- visibility

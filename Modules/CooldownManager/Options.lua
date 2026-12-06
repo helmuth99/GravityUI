@@ -112,6 +112,7 @@ local function TextSection(L, title, ref, after, withShow)
     S:Skip()
     S:Slider("Offset X", -40, 40, 1, Get(ref, "x"), Set(ref, "x", after))
     S:Slider("Offset Y", -40, 40, 1, Get(ref, "y"), Set(ref, "y", after))
+    return S
 end
 
 -------------------------------------------------------------------------------
@@ -268,7 +269,16 @@ end
 
 function B.Text(L, key)
     local R = RS(key)
-    TextSection(L, "Cooldown Numbers", BarRef(key, "cooldownText"), R)
+    local ct = BarRef(key, "cooldownText")
+    local S = TextSection(L, "Cooldown Numbers", ct, R)
+    if S then
+        S:Toggle("Scale with icon size", Get(ct, "fit"), Set(ct, "fit", R),
+            "Number size follows the icon size (see \"Size relative to icon\"). Off = fixed \"Font size\".")
+        S:Slider("Size relative to icon", 0.2, 0.6, 0.01, Get(ct, "fitScale"), Set(ct, "fitScale", R),
+            "Used while \"Scale with icon size\" is on. 0.34 = about a third of the icon height.")
+        S:Toggle("Short format above 1 minute", Get(ct, "abbrev"), Set(ct, "abbrev", R),
+            "Shows \"2m\" instead of \"1:44\" while more than a minute is left.")
+    end
     TextSection(L, "Stacks / Charges", BarRef(key, "countText"), R)
     TextSection(L, "Keybind", BarRef(key, "keybind"), R)
     L:Text("Keybinds are read from your action bars (GravityUI action bars when enabled).")

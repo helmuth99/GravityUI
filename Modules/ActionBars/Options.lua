@@ -197,8 +197,13 @@ function B.Style(L, key)
 
     S = L:Section("Cooldown")
     S:Toggle("Cooldown numbers", Get(cd, "text"), Set(cd, "text", RS))
-    S:Toggle("Shrink numbers to fit", Get(cd, "fit"), Set(cd, "fit", RS), "Caps the number size on small buttons.")
-    S:Slider("Number size", 6, 32, 1, Get(cd, "size"), Set(cd, "size", RS))
+    S:Toggle("Scale with button size", Get(cd, "fit"), Set(cd, "fit", RS),
+        "Number size follows the button size (see \"Size relative to button\"). Off = fixed \"Number size\".")
+    S:Slider("Size relative to button", 0.2, 0.6, 0.01, Get(cd, "fitScale"), Set(cd, "fitScale", RS),
+        "Used while \"Scale with button size\" is on. 0.34 = about a third of the button height.")
+    S:Slider("Number size", 6, 32, 1, Get(cd, "size"), Set(cd, "size", RS), "Used while \"Scale with button size\" is off.")
+    S:Toggle("Short format above 1 minute", Get(cd, "abbrev"), Set(cd, "abbrev", RS),
+        "Shows \"2m\" instead of \"1:44\" while more than a minute is left.")
     S:Color("Number color", CGet(cd, "color"), CSet(cd, "color", RS))
     S:Slider("Number offset X", -20, 20, 1, Get(cd, "x"), Set(cd, "x", RS))
     S:Slider("Number offset Y", -20, 20, 1, Get(cd, "y"), Set(cd, "y", RS))
