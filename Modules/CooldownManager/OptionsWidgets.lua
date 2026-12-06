@@ -173,7 +173,7 @@ function CDM:CreateIconStrip(parent, width, key)
     end
 
     local moveTo = W:Dropdown(strip, nil, 150, function()
-        local out = { { value = "", text = "Move to bar..." } }
+        local out = { { value = "", text = "Move to group..." } }
         local it = Selected()
         if it then
             for _, k in ipairs(CDM:BarKeys()) do
@@ -532,7 +532,7 @@ local function OnBar(key, id)
 end
 
 local function BuildPicker()
-    local f = W:Window("GravityUIv2_CDMPicker", 480, 560, "Add to bar")
+    local f = W:Window("GravityUIv2_CDMPicker", 480, 560, "Add to group")
     f:SetFrameStrata("DIALOG")
     local y = -56
     local function Row(h) local r = y; y = y - h; return r end

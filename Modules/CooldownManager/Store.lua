@@ -322,7 +322,7 @@ function CDM:CreateBar(barType, name)
     if not self.FAMILY[barType] then barType = "cooldowns" end
     local db = self.db
     if #db.customOrder >= self.MAX_CUSTOM_BARS then
-        self:Print(("You can create up to %d custom bars."):format(self.MAX_CUSTOM_BARS))
+        self:Print(("You can create up to %d own groups."):format(self.MAX_CUSTOM_BARS))
         return nil
     end
     local key
@@ -333,7 +333,7 @@ function CDM:CreateBar(barType, name)
     local d = self.BarDefaults(barType)
     d.type = barType
     name = name and U.Trim(name) or ""
-    d.name = (name ~= "") and name or (self.TYPE_LABEL[barType] .. " " .. (#db.customOrder + 1))
+    d.name = (name ~= "") and name or ("Group " .. (#db.customOrder + 1))
     db.bars[key] = d
     db.customOrder[#db.customOrder + 1] = key
     if self.isSetup then
@@ -362,7 +362,7 @@ function CDM:DeleteBar(key)
     if self.ReleaseBar then self:ReleaseBar(key) end
     if self.SyncMovers then self:SyncMovers() end
     self:Changed()
-    if self.RefreshOptionsBars then self:RefreshOptionsBars("cooldowns") end
+    if self.RefreshOptionsBars then self:RefreshOptionsBars() end
 end
 
 function CDM:RenameBar(key, name)
@@ -371,7 +371,7 @@ function CDM:RenameBar(key, name)
     name = name and U.Trim(name) or ""
     if name == "" then return end
     d.name = name
-    if GUI.SetMoverLabel then GUI:SetMoverLabel(self:MoverKey(key), "CDM: " .. name) end
+    if GUI.SetMoverLabel then GUI:SetMoverLabel(self:MoverKey(key), "Cooldowns: " .. name) end
     if self.RefreshOptionsBars then self:RefreshOptionsBars(key) end
 end
 
@@ -578,7 +578,7 @@ function CDM:SyncBarNow(key, force)
     local out, changed, n = self:BlizzardEntries(key)
     if n == 0 then
         -- an empty read is never evidence for removals
-        self:Print("Blizzard's list for this bar could not be read (or is empty) - nothing changed.")
+        self:Print("Blizzard's list for this group could not be read (or is empty) - nothing changed.")
         self:Changed()
         return
     end

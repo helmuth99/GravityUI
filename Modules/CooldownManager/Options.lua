@@ -1,9 +1,11 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Cooldown Manager options
--- Section builders (B.*) are shared by the options window (one sub-tab per
--- bar, incl. custom bars) and the Edit Mode panel (tabs per bar mover), so
--- both always edit the same values. Getters resolve the bar table lazily:
--- cached Edit Mode pages keep working after profile switches / deletions.
+-- Tabs: Overview | Icon Groups (card overview + drill-down per group) |
+-- Aura Timers | Action Highlights | <extra tabs, e.g. Resources> | Helpers.
+-- Section builders (B.*) are shared by the options window (group pages) and
+-- the Edit Mode panel (tabs per group mover), so both always edit the same
+-- values. Getters resolve the group table lazily: cached Edit Mode pages
+-- keep working after profile switches / deletions.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local CDM = GUI:GetModule("CooldownManager")
@@ -102,7 +104,7 @@ local function TextSection(L, title, ref, after, withShow)
         S:Skip()
     end
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", after),
-        "\"Global font\" uses the Cooldown Manager font from the General tab.")
+        "\"Global font\" uses the Cooldown Manager font from the Overview tab.")
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", after))
     S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", after))
     S:Color("Color", CGet(ref, "color"), CSet(ref, "color", after))
@@ -121,35 +123,40 @@ CDM.OptionBuilders = B
 local function RS(key) return function() CDM:QueueRestyle(key) end end
 local function RC(key) return function() CDM:Changed(); CDM:QueueRestyle(key) end end
 
-function B.Bar(L, key)
+-- inHeader: name / delete live in the group page header (options window)
+function B.Bar(L, key, _, _, inHeader)
     local ref = BarRef(key)
     local custom = not CDM:IsBuiltin(key)
-    local S = L:Section("Bar")
-    S:Toggle("Enable bar", Get(ref, "enabled"), function(v)
+    local S = L:Section("Group")
+    S:Toggle("Enable group", Get(ref, "enabled"), function(v)
         ref().enabled = v
         CDM:Changed()
         CDM:QueueRestyle(key)
         GUI:SetMoverEnabled(CDM:MoverKey(key), v and not ref().cursor.enabled)
-    end, "Disabled bars hide their icons.")
+    end, "Disabled groups hide their icons.")
     if custom then
-        S:Edit("Name", function() return ref().name or "" end, function(v) CDM:RenameBar(key, v) end)
-        S:Button(nil, "Move left", function() CDM:MoveBar(key, -1) end, nil, "Order of the custom bars in this list.")
-        S:Button(nil, "Move right", function() CDM:MoveBar(key, 1) end)
-        S:Button(nil, "Delete bar", function()
-            Confirm(("Delete the bar |cff30d1ff%s|r? Its icons go back to their default bars."):format(CDM:BarLabel(key)),
-                function() CDM:DeleteBar(key) end)
-        end, "danger")
+        if not inHeader then
+            S:Edit("Name", function() return ref().name or "" end, function(v) CDM:RenameBar(key, v) end)
+        end
+        S:Button(nil, "Move earlier", function() CDM:MoveBar(key, -1) end, nil, "Order of your own groups.")
+        S:Button(nil, "Move later", function() CDM:MoveBar(key, 1) end)
+        if not inHeader then
+            S:Button(nil, "Delete group", function()
+                Confirm(("Delete the group |cff30d1ff%s|r? Its icons go back to their default groups."):format(CDM:BarLabel(key)),
+                    function() CDM:DeleteBar(key) end)
+            end, "danger")
+        end
     else
         S:Toggle("Sync with Blizzard Cooldown Settings", function() return CDM:IsSynced(key) end,
             function(v) CDM:SetBarSync(key, v) end,
-            "This specialization. On: icons and order follow Blizzard's Cooldown Settings live (hide / move to another bar still work). "
+            "This specialization. On: icons and order follow Blizzard's Cooldown Settings live (hide / move to another group still work). "
             .. "Off: your own list and order (a snapshot of Blizzard's list); new Blizzard entries are not added automatically.")
         S:Button(nil, "Sync now", function()
             if CDM:SyncBarNow(key) == "confirm" then
-                Confirm("Import Blizzard's list for this bar? Your own order of these spells is replaced by Blizzard's order.",
+                Confirm("Import Blizzard's list for this group? Your own order of these spells is replaced by Blizzard's order.",
                     function() CDM:SyncBarNow(key, true) end)
             end
-        end, nil, "Imports Blizzard's current list for this bar: adds missing spells, drops spells Blizzard no longer tracks (items, racial and your own spells stay) and adopts Blizzard's order.")
+        end, nil, "Imports Blizzard's current list for this group: adds missing spells, drops spells Blizzard no longer tracks (items, racial and your own spells stay) and adopts Blizzard's order.")
         S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
             "Blizzard's Cooldown Manager decides which spells are tracked. Spells you add or move here are routed on top of that.")
     end
@@ -159,11 +166,11 @@ function B.Bar(L, key)
     S:Custom(nil, strip, true)
     local family = CDM:BarFamily(key)
     if CDM:IsBuiltin(key) then
-        L:Text("Synced: the strip shows Blizzard's list for this bar (dimmed = not shown right now, e.g. inactive buffs). "
-            .. "Right-click hides a spell (restore it on the General tab), \"Move to bar\" puts it on another bar, + adds items, trinkets, racial or own spells.")
+        L:Text("Synced: the strip shows Blizzard's list for this group (dimmed = not shown right now, e.g. inactive buffs). "
+            .. "Right-click hides a spell (restore it on the Overview tab), \"Move to group\" puts it into another group, + adds items, trinkets, racial or own spells.")
     else
         L:Text(family == "buff"
-            and "Buff icons appear while the buff is active. Drag icons to reorder, + adds tracked buffs or cast-timer buffs (shown for a fixed time after you cast the spell)."
+            and "Aura icons appear while the buff is active. Drag icons to reorder, + adds tracked buffs or cast-timer buffs (shown for a fixed time after you cast the spell)."
             or "Drag icons to reorder. + adds spells, items, trinkets, your racial ability or healthstones.")
     end
 end
@@ -207,7 +214,7 @@ function B.Layout(L, key)
             end
             return out
         end, Get(ref, "overflowTo"), Set(ref, "overflowTo", RC(key)),
-            "Icons beyond the limit are shown on this bar instead (a bar with its own overflow can't receive any).")
+            "Icons beyond the limit are shown in this group instead (a group with its own overflow can't receive any).")
     end
 
     S = L:Section("Anchor to Cursor")
@@ -215,7 +222,7 @@ function B.Layout(L, key)
         cur().enabled = v
         CDM:QueueRestyle(key)
         GUI:SetMoverEnabled(CDM:MoverKey(key), ref().enabled and not v)
-    end, "The bar follows your cursor (no Edit Mode position). Icons never take the mouse then.")
+    end, "The group follows your cursor (no Edit Mode position). Icons never take the mouse then.")
     S:Skip()
     S:Slider("Cursor offset X", -100, 100, 1, Get(cur, "x"), Set(cur, "x"))
     S:Slider("Cursor offset Y", -100, 100, 1, Get(cur, "y"), Set(cur, "y"))
@@ -233,7 +240,7 @@ function B.Icons(L, key)
     local S = L:Section("Icons")
     S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "zoom"), Set(ref, "zoom", R), "Crops the icon edges.")
     S:Toggle("Proc glow", Get(ref, "procGlow"), Set(ref, "procGlow", function() CDM:RefreshProcGlows() end),
-        "Glow while the spell is highlighted by a proc (style on the General tab).")
+        "Glow while the spell is highlighted by a proc (style on the Overview tab).")
     S:Toggle("Icon background", Get(bg, "show"), Set(bg, "show", R))
     S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", R), true)
 
@@ -272,7 +279,7 @@ function B.Visibility(L, key)
     local bb = BarRef(key, "barBg")
     local function V() CDM:ApplyVisibility() end
     local S = L:Section("Visibility")
-    S:Dropdown("Show bar", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", V))
+    S:Dropdown("Show group", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", V))
     S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", V))
     S:Toggle("Fade out of combat", Get(ref, "fadeOOC"), Set(ref, "fadeOOC", V))
     local fadeA = S:Slider("Out of combat opacity", 0, 1, 0.05, Get(ref, "oocAlpha"), Set(ref, "oocAlpha", V))
@@ -281,9 +288,9 @@ function B.Visibility(L, key)
     S:Toggle("Hide in vehicles", Get(ref, "hideVehicle"), Set(ref, "hideVehicle", V))
     S:Toggle("Hide in pet battles", Get(ref, "hidePetBattle"), Set(ref, "hidePetBattle", V))
 
-    S = L:Section("Bar Background")
-    S:Toggle("Show bar background", Get(bb, "show"), Set(bb, "show", RS(key)))
-    S:Toggle("Bar border", Get(bb, "border"), Set(bb, "border", RS(key)))
+    S = L:Section("Group Background")
+    S:Toggle("Show group background", Get(bb, "show"), Set(bb, "show", RS(key)))
+    S:Toggle("Group border", Get(bb, "border"), Set(bb, "border", RS(key)))
     S:Color("Background color", CGet(bb, "color"), CSet(bb, "color", RS(key)), true)
     S:Slider("Padding", 0, 20, 1, Get(bb, "padding"), Set(bb, "padding", RS(key)))
     AddRefresh(L, function()
@@ -317,10 +324,10 @@ local function Tab(key, ...)
     end
 end
 
--- Edit Mode panel tabs for one bar mover
+-- Edit Mode panel tabs for one group mover
 function CDM:EditTabs(key)
     return {
-        { key = "bar",        label = "Bar",        build = Tab(key, B.Bar) },
+        { key = "bar",        label = "Group",      build = Tab(key, B.Bar) },
         { key = "layout",     label = "Layout",     build = Tab(key, B.Layout) },
         { key = "icons",      label = "Icons",      build = Tab(key, B.Icons) },
         { key = "text",       label = "Text",       build = Tab(key, B.Text) },
@@ -364,16 +371,16 @@ local function BuildGeneral(content, width)
     end
 
     local S = L:Section("Tools")
-    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary", "Move and size every bar.")
-    S:Button(nil, "Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
-        "Blizzard's Cooldown Manager chooses which spells, buffs and bars are tracked.")
+    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary", "Move and size every group.")
+    S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
+        "Blizzard's Cooldown Settings choose which spells, auras and timer bars are tracked.")
     S:Button(nil, "Check Edit Mode layout", function() CDM:CheckEditModeLayout(true) end, nil,
         "Blizzard's cooldown viewers must stay visible (\"Always\") in your Edit Mode layout.")
     S:Toggle("Check the layout at login", Get(g, "editModeCheck"), Set(g, "editModeCheck"))
     S:Button(nil, "Reset this spec", function()
-        Confirm("Reset the essential / utility / buff bars of this specialization to Blizzard's layout? Custom bars, items, trinkets and racials stay.",
+        Confirm("Reset Core, Utility and Auras of this specialization to Blizzard's layout? Your own groups, items, trinkets and racials stay.",
             function() CDM:Repopulate() end)
-    end, "danger", "Clears your order and hidden spells on the built-in bars (this specialization only).")
+    end, "danger", "Clears your order and hidden spells in Core, Utility and Auras (this specialization only).")
     S:Button(nil, "Sync to all specs", function()
         local n = CDM:SyncGeneric()
         CDM:Print(("Copied %d item / trinket / racial entries to your other specializations."):format(n))
@@ -394,63 +401,299 @@ local function BuildGeneral(content, width)
     S:Custom(nil, hidden, true)
 
     L:Text("Blizzard's Cooldown Manager keeps tracking every spell; GravityUI only restyles and moves its icons. "
-        .. "Choose the tracked spells in Blizzard's settings, then arrange them here or in Edit Mode.")
+        .. "Choose the tracked spells in Blizzard's Cooldown Settings, then arrange them in Icon Groups or in Edit Mode.")
     return L
 end
 
 -------------------------------------------------------------------------------
--- Bars tab: one sub-tab per bar (built-ins, custom bars) + "New bar"
+-- Icon Groups: card overview + drill-down per group, all inside one tab.
+-- Every group page is built with the tab (hidden), so the options search
+-- indexes all of them; a search jump opens the group that holds the row.
 -------------------------------------------------------------------------------
-local newBar = { name = "", type = "cooldowns" }
+local groupsState = { open = nil }    -- group key, "__new" or nil (overview)
+local groupsTab = {}                  -- owner for messages; .D = live tab object
+local newGroup = { name = "", type = "cooldowns" }
+local pageKeys = setmetatable({}, { __mode = "k" })   -- page frame -> key
 
-local function BuildNewBar(content, width)
-    local L = W:Layout(content, width)
-    local S = L:Section("New Bar")
-    S:Edit("Name", function() return newBar.name end, function(v) newBar.name = v end)
-    S:Dropdown("Type", TYPE_ITEMS, function() return newBar.type end, function(v) newBar.type = v end,
-        "Cooldowns / Utility bars show cooldown icons, items and trinkets; buff bars show buff icons and cast timers.")
-    S:Button(nil, "Create bar", function()
-        local key = CDM:CreateBar(newBar.type, newBar.name)
+local CARD_H, CARD_GAP, CARD_COLS, PREVIEW = 108, 10, 3, 8
+
+local function GroupBuild(L, key)
+    B.Bar(L, key, nil, nil, true)
+    B.Layout(L, key)
+    B.Icons(L, key)
+    B.Text(L, key)
+    B.Visibility(L, key)
+    B.Extras(L, key)
+end
+
+local function NewCard(parent, w)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(w, CARD_H)
+    GUI:CreateBackdrop(c)
+    c.title = W:Text(c, 14)
+    c.title:SetPoint("TOPLEFT", 12, -12)
+    c.title:SetPoint("RIGHT", c, "RIGHT", -60, 0)
+    c.state = W:Text(c, 11)
+    c.state:SetPoint("TOPRIGHT", -12, -14)
+    c.state:SetJustifyH("RIGHT")
+    c.sub = W:Text(c, 11, "textDim")
+    c.sub:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -6)
+    c.sub:SetPoint("RIGHT", c, "RIGHT", -12, 0)
+    c.icons = {}
+    for i = 1, PREVIEW do
+        local t = c:CreateTexture(nil, "ARTWORK")
+        t:SetSize(22, 22)
+        t:SetPoint("BOTTOMLEFT", 12 + (i - 1) * 25, 12)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        c.icons[i] = t
+    end
+    c.plus = W:Text(c, 28, "textDim")
+    c.plus:SetPoint("CENTER", 0, 8)
+    c.plus:SetText("+")
+    c.plus:Hide()
+    c.hint = W:Text(c, 12, "textDim")
+    c.hint:SetPoint("BOTTOM", 0, 16)
+    c.hint:SetJustifyH("CENTER")
+    c.hint:Hide()
+    T:Bind(c, function(f, th)
+        local r, g, b = th:Color("panel")
+        GUI:SetBackdropColor(f, r, g, b, 0.85)
+        GUI:SetBorderColor(f, th:Color("border"))
+    end, "style")
+    c:SetScript("OnEnter", function(self) GUI:SetBorderColor(self, T:Accent()) end)
+    c:SetScript("OnLeave", function(self) GUI:SetBorderColor(self, T:Color("border")) end)
+    return c
+end
+
+local function FillCard(c, key)
+    local d = CDM:BarDB(key)
+    if not d then return end
+    c.title:SetText(CDM:BarLabel(key))
+    local items = CDM:StripItems(key)
+    local live = 0
+    for _, it in ipairs(items) do if it.live then live = live + 1 end end
+    local kind = CDM.TYPE_LABEL[CDM:BarType(key)] or ""
+    local sync = CDM:IsBuiltin(key) and (CDM:IsSynced(key) and "  ·  synced with Blizzard" or "  ·  own list") or ""
+    c.sub:SetText(("%s  ·  %d icon%s (%d shown)%s"):format(kind, #items, #items == 1 and "" or "s", live, sync))
+    if d.enabled then
+        c.state:SetText(T:AccentText("On"))
+    else
+        c.state:SetText("|cffff5555Off|r")
+    end
+    for i, t in ipairs(c.icons) do
+        local it = items[i]
+        if it then
+            t:SetTexture(it.tex or 134400)
+            t:SetAlpha(it.live and 1 or 0.35)
+            t:SetDesaturated(not it.live)
+            t:Show()
+        else
+            t:Hide()
+        end
+    end
+end
+
+-- header of a group page: back button, group name, rename / delete
+local function GroupHeader(parent, width, key, D)
+    local h = CreateFrame("Frame", nil, parent)
+    h:SetSize(width, 34)
+    local back = W:Button(h, "‹ All groups", 110, 26, function() D:ShowPage(nil) end)
+    back:SetPoint("LEFT")
+    local title = W:Text(h, 18)
+    title:SetPoint("LEFT", back, "RIGHT", 14, 0)
+    if key == "__new" then
+        title:SetText("New Group")
+    else
+        title:SetText(CDM:BarLabel(key))
+        local kind = W:Text(h, 11, "textDim")
+        kind:SetPoint("LEFT", title, "RIGHT", 10, -1)
+        kind:SetText(CDM.TYPE_LABEL[CDM:BarType(key)] or "")
+        if not CDM:IsBuiltin(key) then
+            local del = W:Button(h, "Delete group", 110, 26, function()
+                Confirm(("Delete the group |cff30d1ff%s|r? Its icons go back to their default groups."):format(CDM:BarLabel(key)),
+                    function() CDM:DeleteBar(key) end)
+            end, "danger")
+            del:SetPoint("RIGHT")
+            local rename = W:EditBox(h, nil, 160, function() return CDM:BarLabel(key) end,
+                function(v) if v and v ~= "" and v ~= CDM:BarLabel(key) then CDM:RenameBar(key, v) end end)
+            rename:SetPoint("RIGHT", del, "LEFT", -8, 0)
+            local lbl = W:Text(h, 11, "textDim")
+            lbl:SetPoint("RIGHT", rename, "LEFT", -8, 0)
+            lbl:SetText("Rename group")
+            h.rename = rename
+        end
+    end
+    h.layoutHeight = 34
+    return h
+end
+
+local function BuildGroupsTab(content, width)
+    local D = { pages = {}, layouts = {} }
+    groupsTab.D = D
+    local O = GUI.Options
+    local ctx = O.buildCtx
+
+    local function Page(key)
+        local p = CreateFrame("Frame", nil, content)
+        p:SetPoint("TOPLEFT")
+        p:SetWidth(width + 16)
+        p:Hide()
+        pageKeys[p] = key
+        return p
+    end
+
+    -- overview
+    local ov = Page("__overview")
+    local L = W:Layout(ov, width)
+    L:Text("Each group shows cooldown or aura icons. Click a group to edit it; Core, Utility and Auras follow Blizzard's Cooldown Settings.")
+    local keys = CDM.db and CDM:BarKeys() or CDM.BUILTIN
+    local cardW = math.floor((L.width - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS)
+    local n = #keys + 1
+    local rows = math.ceil(n / CARD_COLS)
+    local grid = CreateFrame("Frame", nil, ov)
+    grid:SetSize(L.width, rows * (CARD_H + CARD_GAP) - CARD_GAP)
+    grid.layoutHeight = grid:GetHeight()
+    D.cards = {}
+    for i = 1, n do
+        local c = NewCard(grid, cardW)
+        c:SetPoint("TOPLEFT", ((i - 1) % CARD_COLS) * (cardW + CARD_GAP), -math.floor((i - 1) / CARD_COLS) * (CARD_H + CARD_GAP))
+        local key = keys[i]
         if key then
-            newBar.name = ""
-            CDM:Print(("Created the bar \"%s\". Add icons with + on its tab."):format(CDM:BarLabel(key)))
+            c.key = key
+            c:SetScript("OnClick", function() PlaySound(SOUNDKIT.IG_MAINMENU_OPTION); D:ShowPage(key) end)
+            D.cards[#D.cards + 1] = c
+        else
+            c.title:SetText("")
+            c.plus:Show()
+            c.hint:SetText("New Group")
+            c.hint:Show()
+            for _, t in ipairs(c.icons) do t:Hide() end
+            c:SetScript("OnClick", function() PlaySound(SOUNDKIT.IG_MAINMENU_OPTION); D:ShowPage("__new") end)
+        end
+    end
+    L:Add(grid)
+    L:CloseSection()
+    D.pages.__overview, D.layouts.__overview = ov, L
+
+    -- one page per group (search indexes all of them)
+    for _, key in ipairs(keys) do
+        local p = Page(key)
+        local GL = W:Layout(p, width)
+        local pushed = ctx and ctx.path and (#ctx.path + 1)
+        if pushed then ctx.path[pushed] = CDM:BarLabel(key) end
+        GL:Add(GroupHeader(p, GL.width, key, D))
+        local ok, err = pcall(GroupBuild, GL, key)
+        if not ok then geterrorhandler()(err) end
+        if pushed then ctx.path[pushed] = nil end
+        GL:CloseSection()
+        D.pages[key], D.layouts[key] = p, GL
+    end
+
+    -- new group
+    local np = Page("__new")
+    local NL = W:Layout(np, width)
+    NL:Add(GroupHeader(np, NL.width, "__new", D))
+    local S = NL:Section("New Group")
+    S:Edit("Name", function() return newGroup.name end, function(v) newGroup.name = v end)
+    S:Dropdown("Type", TYPE_ITEMS, function() return newGroup.type end, function(v) newGroup.type = v end,
+        "Cooldowns / Utility groups show cooldown icons, items and trinkets; aura groups show buff icons and cast timers.")
+    S:Button(nil, "Create group", function()
+        local key = CDM:CreateBar(newGroup.type, newGroup.name)
+        if key then
+            newGroup.name = ""
+            CDM:Print(("Created the group \"%s\". Add icons with + in its icon strip."):format(CDM:BarLabel(key)))
         end
     end, "primary")
-    L:Text(("Custom bars are shared by all specializations; their icons are chosen per specialization. Up to %d custom bars."):format(CDM.MAX_CUSTOM_BARS))
-    return L
+    NL:Text(("Groups are shared by all specializations; their icons are chosen per specialization. Up to %d own groups."):format(CDM.MAX_CUSTOM_BARS))
+    NL:CloseSection()
+    D.pages.__new, D.layouts.__new = np, NL
+
+    function D:ShowPage(key, keepScroll)
+        if key ~= nil and not self.pages[key] then key = nil end
+        groupsState.open = key
+        local want = self.pages[key or "__overview"]
+        for _, p in pairs(self.pages) do
+            if p ~= want then p:Hide() end
+        end
+        want:Show()
+        content:SetHeight(want:GetHeight())
+        local sf = content:GetParent()
+        if not keepScroll and sf and sf.ScrollTo then sf:ScrollTo(0) end
+        self:Refresh()
+    end
+
+    function D:RefreshCards()
+        for _, c in ipairs(self.cards) do FillCard(c, c.key) end
+    end
+
+    function D:Refresh()
+        local key = groupsState.open or "__overview"
+        local lay = self.layouts[key]
+        if lay and lay.Refresh then lay:Refresh() end
+        if key == "__overview" then self:RefreshCards() end
+    end
+
+    D:ShowPage(groupsState.open, true)
+    return D
 end
 
-local barsTab = { key = "bars", label = "Bars", subtabs = {} }
+-- live card refresh while the overview is visible (coalesced)
+local cardPending = false
+local function CardsSoon()
+    local D = groupsTab.D
+    if cardPending or not D or not D.pages.__overview:IsVisible() then return end
+    cardPending = true
+    C_Timer.After(0.4, function()
+        cardPending = false
+        local d2 = groupsTab.D
+        if d2 and d2.pages.__overview:IsVisible() then d2:RefreshCards() end
+    end)
+end
+GUI:On("CDM_UPDATED", groupsTab, CardsSoon)
+GUI:On("CDM_CHANGED", groupsTab, CardsSoon)
 
-local function BarSubtab(key)
-    local label = CDM:BarLabel(key)
-    return { key = key, label = label,
-             build = Tab(key, B.Bar, B.Layout, B.Icons, B.Text, B.Visibility, B.Extras) }
+-- search jump into a group page: open that group before the row is scrolled to
+local function PageOf(frame)
+    local f = frame
+    for _ = 1, 40 do
+        if not f then return nil end
+        local k = pageKeys[f]
+        if k then return k end
+        f = f:GetParent()
+    end
+    return nil
+end
+hooksecurefunc(GUI.Options, "Jump", function(_, entry)
+    local D = groupsTab.D
+    if not D or not entry or not entry.holder or entry.holder.layout ~= D then return end
+    local k = PageOf(entry.cell)
+    if k then D:ShowPage(k ~= "__overview" and k or nil, true) end
+end)
+
+-- groups changed (create / delete / rename / reorder, profile): rebuild the
+-- options pages (also re-indexes the search); otherwise just show the page
+local function GroupsSignature()
+    local parts = {}
+    if CDM.db then
+        for _, k in ipairs(CDM:BarKeys()) do
+            parts[#parts + 1] = k .. "=" .. CDM:BarLabel(k) .. "/" .. CDM:BarType(k)
+        end
+    end
+    return table.concat(parts, ";")
 end
 
 function CDM:RefreshOptionsBars(selectKey)
-    local list = barsTab.subtabs
-    wipe(list)
-    if self.db then
-        for _, key in ipairs(self:BarKeys()) do list[#list + 1] = BarSubtab(key) end
-    else
-        for _, key in ipairs(self.BUILTIN) do
-            list[#list + 1] = { key = key, label = self.BUILTIN_LABEL[key],
-                                build = Tab(key, B.Bar, B.Layout, B.Icons, B.Text, B.Visibility, B.Extras) }
-        end
-    end
-    list[#list + 1] = { key = "__new", label = "+ New Bar", build = BuildNewBar }
+    if selectKey ~= nil then groupsState.open = selectKey end
+    local open = groupsState.open
+    if open and open ~= "__new" and not self:BarDB(open) then groupsState.open = nil end
+    local sig = GroupsSignature()
     local O = GUI.Options
-    if O.frame and O.frame:IsShown() and O.current and O.current.key == "cooldownmanager" and O.current.currentTab == "bars" then
-        local cur = O.current.currentSub and O.current.currentSub.bars
-        local want = selectKey or cur
-        local ok = false
-        for _, s in ipairs(list) do if s.key == want then ok = true end end
-        O:SelectTab("bars", ok and want or list[1].key)
-    elseif selectKey and O.pages.cooldownmanager then
-        local page = O.pages.cooldownmanager
-        page.currentSub = page.currentSub or {}
-        page.currentSub.bars = selectKey
+    if sig ~= groupsState.sig then
+        local first = groupsState.sig == nil
+        groupsState.sig = sig
+        if not first and O.frame then O:InvalidatePages() end
+    elseif groupsTab.D and groupsTab.D.pages.__overview:GetParent():IsVisible() then
+        groupsTab.D:ShowPage(groupsState.open, true)
     end
 end
 
@@ -463,15 +706,15 @@ local function TR() CDM:RefreshTracking() end
 
 function B_TB.General(L)
     local ref = DBRef("tracking")
-    local S = L:Section("Tracking Bars")
-    S:Toggle("Enable tracking bars", Get(ref, "enabled"), function(v)
+    local S = L:Section("Aura Timers")
+    S:Toggle("Enable aura timers", Get(ref, "enabled"), function(v)
         ref().enabled = v
         if v then CDM:RefreshTracking() else GUI:RequestReload() end
     end, "Off: Blizzard shows its own tracked bars again (reload).")
     S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
         "Choose the spells under \"Tracked Bars\" in Blizzard's Cooldown Settings.")
-    L:Text("These bars mirror Blizzard's \"Tracked Bars\" (Cooldown Settings) live, in Blizzard's order: add, remove or reorder spells there. "
-        .. "GravityUI draws its own bars and copies Blizzard's values, so everything keeps working in combat.")
+    L:Text("Aura timers mirror Blizzard's \"Tracked Bars\" (Cooldown Settings) live, in Blizzard's order: add, remove or reorder spells there. "
+        .. "GravityUI draws its own timer bars and copies Blizzard's values, so everything keeps working in combat.")
 end
 
 function B_TB.Layout(L)
@@ -481,17 +724,17 @@ function B_TB.Layout(L)
     S:Slider("Height", 8, 60, 1, Get(ref, "height"), Set(ref, "height", TR))
     S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", TR))
     S:Dropdown("Grow direction", TB_GROW, Get(ref, "grow"), Set(ref, "grow", TR))
-    S:Toggle("Show inactive bars", Get(ref, "showInactive"), Set(ref, "showInactive", TR),
+    S:Toggle("Show inactive timers", Get(ref, "showInactive"), Set(ref, "showInactive", TR),
         "Also show tracked spells that are not active right now (empty bar).")
     S = L:Section("Visibility")
-    S:Dropdown("Show bars", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", TR))
+    S:Dropdown("Show timers", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", TR))
     S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", TR))
 end
 
 function B_TB.Style(L)
     local ref = DBRef("tracking")
     local br, ic, sp = DBRef("tracking", "border"), DBRef("tracking", "icon"), DBRef("tracking", "spark")
-    local S = L:Section("Bar")
+    local S = L:Section("Timer Bar")
     S:Dropdown("Texture", StatusbarItems, Get(ref, "texture"), Set(ref, "texture", TR))
     S:Dropdown("Bar color", TB_COLORS, Get(ref, "colorMode"), Set(ref, "colorMode", TR))
     S:Color("Custom bar color", CGet(ref, "color"), CSet(ref, "color", TR))
@@ -527,14 +770,14 @@ function CDM:TrackingEditTabs()
 end
 
 -------------------------------------------------------------------------------
--- Rotation Assist
+-- Rotation Helper
 -------------------------------------------------------------------------------
 local function RR() CDM:RefreshRotation() end
 
 local function BuildRotation(L)
     local ref = DBRef("rotation")
     local br, hl = DBRef("rotation", "border"), DBRef("rotation", "highlight")
-    local S = L:Section("Rotation Assist Icon")
+    local S = L:Section("Rotation Helper Icon")
     S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", RR), "Shows Blizzard's suggested next spell (Assisted Combat).")
     S:Toggle("Only in combat", Get(ref, "onlyInCombat"), Set(ref, "onlyInCombat", RR))
     S:Slider("Size", 16, 128, 1, Get(ref, "size"), Set(ref, "size", RR))
@@ -546,9 +789,9 @@ local function BuildRotation(L)
     S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", RR))
     TextSection(L, "Keybind", DBRef("rotation", "keybind"), RR)
 
-    S = L:Section("Highlight on Cooldown Icons")
+    S = L:Section("Highlight in Icon Groups")
     S:Toggle("Highlight the suggested spell", Get(hl, "enabled"), Set(hl, "enabled", RR),
-        "Glows the suggested spell's icon on your cooldown bars.")
+        "Glows the suggested spell's icon in your icon groups.")
     S:Dropdown("Glow style", GLOW_STYLES, Get(hl, "style"), Set(hl, "style", RR))
     S:Color("Glow color", CGet(hl, "color"), CSet(hl, "color", RR), true)
     L:Text("Uses Blizzard's Assisted Combat suggestions; they need the \"Assisted Highlight\" / rotation helper to be available for your class.")
@@ -559,36 +802,36 @@ function CDM:RotationEditTabs()
 end
 
 -------------------------------------------------------------------------------
--- Bar Glows
+-- Action Highlights
 -------------------------------------------------------------------------------
 local function GlowEntryRef(e) return function() return e end end
 
 local function BuildBarGlows(L, D)
-    local S = L:Section("Bar Glows")
-    S:Button(nil, "Add glow", function()
+    local S = L:Section("Action Highlights")
+    S:Button(nil, "Add highlight", function()
         if CDM:AddBarGlow() then D:Rebuild() end
-    end, "primary", "Adds a new glow for this specialization.")
+    end, "primary", "Adds a new highlight for this specialization.")
     local gd = DBRef("barGlow")
-    S:Dropdown("Default glow style", GLOW_STYLES, Get(gd, "style"), Set(gd, "style"), "Used by new glows.")
-    L:Text("Glows an ability on your GravityUI action bars and on the cooldown bars while a buff is active (or missing). "
+    S:Dropdown("Default glow style", GLOW_STYLES, Get(gd, "style"), Set(gd, "style"), "Used by new highlights.")
+    L:Text("Highlights an ability on your GravityUI action bars and in your icon groups while a buff is active (or missing). "
         .. "Tip: buffs tracked in Blizzard's Cooldown Manager work best in combat.")
 
     local list = CDM:BarGlowList(false) or {}
     if not CDM.specID then
         L:Text("|cffff5555Your specialization is not known yet.|r")
     elseif #list == 0 then
-        L:Text("No glows for this specialization yet.")
+        L:Text("No highlights for this specialization yet.")
     end
     local function R() CDM:RefreshBarGlows() end
     for i, e in ipairs(list) do
         local ref = GlowEntryRef(e)
-        S = L:Section("Glow " .. i)
+        S = L:Section("Highlight " .. i)
         S:Edit("Buff (spell ID)", function() return tostring(ID(e.trigger) or "") end,
             function(v) e.trigger = tonumber(v) or 0; R() end)
         S:Custom(nil, CDM:CreateSpellLabel(S, 200, function() return e.trigger end))
         S:Dropdown("When", MODE_ITEMS, Get(ref, "mode"), Set(ref, "mode", R))
         S:Skip()
-        S:Edit("Glowing ability (spell ID)", function() return tostring(ID(e.target) or "") end,
+        S:Edit("Highlighted ability (spell ID)", function() return tostring(ID(e.target) or "") end,
             function(v) e.target = tonumber(v) or 0; R() end)
         S:Custom(nil, CDM:CreateSpellLabel(S, 200, function() return e.target end))
         S:Dropdown("Glow style", GLOW_STYLES, Get(ref, "style"), Set(ref, "style", R))
@@ -613,14 +856,14 @@ GUI:On("CDM_SPEC_CHANGED", glowTab, function()
 end)
 
 -------------------------------------------------------------------------------
--- Movement cooldowns
+-- Mobility
 -------------------------------------------------------------------------------
 local function MV() CDM:RefreshMovement() end
 
 local function BuildMovement(L)
     local ref, tx = DBRef("movement"), DBRef("movement", "text")
-    local S = L:Section("Movement Cooldowns")
-    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", MV), "Shows your movement abilities while they are on cooldown.")
+    local S = L:Section("Mobility")
+    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", MV), "Shows your mobility abilities while they are on cooldown.")
     S:Toggle("Only in combat", Get(ref, "onlyInCombat"), Set(ref, "onlyInCombat", MV))
     S:Edit("Prefix", Get(ref, "prefix"), Set(ref, "prefix", MV), false,
         "Text in front of the spell name, e.g. \"No\" shows \"No Blink  12.3\". Empty = name only.")
@@ -635,7 +878,7 @@ local function BuildMovement(L)
     local spells = CDM:MovementSpells(true)
     S = L:Section("Abilities (this specialization)")
     if #spells == 0 then
-        L:Text("No movement abilities known for this specialization.")
+        L:Text("No mobility abilities known for this specialization.")
     end
     for _, id in ipairs(spells) do
         S:Toggle(CDM:SpellName(id) or ("Spell " .. id), function() return not CDM.db.movement.off[id] end,
@@ -659,26 +902,57 @@ end)
 
 -------------------------------------------------------------------------------
 -- Page
+--
+-- Extra tabs from other files (e.g. Resources): before this file loads,
+--   CDM.extraTabs[#CDM.extraTabs + 1] = { key = "...", label = "...", build = fn }   -- or subtabs = {...}
+-- or at any time later: CDM:AddOptionsTab(tabDef). Extra tabs sit before "Helpers".
 -------------------------------------------------------------------------------
 CDM:RefreshOptionsBars()
 
-GUI.Options:RegisterPage({
+local tabs = {
+    { key = "overview",   label = "Overview",          build = BuildGeneral },
+    { key = "groups",     label = "Icon Groups",       build = BuildGroupsTab },
+    { key = "auratimers", label = "Aura Timers",       build = Tab(nil, B_TB.General, B_TB.Layout, B_TB.Style, B_TB.Text) },
+    { key = "highlights", label = "Action Highlights", build = BuildGlowsTab },
+}
+for _, t in ipairs(CDM.extraTabs or {}) do
+    if type(t) == "table" and t.key and (t.build or t.subtabs) then tabs[#tabs + 1] = t end
+end
+local helpersTab = { key = "helpers", label = "Helpers", subtabs = {
+    { key = "rotation", label = "Rotation Helper", build = Tab(nil, BuildRotation) },
+    { key = "mobility", label = "Mobility",        build = BuildMovementTab },
+} }
+tabs[#tabs + 1] = helpersTab
+
+local page = {
     key = "cooldownmanager", label = "Cooldown Manager", order = 30, group = "Modules",
     module = "CooldownManager",
-    desc = "Essential, utility and buff icon bars, custom bars, tracking bars, bar glows and a rotation assist icon.",
-    keywords = "cdm cooldown manager essential utility buff tracked bars tracking glow proc rotation assist trinket racial potion healthstone keybind movement blink",
-    tabs = {
-        { key = "general",  label = "General",         build = BuildGeneral },
-        barsTab,
-        { key = "tracking", label = "Tracking Bars",   build = Tab(nil, B_TB.General, B_TB.Layout, B_TB.Style, B_TB.Text) },
-        { key = "glows",    label = "Bar Glows",       build = BuildGlowsTab },
-        { key = "rotation", label = "Rotation Assist", build = Tab(nil, BuildRotation) },
-        { key = "movement", label = "Movement",        build = BuildMovementTab },
-    },
-})
+    desc = "Icon groups for your cooldowns and auras, aura timers, action highlights, resources and helpers.",
+    keywords = "cdm cooldown manager icon groups core utility auras aura timers tracked bars action highlights glow proc rotation helper mobility movement trinket racial potion healthstone keybind resources",
+    tabs = tabs,
+}
+GUI.Options:RegisterPage(page)
 
--- custom bars differ per profile: rebuild the sub-tabs (after the options invalidate their pages)
-GUI:On("PROFILE_CHANGED", barsTab, function() C_Timer.After(0, function() CDM:RefreshOptionsBars() end) end)
-GUI:On("GUI_READY", barsTab, function() CDM:RefreshOptionsBars() end)
+-- late extra tabs (inserted before "Helpers"; the open page re-lays its tabs)
+function CDM:AddOptionsTab(def)
+    if type(def) ~= "table" or not def.key or not (def.build or def.subtabs) then return end
+    for _, t in ipairs(tabs) do
+        if t.key == def.key then return end
+    end
+    local at = #tabs
+    for i, t in ipairs(tabs) do
+        if t == helpersTab then at = i break end
+    end
+    table.insert(tabs, at, def)
+    local O = GUI.Options
+    if O.frame and O.frame:IsShown() and O.current == page then
+        O.current = nil
+        O:Select(page.key, page.currentTab)
+    end
+end
+
+-- own groups differ per profile (after the options invalidate their pages)
+GUI:On("PROFILE_CHANGED", groupsTab, function() C_Timer.After(0, function() CDM:RefreshOptionsBars() end) end)
+GUI:On("GUI_READY", groupsTab, function() CDM:RefreshOptionsBars() end)
 
 CDM.broken = nil

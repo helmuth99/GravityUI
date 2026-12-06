@@ -336,7 +336,7 @@ local function ShowPreview()
         local b = Bar(i)
         b.sb:SetMinMaxValues(0, 1)
         b.sb:SetValue(1 - i * 0.25)
-        b.name:SetText("Tracking Bar " .. i)
+        b.name:SetText("Aura Timer " .. i)
         b.time:SetText(("%d.%d"):format(10 - i * 3, i))
         b.stacks:SetText(i == 2 and "3" or "")
         b.icon:SetTexture(134400)
@@ -389,7 +389,7 @@ end
 local Events = {}
 function CDM:SetupTracking()
     if TB.container then return end
-    local holder = GUI:CreateMover(MOVER, "CDM: Tracking Bars", DB().width, DB().height, { "TOP", "CENTER", -300, -170 })
+    local holder = GUI:CreateMover(MOVER, "Aura Timers", DB().width, DB().height, { "TOP", "CENTER", -300, -170 })
     local c = CreateFrame("Frame", nil, UIParent)
     c:SetFrameStrata("MEDIUM")
     c:EnableMouse(false)

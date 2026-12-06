@@ -41,8 +41,8 @@ local type, floor, pairs, ipairs = type, math.floor, pairs, ipairs
 -- Constants
 -------------------------------------------------------------------------------
 local BUILTIN = { "cooldowns", "utility", "buffs" }
-local BUILTIN_LABEL = { cooldowns = "Essential", utility = "Utility", buffs = "Buffs" }
-local TYPE_LABEL = { cooldowns = "Cooldowns", utility = "Utility", buffs = "Buffs" }
+local BUILTIN_LABEL = { cooldowns = "Core", utility = "Utility", buffs = "Auras" }
+local TYPE_LABEL = { cooldowns = "Cooldowns", utility = "Utility", buffs = "Auras" }
 local FAMILY = { cooldowns = "cd", utility = "cd", buffs = "buff" }
 
 -- Blizzard viewer frame -> default bar
@@ -169,7 +169,7 @@ local DEFAULTS = {
 
 local CDM = GUI:NewModule("CooldownManager", {
     label    = "Cooldown Manager",
-    desc     = "Restyles Blizzard's Cooldown Manager: essential, utility and buff icon bars, custom bars, tracking bars, bar glows and a rotation assist icon.",
+    desc     = "Restyles Blizzard's Cooldown Manager: icon groups for cooldowns and auras, aura timers, action highlights and helpers.",
     order    = 30,
     key      = "cooldownmanager",
     defaults = DEFAULTS,
@@ -183,6 +183,8 @@ CDM.VIEWERS        = VIEWERS
 CDM.BUFFBAR_VIEWER = BUFFBAR_VIEWER
 CDM.BarDefaults    = BarDefaults
 CDM.MAX_CUSTOM_BARS = MAX_CUSTOM_BARS
+-- options tabs from other files (e.g. Resources), read by Options.lua; see there
+CDM.extraTabs = CDM.extraTabs or {}
 
 -------------------------------------------------------------------------------
 -- Per-frame state lives here, never on the frames themselves
@@ -546,7 +548,7 @@ function CDM:Setup()
     if GetCVar("cooldownViewerEnabled") ~= "1" then
         GUI:RunOOC(function()
             SetCVar("cooldownViewerEnabled", "1")
-            CDM:Print("Enabled Blizzard's Cooldown Manager (required by the GravityUI bars). Reload if the bars stay empty.")
+            CDM:Print("Enabled Blizzard's Cooldown Manager (required by the GravityUI icon groups). Reload if the groups stay empty.")
         end, "cdm-cvar")
     end
 

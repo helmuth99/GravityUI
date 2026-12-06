@@ -50,7 +50,7 @@ end
 -- Icon
 -------------------------------------------------------------------------------
 local function Build()
-    local holder = GUI:CreateMover(MOVER, "CDM: Rotation Assist", DB().size, DB().size, { "CENTER", "CENTER", -260, -190 })
+    local holder = GUI:CreateMover(MOVER, "Rotation Helper", DB().size, DB().size, { "CENTER", "CENTER", -260, -190 })
     local f = CreateFrame("Frame", nil, UIParent)
     f:SetPoint("CENTER", holder, "CENTER")
     f:SetFrameStrata("MEDIUM")

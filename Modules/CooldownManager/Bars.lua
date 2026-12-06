@@ -113,7 +113,7 @@ function CDM:EnsureBar(key)
     local c = self.containers[key]
     local mk = self:MoverKey(key)
     if not c then
-        GUI:CreateMover(mk, "CDM: " .. self:BarLabel(key), 120, 36, DefaultPos(key))
+        GUI:CreateMover(mk, "Cooldowns: " .. self:BarLabel(key), 120, 36, DefaultPos(key))
         c = CreateFrame("Frame", nil, UIParent)
         c:SetSize(1, 1)
         c:SetFrameStrata("MEDIUM")
@@ -128,7 +128,7 @@ function CDM:EnsureBar(key)
         self.containers[key] = c
         if self.EditTabs then GUI:SetMoverSettings(mk, self:EditTabs(key)) end
     end
-    if GUI.SetMoverLabel then GUI:SetMoverLabel(mk, "CDM: " .. self:BarLabel(key)) end
+    if GUI.SetMoverLabel then GUI:SetMoverLabel(mk, "Cooldowns: " .. self:BarLabel(key)) end
     self:AnchorContainer(key)
     local d = self:BarDB(key)
     GUI:SetMoverEnabled(mk, d.enabled and not d.cursor.enabled)

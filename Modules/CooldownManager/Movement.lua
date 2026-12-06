@@ -106,7 +106,7 @@ local function Update()
     if GUI:IsUnlocked() and n == 0 and db.enabled then
         n = 1
         local fs = Line(1)
-        fs:SetText((db.prefix ~= "" and (db.prefix .. " ") or "") .. "Movement  8.5")
+        fs:SetText((db.prefix ~= "" and (db.prefix .. " ") or "") .. "Mobility  8.5")
         fs:Show()
     end
     if M.styleDirty then Style() end
@@ -152,7 +152,7 @@ end
 local Events = {}
 function CDM:SetupMovement()
     if M.frame then return end
-    local holder = GUI:CreateMover(MOVER, "CDM: Movement Cooldowns", 220, 54, { "TOP", "CENTER", 0, 120 })
+    local holder = GUI:CreateMover(MOVER, "Mobility", 220, 54, { "TOP", "CENTER", 0, 120 })
     local f = CreateFrame("Frame", nil, UIParent)
     f:SetPoint("TOP", holder, "TOP")
     f:EnableMouse(false)
