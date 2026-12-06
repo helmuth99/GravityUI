@@ -92,7 +92,7 @@ local ON_CHANGE = [[
 
 local function CreateController()
     if not (SecureHandlerSetFrameRef and RegisterAttributeDriver) then return end
-    local ok, ctrl = pcall(CreateFrame, "Frame", "GravityUIv2_BossController", UIParent, "SecureHandlerAttributeTemplate")
+    local ok, ctrl = pcall(CreateFrame, "Frame", "GravityUI_BossController", UIParent, "SecureHandlerAttributeTemplate")
     if not ok or not ctrl then return end
     local built = pcall(function()
         SecureHandlerSetFrameRef(ctrl, "container", B.container)
@@ -132,10 +132,10 @@ local function Create(l)
     local w, h = X.Size(KIND)
     local cw, ch = X.LineSize(COUNT, l.growth, w, h, PR:SpacingOf(KIND))
     -- protected container: the restricted controller anchors to it
-    B.container = X.Container(MOVER, LABEL, "GravityUIv2_BossContainer", KIND, cw, ch, DEFAULT_POS, "SecureFrameTemplate")
+    B.container = X.Container(MOVER, LABEL, "GravityUI_BossContainer", KIND, cw, ch, DEFAULT_POS, "SecureFrameTemplate")
     local hide = (l.display == "all" and l.hideBlizzard) and true or false
     for i = 1, COUNT do
-        local f = X.Spawn("boss" .. i, "GravityUIv2_Boss" .. i, KIND, not hide)
+        local f = X.Spawn("boss" .. i, "GravityUI_Boss" .. i, KIND, not hide)
         if f then
             f:SetParent(B.container)
             f:SetFrameStrata(B.container:GetFrameStrata())

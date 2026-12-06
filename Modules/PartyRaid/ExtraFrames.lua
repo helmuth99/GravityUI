@@ -157,9 +157,9 @@ local function Create(l)
     local oUF = GUI.oUF
     if not (oUF and oUF.SpawnHeader) then return end
     local fw, fh = Footprint(l)
-    E.container = X.Container(MOVER, LABEL, "GravityUIv2_ExtraContainer", KIND, fw, fh, DEFAULT_POS)
-    NewHeader("tanks", "GravityUIv2_ExtraTanks", TankAttrs(l), CAP_TANKS)
-    NewHeader("players", "GravityUIv2_ExtraPlayers", PlayerAttrs(l), CAP_PLAYERS)
+    E.container = X.Container(MOVER, LABEL, "GravityUI_ExtraContainer", KIND, fw, fh, DEFAULT_POS)
+    NewHeader("tanks", "GravityUI_ExtraTanks", TankAttrs(l), CAP_TANKS)
+    NewHeader("players", "GravityUI_ExtraPlayers", PlayerAttrs(l), CAP_PLAYERS)
 end
 
 -------------------------------------------------------------------------------

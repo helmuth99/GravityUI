@@ -4,7 +4,7 @@
 -------------------------------------------------------------------------------
 local ADDON_NAME, GUI = ...
 
-_G.GravityUIv2 = GUI
+_G.GravityUI = GUI
 
 GUI.name        = ADDON_NAME
 GUI.title       = "GravityUI"
@@ -14,23 +14,12 @@ if GUI.version:find("@") then GUI.version = "dev" end
 GUI.mediaPath   = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 GUI.DISCORD_URL = "https://discord.gg/nBwzzHc"
 
--- Main slash command. The previous GravityUI (addon "GravityUI", an
--- OptionalDep, so it is loaded before this file runs) owns /gui and
--- /gravityui itself: while it is loaded this addon keeps the old /gui2 and
--- leaves both commands alone (Core/Slash.lua).
-do
-    local v1 = false
-    -- once this addon itself is called "GravityUI" (v1 replaced), there is no v1
-    GUI.isV1Replaced = (ADDON_NAME == "GravityUI")
-    if not GUI.isV1Replaced and C_AddOns and C_AddOns.IsAddOnLoaded then
-        local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "GravityUI")
-        v1 = ok and loaded and true or false
-    end
-    -- second signal: v1 sets this at file level (debug export command)
-    if not GUI.isV1Replaced and not v1 and rawget(_G, "SLASH_GUIEXPORT1") == "/gui" then v1 = true end
-    GUI.v1OwnsSlash = v1
-    GUI.slash       = v1 and "/gui2" or "/gui"
-end
+-- This addon is "GravityUI" and replaces v1 (same folder name), so v1 is
+-- never loaded next to it. isV1Replaced keeps the old side-by-side code
+-- (Core/Legacy.lua) inactive; v1's data (GravityUI_DB) is still read for
+-- the first-start import (Core/Migration.lua, listed in our SavedVariables).
+GUI.isV1Replaced = (ADDON_NAME == "GravityUI")
+GUI.slash        = "/gui"
 
 -- Client flags (GUI.isForever / GUI.game: Core/Compat.lua)
 local _, _, _, tocVersion = GetBuildInfo()

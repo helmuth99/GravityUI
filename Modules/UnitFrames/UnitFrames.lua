@@ -285,10 +285,10 @@ local styleRegistered = false
 function UF:Spawn()
     local oUF = GUI.oUF
     if not styleRegistered then
-        oUF:RegisterStyle("GravityUIv2", function(frame, unit) UF:Style(frame, unit) end)
+        oUF:RegisterStyle("GravityUI", function(frame, unit) UF:Style(frame, unit) end)
         styleRegistered = true
     end
-    oUF:SetActiveStyle("GravityUIv2")
+    oUF:SetActiveStyle("GravityUI")
 
     for _, unit in ipairs(UNITS) do
         local udb = self:UnitDB(unit)

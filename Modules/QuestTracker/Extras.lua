@@ -108,7 +108,7 @@ function QT:WowheadURL(questID)
         l.comments and "#comments" or "")
 end
 
-StaticPopupDialogs["GRAVITYUIV2_QT_LINK"] = {
+StaticPopupDialogs["GRAVITYUI_QT_LINK"] = {
     text = "Wowhead link - press Ctrl+C to copy",
     button1 = CLOSE or "Close",
     hasEditBox = true,
@@ -147,7 +147,7 @@ local function HookMenu()
         if not id then return end
         root:CreateDivider()
         root:CreateButton("Wowhead link", function()
-            StaticPopup_Show("GRAVITYUIV2_QT_LINK", nil, nil, QT:WowheadURL(id))
+            StaticPopup_Show("GRAVITYUI_QT_LINK", nil, nil, QT:WowheadURL(id))
         end)
     end)
 end
@@ -155,7 +155,7 @@ end
 -------------------------------------------------------------------------------
 -- Quest item key
 -------------------------------------------------------------------------------
-local BUTTON = "GravityUIv2QuestItemButton"
+local BUTTON = "GravityUIQuestItemButton"
 local itemButton, boundKey
 
 local function ItemButton()

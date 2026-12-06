@@ -229,7 +229,7 @@ end
 -- Hidden parent for Blizzard elements the user does not want (no Hide()).
 function MM:Hidden()
     if not self.hidden then
-        local f = CreateFrame("Frame", "GravityUIv2_MinimapHidden", UIParent)
+        local f = CreateFrame("Frame", "GravityUI_MinimapHidden", UIParent)
         f:SetAllPoints(UIParent)
         f:Hide()
         self.hidden = self:Own(LayoutStubs(f))
@@ -353,7 +353,7 @@ end
 function MM:BuildMap()
     if self.box then return end
     local holder = GUI:GetMover(self.MOVER)
-    local box = CreateFrame("Frame", "GravityUIv2_MinimapFrame", UIParent)
+    local box = CreateFrame("Frame", "GravityUI_MinimapFrame", UIParent)
     box:SetPoint("CENTER", holder, "CENTER", 0, 0)
     box:SetFrameStrata(self.db.strata or "LOW")
     box:SetFrameLevel(1)
@@ -367,7 +367,7 @@ function MM:BuildMap()
     self.box, self.ring = self:Own(box), ring
 
     -- overlay above the map: info texts + Blizzard elements live here
-    local ov = CreateFrame("Frame", "GravityUIv2_MinimapOverlay", Minimap)
+    local ov = CreateFrame("Frame", "GravityUI_MinimapOverlay", Minimap)
     ov:SetAllPoints(Minimap)
     self.overlay = self:Own(LayoutStubs(ov))
 

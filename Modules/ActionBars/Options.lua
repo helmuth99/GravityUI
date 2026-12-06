@@ -315,7 +315,7 @@ function B.Copy(L, key)
         "Copies layout, visibility, style, texts and cooldown settings. Enable state, paging and position stay as they are.")
     S:Button(nil, "Copy to " .. info.short, function()
         local src = copyFrom
-        StaticPopup_Show("GRAVITYUIV2_CONFIRM",
+        StaticPopup_Show("GRAVITYUI_CONFIRM",
             ("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(AB:Info(src).label, info.label),
             nil, { fn = function()
                 AB:CopyBarSettings(src, key)

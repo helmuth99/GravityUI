@@ -59,7 +59,7 @@ end
 -------------------------------------------------------------------------------
 local function EnsureRoot()
     if root then return end
-    root = CreateFrame("Frame", "GravityUIv2_ChatTabs", UIParent)
+    root = CreateFrame("Frame", "GravityUI_ChatTabs", UIParent)
     root:SetAllPoints(UIParent)
     root:SetFrameStrata("MEDIUM")     -- Blizzard's tabs are MEDIUM too
     root:EnableMouse(false)

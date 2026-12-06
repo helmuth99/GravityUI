@@ -249,9 +249,9 @@ function GT:BeginInvites()
         return
     end
     local needRaid = not IsInRaid() and GroupSize() + #list > 5
-    if needRaid and DB().confirmRaid and StaticPopupDialogs.GRAVITYUIV2_CONFIRM then
+    if needRaid and DB().confirmRaid and StaticPopupDialogs.GRAVITYUI_CONFIRM then
         local text = ("Invite %s?\n\nYour group will be turned into a raid."):format(Plural(#list, "guild member"))
-        StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = function() GT:StartInvites(list, stats) end })
+        StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = function() GT:StartInvites(list, stats) end })
         return
     end
     self:StartInvites(list, stats)
@@ -342,10 +342,10 @@ end
 
 GT.SlashInvite = SlashInvite
 
-SLASH_GRAVITYUIV2_GUIINV1 = "/guiinv"
-SlashCmdList["GRAVITYUIV2_GUIINV"] = SlashInvite
-SLASH_GRAVITYUIV2_GUIROLES1 = "/guiroles"
-SLASH_GRAVITYUIV2_GUIROLES2 = "/guirole"
-SlashCmdList["GRAVITYUIV2_GUIROLES"] = SlashRoles
+SLASH_GRAVITYUI_GUIINV1 = "/guiinv"
+SlashCmdList["GRAVITYUI_GUIINV"] = SlashInvite
+SLASH_GRAVITYUI_GUIROLES1 = "/guiroles"
+SLASH_GRAVITYUI_GUIROLES2 = "/guirole"
+SlashCmdList["GRAVITYUI_GUIROLES"] = SlashRoles
 if v1Invite then SlashCmdList["GUIINV"] = SlashInvite end
 if v1Roles then SlashCmdList["GUIROLE"] = SlashRoles end

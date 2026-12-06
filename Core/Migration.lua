@@ -314,8 +314,8 @@ local function IsLoaded(name)
 end
 M.IsLoaded = IsLoaded
 
--- GravityUI v1 (AceDB). Available when v1 is loaded next to the dev build or
--- after the rename (GravityUI_DB listed in our own SavedVariables).
+-- GravityUI v1 (AceDB). GravityUI_DB is listed in our own SavedVariables (the
+-- same SavedVariables file v1 used), so it is read without v1 being loaded.
 function M:V1DB()
     local db = rawget(_G, "GravityUI_DB")
     if type(db) ~= "table" or type(db.profiles) ~= "table" then return nil end

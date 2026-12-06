@@ -63,10 +63,10 @@ local function Create()
     local l = PR:L(KIND)
     local w, h = X.Size(KIND)
     local cw, ch = X.LineSize(5, l.growth, w, h, PR:SpacingOf(KIND))
-    T.container = X.Container(MOVER, LABEL, "GravityUIv2_PartyTargetContainer", KIND, cw, ch, DEFAULT_POS)
+    T.container = X.Container(MOVER, LABEL, "GravityUI_PartyTargetContainer", KIND, cw, ch, DEFAULT_POS)
     local c = T.container
     for i = 1, 4 do
-        local f = X.Spawn("party" .. i .. "target", "GravityUIv2_PartyTarget" .. i, KIND, true)
+        local f = X.Spawn("party" .. i .. "target", "GravityUI_PartyTarget" .. i, KIND, true)
         if f then
             f:SetParent(c)
             f:SetFrameStrata(c:GetFrameStrata())
@@ -74,7 +74,7 @@ local function Create()
             T.frames[i] = f
         end
     end
-    local f = X.Spawn("target", "GravityUIv2_PartyTargetSelf", KIND, true)
+    local f = X.Spawn("target", "GravityUI_PartyTargetSelf", KIND, true)
     if f then
         f:SetParent(c)
         f:SetFrameStrata(c:GetFrameStrata())

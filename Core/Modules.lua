@@ -185,7 +185,7 @@ end)
 -------------------------------------------------------------------------------
 -- Reload prompt
 -------------------------------------------------------------------------------
-StaticPopupDialogs["GRAVITYUIV2_RELOAD"] = {
+StaticPopupDialogs["GRAVITYUI_RELOAD"] = {
     text = "|cFF30D1FFGravity|rUI\n\nA UI reload is required to apply this change.",
     button1 = RELOADUI or "Reload UI",
     button2 = LATER or "Later",
@@ -197,5 +197,5 @@ StaticPopupDialogs["GRAVITYUIV2_RELOAD"] = {
 }
 
 function GUI:RequestReload()
-    StaticPopup_Show("GRAVITYUIV2_RELOAD")
+    StaticPopup_Show("GRAVITYUI_RELOAD")
 end

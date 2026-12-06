@@ -132,7 +132,7 @@ end
 local function ChainButton(i)
     local b = PM.chain[i]
     if b then return b end
-    b = CreateFrame("Button", "GravityUIv2_WMSetMarks" .. i, UIParent, "SecureActionButtonTemplate")
+    b = CreateFrame("Button", "GravityUI_WMSetMarks" .. i, UIParent, "SecureActionButtonTemplate")
     b:SetSize(1, 1)
     b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -50, 50)
     b:SetAlpha(0)
@@ -147,7 +147,7 @@ end
 
 -- splits the lines into <= 255 character chunks chained with /click
 function PM:SplitMacro(lines)
-    local reserve = #(WM.SlashClick() .. " GravityUIv2_WMSetMarks99") + 1
+    local reserve = #(WM.SlashClick() .. " GravityUI_WMSetMarks99") + 1
     local chunks, cur = {}, ""
     for _, l in ipairs(lines) do
         local add = (cur == "") and l or (cur .. "\n" .. l)
@@ -184,7 +184,7 @@ function PM:Create()
     if InCombatLockdown() then return false end
     local holder = GUI:CreateMover(WM.MARKS_MOVER, "Set Marks Button", 150, 26, { "TOP", "CENTER", 0, -70 })
     if WM.MarksEditTabs then GUI:SetMoverSettings(WM.MARKS_MOVER, WM:MarksEditTabs()) end
-    local b = CreateFrame("Button", "GravityUIv2_WMSetMarks", UIParent, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "GravityUI_WMSetMarks", UIParent, "SecureActionButtonTemplate")
     b:SetPoint("CENTER", holder, "CENTER")
     b:SetFrameStrata("DIALOG")
     b:SetFrameLevel(50)

@@ -349,7 +349,7 @@ function B:Build()
     if self.frame then return end
     self.holder = GUI:CreateMover(SR.MOVER, "Skyriding", 250, 20, { "CENTER", "CENTER", 0, -180 })
     if SR.EditTabs then GUI:SetMoverSettings(SR.MOVER, SR:EditTabs()) end
-    local f = CreateFrame("Frame", "GravityUIv2_Skyriding", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_Skyriding", UIParent)
     f:SetFrameStrata("MEDIUM")
     f:SetPoint("CENTER", self.holder, "CENTER")
     f:SetSize(250, 20)

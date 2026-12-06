@@ -268,7 +268,7 @@ function B.Objectives(L)
     S:Color("Faster", CGet(o, "fasterColor"), CSet(o, "fasterColor"))
     S:Color("Slower", CGet(o, "slowerColor"), CSet(o, "slowerColor"))
     S:Button(nil, "Reset split records", function()
-        StaticPopup_Show("GRAVITYUIV2_CONFIRM", "Delete every saved boss split and fastest run (all characters)?", nil,
+        StaticPopup_Show("GRAVITYUI_CONFIRM", "Delete every saved boss split and fastest run (all characters)?", nil,
             { fn = function() MP.Timer:ResetSplits(); R() end })
     end, "danger")
 end

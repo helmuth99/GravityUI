@@ -16,7 +16,7 @@ local P = GUI.Profiles
 local FULL = "__profile"
 local ACCENT = "|cff30d1ff"
 
-StaticPopupDialogs["GRAVITYUIV2_CONFIRM"] = {
+StaticPopupDialogs["GRAVITYUI_CONFIRM"] = {
     text = "%s",
     button1 = YES,
     button2 = NO,
@@ -28,7 +28,7 @@ StaticPopupDialogs["GRAVITYUIV2_CONFIRM"] = {
 }
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 local function ProfileItems(exceptCurrent)
@@ -207,7 +207,7 @@ end
 local copyDlg
 local function ShowCopyDialog(key)
     if not copyDlg then
-        local d = W:Window("GravityUIv2ProfileCopy", 440, 200, "Copy profile")
+        local d = W:Window("GravityUIProfileCopy", 440, 200, "Copy profile")
         d:SetFrameStrata("DIALOG")
         d:SetFrameLevel(200)
         d.info = W:Label(d, "", 12, "text", 400)

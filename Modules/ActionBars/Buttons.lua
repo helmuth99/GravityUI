@@ -156,7 +156,7 @@ end
 -- out of combat only
 function AB:CreateActionButton(info, index, parent)
     local slot = (info.page - 1) * 12 + index
-    local name = "GravityUIv2Button" .. slot
+    local name = "GravityUIButton" .. slot
     local btn = _G[name]
     if not btn then
         btn = CreateFrame("CheckButton", name, parent, "ActionBarButtonTemplate, SecureActionButtonTemplate")

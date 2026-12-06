@@ -148,8 +148,8 @@ end
 
 local function OpenDiscord()
     local link = GUI.DISCORD_URL
-    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUIV2_COPY_LINK then
-        StaticPopup_Show("GRAVITYUIV2_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_COPY_LINK then
+        StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
     else
         GUI:Print("Discord: " .. link)
     end
@@ -169,14 +169,14 @@ local function AddonState(name)
 end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 -- read-only copy window for long strings (no length limit, text pre-selected)
 local copyWin
 local function ShowCopy(title, str, hint)
     if not copyWin then
-        local c = W:Window("GravityUIv2ProfileCopyString", 560, 300, "")
+        local c = W:Window("GravityUIProfileCopyString", 560, 300, "")
         c:SetFrameStrata("DIALOG")
         c:SetFrameLevel(220)
         c.hint = W:Label(c, "", 11, "textDim", 520)

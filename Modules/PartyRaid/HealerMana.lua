@@ -75,7 +75,7 @@ function PR:UpdatePlayerGroup()
         if not c.enabled then return end
         PG.holder = GUI:CreateMover(PG_MOVER, PG_LABEL, 30, 22, { "CENTER", "CENTER", 0, 200 })
         if PR.ExtraEditTabs then GUI:SetMoverSettings(PG_MOVER, PR:ExtraEditTabs("playerGroup")) end
-        local f = CreateFrame("Frame", "GravityUIv2_PlayerGroup", UIParent)
+        local f = CreateFrame("Frame", "GravityUI_PlayerGroup", UIParent)
         f:SetFrameStrata("LOW")
         f:SetAllPoints(PG.holder)
         GUI:CreateBackdrop(f)

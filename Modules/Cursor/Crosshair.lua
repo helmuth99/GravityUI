@@ -281,7 +281,7 @@ end
 
 local function Build()
     if frame then return end
-    frame = CreateFrame("Frame", "GravityUIv2_Crosshair", UIParent)
+    frame = CreateFrame("Frame", "GravityUI_Crosshair", UIParent)
     frame:SetSize(1, 1)
     frame:EnableMouse(false)
     frame:SetFrameLevel(5)

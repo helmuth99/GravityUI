@@ -813,7 +813,7 @@ end
 function BR:SetupRaidStatus()
     if RS.frame then RegisterRaidStatusEvents() return end
     RS.holder = GUI:CreateMover(MOVER, "Raid Status", 420, 220, { "TOPLEFT", "TOPLEFT", 20, -80 })
-    local f = CreateFrame("Frame", "GravityUIv2_RaidStatus", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_RaidStatus", UIParent)
     f:SetPoint("TOPLEFT", RS.holder, "TOPLEFT")
     f:SetFrameStrata("DIALOG")
     f:SetFrameLevel(40)

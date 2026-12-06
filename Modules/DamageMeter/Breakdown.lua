@@ -26,7 +26,7 @@ local Plain, PlainString, BarValue = DM.Plain, DM.PlainString, DM.BarValue
 local MT, TYPE_INFO = DM.MT, DM.TYPE_INFO
 local floor, max, min = math.floor, math.max, math.min
 
-local NAME = "GravityUIv2_DamageMeterBreakdown"
+local NAME = "GravityUI_DamageMeterBreakdown"
 local MIN_W, MIN_H = 420, 260
 local HEAD_H, TABS_H, SUM_H, COLS_H = 30, 24, 22, 18
 

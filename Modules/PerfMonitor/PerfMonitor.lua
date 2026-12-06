@@ -99,7 +99,7 @@ local function Memory()
     if now - memAt >= 5 and not InCombatLockdown() and UpdateAddOnMemoryUsage and GetAddOnMemoryUsage then
         memAt = now
         UpdateAddOnMemoryUsage()
-        memKB = GetAddOnMemoryUsage("GravityUIv2")
+        memKB = GetAddOnMemoryUsage(GUI.name or "GravityUI")
     end
     return memKB
 end
@@ -181,7 +181,7 @@ local function NewRow(parent, i)
 end
 
 local function Build()
-    local f = CreateFrame("Frame", "GravityUIv2_PerfMonitor", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_PerfMonitor", UIParent)
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -455,7 +455,7 @@ end
 local copyWin
 function PM:ShowCopy()
     if not copyWin then
-        copyWin = W:Window("GravityUIv2_PerfCopy", 620, 380, "Copy results")
+        copyWin = W:Window("GravityUI_PerfCopy", 620, 380, "Copy results")
         copyWin:SetFrameStrata("DIALOG")
         local box = W:MultiLineBox(copyWin, 596, 300)
         box:SetPoint("TOPLEFT", 12, -54)

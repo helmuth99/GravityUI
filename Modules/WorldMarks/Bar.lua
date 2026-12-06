@@ -76,7 +76,7 @@ local function MarkerTooltip(self)
         Line(GameTooltip, "Shift + left", world)
         Line(GameTooltip, "Shift + right", "Remove this world marker")
     end
-    local key = KeyText("CLICK GravityUIv2_WMKey" .. i .. ":LeftButton")
+    local key = KeyText("CLICK GravityUI_WMKey" .. i .. ":LeftButton")
     if key then Line(GameTooltip, "Key (world marker at cursor)", key) end
     if not WM:CanMark() then GameTooltip:AddLine("Requires raid leader or assistant.", 1, 0.35, 0.35, true) end
     GameTooltip:Show()
@@ -87,14 +87,14 @@ local TIPS = {
         GameTooltip:AddLine("Clear raid icons", 1, 1, 1)
         Line(GameTooltip, "Left-click", "Remove your target's icon")
         Line(GameTooltip, "Right-click", "Remove all raid icons")
-        local key = KeyText("CLICK GravityUIv2_WMKeyIcons:LeftButton")
+        local key = KeyText("CLICK GravityUI_WMKeyIcons:LeftButton")
         if key then Line(GameTooltip, "Key (all icons)", key) end
         if not WM:CanMark() then GameTooltip:AddLine("Requires raid leader or assistant.", 1, 0.35, 0.35, true) end
     end,
     clearWorld = function()
         GameTooltip:AddLine("Clear world markers", 1, 1, 1)
         Line(GameTooltip, "Click", "Remove all world markers")
-        local key = KeyText("CLICK GravityUIv2_WMKeyClear:LeftButton")
+        local key = KeyText("CLICK GravityUI_WMKeyClear:LeftButton")
         if key then Line(GameTooltip, "Key", key) end
         if not WM:CanMark() then GameTooltip:AddLine("Requires raid leader or assistant.", 1, 0.35, 0.35, true) end
     end,
@@ -102,7 +102,7 @@ local TIPS = {
         GameTooltip:AddLine("Ready Check", 1, 1, 1)
         Line(GameTooltip, "Left-click", "Start a ready check")
         Line(GameTooltip, "Right-click", "Start a role check")
-        local key = KeyText("GRAVITYUIV2_WM_READYCHECK")
+        local key = KeyText("GRAVITYUI_WM_READYCHECK")
         if key then Line(GameTooltip, "Key", key) end
         local block = WM:LeadBlock(true)
         if block then GameTooltip:AddLine(block, 1, 0.35, 0.35, true) end
@@ -118,7 +118,7 @@ local TIPS = {
         end
         Line(GameTooltip, "Right-click", "Custom duration")
         Line(GameTooltip, "Middle-click", "Cancel the countdown")
-        local key = KeyText("GRAVITYUIV2_WM_PULL")
+        local key = KeyText("GRAVITYUI_WM_PULL")
         if key then Line(GameTooltip, "Key", key) end
         local block = WM:PullBlock()
         if block then GameTooltip:AddLine(block, 1, 0.35, 0.35, true) end
@@ -133,7 +133,7 @@ local TIPS = {
         GameTooltip:AddLine("Raid Tools", 1, 1, 1)
         Line(GameTooltip, "Left-click", "Open the tools panel")
         Line(GameTooltip, "Right-click", "World Marks options")
-        local key = KeyText("GRAVITYUIV2_WM_TOOLS")
+        local key = KeyText("GRAVITYUI_WM_TOOLS")
         if key then Line(GameTooltip, "Key", key) end
     end,
 }
@@ -265,7 +265,7 @@ local function PaintHost(host, useColor)
 end
 
 function Bar:CreateMarker(i)
-    local b = CreateFrame("Button", "GravityUIv2_WMMarker" .. i, self.frame, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "GravityUI_WMMarker" .. i, self.frame, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyDown", "AnyUp")
     b.wmKey = "m" .. i
     WM:StyleButton(b)
@@ -280,7 +280,7 @@ function Bar:CreateMarker(i)
 end
 
 function Bar:CreateClear(key)
-    local b = CreateFrame("Button", "GravityUIv2_WM_" .. key, self.frame, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "GravityUI_WM_" .. key, self.frame, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyDown", "AnyUp")
     b.wmKey = key
     WM:StyleButton(b)
@@ -306,7 +306,7 @@ function Bar:CreateClear(key)
 end
 
 function Bar:CreateUtility(key)
-    local b = CreateFrame("Button", "GravityUIv2_WM_" .. key, self.frame)
+    local b = CreateFrame("Button", "GravityUI_WM_" .. key, self.frame)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     b.wmKey = key
     WM:StyleButton(b)
@@ -368,7 +368,7 @@ function Bar:Create()
     if WM.BarEditTabs then GUI:SetMoverSettings(WM.BAR_MOVER, WM:BarEditTabs()) end
     self.holder = holder
 
-    local f = CreateFrame("Frame", "GravityUIv2_WorldMarksBar", UIParent, "SecureHandlerStateTemplate")
+    local f = CreateFrame("Frame", "GravityUI_WorldMarksBar", UIParent, "SecureHandlerStateTemplate")
     f:SetPoint("CENTER", holder, "CENTER", 0, 0)
     f:SetFrameStrata("MEDIUM")
     f:SetFrameLevel(10)

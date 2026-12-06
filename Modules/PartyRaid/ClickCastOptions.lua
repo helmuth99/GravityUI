@@ -578,7 +578,7 @@ local POPUP_ACTIONS = { "target", "menu", "focus", "assist", "dispel", "external
 local function Popup()
     if qb.popup then return qb.popup end
     local cc = C()
-    local p = CreateFrame("Frame", "GravityUIv2_ClickCastQuickbindPopup", UIParent)
+    local p = CreateFrame("Frame", "GravityUI_ClickCastQuickbindPopup", UIParent)
     p:SetSize(300, 100)
     p:SetFrameStrata("FULLSCREEN_DIALOG")
     p:SetFrameLevel(120)
@@ -699,7 +699,7 @@ end
 
 local function Banner()
     if qb.banner then return qb.banner end
-    local b = CreateFrame("Frame", "GravityUIv2_ClickCastQuickbind", UIParent)
+    local b = CreateFrame("Frame", "GravityUI_ClickCastQuickbind", UIParent)
     b:SetSize(600, 62)
     b:SetPoint("TOP", UIParent, "TOP", 0, -110)
     b:SetFrameStrata("FULLSCREEN_DIALOG")

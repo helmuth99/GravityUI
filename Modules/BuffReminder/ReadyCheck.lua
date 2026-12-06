@@ -271,7 +271,7 @@ end
 local function ClickFor(key)
     local b = RC.clicks[key]
     if b or InCombatLockdown() then return b end
-    b = CreateFrame("Button", "GravityUIv2_ReadyCheckClick_" .. key, RC.clickLayer, "SecureActionButtonTemplate")
+    b = CreateFrame("Button", "GravityUI_ReadyCheckClick_" .. key, RC.clickLayer, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("useOnKeyDown", false)
     b:SetScript("OnEnter", function(self)
@@ -492,7 +492,7 @@ end
 function BR:ShowLowMana(force)
     local c = DB().lowMana
     if not RC.warn then
-        local w = CreateFrame("Frame", "GravityUIv2_LowManaWarning", UIParent)
+        local w = CreateFrame("Frame", "GravityUI_LowManaWarning", UIParent)
         w:SetSize(400, 80)
         w:SetFrameStrata("FULLSCREEN")
         w.text = w:CreateFontString(nil, "OVERLAY")
@@ -582,13 +582,13 @@ function BR:SetupReadyCheck()
     if RC.frame then return end
     local w, h = HolderSize()
     RC.holder = GUI:CreateMover(MOVER, "Ready Check Consumables", w, h, { "CENTER", "CENTER", 0, 150 })
-    local f = CreateFrame("Frame", "GravityUIv2_ReadyCheckConsumables", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_ReadyCheckConsumables", UIParent)
     f:SetFrameStrata("DIALOG")
     f:SetFrameLevel(50)
     GUI:Style(f, "transparent")
     f:Hide()
     RC.frame = f
-    RC.clickLayer = CreateFrame("Frame", "GravityUIv2_ReadyCheckClicks", UIParent)
+    RC.clickLayer = CreateFrame("Frame", "GravityUI_ReadyCheckClicks", UIParent)
     RC.clickLayer:SetFrameStrata("DIALOG")
     RC.clickLayer:SetFrameLevel(80)
     RC.clickLayer:SetAllPoints(f)

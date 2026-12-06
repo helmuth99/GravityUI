@@ -295,17 +295,17 @@ end
 --   CLICK bindings drive dedicated secure buttons (world markers, clear)
 --   plain bindings call the global functions below (pull, ready check ...)
 -------------------------------------------------------------------------------
-_G.BINDING_HEADER_GRAVITYUIV2_WM = "GravityUI - World Marks"
+_G.BINDING_HEADER_GRAVITYUI_WM = "GravityUI - World Marks"
 for i = 1, 8 do
-    _G["BINDING_NAME_CLICK GravityUIv2_WMKey" .. i .. ":LeftButton"] = "World marker: " .. WM.MARKERS[i].name
+    _G["BINDING_NAME_CLICK GravityUI_WMKey" .. i .. ":LeftButton"] = "World marker: " .. WM.MARKERS[i].name
 end
-_G["BINDING_NAME_CLICK GravityUIv2_WMKeyClear:LeftButton"] = "Clear all world markers"
-_G["BINDING_NAME_CLICK GravityUIv2_WMKeyIcons:LeftButton"] = "Clear all raid target icons"
-_G.BINDING_NAME_GRAVITYUIV2_WM_PULL       = "Pull timer (start / cancel)"
-_G.BINDING_NAME_GRAVITYUIV2_WM_READYCHECK = "Ready check"
-_G.BINDING_NAME_GRAVITYUIV2_WM_ROLECHECK  = "Role check"
-_G.BINDING_NAME_GRAVITYUIV2_WM_BREAK      = "Break timer (start / cancel)"
-_G.BINDING_NAME_GRAVITYUIV2_WM_TOOLS      = "Raid tools panel"
+_G["BINDING_NAME_CLICK GravityUI_WMKeyClear:LeftButton"] = "Clear all world markers"
+_G["BINDING_NAME_CLICK GravityUI_WMKeyIcons:LeftButton"] = "Clear all raid target icons"
+_G.BINDING_NAME_GRAVITYUI_WM_PULL       = "Pull timer (start / cancel)"
+_G.BINDING_NAME_GRAVITYUI_WM_READYCHECK = "Ready check"
+_G.BINDING_NAME_GRAVITYUI_WM_ROLECHECK  = "Role check"
+_G.BINDING_NAME_GRAVITYUI_WM_BREAK      = "Break timer (start / cancel)"
+_G.BINDING_NAME_GRAVITYUI_WM_TOOLS      = "Raid tools panel"
 
 local function Enabled()
     if WM:IsEnabled() then return true end
@@ -313,25 +313,25 @@ local function Enabled()
     return false
 end
 
-function GravityUIv2_WMPull()
+function GravityUI_WMPull()
     if not Enabled() then return end
     if WM:PullRunning() then WM:CancelPull() else WM:StartPull(WM:PullDefault()) end
 end
 
-function GravityUIv2_WMReadyCheck()
+function GravityUI_WMReadyCheck()
     if Enabled() then WM:ReadyCheck() end
 end
 
-function GravityUIv2_WMRoleCheck()
+function GravityUI_WMRoleCheck()
     if Enabled() then WM:RoleCheck() end
 end
 
-function GravityUIv2_WMBreak()
+function GravityUI_WMBreak()
     if not Enabled() then return end
     if WM:BreakRunning() then WM:CancelBreak() else WM:StartBreak(WM:BreakDB().minutes) end
 end
 
-function GravityUIv2_WMTools()
+function GravityUI_WMTools()
     if Enabled() and WM.Tools then WM.Tools:Toggle() end
 end
 
@@ -359,9 +359,9 @@ function WM:BuildKeyButtons()
         return
     end
     self.keyButtons.built = true
-    for i = 1, 8 do self.keyButtons[i] = KeyButton("GravityUIv2_WMKey" .. i) end
-    self.keyButtons.clear = KeyButton("GravityUIv2_WMKeyClear")
-    self.keyButtons.icons = KeyButton("GravityUIv2_WMKeyIcons")
+    for i = 1, 8 do self.keyButtons[i] = KeyButton("GravityUI_WMKey" .. i) end
+    self.keyButtons.clear = KeyButton("GravityUI_WMKeyClear")
+    self.keyButtons.icons = KeyButton("GravityUI_WMKeyIcons")
     self:ApplyKeyButtons()
 end
 
@@ -510,8 +510,8 @@ end)
 GUI:On("GUI_READY", WM, function() WM:HookOptionsWindow() end)
 
 -- v1 command kept: shows the "Set Marks" button right now
-SLASH_GRAVITYUIV2MARKS1 = "/gravitymarks"
-SlashCmdList["GRAVITYUIV2MARKS"] = function()
+SLASH_GRAVITYUIMARKS1 = "/gravitymarks"
+SlashCmdList["GRAVITYUIMARKS"] = function()
     if not Enabled() then return end
     if WM.PM then WM.PM:ManualShow() end
 end

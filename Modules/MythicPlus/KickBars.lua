@@ -168,7 +168,7 @@ function KB:Build()
     local holder = GUI:CreateMover(MP.KICK_MOVER, "Kick Tracker", 200, 94, { "CENTER", "CENTER", -340, -120 })
     if MP.KickEditTabs then GUI:SetMoverSettings(MP.KICK_MOVER, MP:KickEditTabs()) end
     self.holder = holder
-    local f = CreateFrame("Frame", "GravityUIv2_KickBars", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_KickBars", UIParent)
     f:SetFrameStrata("MEDIUM")
     f:SetAllPoints(holder)
     f:Hide()

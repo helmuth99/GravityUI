@@ -31,7 +31,7 @@ local function MaxRows()
 end
 
 local function Build()
-    local f = CreateFrame("Frame", "GravityUIv2_DataPanelPopup", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_DataPanelPopup", UIParent)
     f:SetFrameStrata("TOOLTIP")
     f:SetClampedToScreen(true)
     f:EnableMouse(true)

@@ -256,7 +256,7 @@ local function ApplyRowFont(fs, size)
 end
 
 local function ActionRow(parent, e)
-    local b = CreateFrame("Button", e.secure and ("GravityUIv2_WMTool_" .. e.key) or nil, parent,
+    local b = CreateFrame("Button", e.secure and ("GravityUI_WMTool_" .. e.key) or nil, parent,
         e.secure and "SecureActionButtonTemplate" or nil)
     b:SetHeight(ROW_H)
     b.entry = e
@@ -462,7 +462,7 @@ end
 
 function Tools:Build()
     if self.panel then return end
-    local p = CreateFrame("Frame", "GravityUIv2_WMToolsPanel", UIParent)
+    local p = CreateFrame("Frame", "GravityUI_WMToolsPanel", UIParent)
     p:SetSize(WIDTH, 100)
     p:SetFrameStrata("DIALOG")
     p:SetFrameLevel(20)
@@ -470,7 +470,7 @@ function Tools:Build()
     p:SetClampedToScreen(true)
     p:EnableMouse(true)
     GUI:Style(p, "window")
-    tinsert(UISpecialFrames, "GravityUIv2_WMToolsPanel")
+    tinsert(UISpecialFrames, "GravityUI_WMToolsPanel")
 
     local title = p:CreateFontString(nil, "OVERLAY")
     p.title = title

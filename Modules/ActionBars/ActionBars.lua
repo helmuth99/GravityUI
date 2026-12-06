@@ -28,11 +28,11 @@ local T = GUI.Theme
 -- Key binding labels (Bindings.xml). Bar 9 / Bar 10 have no Blizzard command,
 -- their keys are routed to our buttons via SetOverrideBindingClick.
 -------------------------------------------------------------------------------
-_G.BINDING_HEADER_GRAVITYUIV2_BAR9  = "GravityUI - Action Bar 9"
-_G.BINDING_HEADER_GRAVITYUIV2_BAR10 = "GravityUI - Action Bar 10"
+_G.BINDING_HEADER_GRAVITYUI_BAR9  = "GravityUI - Action Bar 9"
+_G.BINDING_HEADER_GRAVITYUI_BAR10 = "GravityUI - Action Bar 10"
 for i = 1, 12 do
-    _G["BINDING_NAME_GRAVITYUIV2_BAR9_BUTTON" .. i]  = "Action Bar 9 Button " .. i
-    _G["BINDING_NAME_GRAVITYUIV2_BAR10_BUTTON" .. i] = "Action Bar 10 Button " .. i
+    _G["BINDING_NAME_GRAVITYUI_BAR9_BUTTON" .. i]  = "Action Bar 9 Button " .. i
+    _G["BINDING_NAME_GRAVITYUI_BAR10_BUTTON" .. i] = "Action Bar 10 Button " .. i
 end
 
 -------------------------------------------------------------------------------
@@ -59,9 +59,9 @@ local BARS = {
     { key = "Bar8",  label = "Action Bar 8",  short = "Bar 8",  count = 12, page = 15, binding = "MULTIACTIONBAR7BUTTON",
       blizzBtnPrefix = "MultiBar7Button", pos = { "BOTTOM", "BOTTOM", 0, 160 } },
     -- Bar 9 / Bar 10: extra bars without a native Blizzard frame
-    { key = "Bar9",  label = "Action Bar 9",  short = "Bar 9",  count = 12, page = 2,  binding = "GRAVITYUIV2_BAR9_BUTTON",
+    { key = "Bar9",  label = "Action Bar 9",  short = "Bar 9",  count = 12, page = 2,  binding = "GRAVITYUI_BAR9_BUTTON",
       custom = true, pos = { "LEFT", "LEFT", 4, 0 } },
-    { key = "Bar10", label = "Action Bar 10", short = "Bar 10", count = 12, page = 10, binding = "GRAVITYUIV2_BAR10_BUTTON",
+    { key = "Bar10", label = "Action Bar 10", short = "Bar 10", count = 12, page = 10, binding = "GRAVITYUI_BAR10_BUTTON",
       custom = true, pos = { "BOTTOM", "BOTTOM", 0, 200 } },
     { key = "PetBar",    label = "Pet Bar",    short = "Pet",    count = 10, binding = "BONUSACTIONBUTTON", nativeBind = true,
       blizzBtnPrefix = "PetActionButton", isPetBar = true, pos = { "BOTTOMRIGHT", "BOTTOM", -226, 110 } },

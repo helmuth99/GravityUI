@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Slash commands & addon compartment
---   /gui (also /gravityui, /gui2)  open options
+--   /gui (also /gravityui)  open options
 --   /gui edit            toggle Edit Mode (move frames)
 --   /gui kb              Quick Keybind Mode
 --   /gui reset movers    reset all frame positions of this profile
@@ -10,9 +10,6 @@
 --   /gui block           list the frames under the mouse (click blockers)
 -- Standalone (registered after login, only where no other addon owns the
 -- command): /rl, /kb, /cdm, /alt, /guic, /gcl, /glog, /gravityreset
---
--- While the previous GravityUI is loaded it owns /gui and /gravityui: then
--- the main command stays /gui2 (GUI.slash, Core/Init.lua).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 
@@ -328,13 +325,8 @@ local function Main(msg)
     end
 end
 
--- main command: /gui, /gravityui and /gui2 (old macros); only /gui2 while the
--- previous GravityUI owns the other two (GUI.v1OwnsSlash, Core/Init.lua)
-if GUI.v1OwnsSlash then
-    Register("GRAVITYUIV2", { "/gui2" }, Main)
-else
-    Register("GRAVITYUIV2", { "/gui", "/gravityui", "/gui2" }, Main)
-end
+-- main command: /gui and /gravityui
+Register("GRAVITYUI", { "/gui", "/gravityui" }, Main)
 
 -- standalone commands (v1 had them): registered one frame after login, when
 -- every addon is loaded and enabled, and only where nobody else owns them
@@ -347,18 +339,18 @@ local function Forward(key)
 end
 
 local function RegisterStandalone()
-    Register("GRAVITYUIV2_RL", { "/rl" }, function() ReloadUI() end, true)
-    Register("GRAVITYUIV2_KB", { "/kb" }, QuickKeybind, true)
-    Register("GRAVITYUIV2_CDM", { "/cdm" }, ToggleCDMSettings, true)
-    Register("GRAVITYUIV2_ALTALIAS", { "/alt" }, Forward("GRAVITYUIV2ALT"), true)
-    Register("GRAVITYUIV2_GUIC", { "/guic" }, Forward("GRAVITYUIV2BUFFS"), true)
-    Register("GRAVITYUIV2_GCL", { "/gcl", "/glog" }, CombatLog, true)
-    Register("GRAVITYUIV2_RESETWINDOW", { "/gravityreset" }, ResetWindow, true)
+    Register("GRAVITYUI_RL", { "/rl" }, function() ReloadUI() end, true)
+    Register("GRAVITYUI_KB", { "/kb" }, QuickKeybind, true)
+    Register("GRAVITYUI_CDM", { "/cdm" }, ToggleCDMSettings, true)
+    Register("GRAVITYUI_ALTALIAS", { "/alt" }, Forward("GRAVITYUIALT"), true)
+    Register("GRAVITYUI_GUIC", { "/guic" }, Forward("GRAVITYUIBUFFS"), true)
+    Register("GRAVITYUI_GCL", { "/gcl", "/glog" }, CombatLog, true)
+    Register("GRAVITYUI_RESETWINDOW", { "/gravityreset" }, ResetWindow, true)
 end
 GUI:On("GUI_READY", SL, function() C_Timer.After(0, RegisterStandalone) end)
 
 -- Addon compartment (minimap addon menu)
-function GravityUIv2_OnCompartmentClick(_, button)
+function GravityUI_OnCompartmentClick(_, button)
     if button == "RightButton" then
         GUI:ToggleUnlocked()
     else
@@ -366,7 +358,7 @@ function GravityUIv2_OnCompartmentClick(_, button)
     end
 end
 
-function GravityUIv2_OnCompartmentEnter(_, frame)
+function GravityUI_OnCompartmentEnter(_, frame)
     GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
     GameTooltip:AddLine("|cFF30D1FFGravity|rUI")
     GameTooltip:AddLine("Left-click: options", 0.8, 0.8, 0.8)
@@ -374,6 +366,6 @@ function GravityUIv2_OnCompartmentEnter(_, frame)
     GameTooltip:Show()
 end
 
-function GravityUIv2_OnCompartmentLeave()
+function GravityUI_OnCompartmentLeave()
     GameTooltip:Hide()
 end

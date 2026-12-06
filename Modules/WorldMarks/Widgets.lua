@@ -145,14 +145,14 @@ end
 local popup
 
 local function BuildPopup()
-    local f = CreateFrame("Frame", "GravityUIv2_WMNumberPopup", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_WMNumberPopup", UIParent)
     f:SetSize(236, 112)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     GUI:Style(f, "window")
-    tinsert(UISpecialFrames, "GravityUIv2_WMNumberPopup")
+    tinsert(UISpecialFrames, "GravityUI_WMNumberPopup")
 
     f.title = W:Text(f, 12)
     f.title:SetPoint("TOPLEFT", 10, -9)
@@ -278,14 +278,14 @@ end
 local confirm
 
 local function BuildConfirm()
-    local f = CreateFrame("Frame", "GravityUIv2_WMConfirm", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_WMConfirm", UIParent)
     f:SetSize(320, 116)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 160)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetToplevel(true)
     f:EnableMouse(true)
     GUI:Style(f, "window")
-    tinsert(UISpecialFrames, "GravityUIv2_WMConfirm")
+    tinsert(UISpecialFrames, "GravityUI_WMConfirm")
 
     local accent = W:Tex(f, "ARTWORK")
     accent:SetPoint("TOPLEFT", 1, -1)

@@ -4,7 +4,7 @@
 -- (share or copy), the first-login suggestion for new characters and the
 -- import API for shipped ("community") profiles.
 --
--- Stored data (all inside GravityUIv2DB, account-wide file):
+-- Stored data (all inside GravityUIDB, account-wide file):
 --   char[charKey].profilesys = {
 --       specEnabled = bool, specMap = { [specID] = profileName },
 --       lastSpec = specID, name, realm, class, classID,
@@ -712,7 +712,7 @@ end
 --                string = "...", note = "how to import it there" } },   -- copy-only strings
 -- }
 P.community = {}
-local COMMUNITY_PATH = "Interface\\AddOns\\" .. (GUI.name or "GravityUIv2") .. "\\Profiles\\"
+local COMMUNITY_PATH = "Interface\\AddOns\\" .. (GUI.name or "GravityUI") .. "\\Profiles\\"
 
 function P:CommunityPath(key, file)
     if type(file) ~= "string" or file == "" then return nil end
@@ -934,7 +934,7 @@ local popup
 
 local function BuildPopup()
     local W = GUI.Widgets
-    local f = W:Window("GravityUIv2ProfileSuggest", 470, 220, "Profile for this character")
+    local f = W:Window("GravityUIProfileSuggest", 470, 220, "Profile for this character")
     f:SetFrameStrata("DIALOG")
     f:ClearAllPoints()
     f:SetPoint("CENTER", 0, 120)

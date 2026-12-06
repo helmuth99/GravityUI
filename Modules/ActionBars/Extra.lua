@@ -196,7 +196,7 @@ function AB:ApplyZoneKeybind()
     local name = zoneBtn:GetName()
     if not name then
         if not self.zoneProxy then
-            local p = CreateFrame("Button", "GravityUIv2_ZoneAbilityProxy", UIParent, "SecureActionButtonTemplate")
+            local p = CreateFrame("Button", "GravityUI_ZoneAbilityProxy", UIParent, "SecureActionButtonTemplate")
             p:SetSize(1, 1)
             p:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 0, 0)
             p:SetAlpha(0)
@@ -206,7 +206,7 @@ function AB:ApplyZoneKeybind()
         end
         self.zoneProxy:SetAttribute("type", "click")
         self.zoneProxy:SetAttribute("clickbutton", zoneBtn)
-        name = "GravityUIv2_ZoneAbilityProxy"
+        name = "GravityUI_ZoneAbilityProxy"
     end
     SetOverrideBindingClick(self.zoneOwner, false, k1, name, "LeftButton")
     if k2 then SetOverrideBindingClick(self.zoneOwner, false, k2, name, "LeftButton") end
@@ -305,7 +305,7 @@ function AB:SetupVehicle()
     local holder = GUI:CreateMover(info.mover, info.label, cfg.size, cfg.size, info.pos)
     if self.EditTabs then GUI:SetMoverSettings(info.mover, self:EditTabs("vehicle")) end
 
-    local btn = CreateFrame("Button", "GravityUIv2_VehicleLeaveButton", UIParent, "SecureActionButtonTemplate")
+    local btn = CreateFrame("Button", "GravityUI_VehicleLeaveButton", UIParent, "SecureActionButtonTemplate")
     btn:SetAllPoints(holder)
     btn:SetFrameStrata("HIGH")
     btn:SetFrameLevel(20)

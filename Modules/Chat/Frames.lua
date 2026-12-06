@@ -497,7 +497,7 @@ local function OnlineCounts(key)
 end
 
 local function BuildBar()
-    bar = CreateFrame("Frame", "GravityUIv2_ChatBar", UIParent)
+    bar = CreateFrame("Frame", "GravityUI_ChatBar", UIParent)
     bar:SetFrameStrata("LOW")
     bar:SetClampedToScreen(true)
     bar:SetSize(24, 24)

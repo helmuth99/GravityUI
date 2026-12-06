@@ -641,7 +641,7 @@ function TM:Build()
     if MP.TimerEditTabs then GUI:SetMoverSettings(MP.TIMER_MOVER, MP:TimerEditTabs()) end
     self.holder = holder
 
-    local f = CreateFrame("Frame", "GravityUIv2_MythicTimer", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_MythicTimer", UIParent)
     f:SetFrameStrata("MEDIUM")
     f:SetFrameLevel(10)
     f:SetClampedToScreen(true)

@@ -225,7 +225,7 @@ local function Reload() GUI:RequestReload() end
 local function RPreview() if PR.RefreshPreview then PR:RefreshPreview() end end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 local function OtherKind(kind) return kind == "party" and "raid" or "party" end

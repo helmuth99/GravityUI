@@ -185,7 +185,7 @@ function BR:Build()
     local s = U.Clamp(tonumber(db.size) or 36, 12, 128)
     self.holder = GUI:CreateMover(self.MOVER, "Battle Res", s, s, { "CENTER", "CENTER", -40, 140 })
     if GT.EditTabsFor then GUI:SetMoverSettings(self.MOVER, GT:EditTabsFor("battleRes")) end
-    self.o = NewIcon(self.holder, "GravityUIv2_GroupTrackers_BattleRes")
+    self.o = NewIcon(self.holder, "GravityUI_GroupTrackers_BattleRes")
     self.o.mover = self.MOVER
     self.o.icon:SetTexture(SpellTexture(BREZ_SPELL, 136080))
 end
@@ -372,7 +372,7 @@ function BL:Build()
     local s = U.Clamp(tonumber(db.size) or 36, 12, 128)
     self.holder = GUI:CreateMover(self.MOVER, "Bloodlust", s, s, { "CENTER", "CENTER", 40, 140 })
     if GT.EditTabsFor then GUI:SetMoverSettings(self.MOVER, GT:EditTabsFor("bloodlust")) end
-    self.o = NewIcon(self.holder, "GravityUIv2_GroupTrackers_Bloodlust")
+    self.o = NewIcon(self.holder, "GravityUI_GroupTrackers_Bloodlust")
     self.o.mover = self.MOVER
 end
 

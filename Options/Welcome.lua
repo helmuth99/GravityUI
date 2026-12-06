@@ -32,7 +32,7 @@ local FEATURES = {
 local state = { profile = nil }
 local win
 local pages = {}
-local WIN_NAME = "GravityUIv2_Welcome"
+local WIN_NAME = "GravityUI_Welcome"
 local imported = false   -- import finished: hiding the window must not mark "skipped"
 
 -------------------------------------------------------------------------------

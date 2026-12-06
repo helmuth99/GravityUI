@@ -158,7 +158,7 @@ local VIS_HANDLER = [[
 function AB:CreateBarFrame(info)
     local frame = self.frames[info.key]
     if frame then return frame end
-    frame = CreateFrame("Frame", "GravityUIv2Bar_" .. info.key, UIParent, "SecureHandlerStateTemplate")
+    frame = CreateFrame("Frame", "GravityUIBar_" .. info.key, UIParent, "SecureHandlerStateTemplate")
     frame:SetFrameStrata("MEDIUM")
     frame:SetFrameLevel(max(frame:GetFrameLevel(), 10))
     frame:SetSize(1, 1)
@@ -652,7 +652,7 @@ end
 --           engine pairs press / release with the physical key, so empower
 --           and hold-to-cast work. The native key fires Blizzard's hidden
 --           twin, whose page is kept equal to ours (actionpage mirror).
---   click   SetOverrideBindingClick(owner, key, "GravityUIv2ButtonN") only
+--   click   SetOverrideBindingClick(owner, key, "GravityUIButtonN") only
 --           where native can't express the slot: Bar 9 / 10 (no command),
 --           custom-paged bar 1 (icon and cast would diverge) and flyout
 --           slots (SpellFlyout anchors to the clicked button).
@@ -679,7 +679,7 @@ function AB:UpdateKeybinds(force)
         GUI:RunOOC(function() AB:UpdateKeybinds(force) end, "ab-keybinds")
         return
     end
-    if not self.bindOwner then self.bindOwner = CreateFrame("Frame", "GravityUIv2BindOwner", UIParent) end
+    if not self.bindOwner then self.bindOwner = CreateFrame("Frame", "GravityUIBindOwner", UIParent) end
     if self:IsHousingEditorActive() then return end
     -- Forever: no action queries inside a dual spec switch (runs after it)
     if self.Swapping() then

@@ -1,43 +1,43 @@
 <Bindings>
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON1" header="GRAVITYUIV2_BAR9" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON2" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON3" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON4" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON5" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON6" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON7" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON8" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON9" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON10" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON11" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR9_BUTTON12" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON1" header="GRAVITYUIV2_BAR10" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON2" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON3" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON4" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON5" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON6" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON7" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON8" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON9" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON10" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON11" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_BAR10_BUTTON12" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_DM_TOGGLE" header="GRAVITYUIV2_DM" category="ADDONS">GravityUIv2_DMToggle()</Binding>
-	<Binding name="GRAVITYUIV2_DM_RESET" category="ADDONS">GravityUIv2_DMReset()</Binding>
-	<Binding name="CLICK GravityUIv2_WMKey1:LeftButton" header="GRAVITYUIV2_WM" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey2:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey3:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey4:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey5:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey6:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey7:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKey8:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKeyClear:LeftButton" category="ADDONS" />
-	<Binding name="CLICK GravityUIv2_WMKeyIcons:LeftButton" category="ADDONS" />
-	<Binding name="GRAVITYUIV2_WM_PULL" category="ADDONS">GravityUIv2_WMPull()</Binding>
-	<Binding name="GRAVITYUIV2_WM_READYCHECK" category="ADDONS">GravityUIv2_WMReadyCheck()</Binding>
-	<Binding name="GRAVITYUIV2_WM_ROLECHECK" category="ADDONS">GravityUIv2_WMRoleCheck()</Binding>
-	<Binding name="GRAVITYUIV2_WM_BREAK" category="ADDONS">GravityUIv2_WMBreak()</Binding>
-	<Binding name="GRAVITYUIV2_WM_TOOLS" category="ADDONS">GravityUIv2_WMTools()</Binding>
+	<Binding name="GRAVITYUI_BAR9_BUTTON1" header="GRAVITYUI_BAR9" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON2" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON3" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON4" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON5" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON6" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON7" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON8" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON9" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON10" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON11" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR9_BUTTON12" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON1" header="GRAVITYUI_BAR10" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON2" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON3" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON4" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON5" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON6" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON7" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON8" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON9" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON10" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON11" category="GravityUI" />
+	<Binding name="GRAVITYUI_BAR10_BUTTON12" category="GravityUI" />
+	<Binding name="GRAVITYUI_DM_TOGGLE" header="GRAVITYUI_DM" category="GravityUI">GravityUI_DMToggle()</Binding>
+	<Binding name="GRAVITYUI_DM_RESET" category="GravityUI">GravityUI_DMReset()</Binding>
+	<Binding name="CLICK GravityUI_WMKey1:LeftButton" header="GRAVITYUI_WM" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey2:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey3:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey4:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey5:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey6:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey7:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKey8:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKeyClear:LeftButton" category="GravityUI" />
+	<Binding name="CLICK GravityUI_WMKeyIcons:LeftButton" category="GravityUI" />
+	<Binding name="GRAVITYUI_WM_PULL" category="GravityUI">GravityUI_WMPull()</Binding>
+	<Binding name="GRAVITYUI_WM_READYCHECK" category="GravityUI">GravityUI_WMReadyCheck()</Binding>
+	<Binding name="GRAVITYUI_WM_ROLECHECK" category="GravityUI">GravityUI_WMRoleCheck()</Binding>
+	<Binding name="GRAVITYUI_WM_BREAK" category="GravityUI">GravityUI_WMBreak()</Binding>
+	<Binding name="GRAVITYUI_WM_TOOLS" category="GravityUI">GravityUI_WMTools()</Binding>
 </Bindings>

@@ -202,7 +202,7 @@ local function UpdateTab(kind, tab, name, icon, flags)
     pcall(C_Bank.UpdateBankTabSettings, TYPE_ENUM[kind], tab.ID, name or tab.name or "", icon or tab.icon or 0, flags or tab.depositFlags or 0)
 end
 
-StaticPopupDialogs["GRAVITYUIV2_BANKTAB_RENAME"] = {
+StaticPopupDialogs["GRAVITYUI_BANKTAB_RENAME"] = {
     text = "Name of the bank tab:",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
@@ -231,7 +231,7 @@ local function TabMenu(owner, kind, tab)
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle(tab.label or tab.name or "")
         root:CreateButton("Rename", function()
-            StaticPopup_Show("GRAVITYUIV2_BANKTAB_RENAME", nil, nil, { kind = kind, tab = tab })
+            StaticPopup_Show("GRAVITYUI_BANKTAB_RENAME", nil, nil, { kind = kind, tab = tab })
         end)
         root:CreateDivider()
         root:CreateTitle(BANK_TAB_DEPOSIT_ASSIGNMENTS and "Deposit" or "Deposit types")
@@ -647,7 +647,7 @@ end
 function B:CreateBank()
     local win
     win = self:NewWindow({
-        key = "Bank", name = "GravityUIv2Bank", title = BANK or "Bank", moverLabel = "Bank",
+        key = "Bank", name = "GravityUIBank", title = BANK or "Bank", moverLabel = "Bank",
         mover = { "TOPLEFT", "TOPLEFT", 40, -120 },
         settings = function() return BankDB() end,
         freeText = function(self)

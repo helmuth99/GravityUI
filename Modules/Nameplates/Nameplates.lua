@@ -1039,9 +1039,9 @@ function NP:Spawn()
         return
     end
     self.spawned = true
-    oUF:RegisterStyle("GravityUIv2_Nameplates", function(frame, unit) NP:Style(frame, unit) end)
-    oUF:SetActiveStyle("GravityUIv2_Nameplates")
-    local driver = oUF:SpawnNamePlates("GravityUIv2_NP")
+    oUF:RegisterStyle("GravityUI_Nameplates", function(frame, unit) NP:Style(frame, unit) end)
+    oUF:SetActiveStyle("GravityUI_Nameplates")
+    local driver = oUF:SpawnNamePlates("GravityUI_NP")
     self.driver = driver
     if not driver then return end
     driver:SetAddedCallback(function(frame, _, unit) NP:OnPlateAdded(frame, unit) end)

@@ -433,7 +433,7 @@ end
 function B:CreateInventory()
     local win
     win = self:NewWindow({
-        key = "Bags", name = "GravityUIv2Bags", title = "Bags", moverLabel = "Bags",
+        key = "Bags", name = "GravityUIBags", title = "Bags", moverLabel = "Bags",
         mover = { "BOTTOMRIGHT", "BOTTOMRIGHT", -60, 110 },
         settings = function() return B.DB() end,
         freeText = FreeText,

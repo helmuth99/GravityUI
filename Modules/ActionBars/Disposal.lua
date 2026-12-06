@@ -73,7 +73,7 @@ end
 function AB:HiddenParent()
     if not self.hidden then
         -- sized to UIParent so reparented frames keep valid rects
-        local f = CreateFrame("Frame", "GravityUIv2HiddenParent", UIParent)
+        local f = CreateFrame("Frame", "GravityUIHiddenParent", UIParent)
         f:SetAllPoints(UIParent)
         f:Hide()
         self.hidden = f

@@ -583,7 +583,7 @@ local function FontObject(size, state, r, g, b)
     local key = ("%d_%s_%s"):format(size, state, U.ToHex(r, g, b))
     local fo = fontObjects[key]
     if not fo then
-        fo = CreateFont("GravityUIv2Skin_" .. key)
+        fo = CreateFont("GravityUISkin_" .. key)
         fontObjects[key] = fo
     end
     fo.guiSize, fo.guiColor = size, { r, g, b }     -- own font object, not a Blizzard one

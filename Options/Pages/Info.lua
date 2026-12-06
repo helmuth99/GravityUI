@@ -61,7 +61,7 @@ end
 
 local function RunSlash(msg)
     return function()
-        local fn = SlashCmdList and SlashCmdList.GRAVITYUIV2
+        local fn = SlashCmdList and SlashCmdList.GRAVITYUI
         if fn then fn(msg) end
     end
 end
@@ -69,8 +69,8 @@ end
 -- copy box of the options window (Options.lua)
 local function CopyDiscord()
     local link = GUI.DISCORD_URL
-    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUIV2_COPY_LINK then
-        StaticPopup_Show("GRAVITYUIV2_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_COPY_LINK then
+        StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
     else
         GUI:Print("Discord: " .. link)
     end

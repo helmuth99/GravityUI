@@ -248,7 +248,7 @@ local ATTRS = { "type1", "spell1", "item1", "macrotext1", "unit1" }
 local function Click(i)
     local b = R.clicks[i]
     if b or InCombatLockdown() then return b end
-    b = CreateFrame("Button", "GravityUIv2_BuffReminderClick" .. i, R.clickLayer, "SecureActionButtonTemplate")
+    b = CreateFrame("Button", "GravityUI_BuffReminderClick" .. i, R.clickLayer, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("useOnKeyDown", false)
     local idx = i
@@ -319,11 +319,11 @@ function BR:SetupReminders()
     local w, h = HolderSize()
     local holder = GUI:CreateMover(MOVER, "Buff Reminders", w, h, { "CENTER", "CENTER", 0, 200 })
     R.holder = holder
-    R.bar = CreateFrame("Frame", "GravityUIv2_BuffReminder", UIParent)
+    R.bar = CreateFrame("Frame", "GravityUI_BuffReminder", UIParent)
     R.bar:SetAllPoints(holder)
-    R.clickLayer = CreateFrame("Frame", "GravityUIv2_BuffReminderClicks", UIParent)
+    R.clickLayer = CreateFrame("Frame", "GravityUI_BuffReminderClicks", UIParent)
     R.clickLayer:SetAllPoints(holder)
-    R.cursor = CreateFrame("Frame", "GravityUIv2_BuffReminderCursor", UIParent)
+    R.cursor = CreateFrame("Frame", "GravityUI_BuffReminderCursor", UIParent)
     R.cursor:SetSize(1, 1)
     R.cursor:SetFrameStrata("TOOLTIP")
     R.cursor:SetFrameLevel(90)

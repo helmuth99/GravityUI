@@ -27,7 +27,7 @@ end
 
 local function Hidden()
     if not hidden then
-        hidden = CreateFrame("Frame", "GravityUIv2_PRHiddenParent", UIParent)
+        hidden = CreateFrame("Frame", "GravityUI_PRHiddenParent", UIParent)
         hidden:SetAllPoints(UIParent)
         hidden:Hide()
     end

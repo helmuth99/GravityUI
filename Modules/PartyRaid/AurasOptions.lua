@@ -122,7 +122,7 @@ local function RP() PR:Refresh() end                            -- offsets / pri
 local function RM() if PR.UpdateMissingBuffs then PR:UpdateMissingBuffs() else PR:Refresh() end end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 local function AddRefresh(L, fn)

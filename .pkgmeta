@@ -1,4 +1,4 @@
-package-as: GravityUIv2
+package-as: GravityUI
 
 ignore:
   - ".git"
@@ -8,6 +8,12 @@ ignore:
   - "*.textile"
   - "Makefile"
   - "Tools"
+
+# No required dependencies. Optional: shown as "optional" on CurseForge.
+# (CurseForge slugs - check if needed: big-wigs, northern-sky-raid-tools)
+optional-dependencies:
+  - big-wigs
+  - northern-sky-raid-tools
 
 # Libraries are fetched fresh by the packager on every release (like v1).
 # oUF: the latest tagged release (our Libs/oUF is an unmodified upstream copy,

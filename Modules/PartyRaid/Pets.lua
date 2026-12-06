@@ -128,7 +128,7 @@ local function Create(l)
     local oUF = GUI.oUF
     if not (oUF and oUF.SpawnHeader) then return end
     local fw, fh = Footprint(l)
-    P.container = X.Container(MOVER, LABEL, "GravityUIv2_PetContainer", KIND, fw, fh, DEFAULT_POS)
+    P.container = X.Container(MOVER, LABEL, "GravityUI_PetContainer", KIND, fw, fh, DEFAULT_POS)
     X.EnsureStyle()
     oUF:SetActiveStyle(X.STYLE)
     local attrs = Attrs(l)
@@ -138,7 +138,7 @@ local function Create(l)
     local orig = oUF.DisableBlizzard
     oUF.DisableBlizzard = function() end
     PR.spawnKind = KIND
-    local ok, hdr = pcall(oUF.SpawnHeader, oUF, "GravityUIv2_PetHeader", "SecureGroupPetHeaderTemplate", attrs)
+    local ok, hdr = pcall(oUF.SpawnHeader, oUF, "GravityUI_PetHeader", "SecureGroupPetHeaderTemplate", attrs)
     PR.spawnKind = nil
     oUF.DisableBlizzard = orig
     if not ok then

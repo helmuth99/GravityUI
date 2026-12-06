@@ -717,7 +717,7 @@ function GUI:CreateMover(key, label, width, height, default)
     if m then return m.holder end
     m = { key = key, label = label or key, default = default or { "CENTER", "CENTER", 0, 0 } }
     m.group = DetectGroup(label)
-    local holder = CreateFrame("Frame", "GravityUIv2_Mover_" .. key, UIParent)
+    local holder = CreateFrame("Frame", "GravityUI_Mover_" .. key, UIParent)
     holder:SetSize(width or 100, height or 30)
     holder:SetClampedToScreen(true)
     if holder.SetDontSavePosition then holder:SetDontSavePosition(true) end
@@ -991,7 +991,7 @@ end
 
 local function BuildPanel(bar)
     local W = GUI.Widgets
-    local p = CreateFrame("Frame", "GravityUIv2_EditPanel", bar)
+    local p = CreateFrame("Frame", "GravityUI_EditPanel", bar)
     p:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -4)
     p:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -4)
     p:SetHeight(PANEL_EMPTY_H)
@@ -1285,7 +1285,7 @@ end
 
 local function BuildBar()
     local W = GUI.Widgets
-    bar = CreateFrame("Frame", "GravityUIv2_EditModeBar", UIParent)
+    bar = CreateFrame("Frame", "GravityUI_EditModeBar", UIParent)
     bar:SetSize(640, 44)
     bar:SetPoint("TOP", 0, -30)
     bar:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -1297,7 +1297,7 @@ local function BuildBar()
     bar:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing(); self:SetUserPlaced(false)
         -- the settings area grows/shrinks with the space below the bar
-        local p = _G.GravityUIv2_EditPanel
+        local p = _G.GravityUI_EditPanel
         if p and p.Refresh and p:IsShown() then p:Refresh() end
     end)
     GUI:Style(bar, "window")

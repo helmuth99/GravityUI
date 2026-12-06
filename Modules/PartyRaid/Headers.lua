@@ -20,7 +20,7 @@ local PR = GUI:GetModule("PartyRaid")
 
 local Plain = PR.Plain
 local NIL = {}          -- "clear this attribute"
-local STYLE = "GravityUIv2_Group"
+local STYLE = "GravityUI_Group"
 
 PR.MOVER = { party = "PR_party", raid = "PR_raid" }
 PR.MOVER_LABEL = { party = "Party Frames", raid = "Raid Frames" }
@@ -210,7 +210,7 @@ local function Container(kind)
     local w, h
     if kind == "party" then w, h = PR:PartyFootprint(5) else w, h = PR:RaidFootprint(4, l.width, l.height) end
     local holder = GUI:CreateMover(PR.MOVER[kind], PR.MOVER_LABEL[kind], w, h, DEFAULT_POS[kind])
-    c = CreateFrame("Frame", "GravityUIv2_" .. (kind == "party" and "Party" or "Raid") .. "Container", UIParent)
+    c = CreateFrame("Frame", "GravityUI_" .. (kind == "party" and "Party" or "Raid") .. "Container", UIParent)
     c:SetAllPoints(holder)
     c:SetFrameStrata(l.strata or "LOW")
     PR:FD(c).kind = kind
@@ -290,7 +290,7 @@ function PR:CreatePartyFrames()
     local l = self:L("party")
     local H = self.headers.party
     if H.main then return end
-    H.main = self:WithBlizzardPartyKept(NewHeader, "party", "GravityUIv2_PartyHeader", PartyAttrs(l, self:SpacingOf("party")), 5)
+    H.main = self:WithBlizzardPartyKept(NewHeader, "party", "GravityUI_PartyHeader", PartyAttrs(l, self:SpacingOf("party")), 5)
     -- the player button for "first / last" (oUF single frame; Blizzard's
     -- player frame stays untouched - that is the Unit Frames module's job)
     local oUF = GUI.oUF
@@ -299,7 +299,7 @@ function PR:CreatePartyFrames()
     local orig = oUF.DisableBlizzard
     oUF.DisableBlizzard = function() end
     self.spawnKind = "party"
-    local ok, f = pcall(oUF.Spawn, oUF, "player", "GravityUIv2_PartyPlayer")
+    local ok, f = pcall(oUF.Spawn, oUF, "player", "GravityUI_PartyPlayer")
     self.spawnKind = nil
     oUF.DisableBlizzard = orig
     if ok and f then
@@ -317,11 +317,11 @@ function PR:CreateRaidFrames(merged)
     local H = self.headers.raid
     if merged then
         if not H.merged then
-            H.merged = NewHeader("raid", "GravityUIv2_RaidMerged", MergedAttrs(l), 40)
+            H.merged = NewHeader("raid", "GravityUI_RaidMerged", MergedAttrs(l), 40)
         end
     elseif not H[1] then
         for g = 1, 8 do
-            H[g] = NewHeader("raid", "GravityUIv2_RaidGroup" .. g, RaidAttrs(l, g), 5)
+            H[g] = NewHeader("raid", "GravityUI_RaidGroup" .. g, RaidAttrs(l, g), 5)
         end
     end
 end

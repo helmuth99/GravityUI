@@ -264,7 +264,7 @@ function Timers:CreateBreakBar()
     if self.bar then return end
     local holder = GUI:CreateMover(WM.BREAK_MOVER, "Break Timer", 260, 22, { "TOP", "TOP", 0, -190 })
     if WM.BreakEditTabs then GUI:SetMoverSettings(WM.BREAK_MOVER, WM:BreakEditTabs()) end
-    local f = CreateFrame("Frame", "GravityUIv2_WMBreakBar", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_WMBreakBar", UIParent)
     f:SetAllPoints(holder)
     f:SetFrameStrata("MEDIUM")
     GUI:CreateBackdrop(f, { shadow = true })

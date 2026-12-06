@@ -91,7 +91,7 @@ end
 
 local function BuildBar()
     if bar then return end
-    bar = CreateFrame("StatusBar", "GravityUIv2_EncounterPowerBar", UIParent)
+    bar = CreateFrame("StatusBar", "GravityUI_EncounterPowerBar", UIParent)
     bar:SetFrameStrata("MEDIUM")
     bar:SetFrameLevel(100)
     bar:SetClampedToScreen(true)

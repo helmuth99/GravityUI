@@ -563,7 +563,7 @@ function HM:Build()
     if self.holder then return end
     self.holder = GUI:CreateMover(MOVER, LABEL, 160, 80, { "CENTER", "CENTER", 0, 200 })
     if GT.EditTabsFor then GUI:SetMoverSettings(MOVER, GT:EditTabsFor("healerMana")) end
-    self.frame = CreateFrame("Frame", "GravityUIv2_GroupTrackers_HealerMana", self.holder)
+    self.frame = CreateFrame("Frame", "GravityUI_GroupTrackers_HealerMana", self.holder)
     self.frame:SetAllPoints(self.holder)
 end
 

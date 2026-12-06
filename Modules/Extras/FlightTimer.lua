@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Extras: Flight Timer
+-- GravityUI - Extras: Flight Timer
 -- Remaining time of a flight master (taxi) flight, as a small bar (Edit Mode
 -- element "Flight Timer"): "Destination – 1:23".
 --   * the route (start node -> destination node) is taken when a destination

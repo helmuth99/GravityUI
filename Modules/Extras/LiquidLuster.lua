@@ -127,7 +127,7 @@ function LL:Build()
     if self.frame then return end
     local holder = self:Holder()
 
-    local f = CreateFrame("Frame", "GravityUIv2_LiquidLusterBar", holder)
+    local f = CreateFrame("Frame", "GravityUI_LiquidLusterBar", holder)
     f:SetPoint("CENTER", holder, "CENTER")
     f:SetFrameStrata("MEDIUM")
     f:SetFrameLevel(10)
@@ -411,8 +411,8 @@ function LL:TestBar()
     GUI:Print("Liquid Luster test bar shown. Type /lltest again to hide.")
 end
 
-SLASH_GRAVITYUIV2LLTEST1 = "/lltest"
-SlashCmdList["GRAVITYUIV2LLTEST"] = function() LL:TestBar() end
+SLASH_GRAVITYUILLTEST1 = "/lltest"
+SlashCmdList["GRAVITYUILLTEST"] = function() LL:TestBar() end
 
 -------------------------------------------------------------------------------
 -- Options (page tab + Edit Mode panel; helpers from Modules/Extras/Options.lua)

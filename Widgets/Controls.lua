@@ -314,7 +314,7 @@ local list -- shared popup
 local MAX_ROWS, ROW_H = 12, 22
 
 local function BuildList()
-    list = CreateFrame("Frame", "GravityUIv2_DropdownList", UIParent)
+    list = CreateFrame("Frame", "GravityUI_DropdownList", UIParent)
     list:SetFrameStrata("TOOLTIP")
     list:SetToplevel(true)
     list:SetFrameLevel(50)

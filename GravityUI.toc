@@ -3,12 +3,11 @@
 ## Notes: Modern, modular complete UI for World of Warcraft
 ## Author: Gravity
 ## Version: @project-version@
-## IconTexture: Interface\AddOns\GravityUIv2\Media\Logo\icon
-## SavedVariables: GravityUIv2DB
-## OptionalDeps: GravityUI, EllesmereUI
-## AddonCompartmentFunc: GravityUIv2_OnCompartmentClick
-## AddonCompartmentFuncOnEnter: GravityUIv2_OnCompartmentEnter
-## AddonCompartmentFuncOnLeave: GravityUIv2_OnCompartmentLeave
+## IconTexture: Interface\AddOns\GravityUI\Media\Logo\icon
+## SavedVariables: GravityUIDB, GravityUI_DB
+## AddonCompartmentFunc: GravityUI_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: GravityUI_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: GravityUI_OnCompartmentLeave
 ## X-License: GPLv3
 ## X-Website: https://Gravity-Guild.eu
 ## X-Curse-Project-ID: 1102290

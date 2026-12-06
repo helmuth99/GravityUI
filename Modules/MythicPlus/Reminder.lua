@@ -42,7 +42,7 @@ function RM:Build()
     local holder = GUI:CreateMover(MP.REMINDER_MOVER, "Teleport Reminder", 220, 130, { "CENTER", "CENTER", 0, 150 })
     if MP.ReminderEditTabs then GUI:SetMoverSettings(MP.REMINDER_MOVER, MP:ReminderEditTabs()) end
     self.holder = holder
-    local f = CreateFrame("Frame", "GravityUIv2_TeleportReminder", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_TeleportReminder", UIParent)
     f:SetFrameStrata("DIALOG")
     f:SetPoint("CENTER", holder, "CENTER")
     f:SetSize(220, 130)
@@ -66,7 +66,7 @@ function RM:Build()
     close:SetScript("OnLeave", function(s) s.text:SetTextColor(T:Color("textDim")) end)
     f.close = close
 
-    local b = CreateFrame("Button", "GravityUIv2_TeleportReminderButton", f, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "GravityUI_TeleportReminderButton", f, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetAttribute("type", "spell")
     GUI:Style(b, "control")

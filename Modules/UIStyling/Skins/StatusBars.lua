@@ -223,7 +223,7 @@ local Update   -- forward
 
 local function Build(skin)
     if frame then return end
-    frame = CreateFrame("Frame", "GravityUIv2_XPRepBar", UIParent)
+    frame = CreateFrame("Frame", "GravityUI_XPRepBar", UIParent)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:Hide()

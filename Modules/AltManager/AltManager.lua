@@ -477,9 +477,9 @@ local function Help()
     GUI:Print("  |cFF30D1FF/guialt options|r - open the settings")
 end
 
-SLASH_GRAVITYUIV2ALT1 = "/guialt"
-SLASH_GRAVITYUIV2ALT2 = "/galt"
-SlashCmdList["GRAVITYUIV2ALT"] = function(msg)
+SLASH_GRAVITYUIALT1 = "/guialt"
+SLASH_GRAVITYUIALT2 = "/galt"
+SlashCmdList["GRAVITYUIALT"] = function(msg)
     local cmd = U.Trim(msg or ""):lower()
     if cmd == "" or cmd == "toggle" or cmd == "show" then
         AM:Toggle()

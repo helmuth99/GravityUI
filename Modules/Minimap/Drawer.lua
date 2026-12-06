@@ -177,7 +177,7 @@ end
 local ownButton
 function MM:EnsureOwnButton()
     if ownButton then return end
-    local b = ProxyButton("GravityUIv2_CatcherButton")
+    local b = ProxyButton("GravityUI_CatcherButton")
     b.icon:SetTexture(GUI.Media.tex.logoS)
     b:SetScript("OnClick", function(_, button)
         -- Alt Manager may claim the click (its "right-click opens" option)
@@ -616,7 +616,7 @@ end
 function MM:BuildDrawer()
     if toggle then return end
     local holder = GUI:GetMover(self.CATCHER_MOVER)
-    toggle = CreateFrame("Button", "GravityUIv2_IconCatcherToggle", UIParent)
+    toggle = CreateFrame("Button", "GravityUI_IconCatcherToggle", UIParent)
     toggle:SetPoint("CENTER", holder, "CENTER", 0, 0)
     toggle:SetFrameStrata("MEDIUM")
     toggle:SetFrameLevel(10)
@@ -642,7 +642,7 @@ function MM:BuildDrawer()
     toggle:SetScript("OnLeave", GameTooltip_Hide)
     self:Own(toggle)
 
-    panel = CreateFrame("Frame", "GravityUIv2_IconCatcherPanel", UIParent)
+    panel = CreateFrame("Frame", "GravityUI_IconCatcherPanel", UIParent)
     panel:SetFrameStrata("DIALOG")
     panel:SetFrameLevel(20)
     panel:SetClampedToScreen(true)
@@ -655,7 +655,7 @@ function MM:BuildDrawer()
     emptyText:SetText("No addon buttons caught")
     self:Own(panel)
 
-    row = CreateFrame("Frame", "GravityUIv2_IconCatcherRow", UIParent)
+    row = CreateFrame("Frame", "GravityUI_IconCatcherRow", UIParent)
     row:SetFrameStrata("MEDIUM")
     row:SetFrameLevel(10)
     self:Own(row)

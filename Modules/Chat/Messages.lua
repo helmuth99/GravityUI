@@ -244,7 +244,7 @@ local linkWin
 
 local function ShowLink(url)
     if not linkWin then
-        linkWin = W:Window("GravityUIv2_ChatLink", 480, 112, "Copy link")
+        linkWin = W:Window("GravityUI_ChatLink", 480, 112, "Copy link")
         linkWin:SetFrameStrata("DIALOG")
         local box = W:EditBox(linkWin, nil, 450)
         box:SetPoint("TOPLEFT", 15, -56)
@@ -529,7 +529,7 @@ end
 
 function CH:ShowCopyWindow(cf)
     if not copyWin then
-        copyWin = W:Window("GravityUIv2_ChatCopy", 660, 500, "Copy chat")
+        copyWin = W:Window("GravityUI_ChatCopy", 660, 500, "Copy chat")
         copyWin:SetFrameStrata("DIALOG")
         local box = W:MultiLineBox(copyWin, 630, 392)
         box:SetPoint("TOPLEFT", 15, -56)

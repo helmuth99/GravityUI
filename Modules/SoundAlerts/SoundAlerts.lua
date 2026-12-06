@@ -10,7 +10,7 @@
 --   by the game, read again at login). A GravityUI sound is a negative
 --   payload: Blizzard does not validate payloads (only type / event), shows an
 --   empty name for it and plays nothing (no error, no fallback sound).
---   payload -> sound name: GravityUIv2DB.global.soundalerts (account-wide,
+--   payload -> sound name: GravityUIDB.global.soundalerts (account-wide,
 --   like Blizzard's account layouts; new payloads from -300000 down).
 --   Payloads imported from v1 (-200000 and below, numbered per v1 profile)
 --   stay per profile in profile.soundalerts.legacy.
@@ -462,7 +462,7 @@ end
 -------------------------------------------------------------------------------
 -- Reload prompt (confirmation only, never forced)
 -------------------------------------------------------------------------------
-StaticPopupDialogs["GRAVITYUIV2_SOUNDALERTS_RELOAD"] = {
+StaticPopupDialogs["GRAVITYUI_SOUNDALERTS_RELOAD"] = {
     text = "GravityUI - Sound Alerts\n\nThe GravityUI sound is saved in Blizzard's Cooldown Manager layout. "
         .. "Blizzard loads it after a UI reload - until then the previously selected Blizzard sound plays.\n\nReload now?",
     button1 = RELOADUI or "Reload UI",
@@ -484,7 +484,7 @@ function SA:PromptReload()
             end)
             return
         end
-        StaticPopup_Show("GRAVITYUIV2_SOUNDALERTS_RELOAD")
+        StaticPopup_Show("GRAVITYUI_SOUNDALERTS_RELOAD")
     end)
 end
 

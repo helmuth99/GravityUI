@@ -497,7 +497,7 @@ local reparented = U.WeakTable()     -- frame -> original parent
 
 local function Hider()
     if not hider then
-        hider = CreateFrame("Frame", "GravityUIv2_BagsHider", UIParent)
+        hider = CreateFrame("Frame", "GravityUI_BagsHider", UIParent)
         hider:Hide()
         hider:SetAllPoints(UIParent)
     end

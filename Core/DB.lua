@@ -1,7 +1,7 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Database & Profiles
 --
--- SavedVariables layout (GravityUIv2DB):
+-- SavedVariables layout (GravityUIDB):
 --   global      = account-wide settings (debug, install state, ...)
 --   profiles    = { [name] = profileTable }
 --   profileKeys = { ["Char - Realm"] = profileName }
@@ -61,10 +61,10 @@ end
 -- Init (called from Boot on ADDON_LOADED)
 -------------------------------------------------------------------------------
 function GUI:InitDB()
-    local sv = _G.GravityUIv2DB
+    local sv = _G.GravityUIDB
     if type(sv) ~= "table" then
         sv = {}
-        _G.GravityUIv2DB = sv
+        _G.GravityUIDB = sv
     end
     sv.version     = sv.version or DB_VERSION
     sv.global      = sv.global or {}

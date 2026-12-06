@@ -546,7 +546,7 @@ local function OnBar(key, id)
 end
 
 local function BuildPicker()
-    local f = W:Window("GravityUIv2_CDMPicker", 480, 560, "Add to group")
+    local f = W:Window("GravityUI_CDMPicker", 480, 560, "Add to group")
     f:SetFrameStrata("DIALOG")
     local y = -56
     local function Row(h) local r = y; y = y - h; return r end

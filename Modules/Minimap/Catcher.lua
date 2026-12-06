@@ -28,7 +28,7 @@ local _, GUI = ...
 local MM = GUI:GetModule("Minimap")
 local U = GUI.Utils
 
-local CALLBACK_OWNER = "GravityUIv2_MinimapCatcher"
+local CALLBACK_OWNER = "GravityUI_MinimapCatcher"
 
 local known = U.WeakTable()    -- frame -> entry { id, label, source, ldb }
 local caught = U.WeakTable()   -- frame -> true (currently in the drawer / row)
@@ -119,7 +119,7 @@ local function IsCandidate(f)
     if f.IsProtected and f:IsProtected() then return false end
     local name = f:GetName()
     if name then
-        if BLIZZARD_NAMES[name] or name:find("^GravityUIv2") or IsPin(name) then return false end
+        if BLIZZARD_NAMES[name] or name:find("^GravityUI") or IsPin(name) then return false end
         -- numbered frames are pins / pooled widgets (LibDBIcon names never end in a number)
         if name:find("%d$") and not name:find("^LibDBIcon10_") then return false end
     end

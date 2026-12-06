@@ -813,7 +813,7 @@ end
 -------------------------------------------------------------------------------
 function O:Build()
     if self.frame then return end
-    local f = W:Window("GravityUIv2_Options", WIDTH, HEIGHT)
+    local f = W:Window("GravityUI_Options", WIDTH, HEIGHT)
     self.frame = f
     f.titleBar:SetHeight(TITLE_H)
 
@@ -1036,7 +1036,7 @@ function O:Build()
     -- Discord: icon button left of Close, click opens a copy box
     do
         local link = GUI.DISCORD_URL
-        StaticPopupDialogs["GRAVITYUIV2_COPY_LINK"] = StaticPopupDialogs["GRAVITYUIV2_COPY_LINK"] or {
+        StaticPopupDialogs["GRAVITYUI_COPY_LINK"] = StaticPopupDialogs["GRAVITYUI_COPY_LINK"] or {
             text = "%s", button1 = CLOSE or "Close",
             hasEditBox = true, editBoxWidth = 280,
             OnShow = function(self, data)
@@ -1070,7 +1070,7 @@ function O:Build()
         end)
         dc:SetScript("OnClick", function()
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-            StaticPopup_Show("GRAVITYUIV2_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+            StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
         end)
     end
 

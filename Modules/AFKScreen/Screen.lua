@@ -39,7 +39,7 @@ end
 
 function S:Build()
     if self.frame then return end
-    local f = CreateFrame("Frame", "GravityUIv2_AFKScreen")
+    local f = CreateFrame("Frame", "GravityUI_AFKScreen")
     f:SetFrameStrata(FULL_STRATA)
     f:SetToplevel(true)
     f:Hide()

@@ -68,9 +68,9 @@ local U = GUI.Utils
 local CC = {}
 PR.ClickCast = CC
 
-local HEADER_NAME = "GravityUIv2_ClickCastHeader"
-local HOVER_NAME  = "GravityUIv2_ClickCastHover"
-local PROXY_NAME  = "GravityUIv2_ClickCastProxy"
+local HEADER_NAME = "GravityUI_ClickCastHeader"
+local HOVER_NAME  = "GravityUI_ClickCastHover"
+local PROXY_NAME  = "GravityUI_ClickCastProxy"
 local VB_FRAME, VB_HOVER = "gravcc", "gravhc"
 local MAX_MACRO = 255
 
@@ -952,7 +952,7 @@ end
 
 -- parked Blizzard frames (Disposal.lua) are skipped
 local function Parked(f)
-    local hidden = _G.GravityUIv2_PRHiddenParent
+    local hidden = _G.GravityUI_PRHiddenParent
     if not hidden or not f.GetParent then return false end
     local p, n = f:GetParent(), 0
     while p and n < 8 do
@@ -1023,7 +1023,7 @@ local function Proxy(frame, which)
     local key = (which == "menu") and "menuProxy" or "targetProxy"
     if st[key] then return st[key] end
     proxyCount = proxyCount + 1
-    local p = CreateFrame("Button", "GravityUIv2_CC" .. ((which == "menu") and "Menu" or "Target") .. proxyCount,
+    local p = CreateFrame("Button", "GravityUI_CC" .. ((which == "menu") and "Menu" or "Target") .. proxyCount,
         frame, "SecureActionButtonTemplate")
     p:SetSize(1, 1)
     p:SetPoint("TOPLEFT")

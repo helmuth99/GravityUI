@@ -247,8 +247,8 @@ local function OpenMenu(items)
 end
 
 local function Confirm(text, fn)
-    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUIV2_CONFIRM then
-        StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_CONFIRM then
+        StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
     else
         fn()
     end
@@ -292,7 +292,7 @@ end
 
 local function Teleporter()
     if tp then return tp end
-    tp = CreateFrame("Button", "GravityUIv2_AltManagerTeleport", UIParent, "SecureActionButtonTemplate")
+    tp = CreateFrame("Button", "GravityUI_AltManagerTeleport", UIParent, "SecureActionButtonTemplate")
     tp:SetFrameStrata("DIALOG")
     tp:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     tp:SetAttribute("type2", "spell")
@@ -359,7 +359,7 @@ end
 function Win:Build()
     if f then return f end
     local db = DB()
-    f = W:Window("GravityUIv2_AltManager", db.window.width or 1000, db.window.height or 460, "Alt Manager")
+    f = W:Window("GravityUI_AltManager", db.window.width or 1000, db.window.height or 460, "Alt Manager")
     self.frame = f
     f:SetResizable(true)
     if f.SetResizeBounds then f:SetResizeBounds(560, 220) end

@@ -102,7 +102,7 @@ local function BlizzButton(S, tip)
 end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 -- per-text config section (cooldown numbers, counts, keybinds, tracking texts)

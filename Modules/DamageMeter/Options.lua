@@ -96,7 +96,7 @@ local function RT() DM:RefreshTimerFrame() end
 local function RS() DM:RefreshSpellHistory() end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 local function Win(i)

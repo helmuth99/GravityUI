@@ -291,7 +291,7 @@ end)
 -------------------------------------------------------------------------------
 local X = {}
 PR.Extra = X
-X.STYLE = "GravityUIv2_Group"      -- the style Headers.lua registers
+X.STYLE = "GravityUI_Group"      -- the style Headers.lua registers
 
 -- the group style (also when neither party nor raid frames registered it)
 function X.EnsureStyle()

@@ -209,7 +209,7 @@ function B.Copy(L, unit)
         "Copies size, bars, texts, colors, castbar, auras and icons. Enable state, alias names and positions stay as they are.")
     S:Button(nil, "Copy to " .. info.label, function()
         local src = copyFrom
-        StaticPopup_Show("GRAVITYUIV2_CONFIRM",
+        StaticPopup_Show("GRAVITYUI_CONFIRM",
             ("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(UF.INFO[src].label, info.label),
             nil, { fn = function()
                 UF:CopyUnitSettings(src, unit)

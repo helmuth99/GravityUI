@@ -562,8 +562,8 @@ GUI.Options:RegisterPage({
 -------------------------------------------------------------------------------
 -- /gbr  [raid | test | reset]
 -------------------------------------------------------------------------------
-SLASH_GRAVITYUIV2BUFFS1 = "/gbr"
-SlashCmdList["GRAVITYUIV2BUFFS"] = function(msg)
+SLASH_GRAVITYUIBUFFS1 = "/gbr"
+SlashCmdList["GRAVITYUIBUFFS"] = function(msg)
     local cmd = U.Trim((msg or ""):lower())
     if cmd == "raid" then
         BR:ToggleRaidStatus()

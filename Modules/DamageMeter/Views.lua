@@ -906,7 +906,7 @@ local TIP_W, TIP_HEAD, TIP_ROW = 275, 20, 18
 
 local function EnsureTip()
     if tip then return tip end
-    tip = CreateFrame("Frame", "GravityUIv2_DamageMeterTooltip", UIParent)
+    tip = CreateFrame("Frame", "GravityUI_DamageMeterTooltip", UIParent)
     tip:SetFrameStrata("TOOLTIP")
     tip:SetClampedToScreen(true)
     tip:SetWidth(TIP_W)

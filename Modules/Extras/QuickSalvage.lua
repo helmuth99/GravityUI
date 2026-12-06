@@ -266,7 +266,7 @@ end
 function QS:Button()
     if self.btn then return self.btn end
     if InCombatLockdown() then return nil end
-    local b = CreateFrame("Button", "GravityUIv2_QuickSalvageButton", UIParent,
+    local b = CreateFrame("Button", "GravityUI_QuickSalvageButton", UIParent,
         "SecureActionButtonTemplate,SecureHandlerEnterLeaveTemplate")
     b:SetFrameStrata("TOOLTIP")
     b:EnableMouse(true)

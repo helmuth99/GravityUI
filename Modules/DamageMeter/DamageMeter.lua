@@ -1259,15 +1259,15 @@ end
 -------------------------------------------------------------------------------
 -- Keybind entry points (Bindings.xml)
 -------------------------------------------------------------------------------
-_G.BINDING_HEADER_GRAVITYUIV2_DM = "GravityUI - Damage Meter"
-_G.BINDING_NAME_GRAVITYUIV2_DM_TOGGLE = "Show / hide damage meter"
-_G.BINDING_NAME_GRAVITYUIV2_DM_RESET = "Reset damage meter data"
+_G.BINDING_HEADER_GRAVITYUI_DM = "GravityUI - Damage Meter"
+_G.BINDING_NAME_GRAVITYUI_DM_TOGGLE = "Show / hide damage meter"
+_G.BINDING_NAME_GRAVITYUI_DM_RESET = "Reset damage meter data"
 
-function GravityUIv2_DMToggle()
+function GravityUI_DMToggle()
     if DM:IsEnabled() then DM:ToggleHidden() end
 end
 
-function GravityUIv2_DMReset()
+function GravityUI_DMReset()
     if DM:IsEnabled() then DM:ResetData() end
 end
 

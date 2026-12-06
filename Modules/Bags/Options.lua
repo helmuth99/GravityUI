@@ -302,7 +302,7 @@ local function CustomBlock(L, cat, D)
     end, false, "Item IDs and / or parts of item names, separated by commas, e.g. \"flask, phial, 6948\". "
         .. "Custom categories are checked before the built-in ones.")
     S:Button(nil, "Remove category", function()
-        StaticPopup_Show("GRAVITYUIV2_CONFIRM", ("Remove the category \"%s\"?"):format(cat.name or ""), nil, {
+        StaticPopup_Show("GRAVITYUI_CONFIRM", ("Remove the category \"%s\"?"):format(cat.name or ""), nil, {
             fn = function()
                 C:RemoveCustom(cat.key)
                 B:Refresh("items", 0)

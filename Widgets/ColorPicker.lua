@@ -542,7 +542,7 @@ end
 
 local function Build()
     if frame then return end
-    local f = W:Window("GravityUIv2_ColorPicker", WIN_W, WIN_H, "Color Picker")
+    local f = W:Window("GravityUI_ColorPicker", WIN_W, WIN_H, "Color Picker")
     f:SetFrameStrata("FULLSCREEN_DIALOG")   -- above options / Edit Mode windows (toplevel)
     frame = f
     ui = {}

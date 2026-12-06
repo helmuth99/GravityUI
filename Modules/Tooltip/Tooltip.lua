@@ -254,12 +254,13 @@ local CONTEXT_PATTERNS = {
     { "cdm", { "EssentialCooldownViewer", "UtilityCooldownViewer", "BuffIconCooldownViewer", "BuffBarCooldownViewer" }, true },
     { "abilities", { "ActionButton", "MultiBar", "PetActionButton", "StanceButton", "OverrideActionBar",
                      "ExtraActionButton", "ZoneAbility", "PossessButton", "BT4Button", "DominosActionButton",
-                     "ElvUI_Bar", "^GravityUIv2Button" } },
+                     "ElvUI_Bar", "^GravityUIButton" } },
     { "items", { "ContainerFrame", "BagSlot", "BankFrame", "ReagentBank", "BagItem", "Baganator", "AccountBank",
                  "BankPanel", "^CharacterBag" } },
     { "frames", { "UnitFrame", "PlayerFrame", "TargetFrame", "FocusFrame", "PartyMemberFrame", "CompactRaidFrame",
-                  "CompactPartyFrame", "NamePlate", "Gravity.*Frame", "^GravityUI_", "^GravityUIv2_Party",
-                  "^GravityUIv2_Raid", "^GravityUIv2_Boss", "^GravityUIv2_Extra", "^GravityUIv2_Pet" } },
+                  "CompactPartyFrame", "NamePlate", "Gravity.*Frame", "^GravityUI_Player",
+                  "^GravityUI_Target", "^GravityUI_Focus", "^GravityUI_Pet", "^GravityUI_Party", "^GravityUI_Raid",
+                  "^GravityUI_Boss", "^GravityUI_Extra" } },
 }
 TT.CONTEXTS = { "npcs", "abilities", "items", "frames", "cdm" }
 

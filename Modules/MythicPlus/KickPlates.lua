@@ -22,7 +22,7 @@ MP.KP = KP
 
 local function PDB() return MP:KickDB().plates end
 
-local lift = CreateFrame("Frame", "GravityUIv2_KickPlateIcons", UIParent)
+local lift = CreateFrame("Frame", "GravityUI_KickPlateIcons", UIParent)
 lift:SetFrameStrata("HIGH")
 lift:SetSize(1, 1)
 lift:SetPoint("CENTER")

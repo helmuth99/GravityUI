@@ -79,7 +79,7 @@ local function Click(i)
     local b = TB.clicks[i]
     if b then return b end
     if InCombatLockdown() then return nil end
-    b = CreateFrame("Button", "GravityUIv2_TotemClick" .. i, UIParent, "SecureActionButtonTemplate")
+    b = CreateFrame("Button", "GravityUI_TotemClick" .. i, UIParent, "SecureActionButtonTemplate")
     b:RegisterForClicks("RightButtonUp", "RightButtonDown")
     b:SetAttribute("type2", "destroytotem")
     b:SetAttribute("totem-slot", i)

@@ -10,7 +10,7 @@ if not GT then return end
 local DB = GT.DB
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 -- enable state follows fn() (dependent rows)

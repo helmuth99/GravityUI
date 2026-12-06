@@ -1,7 +1,7 @@
 # GravityUI
 
 Modern, modular complete UI for World of Warcraft (Retail, Season 3).
-Development build — installed in-game as `GravityUIv2` (internal folder name), slash command `/gui` (also `/gravityui`; `/gui2` kept for old macros).
+Development build — installed in-game as `GravityUI` (folder `Interface\AddOns\GravityUI`, replaces GravityUI v1), slash command `/gui` (also `/gravityui`).
 
 ## Structure
 
@@ -24,4 +24,4 @@ Development build — installed in-game as `GravityUIv2` (internal folder name),
 
 ## Dev workflow
 
-`G:\World of Warcraft\_retail_\Interface\AddOns\GravityUIv2` is a junction to this repository — edit, then `/reload`.
+`G:\World of Warcraft\_retail_\Interface\AddOns\GravityUI` is a junction to this repository — edit, then `/reload`.

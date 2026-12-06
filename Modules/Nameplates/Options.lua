@@ -99,7 +99,7 @@ local function RColors() NP:RefreshStates(true) end
 local function RExec() NP:RebuildExecuteCurve(); NP:Refresh() end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 -- texture overlay over the health bar (target / focus)

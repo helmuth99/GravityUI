@@ -2,7 +2,7 @@
 -- GravityUI - Bags: window frame + layout engine (shared by bags and bank)
 --
 --   local win = B:NewWindow({
---       key = "Bags", name = "GravityUIv2Bags", title = "Bags",
+--       key = "Bags", name = "GravityUIBags", title = "Bags",
 --       mover = { "BOTTOMRIGHT", "BOTTOMRIGHT", -60, 120 },
 --       settings = function() return B.DB() end,      -- columns / iconSize / spacing / scale / flow / maxHeight / locked
 --       collect = function(win) return sections end,  -- { { key, title, entries = { { w, rec, ctx } } } }

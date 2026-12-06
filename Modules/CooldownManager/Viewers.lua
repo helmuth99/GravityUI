@@ -399,7 +399,7 @@ end
 local function Opener()
     if opener then return opener end
     if InCombatLockdown() then return nil end
-    local b = CreateFrame("Button", "GravityUIv2_CDMSettingsOpener", UIParent, "SecureActionButtonTemplate")
+    local b = CreateFrame("Button", "GravityUI_CDMSettingsOpener", UIParent, "SecureActionButtonTemplate")
     b:SetFrameStrata("TOOLTIP")
     b:SetFrameLevel(100)
     b:RegisterForClicks("AnyUp", "AnyDown")
@@ -546,7 +546,7 @@ local function ScanLayout()
     return info, layout, problems, fixes, isPreset
 end
 
-StaticPopupDialogs["GRAVITYUIV2_CDM_LAYOUT"] = {
+StaticPopupDialogs["GRAVITYUI_CDM_LAYOUT"] = {
     text = "%s",
     button1 = "Fix & Reload",
     button2 = "Not now",
@@ -559,7 +559,7 @@ StaticPopupDialogs["GRAVITYUIV2_CDM_LAYOUT"] = {
     preferredIndex = 3,
 }
 
-StaticPopupDialogs["GRAVITYUIV2_CDM_LAYOUT_MANUAL"] = {
+StaticPopupDialogs["GRAVITYUI_CDM_LAYOUT_MANUAL"] = {
     text = "%s",
     button1 = OKAY,
     button2 = "Don't ask again",
@@ -596,10 +596,10 @@ function CDM:CheckEditModeLayout(force)
         .. table.concat(problems, "\n") .. "\n\n"
     if isPreset or GUI.db.global.cdmLayoutFixPending then
         -- presets can't be saved / the last fix did not stick: manual steps only
-        StaticPopup_Show("GRAVITYUIV2_CDM_LAYOUT_MANUAL", list .. MANUAL)
+        StaticPopup_Show("GRAVITYUI_CDM_LAYOUT_MANUAL", list .. MANUAL)
         return
     end
-    StaticPopup_Show("GRAVITYUIV2_CDM_LAYOUT", list .. "Fix the layout and reload the UI now?")
+    StaticPopup_Show("GRAVITYUI_CDM_LAYOUT", list .. "Fix the layout and reload the UI now?")
 end
 
 function CDM:FixEditModeLayout()
@@ -610,7 +610,7 @@ function CDM:FixEditModeLayout()
     local ok, err = pcall(C_EditMode.SaveLayouts, info)
     if not ok then
         self:Print("Saving the Edit Mode layout failed:", tostring(err))
-        StaticPopup_Show("GRAVITYUIV2_CDM_LAYOUT_MANUAL", MANUAL)
+        StaticPopup_Show("GRAVITYUI_CDM_LAYOUT_MANUAL", MANUAL)
         return
     end
     -- loop breaker: if the problem is still there next session, show manual steps

@@ -379,7 +379,7 @@ function DM:CreateWindow(i)
     w.holder = GUI:CreateMover(key, "Damage Meter " .. i, wdb.width, wdb.height,
         { "BOTTOMRIGHT", "BOTTOMRIGHT", -20 - (i - 1) * 30, 20 + (i - 1) * 30 })
 
-    local root = CreateFrame("Frame", "GravityUIv2_DamageMeter" .. i, UIParent)
+    local root = CreateFrame("Frame", "GravityUI_DamageMeter" .. i, UIParent)
     root:SetPoint("TOPLEFT", w.holder, "TOPLEFT")
     root:SetSize(wdb.width, wdb.height)
     root:SetFrameStrata("MEDIUM")

@@ -45,7 +45,7 @@ end
 
 local function Build()
     if root then return end
-    root = CreateFrame("Frame", "GravityUIv2_Cursor", UIParent)
+    root = CreateFrame("Frame", "GravityUI_Cursor", UIParent)
     root:SetFrameStrata("TOOLTIP")
     root:SetFrameLevel(60)
     root:SetSize(1, 1)

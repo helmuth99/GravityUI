@@ -301,7 +301,7 @@ function K:Build()
     local holder = GUI:CreateMover(MP.KEYS_MOVER, "Group Keys", 240, 230, { "LEFT", "LEFT", 20, -170 })
     if MP.KeysEditTabs then GUI:SetMoverSettings(MP.KEYS_MOVER, MP:KeysEditTabs()) end
     self.holder = holder
-    local f = CreateFrame("Frame", "GravityUIv2_GroupKeys", UIParent)
+    local f = CreateFrame("Frame", "GravityUI_GroupKeys", UIParent)
     f:SetFrameStrata("MEDIUM")
     f:SetPoint("TOPLEFT", holder, "TOPLEFT")
     f:SetSize(240, 230)
@@ -321,7 +321,7 @@ function K:Row(i)
     if r then return r end
     local f = self.frame
     r = CreateFrame("Frame", nil, f)
-    r.btn = CreateFrame("Button", "GravityUIv2_GroupKeyButton" .. i, r, "SecureActionButtonTemplate")
+    r.btn = CreateFrame("Button", "GravityUI_GroupKeyButton" .. i, r, "SecureActionButtonTemplate")
     r.btn:RegisterForClicks("AnyUp", "AnyDown")
     GUI:CreateBackdrop(r.btn)
     GUI:SetBackdropColor(r.btn, 0, 0, 0, 0)

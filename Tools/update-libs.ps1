@@ -16,7 +16,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $libs = Join-Path $root "Libs"
 $tmp  = Join-Path ([IO.Path]::GetTempPath()) ("gui2libs_" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-$headers = @{ "User-Agent" = "GravityUIv2-update-libs" }
+$headers = @{ "User-Agent" = "GravityUI-update-libs" }
 
 function Get-Zip($url, $name) {
     $zip = Join-Path $tmp "$name.zip"

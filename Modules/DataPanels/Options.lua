@@ -104,7 +104,7 @@ local function AddRefresh(L, fn)
 end
 
 local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
 end
 
 local function R(id) return function() DP:RefreshPanel(id) end end
