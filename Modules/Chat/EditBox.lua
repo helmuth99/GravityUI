@@ -106,6 +106,21 @@ local function StyleFont(cf, eb)
     end
 end
 
+-- The skin only shows while the box has focus (typing): in Blizzard's
+-- "classic" chat style the inactive box stays shown at alpha 0.35, and the
+-- skin would draw an empty second box under the chat. Focus comes from the
+-- EventRegistry callbacks, the poll loop catches anything they miss.
+local function UpdateVisibility(eb)
+    local s = skins[eb]
+    if not s then return end
+    local focus = eb.HasFocus and eb:HasFocus() and true or false
+    local on = CH:IsEnabled() and s.enabled and focus and touched[eb] ~= nil or false
+    if s.shown == on and s.shownSize == s.size then return end
+    s.shown, s.shownSize = on, s.size
+    s.bg:SetShown(on)
+    for _, t in pairs(s.border) do t:SetShown(on and (s.size or 0) > 0) end
+end
+
 local function SkinOne(cf)
     local eb = cf.editBox
     if type(eb) ~= "table" or not eb.GetObjectType then return end
@@ -122,15 +137,15 @@ local function SkinOne(cf)
     local s = Skin(eb)
     local skin = d.skin ~= false
     HideArt(eb, skin)
-    s.bg:SetShown(skin)
     s.bg:SetVertexColor(CH.Color(d.color, { 0, 0, 0, 0.6 }))
     local size = skin and math.max(0, math.min(4, d.border or 0)) or 0
-    for _, t in pairs(s.border) do t:SetShown(size > 0) end
     if size > 0 then
         LayoutBorder(eb, s, size)
         local r, g, b, a = CH.BorderColor(d)
         for _, t in pairs(s.border) do t:SetVertexColor(r, g, b, a) end
     end
+    s.enabled, s.size, s.shown = skin, size, nil
+    UpdateVisibility(eb)
     Place(cf, eb)
     StyleFont(cf, eb)
     if eb.SetAltArrowKeyMode then eb:SetAltArrowKeyMode(not d.arrows) end
@@ -149,6 +164,7 @@ function CH:RestoreEditBoxes()
         if s then
             s.bg:Hide()
             for _, t in pairs(s.border) do t:Hide() end
+            s.shown, s.enabled = false, false
         end
         if eb.SetAltArrowKeyMode then eb:SetAltArrowKeyMode(true) end
         local cf = eb.chatFrame
@@ -169,12 +185,23 @@ function CH:RestoreEditBoxes()
     wipe(touched)
 end
 
--- typing in the box keeps the chat awake (idle fade)
+-- typing in the box keeps the chat awake (idle fade) and shows the skin
 local registered = false
 function CH:HookEditBoxEvents()
     if registered or not EventRegistry or not EventRegistry.RegisterCallback then return end
     registered = true
-    local function Wake() if CH:IsEnabled() then CH:Wake() end end
-    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusGained", Wake, CH)
-    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxShow", Wake, CH)
+    local function Focus(_, eb)
+        if not CH:IsEnabled() then return end
+        CH:Wake()
+        if type(eb) == "table" and skins[eb] then UpdateVisibility(eb) end
+    end
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusGained", Focus, CH)
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost", Focus, CH)
+    EventRegistry:RegisterCallback("ChatFrame.OnEditBoxShow", Focus, CH)
 end
+
+CH:OnPoll("editbox", function()
+    for eb in pairs(skins) do
+        if touched[eb] then UpdateVisibility(eb) end
+    end
+end)
