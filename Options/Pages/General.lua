@@ -6,8 +6,8 @@ local W = GUI.Widgets
 local T = GUI.Theme
 
 local ACCENT_PRESETS = {
-    { "Gravity Blue", 0.000, 0.643, 1.000 },   -- #00A4FF (Cronix' v1 theme color)
-    { "Gravity Cyan", 0.188, 0.820, 1.000 },
+    { "Blue", 0.000, 0.643, 1.000 },   -- #00A4FF (Cronix' v1 theme color)
+    { "Cyan", 0.188, 0.820, 1.000 },
     { "Violet",       0.600, 0.380, 1.000 },
     { "Emerald",      0.180, 0.850, 0.520 },
     { "Crimson",      1.000, 0.250, 0.300 },

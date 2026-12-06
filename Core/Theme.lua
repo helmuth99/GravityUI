@@ -18,7 +18,7 @@ local T = {}
 GUI.Theme = T
 
 GUI:RegisterDefaults("theme", {
-    accent          = { 0.000, 0.643, 1.000 },   -- #00A4FF "Gravity Blue"
+    accent          = { 0.000, 0.643, 1.000 },   -- #00A4FF "Blue"
     useClassAccent  = false,
     bg              = { 0.055, 0.059, 0.071, 0.94 },  -- window background
     panel           = { 0.090, 0.094, 0.110, 1.00 },  -- cards / sections

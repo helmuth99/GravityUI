@@ -512,7 +512,7 @@ local function ThemeColors()
         local r, g, b, a = T:Color(k[1])
         list[#list + 1] = { k[2], { r, g, b, a } }
     end
-    list[#list + 1] = { "Gravity Blue", { 0, 0.643, 1, 1 } }
+    list[#list + 1] = { "Blue", { 0, 0.643, 1, 1 } }
     list[#list + 1] = { "White", { 1, 1, 1, 1 } }
     list[#list + 1] = { "Grey", { 0.5, 0.5, 0.5, 1 } }
     list[#list + 1] = { "Black", { 0, 0, 0, 1 } }
