@@ -1,28 +1,29 @@
 -------------------------------------------------------------------------------
 --- GravityUI Shared Ticker
 ---
---- Self-disarming OnUpdate driver: the driver frame only runs while at least
---- one subscriber is registered. When the last subscriber unregisters the
---- frame is Hidden and WoW fires no more OnUpdate calls -- zero CPU when idle.
+--- One OnUpdate frame serves every subscriber. The frame is only shown while
+--- at least one subscriber exists, so an idle UI costs no OnUpdate calls.
 ---
---- Usage:
----     ns.Tick.Add("my_key", function(dt) ... end)   -- arm (idempotent)
----     ns.Tick.Remove("my_key")                       -- disarm
----     ns.Tick.Has("my_key")                          -- check
----     ns.Tick.Count()                                -- live subscriber count
+--- API (unchanged for all callers):
+---     ns.Tick.Add(key, fn [, interval])  -- subscribe / replace (idempotent)
+---                                         -- interval nil = every frame,
+---                                         -- otherwise fn runs once the
+---                                         -- accumulated time reaches it
+---     ns.Tick.Remove(key)                 -- unsubscribe (unknown key = no-op)
+---     ns.Tick.Has(key)                    -- true while subscribed
+---     ns.Tick.Count()                     -- number of subscribers
+---     ns.Tick.ListKeys()                  -- sorted copy of all keys
+---     ns.Tick.SetProfiler(hook)           -- hook(key, fn, dt) wraps each call
+---     ns.Tick.NewDriver([frame])          -- separate driver with the same API
+---     ns.Tick.NewAnimTicker(fn, interval [, frame])
+---         -- fixed-interval ticker on an AnimationGroup (no Lua between
+---         -- ticks); returns { Start, Stop, IsPlaying }. Returning false
+---         -- from fn stops the ticker.
 ---
----     -- Fixed-interval (Animation-based, no Lua between ticks):
----     local t = ns.Tick.NewAnimTicker(function() ... return true end, 1.0)
----     t.Start()   t.Stop()   t.IsPlaying()
----
---- Contract:
----   * Add is idempotent: same key replaces the function, no duplicate entry.
----   * A subscriber SHOULD remove itself once work has settled.
----     Removing from inside your own tick callback is safe.
----   * Remove on an unknown key is a no-op.
----   * dt is real elapsed seconds since the previous dispatch.
----
---- Adapted from EllesmereUI_Ticker.lua (EllesmereUI v8.8.6, 2026).
+--- fn receives dt: real seconds since its previous call. Subscribers may add
+--- or remove keys (including their own) from inside a callback; additions
+--- take effect on the next frame. An error in one subscriber is reported and
+--- does not stop the others.
 -------------------------------------------------------------------------------
 
 local ADDON_NAME, ns = ...
@@ -30,177 +31,146 @@ local ADDON_NAME, ns = ...
 local Tick = {}
 ns.Tick = Tick
 
+local pairs, pcall, type, sort, wipe = pairs, pcall, type, table.sort, wipe
+
+local function Report(err)
+    local handler = geterrorhandler and geterrorhandler()
+    if handler then handler(err) end
+end
+
 -------------------------------------------------------------------------------
--- Internal driver builder
+-- Driver
 -------------------------------------------------------------------------------
 local function NewDriver(frame)
-    if not frame then frame = CreateFrame("Frame") end
-
-    local reg         = {}  -- dense key array
-    local regFn       = {}  -- parallel function array
-    local regInterval = {}  -- optional per-subscriber interval (nil = every frame)
-    local regElapsed  = {}  -- accumulated elapsed per subscriber
-    local index       = {}  -- key -> position
-    local count       = 0
-    local profilerHook = nil  -- function(key, fn, elapsed) or nil
-
-    local drv = {}
-
+    frame = frame or CreateFrame("Frame")
     frame:Hide()
+
+    local entries = {}     -- key -> { fn = f, every = seconds|nil, waited = s }
+    local keys = {}        -- dispatch list, rebuilt when membership changes
+    local stale = false
+    local size = 0
+    local profiler
+
+    local function RebuildKeys()
+        wipe(keys)
+        for key in pairs(entries) do keys[#keys + 1] = key end
+        stale = false
+    end
+
+    local function Call(key, fn, dt)
+        local ok, err
+        if profiler then
+            ok, err = pcall(profiler, key, fn, dt)
+        else
+            ok, err = pcall(fn, dt)
+        end
+        if not ok then Report(err) end
+    end
+
     frame:SetScript("OnUpdate", function(self, elapsed)
-        local hook = profilerHook  -- upvalue snapshot for this frame
-        local i = 1
-        while i <= count do
-            local key = reg[i]
-            local fn  = regFn[i]
-
-            -- Per-subscriber interval gating (added Aug 2026)
-            -- When interval is set, accumulate elapsed and skip fn() until
-            -- the interval is reached. Zero unnecessary Lua calls.
-            local shouldCall = true
-            local iv = regInterval[i]
-            if iv then
-                local acc = regElapsed[i] + elapsed
-                if acc < iv then
-                    regElapsed[i] = acc
-                    shouldCall = false
+        if stale then RebuildKeys() end
+        for i = 1, #keys do
+            local key = keys[i]
+            local e = entries[key]          -- nil if removed this frame
+            if e then
+                if e.every then
+                    local waited = e.waited + elapsed
+                    if waited >= e.every then
+                        e.waited = 0
+                        Call(key, e.fn, waited)
+                    else
+                        e.waited = waited
+                    end
                 else
-                    regElapsed[i] = 0
+                    Call(key, e.fn, elapsed)
                 end
             end
-
-            if fn and shouldCall then
-                if hook then
-                    hook(key, fn, elapsed)
-                else
-                    fn(elapsed)
-                end
-            end
-            if reg[i] == key then
-                i = i + 1
-            end
         end
-        if count == 0 then
-            self:Hide()
-        end
+        if size == 0 then self:Hide() end
     end)
 
-    --- Register a subscriber. Optional 3rd arg = interval in seconds.
-    --- When interval is set, the driver only calls fn() once per interval,
-    --- accumulating elapsed time internally. Zero Lua calls between intervals.
-    --- Without interval, fn() is called every frame (original behavior).
-    function drv.Add(key, fn, interval)
-        if not key or type(fn) ~= "function" then return end
-        local i = index[key]
-        if i then
-            regFn[i]       = fn
-            regInterval[i] = interval
-            regElapsed[i]  = 0
-            return
+    local driver = {}
+
+    function driver.Add(key, fn, interval)
+        if key == nil or type(fn) ~= "function" then return end
+        if not entries[key] then
+            size = size + 1
+            stale = true
         end
-        count              = count + 1
-        reg[count]         = key
-        regFn[count]       = fn
-        regInterval[count] = interval
-        regElapsed[count]  = 0
-        index[key]         = count
-        if count == 1 then frame:Show() end
+        entries[key] = {
+            fn = fn,
+            every = (type(interval) == "number" and interval > 0) and interval or nil,
+            waited = 0,
+        }
+        frame:Show()
     end
 
-    function drv.Remove(key)
-        local i = index[key]
-        if not i then return end
-        local lastKey      = reg[count]
-        reg[i]             = lastKey
-        regFn[i]           = regFn[count]
-        regInterval[i]     = regInterval[count]
-        regElapsed[i]      = regElapsed[count]
-        index[lastKey]     = i
-        reg[count]         = nil
-        regFn[count]       = nil
-        regInterval[count] = nil
-        regElapsed[count]  = nil
-        index[key]         = nil
-        count              = count - 1
-        if count == 0 then frame:Hide() end
+    function driver.Remove(key)
+        if key == nil or not entries[key] then return end
+        entries[key] = nil
+        size = size - 1
+        stale = true
+        if size == 0 then frame:Hide() end
     end
 
-    function drv.Has(key)
-        return index[key] ~= nil
+    function driver.Has(key)
+        return key ~= nil and entries[key] ~= nil
     end
 
-    function drv.Count()
-        return count
+    function driver.Count()
+        return size
     end
 
-    --- Set a profiler hook function. When set, the dispatch loop calls
-    --- hook(key, fn, elapsed) instead of fn(elapsed) for each subscriber.
-    --- Pass nil to remove the hook.
-    function drv.SetProfiler(hook)
-        profilerHook = hook
+    function driver.SetProfiler(hook)
+        profiler = (type(hook) == "function") and hook or nil
     end
 
-    --- Return a list of all currently registered subscriber keys.
-    function drv.ListKeys()
-        local keys = {}
-        for i = 1, count do
-            keys[i] = reg[i]
-        end
-        return keys
+    function driver.ListKeys()
+        local out = {}
+        for key in pairs(entries) do out[#out + 1] = tostring(key) end
+        sort(out)
+        return out
     end
 
-    return drv
+    return driver
 end
 
 Tick.NewDriver = NewDriver
 
 -------------------------------------------------------------------------------
--- Animation-based fixed-rate ticker
--- Uses WoW Animation engine for the interval. Zero Lua between ticks.
--- fn() returns truthy to keep ticking, falsy to self-stop.
+-- Fixed-interval ticker driven by an AnimationGroup loop
 -------------------------------------------------------------------------------
 function Tick.NewAnimTicker(fn, interval, frame)
-    if not frame then frame = CreateFrame("Frame") end
-    local ag   = frame:CreateAnimationGroup()
-    local anim = ag:CreateAnimation("Animation")
-    ag:SetLooping("REPEAT")
-    anim:SetDuration(interval or 1.0)
+    local host = frame or CreateFrame("Frame")
+    local group = host:CreateAnimationGroup()
+    group:SetLooping("REPEAT")
+    local step = group:CreateAnimation("Animation")
+    step:SetDuration((type(interval) == "number" and interval > 0) and interval or 1)
 
-    ag:SetScript("OnLoop", function()
-        if not fn() then ag:Stop() end
+    group:SetScript("OnLoop", function()
+        local ok, result = pcall(fn)
+        if not ok then
+            Report(result)
+        elseif result == false then
+            group:Stop()
+        end
     end)
 
-    local t = {}
-
-    function t.Start(newInterval)
-        if not ag:IsPlaying() then
-            if newInterval then anim:SetDuration(newInterval) end
-            ag:Play()
-        end
-    end
-
-    function t.Stop()
-        ag:Stop()
-    end
-
-    function t.IsPlaying()
-        return ag:IsPlaying()
-    end
-
-    return t
+    return {
+        Start = function() if not group:IsPlaying() then group:Play() end end,
+        Stop = function() group:Stop() end,
+        IsPlaying = function() return group:IsPlaying() end,
+    }
 end
 
 -------------------------------------------------------------------------------
--- Shared driver: single OnUpdate frame for all GravityUI modules.
--- Frame is file-scope so WoW attributes work to GravityUI in the profiler.
--- When no subscribers are active the frame is hidden -> zero CPU.
+-- Shared default driver
 -------------------------------------------------------------------------------
-local _sharedFrame = CreateFrame("Frame")
-local _shared = NewDriver(_sharedFrame)
+local shared = NewDriver(CreateFrame("Frame"))
 
-Tick.Add         = _shared.Add
-Tick.Remove      = _shared.Remove
-Tick.Has         = _shared.Has
-Tick.Count       = _shared.Count
-Tick.SetProfiler = _shared.SetProfiler
-Tick.ListKeys    = _shared.ListKeys
+Tick.Add         = shared.Add
+Tick.Remove      = shared.Remove
+Tick.Has         = shared.Has
+Tick.Count       = shared.Count
+Tick.SetProfiler = shared.SetProfiler
+Tick.ListKeys    = shared.ListKeys
