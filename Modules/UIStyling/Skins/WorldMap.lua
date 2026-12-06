@@ -56,6 +56,33 @@ local function LogBorder(skin, bf)
     skin:Box(bf, { kind = "border", inset = { 3, 7, 3, 6 }, square = true })
 end
 
+-- event scheduler rows (pooled): headers, ongoing cards, scheduled cards,
+-- date labels. Blizzard art faded, own flat cards, light texts.
+local function EventRow(skin, row)
+    if not Usable(row) then return end
+    if row.Name then
+        FadeKeys(skin, row, { "Background", "Background2" }, true)
+        skin:Box(row, { kind = "panel", inset = { 2, 1, 2, 1 }, square = true })
+        skin:Text(row.Name)
+        if row.Location then
+            local r, g, b = T:Color("textDim")
+            skin:Text(row.Location, { color = { r, g, b } })
+        end
+    elseif row.Label then
+        local bg = row.Background
+        local ok, atlas = false, nil
+        if bg and bg.GetAtlas then ok, atlas = pcall(bg.GetAtlas, bg) end
+        if row.Timeline or (ok and atlas == "event-scheduler-title-tab") then
+            -- section headers ("Ongoing Events", "Event Schedule")
+            FadeKeys(skin, row, { "Background" }, true)
+            local r, g, b = T:Accent()
+            skin:Text(row.Label, { color = { r, g, b } })
+        else
+            skin:Text(row.Label)
+        end
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Nav bar (NavBarTemplate): art faded, home + path buttons flat
 -------------------------------------------------------------------------------
@@ -160,13 +187,24 @@ local function SkinQuestLog(skin)
             -- is faded); "Keep details parchment" keeps Blizzard's page + dark text
             if not skin:DB().keepDetailsParchment then
                 FadeKeys(skin, d, { "Bg", "SealMaterialBG", "BackgroundTexture" })
-                if Usable(d.RewardsFrameContainer) then
-                    skin:FadeRegions(d.RewardsFrameContainer, { layers = { BACKGROUND = true, BORDER = true } })
+                local rc = d.RewardsFrameContainer
+                if Usable(rc) then
+                    skin:FadeRegions(rc)
+                    local rf = rc.RewardsFrame
+                    if Usable(rf) then
+                        -- banner / tile art -> flat panel with an accent heading
+                        FadeKeys(skin, rf, { "Top", "Bottom", "Background" }, true)
+                        skin:Box(rf, { kind = "panel", square = true })
+                        if rf.Label then
+                            local r, g, b = T:Accent()
+                            skin:Text(rf.Label, { color = { r, g, b } })
+                        end
+                    end
                 end
             end
             LogBorder(skin, d.BorderFrame)
             if Usable(d.BackFrame) then
-                skin:FadeRegions(d.BackFrame, { layers = { BORDER = true, BACKGROUND = true } })
+                skin:FadeRegions(d.BackFrame)       -- top frame art (ARTWORK layer)
                 Btn(skin, d.BackFrame.BackButton)
             end
             for _, k in ipairs({ "AbandonButton", "ShareButton", "TrackButton" }) do Btn(skin, d[k]) end
@@ -185,8 +223,16 @@ local function SkinQuestLog(skin)
     local ev = q.EventsFrame
     if Usable(ev) then
         LogBorder(skin, ev.BorderFrame)
-        if Usable(ev.ScrollBox) then FadeKeys(skin, ev.ScrollBox, { "Background" }) end
+        skin:FadeRegions(ev)                    -- own art of the events panel
+        if Usable(ev.ScrollBox) then
+            FadeKeys(skin, ev.ScrollBox, { "Background" })
+            -- own dark page under the event cards
+            skin:Box(ev.ScrollBox, { kind = "inset", alpha = 0.9, square = true })
+            skin:EachRow(ev.ScrollBox, function(row) EventRow(skin, row) end)
+        end
         SB(skin, ev.ScrollBar)
+        TextIf(skin, ev.TitleText)
+        if ev.ScrollBox then TextIf(skin, ev.ScrollBox.EmptyText) end
     end
 
     local lg = q.MapLegend

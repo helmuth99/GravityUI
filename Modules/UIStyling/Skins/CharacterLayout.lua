@@ -37,7 +37,7 @@ L.PITCH = 45         -- slot + gap (room for three text lines)
 L.TOP = 64           -- first slot below the window top
 L.MARGIN = 10        -- outer margin of the slot columns
 L.GEMGAP = 11        -- gem column at the inner edge of the slots
-L.MODEL_W = 180      -- model lane
+L.MODEL_W = 150      -- model lane
 L.STATS_W = 206      -- stats column (character)
 
 local function PlainNumber(v)
@@ -68,7 +68,7 @@ L.SetFont = SetFont
 
 -- textWidth: width of one overlay text lane; withStats: stats column
 function L.Geometry(textWidth, withStats)
-    local tw = U.Clamp(tonumber(textWidth) or 140, 100, 220)
+    local tw = U.Clamp(tonumber(textWidth) or 120, 90, 220)
     local dollW = 2 * L.MARGIN + 2 * L.SLOT + 2 * L.GEMGAP + 2 * tw + L.MODEL_W
     local colH = 8 * L.PITCH - (L.PITCH - L.SLOT)
     local weaponsTop = L.TOP + colH + 10
@@ -315,24 +315,36 @@ function Inst:UpdateHeader(g, ilvlText, ilvlColor, mythicUnit)
 end
 
 -------------------------------------------------------------------------------
--- Stats panel (character): own rows, Blizzard's stat functions fill them
+-- Stats panel (character): own rows with own, secret-safe value readers
+--
+-- In combat (Midnight) the stat APIs can return secret numbers. Those may be
+-- passed on to the game but not compared, added or concatenated in Lua.
+-- So every value is shown with FontString:SetFormattedText (the game
+-- formats secret numbers itself) and every bar gets the raw value through
+-- StatusBar:SetValue (clamped by the bar). Lua-side formatting
+-- (thousands separators, sums, max of several crit values) only runs when
+-- all inputs are plain; otherwise a single-call fallback is used.
 -------------------------------------------------------------------------------
 local STAT_COLORS = {
-    CRITCHANCE = { 0.98, 0.45, 0.09 }, HASTE = { 0.92, 0.72, 0.05 }, MASTERY = { 0.58, 0.40, 0.98 },
-    VERSATILITY = { 0.10, 0.74, 0.84 }, LIFESTEAL = { 0.90, 0.28, 0.32 }, AVOIDANCE = { 0.40, 0.80, 0.40 },
+    CRIT = { 0.98, 0.45, 0.09 }, HASTE = { 0.92, 0.72, 0.05 }, MASTERY = { 0.58, 0.40, 0.98 },
+    VERS = { 0.10, 0.74, 0.84 }, LEECH = { 0.90, 0.28, 0.32 }, AVOID = { 0.40, 0.80, 0.40 },
     SPEED = { 0.80, 0.80, 0.86 },
 }
 
--- sections: rows are PAPERDOLL_STATINFO keys ("PRIMARY" / "POWERSTAT" resolved per spec)
-local SECTIONS = {
-    { title = nil, rows = { "HEALTH", "POWER" } },
-    { title = "Attributes", rows = { "PRIMARY", "STAMINA", "ARMOR" } },
-    { title = "Secondary", bars = true, rows = { "CRITCHANCE", "HASTE", "MASTERY", "VERSATILITY" } },
-    { title = "Attack", rows = { "POWERSTAT", "ATTACK_ATTACKSPEED" } },
-    { title = "Defense", hideZero = true, rows = { "DODGE", "PARRY", "BLOCK", "STAGGER" } },
-    { title = "General", bars = true, rows = { "LIFESTEAL", "AVOIDANCE", "SPEED" } },
-}
-local PRIMARY_KEYS = { [1] = "STRENGTH", [2] = "AGILITY", [4] = "INTELLECT" }
+local function IsNum(v) return type(v) == "number" end   -- type() is allowed on secret values
+local function Secret(v) return issecretvalue(v) and true or false end
+
+local function Get(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c, d = pcall(fn, ...)
+    if not ok then return nil end
+    return a, b, c, d
+end
+
+local function BreakUp(n)
+    local s = Get(BreakUpLargeNumbers, floor(n + 0.5))
+    return PlainString(s) or tostring(floor(n + 0.5))
+end
 
 local function PrimaryStat()
     local spec = C_SpecializationInfo and Call(C_SpecializationInfo.GetSpecialization)
@@ -341,10 +353,159 @@ local function PrimaryStat()
         Call(UnitSex, "player"))
     return ok and PlainNumber(primary) or nil
 end
+L.PrimaryStat = PrimaryStat
+
+-- value readers: return pct (or value), rating (secondary stats), kind
+-- kind: "int" (big number), "pct", "sec" (pct + rating), "dec" (2 decimals)
+local READ = {}
+READ.HEALTH = function() return Get(UnitHealthMax, "player"), nil, "int" end
+READ.POWER = function()
+    local pt = Get(UnitPowerType, "player")
+    if not IsNum(pt) or Secret(pt) then return nil, nil, "int" end
+    return Get(UnitPowerMax, "player", pt), nil, "int"
+end
+local function StatValue(index)
+    local _, effective = Get(UnitStat, "player", index)
+    return effective, nil, "int"
+end
+READ.STRENGTH = function() return StatValue(1) end
+READ.AGILITY = function() return StatValue(2) end
+READ.STAMINA = function() return StatValue(3) end
+READ.INTELLECT = function() return StatValue(4) end
+READ.ARMOR = function()
+    local _, effective = Get(UnitArmor, "player")
+    return effective, nil, "int"
+end
+READ.ATTACKPOWER = function()
+    local base, pos, neg = Get(UnitAttackPower, "player")
+    if IsNum(base) and not (Secret(base) or Secret(pos) or Secret(neg)) then
+        return base + (PlainNumber(pos) or 0) + (PlainNumber(neg) or 0), nil, "int"
+    end
+    return base, nil, "int"   -- secret: base value only (sum not possible)
+end
+READ.SPELLPOWER = function() return Get(GetSpellBonusDamage, 2), nil, "int" end
+READ.ATTACKSPEED = function() return (Get(UnitAttackSpeed, "player")), nil, "dec" end
+READ.CRIT = function()
+    local rating = Get(GetCombatRating, CR_CRIT_MELEE)
+    local melee, ranged, spell = Get(GetCritChance), Get(GetRangedCritChance), Get(GetSpellCritChance, 2)
+    if IsNum(melee) and IsNum(ranged) and IsNum(spell) and not (Secret(melee) or Secret(ranged) or Secret(spell)) then
+        return max(melee, ranged, spell), rating, "sec"
+    end
+    if PrimaryStat() == 4 and IsNum(spell) then return spell, rating, "sec" end
+    return melee, rating, "sec"
+end
+READ.HASTE = function() return Get(GetHaste), Get(GetCombatRating, CR_HASTE_MELEE), "sec" end
+READ.MASTERY = function() return (Get(GetMasteryEffect)), Get(GetCombatRating, CR_MASTERY), "sec" end
+READ.VERS = function()
+    local bonus = Get(GetCombatRatingBonus, CR_VERSATILITY_DAMAGE_DONE)
+    local extra = Get(GetVersatilityBonus, CR_VERSATILITY_DAMAGE_DONE)
+    local rating = Get(GetCombatRating, CR_VERSATILITY_DAMAGE_DONE)
+    if IsNum(bonus) and IsNum(extra) and not (Secret(bonus) or Secret(extra)) then
+        return bonus + extra, rating, "sec"
+    end
+    return bonus, rating, "sec"
+end
+READ.LEECH = function() return Get(GetLifesteal), Get(GetCombatRating, CR_LIFESTEAL), "sec" end
+READ.AVOID = function() return Get(GetAvoidance), Get(GetCombatRating, CR_AVOIDANCE), "sec" end
+READ.SPEED = function() return Get(GetSpeed), Get(GetCombatRating, CR_SPEED), "sec" end
+READ.DODGE = function() return Get(GetDodgeChance), nil, "pct" end
+READ.PARRY = function() return Get(GetParryChance), nil, "pct" end
+READ.BLOCK = function() return Get(GetBlockChance), nil, "pct" end
+
+-- labels (Blizzard's localized strings) + the Blizzard stat key for tooltips
+local META = {
+    HEALTH = { label = function() return HEALTH end, info = "HEALTH" },
+    POWER = { label = function()
+        local _, token = Get(UnitPowerType, "player")
+        token = PlainString(token)
+        return (token and PlainString(_G[token])) or POWER_TYPE_POWER or "Power"
+    end, info = "POWER" },
+    STRENGTH = { label = function() return SPELL_STAT1_NAME end, info = "STRENGTH" },
+    AGILITY = { label = function() return SPELL_STAT2_NAME end, info = "AGILITY" },
+    STAMINA = { label = function() return SPELL_STAT3_NAME end, info = "STAMINA" },
+    INTELLECT = { label = function() return SPELL_STAT4_NAME end, info = "INTELLECT" },
+    ARMOR = { label = function() return STAT_ARMOR or ARMOR end, info = "ARMOR" },
+    ATTACKPOWER = { label = function() return STAT_ATTACK_POWER end, info = "ATTACK_AP" },
+    SPELLPOWER = { label = function() return STAT_SPELLPOWER end, info = "SPELLPOWER" },
+    ATTACKSPEED = { label = function() return WEAPON_SPEED or STAT_ATTACK_SPEED_BASE_TOOLTIP end, info = "ATTACK_ATTACKSPEED" },
+    CRIT = { label = function() return STAT_CRITICAL_STRIKE end, info = "CRITCHANCE" },
+    HASTE = { label = function() return STAT_HASTE end, info = "HASTE" },
+    MASTERY = { label = function() return STAT_MASTERY end, info = "MASTERY" },
+    VERS = { label = function() return STAT_VERSATILITY end, info = "VERSATILITY" },
+    LEECH = { label = function() return STAT_LIFESTEAL end, info = "LIFESTEAL" },
+    AVOID = { label = function() return STAT_AVOIDANCE end, info = "AVOIDANCE" },
+    SPEED = { label = function() return STAT_SPEED end, info = "SPEED" },
+    DODGE = { label = function() return STAT_DODGE end, info = "DODGE" },
+    PARRY = { label = function() return STAT_PARRY end, info = "PARRY" },
+    BLOCK = { label = function() return STAT_BLOCK end, info = "BLOCK" },
+}
+
+local SECTIONS = {
+    { title = nil, rows = { "HEALTH", "POWER" } },
+    { title = "Attributes", rows = { "PRIMARY", "STAMINA", "ARMOR" } },
+    { title = "Secondary", bars = true, rows = { "CRIT", "HASTE", "MASTERY", "VERS" } },
+    { title = "Attack", rows = { "POWERSTAT", "ATTACKSPEED" } },
+    { title = "Defense", hideZero = true, rows = { "DODGE", "PARRY", "BLOCK" } },
+    { title = "General", bars = true, rows = { "LEECH", "AVOID", "SPEED" } },
+}
+local PRIMARY_KEYS = { [1] = "STRENGTH", [2] = "AGILITY", [4] = "INTELLECT" }
+
+-- "hide zero" rows decide their visibility only from plain values (kept in combat)
+local zeroVisible = {}
+
+-- writes the value text; fmt = "percent" | "rating" | "both" | "blizzard"
+local function WriteValue(fs, kind, v, rating, fmt)
+    if not IsNum(v) then fs:SetText("-") return end
+    local secret = Secret(v) or Secret(rating)
+    if kind == "int" then
+        if secret then fs:SetFormattedText("%d", v) else fs:SetText(BreakUp(v)) end
+    elseif kind == "dec" then
+        fs:SetFormattedText("%.2f", v)
+    elseif kind == "pct" then
+        fs:SetFormattedText("%.2f%%", v)
+    else -- "sec"
+        local hasRating = IsNum(rating)
+        if fmt == "rating" and hasRating then
+            if secret then fs:SetFormattedText("%d", rating) else fs:SetText(BreakUp(rating)) end
+        elseif fmt == "both" and hasRating then
+            if secret then
+                fs:SetFormattedText("%d (%.1f%%)", rating, v)
+            else
+                fs:SetFormattedText("%s (%.1f%%)", BreakUp(rating), v)
+            end
+        elseif fmt == "blizzard" then
+            fs:SetFormattedText("%.0f%%", v)
+        else
+            fs:SetFormattedText("%.2f%%", v)
+        end
+    end
+end
+
+-- tooltip: Blizzard's own stat function on a hidden proxy frame, copied to the row
+local proxy
+local function Proxy()
+    if proxy then return proxy end
+    proxy = CreateFrame("Frame")
+    US.own[proxy] = true
+    proxy:Hide()
+    proxy.Label = proxy:CreateFontString(nil, "OVERLAY")
+    proxy.Value = proxy:CreateFontString(nil, "OVERLAY")
+    SetFont(proxy.Label, 10, "")
+    SetFont(proxy.Value, 10, "")
+    return proxy
+end
 
 local function RowEnter(row)
     local cfg = L.statsCfg
-    if not cfg or cfg.showTooltips == false then return end
+    if not cfg or cfg.showTooltips == false or not row.statKey then return end
+    local meta = META[row.statKey]
+    local info = meta and type(PAPERDOLL_STATINFO) == "table" and PAPERDOLL_STATINFO[meta.info]
+    if not (info and type(info.updateFunc) == "function") then return end
+    local px = Proxy()
+    px.onEnterFunc, px.UpdateTooltip, px.tooltip, px.tooltip2, px.tooltip3 = nil, nil, nil, nil, nil
+    if not pcall(info.updateFunc, px, "player") then return end    -- secret in combat: no tooltip
+    row.tooltip, row.tooltip2, row.tooltip3 = px.tooltip, px.tooltip2, px.tooltip3
+    row.onEnterFunc, row.UpdateTooltip = px.onEnterFunc, nil
     if type(row.onEnterFunc) == "function" then
         pcall(row.onEnterFunc, row)
     elseif row.tooltip and type(PaperDollStatTooltip) == "function" then
@@ -416,9 +577,9 @@ local function NewHeader(p)
 end
 
 -- cfg: size, headerSize, labelColor {r,g,b}, headerColor {r,g,b}, bars (bool),
---      showTooltips, barTexture, barAlpha
+--      showTooltips, barTexture, barAlpha, format ("both" | "percent" | "rating" | "blizzard")
 function L.UpdateStats(p, cfg)
-    if not (p and type(PAPERDOLL_STATINFO) == "table") then return end
+    if not p then return end
     L.statsCfg = cfg
     local width = p.scroll:GetWidth() or 0
     if width < 60 then width = L.STATS_W - 24 end
@@ -430,17 +591,28 @@ function L.UpdateStats(p, cfg)
     local primary = PrimaryStat()
     local nRow, nHead, y = 0, 0, 0
     for _, sec in ipairs(SECTIONS) do
-        local shownInSection = {}
+        local shown = {}
         for _, key in ipairs(sec.rows) do
             local keys = { key }
             if key == "PRIMARY" then
                 keys = primary and { PRIMARY_KEYS[primary] } or { "STRENGTH", "AGILITY", "INTELLECT" }
             elseif key == "POWERSTAT" then
-                keys = { primary == 4 and "SPELLPOWER" or "ATTACK_AP" }
+                keys = { primary == 4 and "SPELLPOWER" or "ATTACKPOWER" }
             end
             for _, k in ipairs(keys) do
-                local info = PAPERDOLL_STATINFO[k]
-                if info and type(info.updateFunc) == "function" then
+                local read = READ[k]
+                local v, rating, kind = nil, nil, "int"
+                if read then v, rating, kind = read() end
+                local visible = IsNum(v)
+                if visible and sec.hideZero then
+                    if Secret(v) then
+                        visible = zeroVisible[k] ~= false
+                    else
+                        visible = v > 0
+                        zeroVisible[k] = visible
+                    end
+                end
+                if visible then
                     nRow = nRow + 1
                     local r = p.rows[nRow]
                     if not r then
@@ -449,22 +621,18 @@ function L.UpdateStats(p, cfg)
                     end
                     SetFont(r.Label, size, "")
                     SetFont(r.Value, size, "")
-                    r.onEnterFunc, r.UpdateTooltip, r.tooltip, r.tooltip2, r.tooltip3 = nil, nil, nil, nil, nil
+                    r.statKey = k
+                    r.withBar = (sec.bars and cfg.bars) and true or false
+                    local label = META[k] and META[k].label()
+                    r.Label:SetText(PlainString(label) or k)
+                    WriteValue(r.Value, kind, v, rating, cfg.format)
+                    r.barValue = v
                     r:Show()
-                    local ok, num = pcall(info.updateFunc, r, "player")
-                    num = ok and PlainNumber(num) or nil
-                    local visible = ok and r:IsShown()
-                    if visible and sec.hideZero and (not num or num <= 0) then visible = false end
-                    if visible then
-                        r.statKey, r.statNum, r.withBar = k, num, (sec.bars and cfg.bars) and true or false
-                        shownInSection[#shownInSection + 1] = r
-                    else
-                        r:Hide()
-                    end
+                    shown[#shown + 1] = r
                 end
             end
         end
-        if #shownInSection > 0 then
+        if #shown > 0 then
             if sec.title then
                 nHead = nHead + 1
                 local h = p.headers[nHead]
@@ -489,7 +657,7 @@ function L.UpdateStats(p, cfg)
                 h:Show()
                 y = y - (hsize + 9)
             end
-            for _, r in ipairs(shownInSection) do
+            for _, r in ipairs(shown) do
                 local hgt = rowH + (r.withBar and (barH + 2) or 0)
                 r:ClearAllPoints()
                 r:SetPoint("TOPLEFT", p.child, "TOPLEFT", 0, y)
@@ -501,6 +669,7 @@ function L.UpdateStats(p, cfg)
                 r.Value:SetPoint("TOPRIGHT", r, "TOPRIGHT", -2, -2)
                 local lc = cfg.labelColor
                 r.Label:SetTextColor(lc[1], lc[2], lc[3], 1)
+                r.Value:SetTextColor(1, 1, 1, 1)
                 local bar = r.bar
                 if r.withBar then
                     bar:ClearAllPoints()
@@ -510,7 +679,9 @@ function L.UpdateStats(p, cfg)
                     if cfg.barTexture then pcall(bar.SetStatusBarTexture, bar, cfg.barTexture) end
                     local c = STAT_COLORS[r.statKey] or { 0.8, 0.8, 0.8 }
                     bar:SetStatusBarColor(c[1], c[2], c[3], cfg.barAlpha or 1)
-                    bar:SetValue(min(100, max(0, r.statNum or 0)))
+                    bar:SetMinMaxValues(0, 100)
+                    -- secret values are accepted by the bar (it clamps to 0..100 itself)
+                    if not pcall(bar.SetValue, bar, r.barValue) then bar:SetValue(0) end
                     bar:Show()
                 else
                     bar:Hide()
@@ -523,4 +694,43 @@ function L.UpdateStats(p, cfg)
     for i = nHead + 1, #p.headers do p.headers[i]:Hide() end
     p.child:SetHeight(max(1, -y))
     Wheel(p.scroll, 0)
+end
+
+-------------------------------------------------------------------------------
+-- Live updates while the window is shown (throttled; no OnUpdate)
+-------------------------------------------------------------------------------
+local STAT_EVENTS = {
+    "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "SPEED_UPDATE", "LIFESTEAL_UPDATE", "AVOIDANCE_UPDATE",
+    "SPELL_POWER_CHANGED", "PLAYER_DAMAGE_DONE_MODS", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_SPECIALIZATION_CHANGED",
+}
+local STAT_UNIT_EVENTS = {     -- player only (own unit-filtered frame)
+    "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_SPELL_HASTE", "UNIT_ATTACK_SPEED",
+    "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_AURA", "UNIT_RESISTANCES",
+}
+local liveOwner = {}
+local livePending, liveFn = false, nil
+local LIVE_DELAY = 0.15
+
+local function LiveFlush()
+    livePending = false
+    if liveFn then pcall(liveFn) end
+end
+
+local function OnStatEvent()
+    if livePending or not liveFn then return end
+    livePending = true
+    C_Timer.After(LIVE_DELAY, LiveFlush)
+end
+
+-- fn = refresh callback; registered only while the window is shown
+function L.StartLive(fn)
+    liveFn = fn
+    for _, ev in ipairs(STAT_EVENTS) do pcall(GUI.RegisterEvent, GUI, ev, liveOwner, OnStatEvent) end
+    for _, ev in ipairs(STAT_UNIT_EVENTS) do pcall(GUI.RegisterUnitEvent, GUI, ev, liveOwner, OnStatEvent, "player") end
+end
+
+function L.StopLive()
+    liveFn = nil
+    for _, ev in ipairs(STAT_EVENTS) do pcall(GUI.UnregisterEvent, GUI, ev, liveOwner) end
+    for _, ev in ipairs(STAT_UNIT_EVENTS) do pcall(GUI.UnregisterUnitEvent, GUI, ev, liveOwner) end
 end

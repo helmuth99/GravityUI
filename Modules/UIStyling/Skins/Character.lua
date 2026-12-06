@@ -126,10 +126,12 @@ local function FadeKeys(skin, frame, keys, keep)
     end
 end
 
+-- Blizzard re-alphas the model backdrop (SetPaperDollBackground sets the dark
+-- overlay to 0.3-0.8 on every model update): keep those faded
 local function FadeGlobals(skin, names)
     for _, n in ipairs(names) do
         local r = _G[n]
-        if type(r) == "table" and r.SetAlpha then skin:Fade(r) end
+        if type(r) == "table" and r.SetAlpha then skin:KeepFaded(r) end
     end
 end
 
@@ -1131,6 +1133,7 @@ local function StatsCfg(db)
         labelColor = { lr, lg, lb }, headerColor = { hr, hg, hb },
         bars = db.statBars ~= false, showTooltips = db.showTooltips ~= false,
         barTexture = tex, barAlpha = 1,
+        format = db.secondaryStatFormat or "both",
     }
 end
 
@@ -1235,6 +1238,21 @@ local function OnUpdateStats()
     UpdateHeader()
 end
 
+-- live stat updates (also in combat, secret-safe) while the window is shown
+local function LiveRefresh()
+    if not (SKIN and SKIN:IsActive() and wideOn) then return end
+    RefreshStatsPanel()
+    UpdateHeader()
+end
+
+local function OnFrameShow()
+    if US.CharLayout and SKIN:DB().wideLayout ~= false then US.CharLayout.StartLive(LiveRefresh) end
+end
+
+local function OnFrameHide()
+    if US.CharLayout then US.CharLayout.StopLive() end
+end
+
 -- right click on a socketed item (no on-use effect): socket window (v1)
 local function SlotClick(btn, button)
     if button ~= "RightButton" or not SKIN or SKIN:DB().rightClickSockets == false then return end
@@ -1271,7 +1289,7 @@ SKIN = US:RegisterSkin({
         noEnchantTextColor = { 0.5, 0.5, 0.5, 1 },
         upgradeTrackColor = { 0.98, 0.6, 0.35, 1 },
         wideLayout = true,                      -- slot lanes + model lane + stats column
-        slotTextWidth = 140,                    -- width of one overlay text lane (wide layout)
+        slotTextWidth = 120,                    -- width of one overlay text lane (wide layout)
         showItemLevelHeader = true,             -- equipped / overall item level in the header
         showMythicPlus = true,                  -- Mythic+ rating in the header (tooltip: best runs)
         statBars = true,                        -- colored bars for secondary / tertiary stats
@@ -1299,6 +1317,8 @@ SKIN = US:RegisterSkin({
             skin:SecureHook(f, "RefreshDisplay", Relayout, "char-layout-refresh")
             skin:SecureHook(f, "Expand", Relayout, "char-layout-expand")
             skin:SecureHook(f, "Collapse", Relayout, "char-layout-collapse")
+            skin:HookScript(f, "OnShow", OnFrameShow, "char-live-show")
+            skin:HookScript(f, "OnHide", OnFrameHide, "char-live-hide")
         end
         if Usable(_G.PaperDollFrame) then
             skin:HookScript(_G.PaperDollFrame, "OnShow", Relayout, "char-layout-show")
@@ -1328,6 +1348,7 @@ SKIN = US:RegisterSkin({
         wideKey = nil
         Relayout()
         RefreshSlots()
+        if _G.CharacterFrame:IsShown() then OnFrameShow() else OnFrameHide() end
     end,
 
     restore = function(skin)
@@ -1338,6 +1359,7 @@ SKIN = US:RegisterSkin({
         end
         wideOn, wideKey = false, nil
         if stats then stats:Hide() end
+        OnFrameHide()
         RestoreScale(skin, _G.CharacterFrame)
     end,
 
@@ -1349,7 +1371,7 @@ SKIN = US:RegisterSkin({
         S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
             "Room for the slot texts next to the slots, the model in its own lane and an own stats column. "
             .. "Off: Blizzard's compact layout.")
-        S:Slider("Slot text width", 100, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+        S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
             "Width of the text lane next to each slot column (wide layout).")
         S:Toggle("Item level in the header", H.Get(ref, "showItemLevelHeader"), H.Set(ref, "showItemLevelHeader"),
             "Equipped (and overall) average item level above the slots (wide layout).")

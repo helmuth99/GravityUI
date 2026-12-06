@@ -208,7 +208,7 @@ local function SkinPaperDoll(skin)
     if not Usable(pdf) then return end
     for _, n in ipairs(MODEL_ART) do
         local r = _G[n]
-        if type(r) == "table" and r.SetAlpha then skin:Fade(r) end
+        if type(r) == "table" and r.SetAlpha then skin:KeepFaded(r) end   -- Blizzard re-alphas the backdrop
     end
     if _G.InspectLevelText then skin:Text(_G.InspectLevelText) end
     if pdf.ViewButton then skin:Button(pdf.ViewButton) end
@@ -258,7 +258,7 @@ SKIN = US:RegisterSkin({
         noEnchantTextColor = { 0.5, 0.5, 0.5, 1 },
         upgradeTrackColor = { 0.98, 0.6, 0.35, 1 },
         wideLayout = true,               -- slot lanes + model lane + header
-        slotTextWidth = 140,
+        slotTextWidth = 120,
         showMythicPlus = true,           -- Mythic+ rating of the inspected player (tooltip: best runs)
     },
     note = "Uses Blizzard's inspect data (no extra inspect requests); overlays, item level and Mythic+ rating "
@@ -315,7 +315,7 @@ SKIN = US:RegisterSkin({
             "Scale of the inspect window (applied out of combat).", "%.2f")
         S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
             "Room for the slot texts next to the slots and the model in its own lane. Off: Blizzard's compact layout.")
-        S:Slider("Slot text width", 100, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+        S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
             "Width of the text lane next to each slot column (wide layout).")
         S:Toggle("Average item level", H.Get(ref, "showAvgItemLevel"), H.Set(ref, "showAvgItemLevel"),
             "Average item level of the inspected player (header in the wide layout).")

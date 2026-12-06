@@ -416,46 +416,34 @@ local function InfoLight(parent)
 end
 
 -- QuestInfo_Display(template, parentFrame, ...): QuestFrame or world map
+local lastInfoParent
 local function OnQuestInfo(_, parentFrame)
     local skin = QuestSkin
+    lastInfoParent = parentFrame
     if IsQuestFrameInfo(parentFrame) then skin:Safe(RewardButtons, skin) end
     if InfoLight(parentFrame) and not skin:DB().keepParchment then
-        LightenTree(G("QuestInfoFrame"), LightColor(skin), "info")
+        -- QuestInfo_Display re-parents its elements to parentFrame (scroll
+        -- child of the QuestFrame panel / the map details): walk both
+        local c = LightColor(skin)
+        LightenTree(parentFrame, c, "info")
+        LightenTree(G("QuestInfoFrame"), c, "info")
         Headers("quest", true)
     else
         Revert("info")
     end
 end
 
--- Blizzard's own color setters of the quest pages (also called without a
--- panel show, e.g. QUEST_LOG_UPDATE re-runs the greeting setup)
-local function InQuestInfo(fs)
-    local info = G("QuestInfoFrame")
-    local f = fs
-    for _ = 1, 6 do
-        f = f and f.GetParent and f:GetParent()
-        if not f then return false end
-        if f == info then return true end
-    end
-    return false
-end
-
+-- Blizzard's own color setters of the QuestFrame pages (also called without
+-- a panel show, e.g. QUEST_LOG_UPDATE re-runs the greeting setup)
 local function OnSetTextColor(fs)
     if QuestSkin:DB().keepParchment or not Usable(fs) then return end
-    if InQuestInfo(fs) then
-        local info = G("QuestInfoFrame")
-        if not InfoLight(info:GetParent()) then return end
-        Lighten(fs, HEADER_SET[fs] and AccentColor() or LightColor(QuestSkin), HEADER_SET[fs] and true or false, "info")
-    else
-        Lighten(fs, LightColor(QuestSkin), false, "quest")
-    end
+    Lighten(fs, HEADER_SET[fs] and AccentColor() or LightColor(QuestSkin), HEADER_SET[fs] and true or false, "quest")
 end
 
 local function OnSetTitleTextColor(fs)
     if QuestSkin:DB().keepParchment or not Usable(fs) then return end
-    if InQuestInfo(fs) and not InfoLight(G("QuestInfoFrame"):GetParent()) then return end
     HEADER_SET[fs] = true
-    Lighten(fs, AccentColor(), true, InQuestInfo(fs) and "info" or "quest")
+    Lighten(fs, AccentColor(), true, "quest")
 end
 
 -- panel OnShow (after Blizzard set the material colors)
@@ -509,8 +497,8 @@ local function QuestApply(skin)
     for i = 1, 6 do skin:Safe(RewardButton, skin, G("QuestProgressItem" .. i)) end
     skin:SecureHook("QuestInfo_Display", OnQuestInfo, "quest-info")
     skin:SecureHook("QuestInfo_ShowRewards", function()
-        local info = G("QuestInfoFrame")
-        if Usable(info) then OnQuestInfo(nil, info:GetParent()) end
+        -- rewards re-set without a display (QUEST_ITEM_UPDATE): last display parent
+        if lastInfoParent then OnQuestInfo(nil, lastInfoParent) end
     end, "quest-rewards")
     skin:SecureHook("QuestFrame_SetTextColor", OnSetTextColor, "quest-textcolor")
     skin:SecureHook("QuestFrame_SetTitleTextColor", OnSetTitleTextColor, "quest-titlecolor")
