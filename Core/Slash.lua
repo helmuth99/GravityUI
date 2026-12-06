@@ -80,6 +80,10 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
             for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. tostring(u)) end
             GUI:Print("Undo with |cFF30D1FF/gui2 import " .. key .. " undo|r")
         end
+    elseif cmd == "guildinvite" or cmd == "guiinv" then
+        -- alias of /guiinv (Modules/GuildTools/Invite.lua)
+        local GT = GUI:GetModule("GuildTools")
+        if GT and GT.SlashInvite then GT.SlashInvite(rest) end
     elseif cmd == "test" then
         -- Dev helper (M0): a themed demo frame registered with the mover system
         if not GUI._demo then
