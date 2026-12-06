@@ -1,0 +1,524 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Nameplates: oUF style + per-type layout
+--
+-- Geometry note: regions inside the nameplate tree are positioned with two
+-- anchors (corner + corner or left + right) instead of one point plus a
+-- size; widths come from the settings, never from measuring the plate.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local NP = GUI:GetModule("Nameplates")
+if not NP then return end
+local T = GUI.Theme
+local U = GUI.Utils
+
+local issecretvalue = NP.issecretvalue
+local Plain = NP.Plain
+local type = type
+
+local WHITE = GUI.Media.tex.white
+local ARROW_TEX = [[Interface\Minimap\MiniMap-QuestArrow]]
+
+NP.HEALTH_FORMATS = {
+    { value = "percent", text = "Percent" },
+    { value = "current", text = "Current" },
+    { value = "curpct",  text = "Current | Percent" },
+    { value = "pctcur",  text = "Percent | Current" },
+    { value = "curmax",  text = "Current / Max" },
+    { value = "deficit", text = "Missing health" },
+}
+
+-------------------------------------------------------------------------------
+-- Placement helpers
+-------------------------------------------------------------------------------
+-- offset of a region's TOPLEFT corner relative to its own anchor point
+local CORNER = {
+    TOPLEFT = { 0, 0 }, TOP = { -0.5, 0 }, TOPRIGHT = { -1, 0 },
+    LEFT = { 0, 0.5 }, CENTER = { -0.5, 0.5 }, RIGHT = { -1, 0.5 },
+    BOTTOMLEFT = { 0, 1 }, BOTTOM = { -0.5, 1 }, BOTTOMRIGHT = { -1, 1 },
+}
+
+-- region (w x h) with its `point` on rel's `relPoint` + (x, y), two anchors
+function NP.Place(region, point, rel, relPoint, x, y, w, h)
+    local c = CORNER[point] or CORNER.CENTER
+    local lx, ty = (x or 0) + c[1] * w, (y or 0) + c[2] * h
+    region:ClearAllPoints()
+    region:SetPoint("TOPLEFT", rel, relPoint, lx, ty)
+    region:SetPoint("BOTTOMRIGHT", rel, relPoint, lx + w, ty - h)
+end
+local Place = NP.Place
+
+-- icon / element beside the health bar: side -> (own point, health point)
+local SIDE = {
+    LEFT = { "RIGHT", "LEFT" }, RIGHT = { "LEFT", "RIGHT" },
+    TOP = { "BOTTOM", "TOP" }, BOTTOM = { "TOP", "BOTTOM" },
+    TOPLEFT = { "BOTTOMLEFT", "TOPLEFT" }, TOPRIGHT = { "BOTTOMRIGHT", "TOPRIGHT" },
+    BOTTOMLEFT = { "TOPLEFT", "BOTTOMLEFT" }, BOTTOMRIGHT = { "TOPRIGHT", "BOTTOMRIGHT" },
+    CENTER = { "CENTER", "CENTER" },
+}
+NP.SIDE = SIDE
+
+function NP.PlaceBeside(region, rel, side, x, y, w, h)
+    local s = SIDE[side] or SIDE.LEFT
+    Place(region, s[1], rel, s[2], x, y, w, h)
+end
+
+-- FontString positioned by text slot; width box from the bar width (no measuring)
+--   TOP / TOPLEFT / TOPRIGHT: above the bar; BOTTOM*: below; LEFT / CENTER / RIGHT: inside
+local function PlaceText(fs, rel, pos, x, y, barW, widthPct)
+    local w = math.max(10, barW * (widthPct or 100) / 100)
+    local justify = "CENTER"
+    if pos == "LEFT" or pos == "TOPLEFT" or pos == "BOTTOMLEFT" then justify = "LEFT"
+    elseif pos == "RIGHT" or pos == "TOPRIGHT" or pos == "BOTTOMRIGHT" then justify = "RIGHT" end
+    local left
+    if justify == "LEFT" then left = 0 elseif justify == "RIGHT" then left = barW - w else left = (barW - w) / 2 end
+    left = left + (x or 0)
+    fs:ClearAllPoints()
+    if pos == "TOP" or pos == "TOPLEFT" or pos == "TOPRIGHT" then
+        fs:SetPoint("BOTTOMLEFT", rel, "TOPLEFT", left, y or 0)
+        fs:SetPoint("BOTTOMRIGHT", rel, "TOPLEFT", left + w, y or 0)
+    elseif pos == "BOTTOM" or pos == "BOTTOMLEFT" or pos == "BOTTOMRIGHT" or pos == "BELOW" then
+        fs:SetPoint("TOPLEFT", rel, "BOTTOMLEFT", left, y or 0)
+        fs:SetPoint("TOPRIGHT", rel, "BOTTOMLEFT", left + w, y or 0)
+    else
+        fs:SetPoint("LEFT", rel, "LEFT", left, y or 0)
+        fs:SetPoint("RIGHT", rel, "LEFT", left + w, y or 0)
+    end
+    fs:SetJustifyH(justify)
+    fs:SetWordWrap(false)
+end
+NP.PlaceText = PlaceText
+
+local function IsAbove(pos) return pos == "TOP" or pos == "TOPLEFT" or pos == "TOPRIGHT" end
+NP.IsAbove = IsAbove
+
+-------------------------------------------------------------------------------
+-- Text colors (secret class tokens go straight into C_ClassColor)
+-------------------------------------------------------------------------------
+function NP:ColorText(fs, cfg, unit)
+    local mode = cfg.color
+    if mode == "custom" then
+        local c = cfg.customColor or { 1, 1, 1 }
+        fs:SetTextColor(c[1], c[2], c[3])
+        return
+    end
+    if (mode == "class" or mode == "reaction") and unit then
+        if mode == "class" and Plain(UnitIsPlayer(unit)) then
+            local _, cls = UnitClass(unit)
+            if issecretvalue(cls) then
+                local col = C_ClassColor and C_ClassColor.GetClassColor(cls)
+                if col then fs:SetTextColor(col:GetRGB()) return end
+            elseif cls then
+                fs:SetTextColor(U.ClassColor(cls))
+                return
+            end
+        end
+        local reaction = Plain(UnitReaction(unit, "player"))
+        local key = reaction and NP.REACTION_KEY[reaction]
+        if not key then key = Plain(UnitIsEnemy("player", unit)) and "hostile" or "friendly" end
+        fs:SetTextColor(self:ReactionColor(key))
+        return
+    end
+    fs:SetTextColor(1, 1, 1)
+end
+
+-------------------------------------------------------------------------------
+-- Construction (once per Blizzard nameplate)
+-------------------------------------------------------------------------------
+local function NewText(parent, layer)
+    local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+    -- a font before any text: FontStrings without one error on SetText
+    T:ApplyFont(fs, 10, "OUTLINE")
+    fs:SetWordWrap(false)
+    return fs
+end
+NP.NewText = NewText
+
+local function Bar(parent)
+    local sb = CreateFrame("StatusBar", nil, parent)
+    sb:SetStatusBarTexture(NP:Statusbar())
+    GUI:CreateBackdrop(sb)
+    return sb
+end
+NP.NewBar = Bar
+
+function NP:Style(frame)
+    local fd = self:FD(frame)
+    local level = frame:GetFrameLevel()
+
+    -- health
+    local health = Bar(frame)
+    health:SetFrameLevel(level + 2)
+    health:SetClipsChildren(true)          -- absorb overflow stays inside the bar
+    -- oUF sizes its prediction widgets from GetWidth: never hand it a secret
+    local realGetWidth = health.GetWidth
+    health.GetWidth = function(bar)
+        local w = realGetWidth(bar)
+        if issecretvalue(w) or type(w) ~= "number" then return fd.healthW or 100 end
+        return w
+    end
+    -- event registration only (UNIT_FACTION / UNIT_FLAGS / threat); colors are ours
+    health.colorTapping, health.colorReaction, health.colorThreat, health.colorSelection = true, true, true, true
+    health.UpdateColor = function(f, event, unit) NP:HealthColorPath(f, event, unit) end
+    health.PostUpdate = function(bar, unit) NP:HealthPostUpdate(bar.__owner or frame, unit) end
+    frame.Health = health
+
+    local absorb = CreateFrame("StatusBar", nil, health)
+    absorb:SetStatusBarTexture(WHITE)
+    absorb:SetFrameLevel(health:GetFrameLevel() + 1)
+    frame.GUIAbsorb = absorb
+
+    local exec = health:CreateTexture(nil, "ARTWORK", nil, 3)
+    exec:SetTexture(WHITE)
+    exec:SetBlendMode("ADD")
+    exec:Hide()
+    frame.GUIExecute = exec
+
+    local wash = health:CreateTexture(nil, "OVERLAY", nil, 6)
+    wash:SetTexture(WHITE)
+    wash:SetBlendMode("ADD")
+    wash:SetAllPoints(health)
+    wash:Hide()
+    frame.GUIWash = wash
+
+    -- target / focus glow behind the bar
+    local glow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+    glow:SetTexture(GUI.Media.tex.shadow)
+    glow:SetTextureSliceMargins(16, 16, 16, 16)
+    glow:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+    glow:Hide()
+    frame.GUIGlow = glow
+
+    -- arrows beside the target
+    local arrows = {}
+    for i = 1, 2 do
+        local a = frame:CreateTexture(nil, "OVERLAY")
+        a:SetTexture(ARROW_TEX)
+        a:SetDesaturated(true)
+        a:SetRotation(i == 1 and -math.pi / 2 or math.pi / 2)
+        a:Hide()
+        arrows[i] = a
+    end
+    frame.GUIArrows = arrows
+
+    -- texts + icons above everything of the bar
+    local layer = CreateFrame("Frame", nil, frame)
+    layer:SetAllPoints(frame)
+    layer:SetFrameLevel(level + 8)
+    frame.GUILayer = layer
+    frame.GUIName = NewText(layer)
+    frame.GUIHealthText = NewText(layer)
+    frame.GUILevel = NewText(layer)
+
+    local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+    raid:SetTexture([[Interface\TargetingFrame\UI-RaidTargetingIcons]])
+    raid:Hide()
+    frame.RaidTargetIndicator = raid
+    raid.Override = function(f) NP:UpdateRaidMarker(f) end
+
+    local class = layer:CreateTexture(nil, "OVERLAY", nil, 1)
+    class:Hide()
+    frame.GUIClassification = class
+
+    local quest = layer:CreateTexture(nil, "OVERLAY", nil, 1)
+    quest:SetAtlas("QuestNormal")
+    quest:Hide()
+    frame.GUIQuest = quest
+
+    -- personal power (element enabled only on the personal plate)
+    local power = Bar(frame)
+    power:SetFrameLevel(level + 2)
+    power.colorPower = true
+    power:Hide()
+    frame.GUIPower = power
+
+    if self.BuildCastbar then self:BuildCastbar(frame) end
+    if self.CreateAuras then self:CreateAuras(frame) end
+end
+
+-------------------------------------------------------------------------------
+-- Layout (per plate type; re-run when the type or a setting changes)
+-------------------------------------------------------------------------------
+local Interp = Enum and Enum.StatusBarInterpolation
+
+function NP:LayoutPlate(frame)
+    local d = self:FD(frame)
+    local db = self.db
+    local tdb = self:TypeDB(d.ptype)
+    local w, h = tdb.width, tdb.height
+    d.healthW = w
+    d.hidden = not tdb.show
+
+    local health = frame.Health
+    Place(health, "CENTER", frame, "CENTER", 0, db.offsetY or 0, w, h)
+    health:SetStatusBarTexture(self:Statusbar())
+    if Interp then
+        health.smoothing = db.smooth and Interp.ExponentialEaseOut or Interp.Immediate
+    end
+    local bg = db.bgColor
+    GUI:SetBackdropColor(health, bg[1], bg[2], bg[3], db.bgAlpha)
+    d.borderSize = nil
+    health:SetShown(not tdb.nameOnly and tdb.show)
+
+    -- the fill texture object changes with SetStatusBarTexture: re-anchor
+    local fill = health:GetStatusBarTexture()
+    local abs = frame.GUIAbsorb
+    local a = db.absorbs
+    abs:ClearAllPoints()
+    abs:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+    abs:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+    abs:SetWidth(w)
+    abs:SetStatusBarColor(a.color[1], a.color[2], a.color[3], a.alpha)
+    if a.show then
+        health.DamageAbsorb = abs
+        abs:Show()
+    else
+        health.DamageAbsorb = nil
+        abs:Hide()
+    end
+    frame.GUIExecute:ClearAllPoints()
+    frame.GUIExecute:SetAllPoints(fill)
+
+    -- glow / arrows geometry
+    local glow = frame.GUIGlow
+    glow:ClearAllPoints()
+    glow:SetPoint("TOPLEFT", health, "TOPLEFT", -7, 7)
+    glow:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", 7, -7)
+    local as = db.highlight.target.arrowSize
+    NP.PlaceBeside(frame.GUIArrows[1], health, "LEFT", -3, 0, as, as)
+    NP.PlaceBeside(frame.GUIArrows[2], health, "RIGHT", 3, 0, as, as)
+
+    -- texts
+    local name, ht, lv = frame.GUIName, frame.GUIHealthText, frame.GUILevel
+    local nc, hc, lc = tdb.name, tdb.health, tdb.level
+    self:ApplyFont(name, nc)
+    self:ApplyFont(ht, hc)
+    self:ApplyFont(lv, lc)
+    if tdb.nameOnly then
+        name:ClearAllPoints()
+        name:SetPoint("LEFT", frame, "CENTER", -w + (nc.x or 0), (db.offsetY or 0) + (nc.y or 0))
+        name:SetPoint("RIGHT", frame, "CENTER", w + (nc.x or 0), (db.offsetY or 0) + (nc.y or 0))
+        name:SetJustifyH("CENTER")
+    else
+        PlaceText(name, health, nc.position, nc.x, nc.y, w, nc.widthPct)
+    end
+    PlaceText(ht, health, hc.position, hc.x, hc.y, w, hc.widthPct)
+    PlaceText(lv, health, lc.position, lc.x, lc.y, w, lc.widthPct)
+    name:SetShown(tdb.show and nc.show)
+    ht:SetShown(tdb.show and hc.show and not tdb.nameOnly)
+    lv:SetShown(tdb.show and lc.show and not tdb.nameOnly)
+
+    -- icons
+    local ic = db.icons
+    local rm, cl, qu = ic.raidMarker, ic.classification, ic.quest
+    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and name or health, rm.point, rm.x, rm.y, rm.size, rm.size)
+    NP.PlaceBeside(frame.GUIClassification, health, cl.point, cl.x, cl.y, cl.size, cl.size)
+    NP.PlaceBeside(frame.GUIQuest, health, qu.point, qu.x, qu.y, qu.size, qu.size)
+
+    -- personal power bar
+    self:LayoutPower(frame, d, tdb)
+
+    if self.LayoutCastbar then self:LayoutCastbar(frame, d, tdb) end
+    if self.LayoutAuras then self:LayoutAuras(frame, d, tdb) end
+end
+
+function NP:LayoutPower(frame, d, tdb)
+    local power = frame.GUIPower
+    local want = d.ptype == "personal" and tdb.power and tdb.power.show and tdb.show
+    if want then
+        Place(power, "TOP", frame.Health, "BOTTOM", 0, -1, tdb.width, tdb.power.height)
+        power:SetStatusBarTexture(self:Statusbar())
+        local bg = self.db.bgColor
+        GUI:SetBackdropColor(power, bg[1], bg[2], bg[3], self.db.bgAlpha)
+        GUI:SetBorderColor(power, self.db.border.color[1], self.db.border.color[2], self.db.border.color[3], 1)
+        if not frame.Power then frame.Power = power end
+        if not frame:IsElementEnabled("Power") then frame:EnableElement("Power") end
+        power:Show()
+    else
+        if frame.Power and frame:IsElementEnabled("Power") then frame:DisableElement("Power") end
+        power:Hide()
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Content (texts / icons) for the current unit
+-------------------------------------------------------------------------------
+function NP:UpdateName(frame)
+    local d = self:FD(frame)
+    local unit = d.unit
+    if not unit then return end
+    local fs = frame.GUIName
+    local cfg = self:TypeDB(d.ptype).name
+    -- UnitName may be secret: only handed to SetText
+    local name = UnitName(unit)
+    fs:SetText(name)
+    self:ColorText(fs, cfg, unit)
+end
+
+local LEVEL_BOSS = "|cffff4040??|r"
+function NP:UpdateLevel(frame)
+    local d = self:FD(frame)
+    local unit = d.unit
+    local fs = frame.GUILevel
+    if not unit or not fs:IsShown() then return end
+    local level = UnitEffectiveLevel and UnitEffectiveLevel(unit) or UnitLevel(unit)
+    local cfg = self:TypeDB(d.ptype).level
+    if issecretvalue(level) then
+        fs:SetFormattedText("%s", level)
+        self:ColorText(fs, cfg, unit)
+        return
+    end
+    if not level or level <= 0 then
+        fs:SetText(LEVEL_BOSS)
+        return
+    end
+    fs:SetText(level)
+    if cfg.color == "white" and not Plain(UnitIsPlayer(unit)) and GetCreatureDifficultyColor then
+        local c = GetCreatureDifficultyColor(level)
+        if c then fs:SetTextColor(c.r, c.g, c.b) return end
+    end
+    self:ColorText(fs, cfg, unit)
+end
+
+local DEAD_TEXT = DEAD or "Dead"
+local function HealthText(fs, unit, fmt, decimals)
+    if Plain(UnitIsDeadOrGhost(unit)) then
+        fs:SetText(DEAD_TEXT)
+        return
+    end
+    local scale = CurveConstants and CurveConstants.ScaleTo100
+    local pf = decimals and "%.1f%%" or "%d%%"
+    if fmt == "current" then
+        fs:SetText(AbbreviateNumbers(UnitHealth(unit)))
+    elseif fmt == "curpct" then
+        fs:SetFormattedText("%s | " .. pf, AbbreviateNumbers(UnitHealth(unit)), UnitHealthPercent(unit, true, scale))
+    elseif fmt == "pctcur" then
+        fs:SetFormattedText(pf .. " | %s", UnitHealthPercent(unit, true, scale), AbbreviateNumbers(UnitHealth(unit)))
+    elseif fmt == "curmax" then
+        fs:SetFormattedText("%s / %s", AbbreviateNumbers(UnitHealth(unit)), AbbreviateNumbers(UnitHealthMax(unit)))
+    elseif fmt == "deficit" then
+        fs:SetText(C_StringUtil.TruncateWhenZero(UnitHealthMissing(unit, true)))
+    else
+        fs:SetFormattedText(pf, UnitHealthPercent(unit, true, scale))
+    end
+end
+
+function NP:UpdateHealthText(frame, unit)
+    local fs = frame.GUIHealthText
+    if not fs:IsShown() then return end
+    local d = self:FD(frame)
+    local tdb = self:TypeDB(d.ptype)
+    local ok = pcall(HealthText, fs, unit, tdb.healthFormat, tdb.healthDecimals)
+    if not ok then fs:SetText("") end
+end
+
+-- oUF Health PostUpdate (after every health / max / absorb change)
+function NP:HealthPostUpdate(frame, unit)
+    if not unit or frame.__unit ~= unit then return end
+    self:UpdateHealthText(frame, unit)
+    if self.UpdateExecute then self:UpdateExecute(frame, unit) end
+end
+
+function NP:UpdateRaidMarker(frame)
+    local d = self:FD(frame)
+    local tex = frame.RaidTargetIndicator
+    local unit = frame.__unit
+    local tdb = self:TypeDB(d.ptype)
+    if not unit or not (tdb.show and tdb.icons and self.db.icons.raidMarker.enabled) then tex:Hide() return end
+    -- the index may be secret: type() only, the texture call accepts it
+    local index = GetRaidTargetIndex(unit)
+    if type(index) == "nil" then
+        tex:Hide()
+    else
+        SetRaidTargetIconTexture(tex, index)
+        tex:Show()
+    end
+end
+
+local CLASS_ATLAS = {
+    worldboss = "nameplates-icon-elite-gold", elite = "nameplates-icon-elite-gold",
+    rareelite = "nameplates-icon-elite-silver", rare = "nameplates-icon-rareelite",
+}
+
+function NP:UpdateIcons(frame)
+    local d = self:FD(frame)
+    local unit = d.unit
+    local tdb = self:TypeDB(d.ptype)
+    local ic = self.db.icons
+    local on = unit and tdb.show and tdb.icons and not tdb.nameOnly
+    local cls = frame.GUIClassification
+    local atlas = on and ic.classification.enabled and (d.ptype == "enemyNPC" or d.ptype == "friendlyNPC")
+        and CLASS_ATLAS[Plain(UnitClassification(unit)) or ""]
+    if atlas then
+        cls:SetAtlas(atlas)
+        cls:Show()
+    else
+        cls:Hide()
+    end
+    local quest = on and ic.quest.enabled and d.ptype ~= "personal" and self:IsQuestMob(frame)
+    frame.GUIQuest:SetShown(quest and true or false)
+    self:UpdateRaidMarker(frame)
+end
+
+function NP:UpdatePlateContent(frame)
+    local d = self:FD(frame)
+    if not d.unit then return end
+    self:UpdateName(frame)
+    self:UpdateLevel(frame)
+    self:UpdateIcons(frame)
+    self:UpdateHealthText(frame, d.unit)
+    if self.UpdateExecute then self:UpdateExecute(frame, d.unit) end
+    if self.UpdateAuraVisibility then self:UpdateAuraVisibility(frame, d) end
+end
+
+-------------------------------------------------------------------------------
+-- Highlights: border, glow, arrows, wash (target > focus; mouseover wash)
+-------------------------------------------------------------------------------
+function NP:UpdateHighlight(frame)
+    local d = self:FD(frame)
+    local db = self.db
+    local h = db.highlight
+    local tg, fo, mo = h.target, h.focus, h.mouseover
+    local health = frame.Health
+
+    local bc, size = db.border.color, db.border.size
+    if d.isTarget and tg.border then
+        bc, size = tg.borderColor, tg.borderSize
+    elseif d.isFocus and fo.border then
+        bc = fo.borderColor
+    end
+    if d.borderSize ~= size then
+        d.borderSize = size
+        GUI:SetBorderSize(health, size)
+    end
+    GUI:SetBorderColor(health, bc[1], bc[2], bc[3], 1)
+
+    local glow = frame.GUIGlow
+    local gc, ga
+    if d.isTarget and tg.glow then gc, ga = tg.glowColor, tg.glowAlpha
+    elseif d.isFocus and fo.glow then gc, ga = fo.glowColor, fo.glowAlpha end
+    local tdb = self:TypeDB(d.ptype)
+    local visible = tdb.show and not tdb.nameOnly
+    if gc and visible then
+        glow:SetVertexColor(gc[1], gc[2], gc[3], ga)
+        glow:Show()
+    else
+        glow:Hide()
+    end
+
+    local showArrows = d.isTarget and tg.arrows and tdb.show
+    for _, a in ipairs(frame.GUIArrows) do
+        if showArrows then a:SetVertexColor(tg.arrowColor[1], tg.arrowColor[2], tg.arrowColor[3], 1) end
+        a:SetShown(showArrows and true or false)
+    end
+
+    local wash = frame.GUIWash
+    if d.isMouse and mo.enabled and not d.isTarget then
+        wash:SetVertexColor(mo.color[1], mo.color[2], mo.color[3], mo.alpha)
+        wash:Show()
+    elseif d.isTarget and tg.wash then
+        wash:SetVertexColor(tg.washColor[1], tg.washColor[2], tg.washColor[3], tg.washAlpha)
+        wash:Show()
+    else
+        wash:Hide()
+    end
+end

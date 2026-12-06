@@ -35,6 +35,13 @@
     <Script file="CooldownManager\ResourceTotems.lua"/>
     <Script file="CooldownManager\ResourceOptions.lua"/>
     <Script file="CooldownManager\Options.lua"/>
+    <!-- M4: Nameplates -->
+    <Script file="Nameplates\Nameplates.lua"/>
+    <Script file="Nameplates\Style.lua"/>
+    <Script file="Nameplates\Colors.lua"/>
+    <Script file="Nameplates\Castbar.lua"/>
+    <Script file="Nameplates\Auras.lua"/>
+    <Script file="Nameplates\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

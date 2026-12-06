@@ -44,6 +44,7 @@ Core\Migrators\UnitFrames.lua
 Core\Migrators\ActionBars.lua
 Core\Migrators\CooldownManager.lua
 Core\Migrators\Resources.lua
+Core\Migrators\Nameplates.lua
 
 # Widgets
 Widgets\Base.lua
