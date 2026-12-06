@@ -390,7 +390,7 @@ US:RegisterSkin({
                     "Applied out of combat when the area is protected.", "%.2f")
             end
         end
-        H.Note(S, "More Blizzard HUD elements (boss banner, event toasts, error messages, zone text, ...): "
+        H.Note(S, "More Blizzard HUD elements (boss banner, error messages, zone text, ...): "
             .. "skin \"Blizzard Elements\".")
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
     end,

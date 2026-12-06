@@ -3,8 +3,8 @@
 --
 --   Blizzard HUD elements that Blizzard's own Edit Mode does not manage get
 --   an optional GravityUI Edit Mode element + scale:
---     Boss Banner, Event Toasts (level up / zone / scenario banners), Error
---     Messages (UIErrorsFrame), Zone Text, Return to Graveyard (GhostFrame)
+--     Boss Banner, Error Messages (UIErrorsFrame), Zone Text, Return to
+--     Graveyard (GhostFrame)
 --   * per element "Move with GravityUI" (default off) + scale 0.3 - 2. While
 --     off there is no Edit Mode element and Blizzard's anchor / scale stay.
 --   * moving: the element is anchored to our holder with the plain widget
@@ -16,7 +16,9 @@
 --     seats, archaeology, timer bars, loss of control, talking head, raid
 --     warnings, extra / zone abilities, loot, encounter bar, objective
 --     tracker, queue status) are listed with a note only.
---   * the UI widget areas live in the skin "Encounter Power Bar".
+--   * the UI widget areas live in the skin "Encounter Power Bar"; event
+--     toasts and achievement / loot alerts in "Alerts & Toasts" (no element
+--     is moved by two places).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
@@ -40,9 +42,6 @@ local RawClearAllPoints, RawSetPoint, RawSetScale = probe.ClearAllPoints, probe.
 local ELEMENTS = {
     { id = "bossBanner",  frame = "BossBanner",            mover = "BlizzBossBanner",  label = "Boss Banner",
       desc = "Boss kill / loot banner.", w = 400, h = 110, point = "TOP", default = { "TOP", "TOP", 0, -120 } },
-    { id = "eventToasts", frame = "EventToastManagerFrame", mover = "BlizzEventToasts", label = "Event Toasts",
-      desc = "Level up, new zone, scenario stage and similar banners.", w = 420, h = 90, point = "TOP",
-      default = { "TOP", "TOP", 0, -190 } },
     { id = "errors",      frame = "UIErrorsFrame",         mover = "BlizzErrors",      label = "Error Messages",
       desc = "Red error / info messages in the upper screen.", w = 512, h = 60, point = "TOP",
       default = { "TOP", "TOP", 0, -122 } },
@@ -197,7 +196,7 @@ SKIN = US:RegisterSkin({
     noOverride = true,
     defaults = defaults,
     note = "Off: Blizzard's position and size. Moved elements get an element in the GravityUI Edit Mode "
-        .. "(position per profile). The UI widget areas are in \"Encounter Power Bar\".",
+        .. "(position per profile).",
 
     setup = function(skin)
         for _, el in ipairs(ELEMENTS) do
@@ -221,6 +220,8 @@ SKIN = US:RegisterSkin({
     options = function(L, ref, H)
         local S = L:Section("Elements")
         for _, el in ipairs(ELEMENTS) do ElementRows(S, ref, H, el) end
+        H.Note(S, "Event toasts and achievement / loot alerts: see \"Alerts & Toasts\". UI widget areas: "
+            .. "see \"Encounter Power Bar\". Loot rolls: see \"Loot\".")
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
         S = L:Section("Blizzard Edit Mode")
         H.Note(S, "These belong to Blizzard's Edit Mode (Esc > Edit Mode) and are moved / sized there: "
