@@ -500,6 +500,97 @@ function P:ForgetCharacter(key)
 end
 
 -------------------------------------------------------------------------------
+-- Assigning profiles to any character (Characters tab). The logged-in
+-- character changes live; other characters pick it up at their next login.
+-------------------------------------------------------------------------------
+-- Specs of any character: live (this character), stored list, else the class
+-- API via the stored classID. Second return: false = unknown until next login.
+function P:GetCharSpecs(key)
+    if key == GUI.charKey then
+        local specs = self:GetClassSpecs()
+        return specs, #specs > 0
+    end
+    local r = Rec(key)
+    if r and type(r.specs) == "table" and #r.specs > 0 then return r.specs, true end
+    local out = {}
+    local classID = r and tonumber(r.classID)
+    if classID and GetSpecializationInfoForClassID then
+        local n = (SI and SI.GetNumSpecializationsForClassID and SafeCall(SI.GetNumSpecializationsForClassID, classID))
+            or (GetNumSpecializationsForClassID and SafeCall(GetNumSpecializationsForClassID, classID))
+        for i = 1, tonumber(Plain(n)) or 0 do
+            local id, name, _, icon = SafeCall(GetSpecializationInfoForClassID, classID, i)
+            id = tonumber(Plain(id))
+            if id then out[#out + 1] = { id = id, name = Plain(name), icon = Plain(icon) } end
+        end
+    end
+    return out, #out > 0
+end
+
+function P:IsCharSpecEnabled(key)
+    local r = Rec(key)
+    return r and r.specEnabled == true or false
+end
+
+function P:GetCharSpecProfile(key, specID)
+    local r = Rec(key)
+    return r and r.specMap[specID] or nil
+end
+
+function P:SetCharacterProfile(key, name)
+    if not (key and name and GUI:ProfileExists(name)) then return false end
+    if key == GUI.charKey then
+        GUI:SetProfile(name)
+        -- with per-spec profiles the choice also becomes the active spec's profile
+        if self:IsSpecEnabled() then
+            local spec = self:GetActiveSpecID()
+            if spec then self:SetSpecProfile(spec, name) end
+        end
+        return true
+    end
+    if not GUI.sv.profileKeys[key] then return false end
+    GUI.sv.profileKeys[key] = name
+    return true
+end
+
+function P:SetCharSpecEnabled(key, on)
+    if key == GUI.charKey then return self:SetSpecEnabled(on) end
+    local r = Rec(key, true)
+    r.specEnabled = on and true or false
+    if r.specEnabled then
+        local base = GUI.sv.profileKeys[key] or DefaultName()
+        for _, s in ipairs((self:GetCharSpecs(key))) do
+            if not r.specMap[s.id] then r.specMap[s.id] = base end
+        end
+    end
+end
+
+function P:SetCharSpecProfile(key, specID, name)
+    if key == GUI.charKey then return self:SetSpecProfile(specID, name) end
+    if not specID or (name and not GUI:ProfileExists(name)) then return end
+    Rec(key, true).specMap[specID] = name
+end
+
+-- Copy the character's current profile under a new name and assign the copy
+-- to that character (with per-spec profiles: to its active / last spec).
+function P:CopyProfileForCharacter(key, newName)
+    local sv = GUI.sv
+    local src = (key == GUI.charKey) and GUI:GetProfileName() or sv.profileKeys[key]
+    if not (src and sv.profiles[src]) then return false, "That character has no profile" end
+    newName = U.Trim(newName or "")
+    if newName == "" then return false, "Enter a name first" end
+    if sv.profiles[newName] then return false, "A profile with that name already exists" end
+    sv.profiles[newName] = U.DeepCopy(sv.profiles[src])
+    sv.profileMeta[newName] = { source = "character", key = key, imported = time() }
+    if key ~= GUI.charKey then
+        local r = Rec(key)
+        if r and r.specEnabled and r.lastSpec then r.specMap[r.lastSpec] = newName end
+    end
+    self:SetCharacterProfile(key, newName)
+    GUI:Fire("PROFILE_LIST_CHANGED")
+    return true, newName
+end
+
+-------------------------------------------------------------------------------
 -- Keeping references valid (rename / delete / login)
 -------------------------------------------------------------------------------
 -- returns notes like "Name: Frost" for every reassigned spec mapping
@@ -628,13 +719,39 @@ function P:ImportProfileString(name, str, opts)
     return true, name
 end
 
--- Shipped profiles for the (future) gallery. def = { key, name, author, desc,
--- image (texture path), tags = { ... }, version, string = "!GUI2!..." }
+-- Shipped profiles (Profiles\<key>\profile.lua, see Profiles\README.md):
+-- def = {
+--   key, name, author, version, updated,
+--   short = "one line for the card", desc = "long description (detail view)",
+--   class = "DEATHKNIGHT", specs = { 250, 252 } (spec IDs), roles = { "TANK", "DAMAGER", "HEALER" },
+--   images = { "screen1", "screen2" }  -- files in Profiles\<key>\ (TGA/BLP, no extension needed) or full paths
+--   thumb = "screen1" (default: first image), imageAspect = 2 (width / height of the images),
+--   addons = { "Details", { name = "Plater", optional = true } },  -- other addons the profile expects
+--   resolution = "2560x1440", uiScale = 0.64,
+--   string = "!GUI2!..."   -- export string; nil/"" = listed, but not importable yet
+-- }
 P.community = {}
+local COMMUNITY_PATH = "Interface\\AddOns\\" .. (GUI.name or "GravityUIv2") .. "\\Profiles\\"
+
+function P:CommunityPath(key, file)
+    if type(file) ~= "string" or file == "" then return nil end
+    if file:find("[\\/]") then return file end
+    return COMMUNITY_PATH .. key .. "\\" .. file
+end
 
 function P:RegisterCommunityProfile(def)
-    assert(type(def) == "table" and def.key and def.string, "RegisterCommunityProfile: key and string required")
+    assert(type(def) == "table" and type(def.key) == "string", "RegisterCommunityProfile: key required")
     def.name = def.name or def.key
+    def.roles = type(def.roles) == "table" and def.roles or {}
+    def.specs = type(def.specs) == "table" and def.specs or {}
+    def.addons = type(def.addons) == "table" and def.addons or {}
+    local paths = {}
+    for _, f in ipairs(type(def.images) == "table" and def.images or {}) do
+        local p = self:CommunityPath(def.key, f)
+        if p then paths[#paths + 1] = p end
+    end
+    def.imagePaths = paths
+    def.thumbPath = self:CommunityPath(def.key, def.thumb) or paths[1]
     self.community[def.key] = def
 end
 
@@ -645,13 +762,46 @@ function P:GetCommunityProfiles()
     return out
 end
 
+function P:HasCommunityProfiles()
+    return next(self.community) ~= nil
+end
+
+function P:IsCommunityAvailable(def)
+    if type(def) == "string" then def = self.community[def] end
+    return type(def) == "table" and type(def.string) == "string" and def.string:find("^%s*!GUI2!") ~= nil
+end
+
+-- Import a shipped profile, always as a NEW profile (never overwrites).
+-- opts.name      profile name (default: the profile's name, made unique)
+-- opts.activate  switch to it right away (default true; ignored with opts.spec)
+-- opts.spec      assign it to this specialization (enables per-spec profiles;
+--                it becomes active only when that spec is the active one)
+-- Before switching, the active profile is backed up.
 function P:ImportCommunityProfile(key, opts)
     local def = self.community[key]
     if not def then return false, "Unknown community profile" end
+    if not self:IsCommunityAvailable(def) then return false, "This profile is not available yet" end
     local o = {}
     for k, v in pairs(opts or {}) do o[k] = v end
     o.source, o.sourceKey, o.version = "community", key, def.version
-    return self:ImportProfileString(o.name or def.name, def.string, o)
+    o.overwrite = false
+    local spec = tonumber(o.spec)
+    local prev = GUI:GetProfileName()
+    if spec then o.activate = false end
+    if o.activate ~= false then self:Backup(prev, "before community import") end
+    local ok, res = self:ImportProfileString(o.name or def.name, def.string, o)
+    if ok and spec then
+        local r = MyRec()
+        if not r.specEnabled then
+            r.specEnabled = true
+            for _, s in ipairs(self:GetClassSpecs()) do
+                if not r.specMap[s.id] then r.specMap[s.id] = prev end
+            end
+        end
+        r.specMap[spec] = res
+        self:CheckSpec("assign")
+    end
+    return ok, res
 end
 
 -------------------------------------------------------------------------------
@@ -661,51 +811,45 @@ local popup
 
 local function BuildPopup()
     local W = GUI.Widgets
-    local f = W:Window("GravityUIv2ProfileSuggest", 440, 264, "Profile for this character")
+    local f = W:Window("GravityUIv2ProfileSuggest", 470, 220, "Profile for this character")
     f:SetFrameStrata("DIALOG")
     f:ClearAllPoints()
     f:SetPoint("CENTER", 0, 120)
 
-    local text = W:Label(f, "", 13, "text", 400)
+    local text = W:Label(f, "", 13, "text", 430)
     text:SetPoint("TOPLEFT", 20, -60)
     f.textFrame = text
 
-    f.state = { specs = true }
-    local specs = W:Toggle(f, "Also use its specialization profiles",
-        function() return f.state.specs end, function(v) f.state.specs = v end)
-    specs:SetPoint("TOPLEFT", 20, -134)
-    f.specsToggle = specs
-
-    local hint = W:Label(f, "Share: both characters use the same profile, changes apply to both.\n"
-        .. "Copy: an independent copy just for this character.", 11, "textDim", 400)
-    hint:SetPoint("TOPLEFT", 20, -170)
+    local hint = W:Label(f, "", 11, "textDim", 430)
+    hint:SetPoint("TOPLEFT", 20, -128)
+    f.hint = hint
 
     local function Answer(mode)
         f.answered = true
         local key = f.source
         f:Hide()
         if mode and key then
-            local ok, res = P:UseCharacterProfile(key, mode, { specs = f.state.specs and f.specsAllowed })
+            -- "use" = assign the same profile (+ spec assignments of the same class)
+            local ok, res = P:UseCharacterProfile(key, mode == "use" and "share" or "copy", { specs = true })
             if ok then
-                GUI:Printf("This character now %s profile %s%s|r.", mode == "share" and "shares the" or "uses its own copy",
-                    ACCENT, res)
+                GUI:Printf("This character now uses %s %s%s|r.", mode == "use" and "the profile" or "its own copy", ACCENT, res)
             else
                 GUI:Print("|cffff5555Could not apply the profile:|r", res)
             end
         end
     end
-    local share = W:Button(f, "Share", 120, nil, function() Answer("share") end, "primary")
-    share:SetPoint("BOTTOMLEFT", 20, 18)
-    local copy = W:Button(f, "Copy", 120, nil, function() Answer("copy") end)
-    copy:SetPoint("LEFT", share, "RIGHT", 10, 0)
-    local no = W:Button(f, "No, thanks", 120, nil, function() Answer(nil) end)
-    no:SetPoint("LEFT", copy, "RIGHT", 10, 0)
+    f.use = W:Button(f, "Use profile", 150, nil, function() Answer("use") end, "primary")
+    f.use:SetPoint("BOTTOMLEFT", 20, 18)
+    f.copy = W:Button(f, "Copy it as own profile", 160, nil, function() Answer("copy") end)
+    f.copy:SetPoint("LEFT", f.use, "RIGHT", 10, 0)
+    local no = W:Button(f, "No, keep default", 120, nil, function() Answer(nil) end)
+    no:SetPoint("LEFT", f.copy, "RIGHT", 10, 0)
 
     f:HookScript("OnHide", function()
         local r = MyRec()
         r.suggest = nil
         if not f.answered then
-            GUI:Print("You can use the profile of another character any time: Options > Profiles > Other characters.")
+            GUI:Print("You can assign profiles to your characters any time: Options > Profiles & Sharing > Characters.")
         end
     end)
     return f
@@ -717,11 +861,15 @@ function P:ShowSuggestion(key)
     local e = self:GetCharacter(key)
     if not e then return end
     popup.source, popup.answered = key, false
-    popup.specsAllowed = e.sameClass and e.specEnabled
     popup.textFrame.text:SetText(("First login of %s with GravityUI.\n\nUse the profile of %s (%s%s|r)?")
         :format(self:CharLabel(GUI.charKey), e.label, ACCENT, e.profile))
-    popup.specsToggle:SetShown(popup.specsAllowed and true or false)
-    if popup.specsToggle.Refresh then popup.specsToggle:Refresh() end
+    local hint = "Use: this character gets the same profile - changes apply to both.\n"
+        .. "Copy: an independent copy just for this character."
+    if e.sameClass and e.specEnabled then hint = hint .. "\nIts specialization profiles are taken over as well." end
+    popup.hint.text:SetText(hint)
+    local label = ("Use %s's profile"):format(e.name)
+    popup.use.text:SetText(label)
+    popup.use:SetWidth(math.max(150, math.ceil(popup.use.text:GetUnboundedStringWidth() + 28)))
     popup:Show()
 end
 
@@ -787,6 +935,15 @@ GUI:RegisterEvent("PLAYER_LOGOUT", P, function()
 end)
 
 GUI:On("PROFILE_CHANGED", P, function(_, _, name, reason)
+    if reason ~= "spec" then
+        -- any manual switch (dropdown, slash command, import, ...) while per-spec
+        -- profiles are on becomes the profile of the active spec, so the next
+        -- spec check does not switch straight back
+        local r = Rec(GUI.charKey)
+        local spec = r and r.specEnabled and P:GetActiveSpecID()
+        if spec and name and GUI:ProfileExists(name) then r.specMap[spec] = name end
+        return
+    end
     if reason == "spec" and P:NotifyEnabled() then
         local spec = P:GetActiveSpecID()
         local r = Rec(GUI.charKey)

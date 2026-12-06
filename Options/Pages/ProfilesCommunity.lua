@@ -1,0 +1,481 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Options: Community Profiles (tab of "Profiles & Sharing")
+-- Gallery of the profiles shipped with the addon (Profiles\<key>\profile.lua,
+-- registered through GUI.Profiles:RegisterCommunityProfile). Cards -> detail
+-- view with screenshots, notes and a one-click import. Nothing is uploaded or
+-- shared from inside the addon.
+--
+--   GUI.ProfilesCommunityUI.Build(content, width)   -- tab builder
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local W = GUI.Widgets
+local T = GUI.Theme
+local U = GUI.Utils
+local P = GUI.Profiles
+
+local CU = {}
+GUI.ProfilesCommunityUI = CU
+
+local ACCENT = "|cff30d1ff"
+local GAP = 12
+
+local ROLE = {
+    TANK    = { label = "Tank",   tex = "roleTank" },
+    HEALER  = { label = "Healer", tex = "roleHealer" },
+    DAMAGER = { label = "Damage", tex = "roleDps" },
+}
+local ROLE_ORDER = { "TANK", "HEALER", "DAMAGER" }
+
+local filter = { role = "", class = "" }
+
+-------------------------------------------------------------------------------
+-- Small helpers
+-------------------------------------------------------------------------------
+local function ClassName(classFile)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classFile]) or classFile
+end
+
+local function SpecName(id)
+    if not GetSpecializationInfoByID then return nil end
+    local ok, _, name = pcall(GetSpecializationInfoByID, id)
+    return ok and name or nil
+end
+
+-- pill with text (optionally colored / with an icon texture)
+local function Chip(parent, text, r, g, b, icon)
+    local c = CreateFrame("Frame", nil, parent)
+    c:SetHeight(18)
+    GUI:CreateBackdrop(c)
+    local x = 7
+    if icon then
+        local t = c:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(icon)
+        t:SetSize(12, 12)
+        t:SetPoint("LEFT", 5, 0)
+        if r then t:SetVertexColor(r, g, b) end
+        x = 20
+    end
+    local fs = W:Text(c, 10)
+    fs:SetPoint("LEFT", x, 0)
+    fs:SetText(text)
+    if r then fs:SetTextColor(r, g, b) end
+    T:Bind(c, function(_, th)
+        local pr, pg, pb = th:Color("panelLight")
+        GUI:SetBackdropColor(c, pr, pg, pb, 1)
+        if r then GUI:SetBorderColor(c, r * 0.6, g * 0.6, b * 0.6, 1) else GUI:SetBorderColor(c, th:Color("border")) end
+    end, "style")
+    c:SetWidth(math.ceil(fs:GetUnboundedStringWidth() + x + 8))
+    return c
+end
+
+-- chips for class / specs / roles; returns the list of chip frames
+local function TagChips(parent, def)
+    local chips = {}
+    if def.class then
+        local cr, cg, cb = U.ClassColor(def.class)
+        chips[#chips + 1] = Chip(parent, ClassName(def.class), cr, cg, cb)
+    end
+    for _, id in ipairs(def.specs) do
+        local n = SpecName(id)
+        if n then chips[#chips + 1] = Chip(parent, n) end
+    end
+    local roles = {}
+    for _, r in ipairs(def.roles) do roles[r] = true end
+    for _, r in ipairs(ROLE_ORDER) do
+        if roles[r] then
+            local info = ROLE[r]
+            local ar, ag, ab = T:Accent()
+            chips[#chips + 1] = Chip(parent, info.label, ar, ag, ab, GUI.Media.tex[info.tex])
+        end
+    end
+    return chips
+end
+
+-- place chips in one row starting at (x, y) of anchor; wraps at maxW
+local function PlaceChips(chips, anchor, x, y, maxW)
+    local cx, cy = x, y
+    for _, c in ipairs(chips) do
+        local w = c:GetWidth()
+        if cx > x and cx + w > x + maxW then
+            cx, cy = x, cy - 22
+        end
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", anchor, "TOPLEFT", cx, cy)
+        cx = cx + w + 5
+    end
+    return y - cy + 18
+end
+
+local function Matches(def)
+    if filter.class ~= "" and def.class ~= filter.class then return false end
+    if filter.role ~= "" then
+        local hit = false
+        for _, r in ipairs(def.roles) do if r == filter.role then hit = true end end
+        if not hit then return false end
+    end
+    return true
+end
+
+local function OpenDiscord()
+    local link = GUI.DISCORD_URL
+    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUIV2_COPY_LINK then
+        StaticPopup_Show("GRAVITYUIV2_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+    else
+        GUI:Print("Discord: " .. link)
+    end
+end
+
+local function AddonState(name)
+    local A = C_AddOns
+    if not A then return "unknown" end
+    local ok, loaded = pcall(A.IsAddOnLoaded, name)
+    if ok and loaded then return "loaded" end
+    if A.DoesAddOnExist then
+        local ok2, exists = pcall(A.DoesAddOnExist, name)
+        if ok2 and exists then return "installed" end
+        return "missing"
+    end
+    return "missing"
+end
+
+-------------------------------------------------------------------------------
+-- Gallery card
+-------------------------------------------------------------------------------
+local function Card(parent, def, width, onClick)
+    local aspect = tonumber(def.imageAspect) or 2
+    local imgH = math.floor(width / aspect)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(width, imgH + 112)
+    GUI:CreateBackdrop(c)
+    T:Bind(c, function(_, th)
+        local pr, pg, pb = th:Color("panel")
+        GUI:SetBackdropColor(c, pr, pg, pb, 0.85)
+        GUI:SetBorderColor(c, th:Color("border"))
+    end, "style")
+    W:AddHover(c)
+
+    local img = c:CreateTexture(nil, "ARTWORK")
+    img:SetPoint("TOPLEFT", 1, -1)
+    img:SetPoint("TOPRIGHT", -1, -1)
+    img:SetHeight(imgH - 1)
+    if def.thumbPath then img:SetTexture(def.thumbPath) else img:SetColorTexture(0.1, 0.1, 0.12, 1) end
+
+    if not P:IsCommunityAvailable(def) then
+        local soon = Chip(c, "Coming soon", 1, 0.75, 0.25)
+        soon:SetPoint("TOPRIGHT", img, "TOPRIGHT", -8, -8)
+    end
+
+    local name = W:Text(c, 14)
+    name:SetPoint("TOPLEFT", img, "BOTTOMLEFT", 10, -10)
+    name:SetPoint("RIGHT", -10, 0)
+    name:SetText(def.name)
+
+    local by = W:Text(c, 10, "textDim")
+    by:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+    by:SetPoint("RIGHT", -10, 0)
+    by:SetText(("by %s%s"):format(def.author or "?", def.version and ("  ·  v" .. def.version) or ""))
+
+    local chips = TagChips(c, def)
+    PlaceChips(chips, c, 10, -(imgH + 50), width - 20)
+
+    local short = W:Text(c, 11, "textDim")
+    short:SetPoint("TOPLEFT", 10, -(imgH + 74))
+    short:SetPoint("RIGHT", -10, 0)
+    short:SetWordWrap(true)
+    short:SetMaxLines(2)
+    short:SetJustifyV("TOP")
+    short:SetText(def.short or def.desc or "")
+
+    c:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+        onClick(def)
+    end)
+    return c
+end
+
+-------------------------------------------------------------------------------
+-- Detail view
+-------------------------------------------------------------------------------
+local function BuildDetail(view, def, width, onBack)
+    local f = CreateFrame("Frame", nil, view)
+    f:SetWidth(width)
+    local st = { name = def.name, activate = true, spec = "", index = 1 }
+    local y = 0
+
+    local back = W:Button(f, "<  Back to gallery", 150, nil, onBack)
+    back:SetPoint("TOPLEFT", 0, y)
+    y = y - 38
+
+    local title = W:Text(f, 20)
+    title:SetPoint("TOPLEFT", 0, y)
+    title:SetText(def.name)
+    y = y - 28
+    local meta = W:Text(f, 11, "textDim")
+    meta:SetPoint("TOPLEFT", 0, y)
+    local parts = { "by " .. (def.author or "?") }
+    if def.version then parts[#parts + 1] = "Version " .. def.version end
+    if def.updated then parts[#parts + 1] = "updated " .. def.updated end
+    meta:SetText(table.concat(parts, "  ·  "))
+    y = y - 22
+
+    -- screenshots with paging
+    local aspect = tonumber(def.imageAspect) or 2
+    local imgH = math.floor(width / aspect)
+    local box = CreateFrame("Frame", nil, f)
+    box:SetPoint("TOPLEFT", 0, y)
+    box:SetSize(width, imgH)
+    GUI:CreateBackdrop(box)
+    T:Bind(box, function(_, th) GUI:SetBackdropColor(box, 0, 0, 0, 1) GUI:SetBorderColor(box, th:Color("border")) end, "style")
+    local img = box:CreateTexture(nil, "ARTWORK")
+    img:SetPoint("TOPLEFT", 1, -1)
+    img:SetPoint("BOTTOMRIGHT", -1, 1)
+    local paths = def.imagePaths
+    local counter = W:Text(box, 11)
+    counter:SetPoint("BOTTOMRIGHT", -10, 8)
+    local prev = W:Button(box, "<", 30, 44, function() st.index = st.index - 1 f:ShowImage() end)
+    prev:SetPoint("LEFT", 8, 0)
+    local nxt = W:Button(box, ">", 30, 44, function() st.index = st.index + 1 f:ShowImage() end)
+    nxt:SetPoint("RIGHT", -8, 0)
+    function f:ShowImage()
+        local n = #paths
+        if n == 0 then
+            img:SetColorTexture(0.08, 0.08, 0.1, 1)
+            counter:SetText("No screenshots")
+        else
+            if st.index < 1 then st.index = n elseif st.index > n then st.index = 1 end
+            img:SetTexture(paths[st.index])
+            counter:SetText(st.index .. " / " .. n)
+        end
+        prev:SetShown(n > 1)
+        nxt:SetShown(n > 1)
+    end
+    f:ShowImage()
+    y = y - imgH - 12
+
+    local chips = TagChips(f, def)
+    y = y - PlaceChips(chips, f, 0, y, width) - 12
+
+    if def.desc and def.desc ~= "" then
+        local desc = W:Label(f, def.desc, 12, "text", width)
+        desc:SetPoint("TOPLEFT", 0, y)
+        y = y - desc:GetHeight() - 14
+    end
+
+    -- notes: other addons, resolution / UI scale
+    local notes = {}
+    if #def.addons > 0 then
+        notes[#notes + 1] = "|cffffffffOther addons used by this profile:|r"
+        for _, a in ipairs(def.addons) do
+            local name = type(a) == "table" and a.name or a
+            local optional = type(a) == "table" and a.optional
+            local s = AddonState(name)
+            local status = (s == "loaded" and "|cff55dd55loaded|r")
+                or (s == "installed" and "|cffffcc33installed, not enabled|r")
+                or (s == "unknown" and "")
+                or "|cffff5555not installed|r"
+            notes[#notes + 1] = ("   •  %s%s  %s"):format(name, optional and " |cff808080(optional)|r" or "", status)
+        end
+    end
+    if def.resolution or def.uiScale then
+        local made = def.resolution and ("Made for " .. def.resolution) or "Made"
+        if def.uiScale then made = made .. (" at UI scale %s"):format(def.uiScale) end
+        local sw, sh
+        if GetPhysicalScreenSize then sw, sh = GetPhysicalScreenSize() end
+        local yours = (sw and sh) and ("Your screen: %dx%d, UI scale %.2f."):format(sw, sh, UIParent:GetScale()) or ""
+        notes[#notes + 1] = "|cffffffff" .. made .. ".|r " .. yours
+        notes[#notes + 1] = "On other resolutions or scales some frames may need a small nudge in Edit Mode."
+    end
+    if #notes > 0 then
+        local n = W:Label(f, table.concat(notes, "\n"), 11, "textDim", width)
+        n:SetPoint("TOPLEFT", 0, y)
+        y = y - n:GetHeight() - 16
+    end
+
+    -- import
+    local S = W:Section(f, "Import", width)
+    S:SetPoint("TOPLEFT", 0, y)
+    local available = P:IsCommunityAvailable(def)
+    local nameEdit = S:Edit("Profile name", function() return st.name end, function(v) st.name = v end, false,
+        "Imported as a new profile - existing profiles are never overwritten (a free name is used).")
+    local specItems = { { value = "", text = "No - one profile for all specs" } }
+    for _, s in ipairs(P:GetClassSpecs()) do specItems[#specItems + 1] = { value = s.id, text = s.name } end
+    local act = S:Toggle("Activate right away", function() return st.activate end, function(v) st.activate = v end,
+        "Your current profile is backed up before switching.")
+    local spec = S:Dropdown("Assign to specialization", specItems, function() return st.spec end,
+        function(v) st.spec = v end,
+        "Turns on per-spec profiles for this character. The profile becomes active whenever you play that specialization.")
+    local btn = S:Button(nil, available and "Import as new profile" or "Not available yet", function()
+        local ok, res = P:ImportCommunityProfile(def.key, {
+            name = U.Trim(st.name or "") ~= "" and st.name or nil,
+            activate = st.activate,
+            spec = st.spec ~= "" and st.spec or nil,
+        })
+        if ok then
+            GUI:Printf("Community profile imported as %s%s|r.", ACCENT, res)
+        else
+            GUI:Print("|cffff5555Import failed:|r", res)
+        end
+    end, "primary")
+    if not available then
+        for _, w in ipairs({ nameEdit, act, spec, btn }) do W:SetEnabled(w, false) end
+    else
+        local base = act.Refresh
+        act.Refresh = function(self)
+            if base then base(self) end
+            W:SetEnabled(self, st.spec == "")
+        end
+        act:Refresh()
+    end
+    y = y - S.layoutHeight - 8
+    if not available then
+        local soon = W:Label(f, "This entry is a preview - the profile string will be added with a later update.", 11, "textDim", width)
+        soon:SetPoint("TOPLEFT", 0, y)
+        y = y - soon:GetHeight() - 8
+    end
+
+    f.section = S
+    f:SetHeight(-y)
+    f.layoutHeight = -y
+    function f:Refresh() S:Refresh() end
+    return f
+end
+
+-------------------------------------------------------------------------------
+-- Tab builder
+-------------------------------------------------------------------------------
+function CU.Build(content, width)
+    local L = W:Layout(content, width)
+    local defs = P:GetCommunityProfiles()
+    L:Text("Ready-made layouts from the GravityUI community, shipped with the addon. Click a profile to see "
+        .. "screenshots and details, then import it as a new profile - your own profiles stay untouched.")
+
+    if #defs > 1 then
+        local roleItems = { { value = "", text = "All roles" } }
+        for _, r in ipairs(ROLE_ORDER) do roleItems[#roleItems + 1] = { value = r, text = ROLE[r].label } end
+        local classItems, seen = { { value = "", text = "All classes" } }, {}
+        for _, d in ipairs(defs) do
+            if d.class and not seen[d.class] then
+                seen[d.class] = true
+                classItems[#classItems + 1] = { value = d.class, text = ClassName(d.class) }
+            end
+        end
+        local S = L:Section("Filter")
+        S:Dropdown("Role", roleItems, function() return filter.role end, function(v) filter.role = v CU.Relayout() end)
+        S:Dropdown("Class", classItems, function() return filter.class end, function(v) filter.class = v CU.Relayout() end)
+    end
+
+    local W0 = L.width
+    local view = CreateFrame("Frame", nil, content)
+    view:SetSize(W0, 10)
+    view.layoutHeight = 10
+    L:Add(view)
+    local _, _, _, _, topY = view:GetPoint(1)
+    topY = -(topY or 0)
+
+    local function Resize(h)
+        view:SetHeight(h)
+        content:SetHeight(topY + h + W.PADDING)
+    end
+    local function ScrollTop()
+        local sf = content:GetParent()
+        if sf and sf.ScrollTo then sf:ScrollTo(0) end
+    end
+
+    -- grid
+    local grid = CreateFrame("Frame", nil, view)
+    grid:SetPoint("TOPLEFT")
+    grid:SetWidth(W0)
+    local cols = (W0 >= 780) and 3 or 2
+    local cardW = math.floor((W0 - GAP * (cols - 1)) / cols)
+    local cards = {}
+    local details = {}
+    local current
+
+    local function ShowGrid()
+        if current then current:Hide() end
+        current = nil
+        grid:Show()
+        Resize(grid:GetHeight())
+        ScrollTop()
+    end
+    local function ShowDetail(def)
+        local d = details[def.key]
+        if not d then
+            d = BuildDetail(view, def, W0, ShowGrid)
+            d:SetPoint("TOPLEFT")
+            details[def.key] = d
+        end
+        grid:Hide()
+        if current and current ~= d then current:Hide() end
+        current = d
+        d:Show()
+        d:Refresh()
+        Resize(d.layoutHeight)
+        ScrollTop()
+    end
+
+    for _, def in ipairs(defs) do cards[#cards + 1] = Card(grid, def, cardW, ShowDetail) end
+
+    -- footer: no submissions in the addon - point to Discord
+    local foot = CreateFrame("Frame", nil, grid)
+    foot:SetSize(W0, 46)
+    GUI:CreateBackdrop(foot)
+    T:Bind(foot, function(_, th)
+        local pr, pg, pb = th:Color("panel")
+        GUI:SetBackdropColor(foot, pr, pg, pb, 0.7)
+        GUI:SetBorderColor(foot, th:Color("border"))
+    end, "style")
+    local ft = W:Text(foot, 12)
+    ft:SetPoint("LEFT", 14, 0)
+    ft:SetText("Want your profile here? Join our Discord and show us your setup.")
+    local dbtn = W:Button(foot, "Join our Discord", 150, nil, OpenDiscord, "primary")
+    dbtn:SetPoint("RIGHT", -10, 0)
+    if GUI.Media.tex.discord then
+        local ic = dbtn:CreateTexture(nil, "OVERLAY")
+        ic:SetTexture(GUI.Media.tex.discord)
+        ic:SetSize(14, 14)
+        ic:SetPoint("LEFT", 10, 0)
+    end
+
+    function CU.Relayout()
+        local i, rowH, y = 0, 0, 0
+        for idx, c in ipairs(cards) do
+            local def = defs[idx]
+            if Matches(def) then
+                local col = i % cols
+                if col == 0 and i > 0 then
+                    y = y - rowH - GAP
+                    rowH = 0
+                end
+                c:ClearAllPoints()
+                c:SetPoint("TOPLEFT", grid, "TOPLEFT", col * (cardW + GAP), y)
+                c:Show()
+                rowH = math.max(rowH, c:GetHeight())
+                i = i + 1
+            else
+                c:Hide()
+            end
+        end
+        if i == 0 then
+            grid.empty = grid.empty or W:Text(grid, 12, "textDim")
+            grid.empty:SetPoint("TOPLEFT", 0, 0)
+            grid.empty:SetText("No profile matches this filter.")
+            grid.empty:Show()
+            rowH = 20
+        elseif grid.empty then
+            grid.empty:Hide()
+        end
+        y = y - rowH - GAP * 2
+        foot:ClearAllPoints()
+        foot:SetPoint("TOPLEFT", grid, "TOPLEFT", 0, y)
+        local h = -y + foot:GetHeight()
+        grid:SetHeight(h)
+        if grid:IsShown() then Resize(h) end
+    end
+    CU.Relayout()
+
+    function view:Refresh()
+        if current and current.Refresh then current:Refresh() end
+    end
+    return L
+end

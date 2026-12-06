@@ -1,12 +1,15 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Options: Profiles, Import / Export
---   Profiles tab : Active profile | Specializations | Other characters |
---                  Copy / Delete / Reset
+--   Profiles tab   : Active profile | Specializations | Copy / Delete / Reset
+--   Characters tab : every character with its profile (+ per-spec) | New characters
+--   Community tab  : shipped profiles (Options/Pages/ProfilesCommunity.lua),
+--                    only when at least one is registered
 --   Import / Export tab
 -- The logic lives in Core/DB.lua and Core/Profiles.lua (GUI.Profiles).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets
+local T = GUI.Theme
 local U = GUI.Utils
 local P = GUI.Profiles
 
@@ -49,8 +52,7 @@ local function ScopeItems()
 end
 
 local state = {
-    newName = "", renameTo = "", copyFrom = nil, delete = nil, scope = FULL, importName = "",
-    char = nil, syncSpecs = true, syncChar = false, backup = nil,
+    newName = "", renameTo = "", copyFrom = nil, delete = nil, scope = FULL, importName = "", backup = nil,
 }
 
 -- structural changes (character list, renamed profiles): rebuild the pages
@@ -161,109 +163,328 @@ local function BuildSpecs(L)
     end
 end
 
-local function CharItems()
-    local out = {}
-    for _, e in ipairs(P:GetCharacters(false)) do
-        out[#out + 1] = { value = e.key, text = e.label .. "  |cff808080·|r  " .. e.profile .. (e.isMain and "  |cff808080(main)|r" or "") }
+-------------------------------------------------------------------------------
+-- Characters tab: every known character with its profile assignment.
+-- Characters with the same profile share it automatically. Changes to other
+-- characters are stored now and apply at their next login.
+-------------------------------------------------------------------------------
+local ROW_H = 62
+local SPEC_H = 32
+local DD_W = 200
+
+local function CharName(key)
+    local e = P:GetCharacter(key)
+    return e and e.name or key
+end
+
+-- "Copy…": copy the character's current profile under a new name + assign it
+local copyDlg
+local function ShowCopyDialog(key)
+    if not copyDlg then
+        local d = W:Window("GravityUIv2ProfileCopy", 440, 200, "Copy profile")
+        d:SetFrameStrata("DIALOG")
+        d:SetFrameLevel(200)
+        d.info = W:Label(d, "", 12, "text", 400)
+        d.info:SetPoint("TOPLEFT", 20, -58)
+        d.edit = W:EditBox(d, "New profile name", 400, function() return d.name end, function(v) d.name = v end)
+        d.edit:SetPoint("TOPLEFT", 20, -96)
+        local ok = W:Button(d, "Copy and assign", 160, nil, function()
+            local name = d.edit.editBox:GetText()
+            local done, res = P:CopyProfileForCharacter(d.key, name)
+            if not done then return GUI:Print("|cffff5555Copy failed:|r", res) end
+            d:Hide()
+            GUI:Printf("Created %s%s|r and assigned it to %s%s.", ACCENT, res, P:CharLabel(d.key, false),
+                d.key == GUI.charKey and "" or " (applies at its next login)")
+        end, "primary")
+        ok:SetPoint("BOTTOMLEFT", 20, 18)
+        local cancel = W:Button(d, CANCEL or "Cancel", 120, nil, function() d:Hide() end)
+        cancel:SetPoint("LEFT", ok, "RIGHT", 10, 0)
+        copyDlg = d
     end
-    return out
+    local d = copyDlg
+    local src = (key == GUI.charKey) and GUI:GetProfileName() or GUI.sv.profileKeys[key]
+    d.key = key
+    d.name = P:UniqueName((src or "Profile") .. " " .. CharName(key))
+    d.info.text:SetText(("Creates a copy of %s%s|r and assigns it to %s. The copy is independent - change it freely.")
+        :format(ACCENT, src or "?", P:CharLabel(key, false)))
+    d.edit:Refresh()
+    d:Show()
+    d.edit.editBox:SetFocus()
+    d.edit.editBox:HighlightText()
+end
+
+local function SectionTitle(parent, text, width)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, 30)
+    local head = W:Text(f, 11)
+    head:SetPoint("TOPLEFT", 2, -10)
+    head:SetText(text:upper())
+    local line = W:Tex(f, "ARTWORK")
+    line:SetHeight(1)
+    line:SetPoint("LEFT", head, "RIGHT", 10, 0)
+    line:SetPoint("RIGHT", f, "RIGHT")
+    T:Bind(f, function(_, th)
+        local r, g, b = th:Accent()
+        head:SetTextColor(r, g, b)
+        line:SetVertexColor(r, g, b, 0.22)
+    end, "style")
+    return f
+end
+
+local function Tip(frame, title, text)
+    frame:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(title, 1, 1, 1)
+        GameTooltip:AddLine(type(text) == "function" and text() or text, 0.75, 0.77, 0.8, true)
+        GameTooltip:Show()
+    end)
+    frame:HookScript("OnLeave", GameTooltip_Hide)
+end
+
+local function CharRow(parent, width, e, relayout)
+    local key, isSelf = e.key, e.isSelf
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(width, ROW_H)
+    GUI:CreateBackdrop(row)
+    local stripe = W:Tex(row, "ARTWORK")
+    stripe:SetPoint("TOPLEFT", 1, -1)
+    stripe:SetPoint("BOTTOMLEFT", 1, 1)
+    stripe:SetWidth(3)
+    local cr, cg, cb = U.ClassColor(e.class)
+    stripe:SetVertexColor(cr or 0.5, cg or 0.5, cb or 0.5, 1)
+    T:Bind(row, function(_, th)
+        local pr, pg, pb = th:Color("panel")
+        GUI:SetBackdropColor(row, pr, pg, pb, 0.75)
+        if isSelf then
+            local r, g, b = th:Accent()
+            GUI:SetBorderColor(row, r, g, b, 0.7)
+        else
+            GUI:SetBorderColor(row, th:Color("border"))
+        end
+    end, "style")
+
+    -- line 1: name, realm, main star, tags
+    local name = W:Text(row, 14)
+    name:SetPoint("TOPLEFT", 16, -12)
+    name:SetText(P:CharLabel(key, false))
+    local realm = W:Text(row, 11, "textDim")
+    realm:SetPoint("LEFT", name, "RIGHT", 6, -1)
+    realm:SetText((key:match(" %- (.+)$")) or "")
+    local star = CreateFrame("Button", nil, row)
+    star:SetSize(16, 16)
+    star:SetPoint("LEFT", realm, "RIGHT", 8, 1)
+    local st = star:CreateTexture(nil, "ARTWORK")
+    st:SetAllPoints()
+    st:SetTexture(GUI.Media.tex.star)
+    local function StarColor(hover)
+        if e.isMain then st:SetVertexColor(1, 0.82, 0.2, 1)
+        elseif hover then st:SetVertexColor(1, 0.82, 0.2, 0.6)
+        else st:SetVertexColor(0.45, 0.47, 0.5, 0.5) end
+    end
+    StarColor(false)
+    star:SetScript("OnEnter", function() StarColor(true) end)
+    star:SetScript("OnLeave", function() StarColor(false) end)
+    Tip(star, "Main character", function()
+        return e.isMain and "Main character - click to unmark."
+            or "Click to mark as main character: its profile is suggested on the first login of a new character."
+    end)
+    star:SetScript("OnClick", function()
+        P:SetMain(not e.isMain and key or nil)
+        GUI:Fire("PROFILE_LIST_CHANGED")
+    end)
+    local anchor = star
+    if e.isMain then
+        local m = W:AccentText(row, 10)
+        m:SetPoint("LEFT", star, "RIGHT", 4, 0)
+        m:SetText("MAIN")
+        anchor = m
+    end
+    if isSelf then
+        local me = W:AccentText(row, 10)
+        me:SetPoint("LEFT", anchor, "RIGHT", 8, 0)
+        me:SetText("THIS CHARACTER")
+    end
+
+    -- line 2: per specialization switch + hint
+    local specs, known = P:GetCharSpecs(key)
+    local toggle = W:Toggle(row, "Per specialization",
+        function() return P:IsCharSpecEnabled(key) end,
+        function(v)
+            P:SetCharSpecEnabled(key, v)
+            relayout()
+            GUI:NotifySettingsChanged()
+        end,
+        "Use a different profile for each specialization of this character.")
+    toggle:SetPoint("TOPLEFT", 14, -32)
+    local hint = W:Text(row, 10, "textDim")
+    hint:SetPoint("LEFT", toggle, "RIGHT", 14, 0)
+    hint:SetText(isSelf and "Changes apply right away." or "Changes apply at its next login.")
+    hint:SetAlpha(0.8)
+
+    -- right: profile dropdown, Copy…, forget
+    local rightX = -10
+    if not isSelf then
+        local x = W:CloseButton(row, function()
+            Confirm(("Remove %s from this list?\nIts profile is kept. The character shows up again after its next login.")
+                :format(P:CharLabel(key, true)), function() P:ForgetCharacter(key) end)
+        end)
+        x:SetSize(22, 22)
+        x:SetPoint("TOPRIGHT", -4, -4)
+        Tip(x, "Forget character", "For deleted or transferred characters. Its profile is kept.")
+        rightX = -34
+    end
+    local copy = W:Button(row, "Copy...", 72, nil, function() ShowCopyDialog(key) end)
+    copy:SetPoint("TOPRIGHT", rightX, -18)
+    Tip(copy, "Copy as new profile", "Copies the profile of this character under a new name and assigns the copy to it.")
+    local dd = W:Dropdown(row, nil, DD_W, function() return ProfileItems() end,
+        function() return isSelf and GUI:GetProfileName() or GUI.sv.profileKeys[key] end,
+        function(v)
+            P:SetCharacterProfile(key, v)
+            if not isSelf then
+                GUI:Printf("Profile of %s: %s%s|r (applies at its next login).", P:CharLabel(key, false), ACCENT, v)
+            end
+            GUI:NotifySettingsChanged()
+        end)
+    dd:SetPoint("RIGHT", copy, "LEFT", -8, 0)
+    Tip(dd, "Profile", function()
+        if not isSelf and P:IsCharSpecEnabled(key) then
+            return "This character uses per-specialization profiles - set them below."
+        end
+        return "Characters with the same profile share it: changes apply to all of them."
+    end)
+    local label = W:Text(row, 10, "textDim")
+    label:SetPoint("BOTTOMLEFT", dd, "TOPLEFT", 2, 3)
+    label:SetText("PROFILE")
+
+    -- per-spec dropdowns (shown while "Per specialization" is on)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetPoint("TOPLEFT", 0, -ROW_H + 4)
+    box:SetPoint("TOPRIGHT", 0, -ROW_H + 4)
+    local specWidgets = {}
+    local active = isSelf and P:GetActiveSpecID() or nil
+    if known then
+        for i, s in ipairs(specs) do
+            local y = -(i - 1) * SPEC_H
+            local sl = W:Text(box, 12)
+            sl:SetPoint("TOPLEFT", 40, y - 8)
+            sl:SetText(SpecLabel(s, s.id == active))
+            local sdd = W:Dropdown(box, nil, DD_W, function() return ProfileItems() end,
+                function() return P:GetCharSpecProfile(key, s.id) or "" end,
+                function(v) P:SetCharSpecProfile(key, s.id, v) GUI:NotifySettingsChanged() end)
+            sdd:SetPoint("TOPRIGHT", box, "TOPRIGHT", rightX - 80, y - 2)
+            specWidgets[#specWidgets + 1] = sdd
+        end
+        box:SetHeight(#specs * SPEC_H + 6)
+    else
+        local u = W:Text(box, 11, "textDim")
+        u:SetPoint("TOPLEFT", 40, -6)
+        u:SetText("Specializations are known after the next login of this character.")
+        u:SetAlpha(0.7)
+        box:SetHeight(26)
+    end
+
+    function row:Update()
+        local expanded = P:IsCharSpecEnabled(key)
+        box:SetShown(expanded)
+        local h = ROW_H + (expanded and box:GetHeight() or 0)
+        local changed = math.abs(self:GetHeight() - h) > 0.5
+        self:SetHeight(h)
+        W:SetEnabled(dd, isSelf or not expanded)
+        W:SetEnabled(toggle, known or P:IsCharSpecEnabled(key))
+        return changed
+    end
+    function row:Refresh()
+        toggle:Refresh()
+        dd:Refresh()
+        for _, w in ipairs(specWidgets) do w:Refresh() end
+        return self:Update()
+    end
+    row:Update()
+    return row
+end
+
+local function CharacterList(content, width)
+    local list = CreateFrame("Frame", nil, content)
+    list:SetWidth(width)
+    local title = SectionTitle(list, "Characters", width)
+    title:SetPoint("TOPLEFT")
+    local entries = P:GetCharacters(true)
+    table.sort(entries, function(a, b)
+        if a.isSelf ~= b.isSelf then return a.isSelf end
+        if a.isMain ~= b.isMain then return a.isMain end
+        if a.lastSeen ~= b.lastSeen then return a.lastSeen > b.lastSeen end
+        return a.key < b.key
+    end)
+    local rows = {}
+    local none
+    function list:Relayout()
+        local y = -30
+        for _, r in ipairs(rows) do
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 0, y)
+            y = y - r:GetHeight() - 8
+        end
+        if none then
+            none:ClearAllPoints()
+            none:SetPoint("TOPLEFT", 2, y - 4)
+            y = y - none:GetHeight() - 8
+        end
+        self:SetHeight(-y)
+        self.layoutHeight = -y
+        if self.after then self.after(-y) end
+    end
+    local function relayout() list:Relayout() end
+    for _, e in ipairs(entries) do rows[#rows + 1] = CharRow(list, width, e, relayout) end
+    if #entries <= 1 then
+        none = W:Label(list, "No other characters known yet. Log in once with GravityUI v2 on another character - "
+            .. "it then shows up here.", 12, "textDim", width)
+    end
+    function list:Refresh()
+        local changed = false
+        for _, r in ipairs(rows) do
+            if r:Refresh() then changed = true end
+        end
+        if changed then self:Relayout() end
+    end
+    list:Relayout()
+    return list
 end
 
 local function MainItems()
-    local out = { { value = "", text = "Automatic (last played)" } }
+    local out = { { value = "", text = "Automatic (the character you played last)" } }
     for _, e in ipairs(P:GetCharacters(true)) do
         out[#out + 1] = { value = e.key, text = e.label .. (e.isSelf and "  |cff808080(this character)|r" or "") }
     end
     return out
 end
 
-local function SelectedChar()
-    if state.char then
-        local e = P:GetCharacter(state.char)
-        if e and not e.isSelf then return e end
-    end
-    local first = P:GetCharacters(false)[1]
-    state.char = first and first.key or nil
-    return first
-end
+local function BuildCharacters(content, width)
+    local L = W:Layout(content, width)
+    L:Text("Pick a profile for each of your characters. Characters with the same profile share it - a change "
+        .. "applies to all of them. For an own variant use Copy... (or create a copy on the Profiles tab and assign it here).")
+    local list = CharacterList(content, L.width)
+    L:Add(list)
+    local _, _, _, _, listY = list:GetPoint(1)
 
-local function CharDetails()
-    local e = SelectedChar()
-    if not e then return "" end
-    local lines = { ("Profile: %s%s|r"):format(ACCENT, e.profile) }
-    local map = P:DescribeSpecMap(e)
-    lines[#lines + 1] = map and ("Specializations: " .. map) or "Specializations: one profile for all specs"
-    if e.specEnabled and not e.sameClass then
-        lines[#lines + 1] = "|cff808080Other class - its spec assignments cannot be taken over.|r"
-    elseif e.profile == GUI:GetProfileName() then
-        lines[#lines + 1] = "|cff808080This character already uses the same profile.|r"
-    end
-    return table.concat(lines, "\n")
-end
-
-local function BuildCharacters(L)
-    local S = L:Section("Other Characters")
-    if #P:GetCharacters(false) == 0 then
-        InfoRow(S, 2, function()
-            return "No other characters known yet. Log in once with GravityUI v2 on another character - "
-                .. "then you can share or copy its profile here."
-        end)
-    else
-        S:Dropdown("Use the profile of", CharItems,
-            function() local e = SelectedChar() return e and e.key end,
-            function(v) state.char = v end)
-        S:Skip()
-        InfoRow(S, 3, CharDetails)
-        EnabledWhen(S:Toggle("Include specialization profiles",
-            function() return state.syncSpecs end, function(v) state.syncSpecs = v end,
-            "Same class only: take over its per-spec assignments as well (shared or copied)."),
-            function() local e = SelectedChar() return e and e.sameClass and e.specEnabled end)
-        local names = {}
-        for _, cs in ipairs(P.CHAR_SETTINGS) do names[#names + 1] = cs.label end
-        S:Toggle("Include character settings",
-            function() return state.syncChar end, function(v) state.syncChar = v end,
-            "Copies: " .. table.concat(names, ", ") .. ". Account-wide settings are shared anyway; "
-                .. "character data like chat history or timers always stays with its character.")
-        local function Run(mode)
-            local e = SelectedChar()
-            if not e then return end
-            local text = mode == "share"
-                and ("Share the profile %s%s|r of %s?\nChanges then apply to both characters."):format(ACCENT, e.profile, e.label)
-                or ("Copy the profile %s%s|r of %s as an own profile for this character?"):format(ACCENT, e.profile, e.label)
-            Confirm(text, function()
-                local ok, res = P:UseCharacterProfile(e.key, mode, {
-                    specs = state.syncSpecs and e.sameClass, charSettings = state.syncChar,
-                })
-                if ok then
-                    GUI:Printf("%s profile %s%s|r.", mode == "share" and "Now sharing" or "Now using the copy", ACCENT, res)
-                else
-                    GUI:Print("|cffff5555Failed:|r", res)
-                end
-            end)
-        end
-        W:SetTooltip(S:Button(nil, "Share (same profile)", function() Run("share") end, "primary"),
-            "Share", "Both characters use the same profile - changes apply to both.")
-        W:SetTooltip(S:Button(nil, "Copy (own profile)", function() Run("copy") end),
-            "Copy", "An independent copy - later changes stay on this character.")
-    end
+    local S = L:Section("New Characters")
     S:Dropdown("Main character", MainItems,
         function() return P:GetMain() or "" end,
-        function(v) P:SetMain(v) end,
-        "Its profile is suggested on the first login of a new character. Automatic = the character you played last.")
-    S:Toggle("Suggest on new characters",
+        function(v) P:SetMain(v) GUI:Fire("PROFILE_LIST_CHANGED") end,
+        "Its profile is suggested on the first login of a new character. You can also click the star of a character.")
+    S:Toggle("Suggest the main's profile on new characters",
         function() return GUI.db.global.profilesys.suggest ~= false end,
         function(v) GUI.db.global.profilesys.suggest = v and true or false end,
-        "First login of a new character: ask whether to share or copy the main character's profile.")
-    if #P:GetCharacters(false) > 0 then
-        S:Button("Remove from this list", "Forget character", function()
-            local e = SelectedChar()
-            if not e then return end
-            Confirm(("Remove %s from the character list?\nIts profile is kept."):format(e.label), function()
-                P:ForgetCharacter(e.key)
-                state.char = nil
-            end)
-        end, "danger", "For deleted or transferred characters. The character is listed again after its next login.")
+        "First login of a new character: a small window offers the main character's profile "
+            .. "(use it, copy it as own profile, or keep the default).")
+    L:CloseSection()
+    -- the section follows the list, which grows when specs are expanded
+    S:ClearAllPoints()
+    S:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -16)
+    list.after = function(h)
+        content:SetHeight(-(listY or 0) + h + 16 + S.layoutHeight + W.PADDING)
     end
+    list.after(list:GetHeight())
+    return L
 end
 
 local function BackupItems()
@@ -330,7 +551,6 @@ local function BuildProfiles(content, width)
     local L = W:Layout(content, width)
     BuildActive(L)
     BuildSpecs(L)
-    BuildCharacters(L)
     BuildManage(L)
     return L
 end
@@ -390,9 +610,17 @@ end
 GUI.Options:RegisterPage({
     key = "profiles", label = "Profiles & Sharing", order = 2, quick = true,
     desc = "Switch, copy and share profiles - per specialization, between characters, complete or per module.",
-    keywords = "profile import export share string copy delete reset rename specialization spec character alt main sync backup",
-    tabs = {
-        { key = "profiles", label = "Profiles", build = BuildProfiles },
-        { key = "sharing", label = "Import / Export", build = BuildSharing },
-    },
+    keywords = "profile import export share string copy delete reset rename specialization spec character alt main sync backup community gallery",
+    tabs = (function()
+        local tabs = {
+            { key = "profiles", label = "Profiles", build = BuildProfiles },
+            { key = "characters", label = "Characters", build = BuildCharacters },
+        }
+        local CU = GUI.ProfilesCommunityUI
+        if CU and P:HasCommunityProfiles() then
+            tabs[#tabs + 1] = { key = "community", label = "Community Profiles", build = CU.Build }
+        end
+        tabs[#tabs + 1] = { key = "sharing", label = "Import / Export", build = BuildSharing }
+        return tabs
+    end)(),
 })

@@ -75,6 +75,9 @@ Core\Migrators\UIStyling.lua
 Core\Migrators\Bags.lua
 Core\Migrators\Extras.lua
 
+# Community profiles (shipped with the addon, see Profiles\README.md)
+Profiles\Profiles.xml
+
 # Widgets
 Widgets\Base.lua
 Widgets\Controls.lua
@@ -90,6 +93,7 @@ Options\Pages\Performance.lua
 Options\Pages\Combat.lua
 Options\Pages\Auras.lua
 Options\Pages\General.lua
+Options\Pages\ProfilesCommunity.lua
 Options\Pages\Profiles.lua
 Options\Welcome.lua
 

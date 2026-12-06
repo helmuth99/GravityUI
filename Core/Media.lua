@@ -26,6 +26,7 @@ M.tex = {
     wordmark = P .. "Logo\\wordmark",
     icon     = P .. "Logo\\icon",
     discord  = P .. "Icons\\discord",
+    star     = P .. "Icons\\star",      -- white star glyph (main character), tinted in code
     -- GravityUI role icons (white glyph + dark outline, tinted in code)
     roleTank   = P .. "Icons\\role_tank",
     roleHealer = P .. "Icons\\role_healer",
