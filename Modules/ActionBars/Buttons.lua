@@ -289,6 +289,8 @@ function AB:AdoptBlizzardButton(info, index, parent)
             local mode = AB:BarDB(info.key).tooltip
             if mode == "never" or (mode == "ooc" and InCombatLockdown()) then
                 if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+            else
+                AB:ShowAdoptedTooltip(self, info)
             end
             AB:OnButtonHover(self, true)
         end)
@@ -299,6 +301,32 @@ function AB:AdoptBlizzardButton(info, index, parent)
         btn:SetID(index)
     end
     return btn
+end
+
+-- Tooltip for adopted pet / stance buttons. Blizzard's pet button tooltip
+-- only shows when PetActionBar:Update() stored the ability name on the
+-- button (tooltipName). That bar is unregistered (we paint the pet buttons
+-- ourselves), so the name is missing or stale -> no tooltip. Ask the game for
+-- the tooltip of the slot directly instead (tooltip methods are fine in
+-- combat and write nothing onto Blizzard's frames). Stance: only as a
+-- fallback when Blizzard's own OnEnter showed nothing.
+function AB:ShowAdoptedTooltip(btn, info)
+    if btn:IsForbidden() or GameTooltip:IsForbidden() then return end
+    local id = self:FD(btn).index or btn:GetID()
+    if info.isPetBar then
+        -- empty pet slot: no tooltip (an empty box otherwise)
+        local okInfo, name, texture = pcall(GetPetActionInfo, id)
+        if not okInfo or (not issecretvalue(name) and not issecretvalue(texture) and not name and not texture) then
+            if GameTooltip:IsOwned(btn) then GameTooltip:Hide() end
+            return
+        end
+        GameTooltip_SetDefaultAnchor(GameTooltip, btn)
+        if pcall(GameTooltip.SetPetAction, GameTooltip, id) then GameTooltip:Show() else GameTooltip:Hide() end
+    elseif info.isStance then
+        if GameTooltip:IsOwned(btn) and GameTooltip:IsShown() then return end
+        GameTooltip_SetDefaultAnchor(GameTooltip, btn)
+        if pcall(GameTooltip.SetShapeshift, GameTooltip, id) then GameTooltip:Show() end
+    end
 end
 
 -------------------------------------------------------------------------------
