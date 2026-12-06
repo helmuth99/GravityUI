@@ -341,10 +341,16 @@ local V1_WINDOWS = {
         i.backdropColor = Color4(s.backdropColor, { 0, 0, 0, 0.4 })
         local fmt = { percent = "percent", rating = "rating", both = "both" }
         c.secondaryStatFormat = fmt[s.secondaryStatFormat] or "both"
-        c.slotTextSize = H.Clamp(s.slotTextSize, 6, 24) or 10
-        c.headerTextSize = H.Clamp((H.Num(s.headerTextSize, 14)) - 2, 6, 24)
-        c.statsTextSize = H.Clamp((H.Num(s.statsTextSize, 12)) - 1, 6, 24)
-        c.statsTextColor = Color4(s.statsTextColor, { 0.953, 0.957, 0.965, 1 })
+        c.slotTextSize = H.Clamp(s.slotTextSize, 6, 14) or 10
+        -- legacy v1 keys: only when the newer key is missing
+        local hts = raw.headerTextSize ~= nil and H.Num(s.headerTextSize, 14)
+            or (raw.headerSize ~= nil and math.floor(12 * H.Num(raw.headerSize, 1)) or 14)
+        local sts = raw.statsTextSize ~= nil and H.Num(s.statsTextSize, 12)
+            or (raw.textSize ~= nil and math.floor(11 * H.Num(raw.textSize, 1)) or 12)
+        c.headerTextSize = H.Clamp(hts - 2, 6, 24)
+        c.statsTextSize = H.Clamp(sts - 1, 6, 24)
+        local stc = raw.statsTextColor ~= nil and s.statsTextColor or raw.textColor or s.statsTextColor
+        c.statsTextColor = Color4(stc, { 0.953, 0.957, 0.965, 1 })
         c.headerColor = Color4(s.headerColor, { 0, 0.573, 0.988, 1 })
         c.enchantTextColor = Color4(s.enchantTextColor, { 0, 0.573, 0.988, 1 })
         c.noEnchantTextColor = Color4(s.noEnchantTextColor, { 0.5, 0.5, 0.5, 1 })
@@ -359,7 +365,7 @@ local V1_WINDOWS = {
         i.enchantTextColor = Color4(Pick("inspectEnchantTextColor", "enchantTextColor"), { 0, 0.573, 0.988, 1 })
         i.noEnchantTextColor = Color4(Pick("inspectNoEnchantTextColor", "noEnchantTextColor"), { 0.5, 0.5, 0.5, 1 })
         i.upgradeTrackColor = Color4(Pick("inspectUpgradeTrackColor", "upgradeTrackColor"), { 0.98, 0.6, 0.35, 1 })
-        i.slotTextSize = H.Clamp(Pick("inspectSlotTextSize", "slotTextSize"), 6, 24) or 10
+        i.slotTextSize = H.Clamp(Pick("inspectSlotTextSize", "slotTextSize"), 6, 14) or 10
         ctx:Mapped(R, "uiimprovements.character.*", "uistyling.windows.character / inspect")
         if s.useThemeBackground and raw.panelOpacity ~= nil then
             ctx:Unmapped(R, "character.panelOpacity (theme background)", "the global background opacity applies")

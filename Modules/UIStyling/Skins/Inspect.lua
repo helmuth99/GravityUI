@@ -43,8 +43,11 @@ end
 local SKIN
 local cfg
 local slotOf = U.WeakTable()     -- slot button -> { id, side }
-local avgText                    -- own font string (average item level)
+local avgText                    -- own font string (average item level, compact layout)
 local scaleOrig
+local LAY                        -- wide layout instance (Skins\CharacterLayout.lua)
+local wideOn = false
+local wideKey
 
 local function InspectUnit()
     local f = _G.InspectFrame
@@ -69,12 +72,42 @@ local function RefreshSlots()
     end
 end
 
--- average item level of the inspected unit (Blizzard's inspect data)
+-- overlay settings (text lanes follow the wide layout)
+local function BuildCfg()
+    local SO = US.SlotOverlay
+    if not SO then return end
+    local c = SO.Config(SKIN:DB(), "inspect")
+    c.showDurability = false
+    c.gemClick = false                     -- inspect: tooltip only
+    c.onPending = OnPending
+    if wideOn and LAY and LAY.geo then
+        c.textWidth = LAY.geo.tw - 6
+        c.weaponTextWidth = LAY.geo.tw - 6
+        c.size = math.min(c.size, 13)
+    end
+    cfg = c
+    wideKey = wideOn and LAY and LAY.geo and LAY.geo.tw or false
+end
+
+-- average item level + Mythic+ rating of the inspected unit (Blizzard's inspect data)
 local function UpdateAverage()
-    if not (SKIN and SKIN:IsActive() and avgText) then return end
+    if not (SKIN and SKIN:IsActive()) then return end
+    local db = SKIN:DB()
     local unit = InspectUnit()
     local v = unit and C_PaperDollInfo and PlainNumber(Call(C_PaperDollInfo.GetInspectItemLevel, unit))
-    if not (SKIN:DB().showAvgItemLevel and v and v > 0) then
+    if wideOn and LAY and LAY.geo then
+        if avgText then avgText:Hide() end
+        local text, color
+        if db.showAvgItemLevel and v and v > 0 then
+            text = tostring(floor(v + 0.5))
+            local r, g, b = T:Accent()
+            color = { r, g, b }
+        end
+        LAY:UpdateHeader(LAY.geo, text, color, (db.showMythicPlus ~= false) and unit or nil)
+        return
+    end
+    if not avgText then return end
+    if not (db.showAvgItemLevel and v and v > 0) then
         avgText:Hide()
         return
     end
@@ -83,6 +116,42 @@ local function UpdateAverage()
     avgText:SetText((STAT_AVERAGE_ITEM_LEVEL or "Item Level") .. " " .. floor(v + 0.5))
     avgText:SetTextColor(r, g, b, 1)
     avgText:Show()
+end
+
+-- wide layout: slot lanes, model lane, header (only Blizzard anchors change)
+local function Relayout()
+    if not (SKIN and SKIN:IsActive()) then return end
+    local Lm = US.CharLayout
+    local f, pdf = _G.InspectFrame, _G.InspectPaperDollFrame
+    if not (Lm and LAY and Usable(f) and Usable(pdf)) then return end
+    local db = SKIN:DB()
+    if db.wideLayout == false or not pdf:IsShown() then
+        LAY:RestoreAll()
+        LAY:Narrow()
+        wideOn = false
+        if wideKey ~= false then BuildCfg() RefreshSlots() end
+        UpdateAverage()
+        return
+    end
+    local g = Lm.Geometry(db.slotTextWidth, false)
+    LAY.geo = g
+    LAY:Wide(g.w, g.h)
+    local s = LAY.sheet
+    LAY:Retarget(f.TitleContainer, f, s)
+    LAY:Retarget(f.CloseButton or _G.InspectFrameCloseButton, f, s)
+    LAY:Retarget(_G.InspectFrameTab1, f, s)
+    LAY:Move(f.Inset, { { "TOPLEFT", s, "TOPLEFT", 4, -60 }, { "BOTTOMRIGHT", s, "BOTTOMRIGHT", -4, 6 } })
+    LAY:PlaceSlots("Inspect", g)
+    LAY:PlaceModel(_G.InspectModelFrame, g)
+    LAY:Retarget(pdf.LevelTextWrapper, pdf, s)
+    LAY:Retarget(pdf.ViewButton, pdf, s)
+    LAY:Retarget(_G.InspectFaction, pdf, s)
+    local items = _G.InspectPaperDollItemsFrame
+    local talents = (items and items.InspectTalents) or pdf.InspectTalents
+    if talents then LAY:Retarget(talents, items or pdf, s) end
+    wideOn = true
+    if wideKey ~= g.tw then BuildCfg() RefreshSlots() end
+    UpdateAverage()
 end
 
 local function ApplyScale(skin, want)
@@ -122,7 +191,7 @@ local MODEL_ART = {
 local function SkinWindow(skin)
     local f = _G.InspectFrame
     skin:StripFrame(f)
-    skin:Box(f, { kind = "window" })
+    skin:Box(f, { kind = "window", anchor = LAY and LAY.sheet or nil })
     if f.GetTitleText then
         local ok, fs = pcall(f.GetTitleText, f)
         if ok and fs then skin:Title(fs) end
@@ -188,9 +257,13 @@ SKIN = US:RegisterSkin({
         enchantClassColor = false, enchantTextColor = { 0, 0.573, 0.988, 1 },
         noEnchantTextColor = { 0.5, 0.5, 0.5, 1 },
         upgradeTrackColor = { 0.98, 0.6, 0.35, 1 },
+        wideLayout = true,               -- slot lanes + model lane + header
+        slotTextWidth = 140,
+        showMythicPlus = true,           -- Mythic+ rating of the inspected player (tooltip: best runs)
     },
-    note = "Uses Blizzard's inspect data (no extra inspect requests); overlays fill in once the server has sent "
-        .. "the items. Inside instances some data can be hidden by the game - those slots stay empty. "
+    note = "Uses Blizzard's inspect data (no extra inspect requests); overlays, item level and Mythic+ rating "
+        .. "fill in once the server has sent them. Inside instances some data can be hidden by the game - those "
+        .. "parts stay empty. Wide layout: the styled area extends to the right of Blizzard's window size. "
         .. "The PvP and Guild tabs keep Blizzard's content.",
 
     setup = function(skin)
@@ -206,27 +279,32 @@ SKIN = US:RegisterSkin({
         if Usable(pdf) then
             skin:SecureHook(pdf, "UpdateButtons", UpdateAverage)
             skin:SecureHook(pdf, "SetLevel", UpdateAverage)
+            skin:HookScript(pdf, "OnShow", Relayout, "inspect-layout-show")
+            skin:HookScript(pdf, "OnHide", Relayout, "inspect-layout-hide")
         end
     end,
 
     apply = function(skin)
         if not Usable(_G.InspectFrame) then return end
-        local SO = US.SlotOverlay
         local db = skin:DB()
-        if SO then
-            cfg = SO.Config(db, "inspect")
-            cfg.showDurability = false
-            cfg.onPending = OnPending
-        end
+        if US.CharLayout and not LAY then LAY = US.CharLayout.New(_G.InspectFrame) end
+        BuildCfg()
         SkinWindow(skin)
         SkinPaperDoll(skin)
         ApplyScale(skin, db.panelScale)
+        wideKey = nil
+        Relayout()
         RefreshSlots()
         UpdateAverage()
     end,
 
     restore = function(skin)
         if US.SlotOverlay then US.SlotOverlay.HideAll("inspect") end
+        if LAY then
+            LAY:RestoreAll()
+            LAY:Narrow()
+        end
+        wideOn, wideKey = false, nil
         RestoreScale(skin)
     end,
 
@@ -235,8 +313,14 @@ SKIN = US:RegisterSkin({
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
             "Scale of the inspect window (applied out of combat).", "%.2f")
+        S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
+            "Room for the slot texts next to the slots and the model in its own lane. Off: Blizzard's compact layout.")
+        S:Slider("Slot text width", 100, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+            "Width of the text lane next to each slot column (wide layout).")
         S:Toggle("Average item level", H.Get(ref, "showAvgItemLevel"), H.Set(ref, "showAvgItemLevel"),
-            "Average item level of the inspected player above the model.")
+            "Average item level of the inspected player (header in the wide layout).")
+        S:Toggle("Mythic+ rating", H.Get(ref, "showMythicPlus"), H.Set(ref, "showMythicPlus"),
+            "Mythic+ rating of the inspected player; hover for the best run per dungeon (wide layout).")
 
         S = L:Section("Slot Overlays")
         S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"))
@@ -247,7 +331,8 @@ SKIN = US:RegisterSkin({
         S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"))
         S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
         S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
-        S:Slider("Slot text size", 6, 24, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"))
+        S:Slider("Slot text size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"),
+            "Up to 13 in the wide layout (three lines per slot).")
 
         S = L:Section("Text Colors")
         S:Toggle("Enchant class color", H.Get(ref, "enchantClassColor"), H.Set(ref, "enchantClassColor"),

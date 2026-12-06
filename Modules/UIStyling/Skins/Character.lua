@@ -309,9 +309,19 @@ local function GemEnter(f)
     else
         GameTooltip:SetText(EMPTY_SOCKET_PRISMATIC or "Empty Socket")
     end
+    if g.slot then GameTooltip:AddLine("Click: open the socket window", 0.6, 0.6, 0.6) end
     GameTooltip:Show()
 end
 local function GemLeave() GameTooltip:Hide() end
+
+-- own gem frame clicked: Blizzard's socket window for that slot (player
+-- only, out of combat; SocketInventoryItem is the same call Blizzard's
+-- shift + right click on a slot uses)
+local function GemClick(f, button)
+    local g = gemInfo[f]
+    if not (g and g.slot) or button ~= "LeftButton" or InCombatLockdown() then return end
+    if type(SocketInventoryItem) == "function" then pcall(SocketInventoryItem, g.slot) end
+end
 
 local function NewGem(o)
     local f = CreateFrame("Frame", nil, o.frame)
@@ -328,6 +338,7 @@ local function NewGem(o)
     icon:SetPoint("BOTTOMRIGHT", -1, 1)
     f:SetScript("OnEnter", GemEnter)
     f:SetScript("OnLeave", GemLeave)
+    f:SetScript("OnMouseUp", GemClick)
     gemInfo[f] = { icon = icon }
     return f
 end
@@ -361,7 +372,7 @@ local function Layout(o, btn, cfg)
     SetFont(o.level, cfg.size, "OUTLINE")
     SetFont(o.enchant, cfg.size, "OUTLINE")
     local right = TextRight(o.side)
-    local width = IsWeapon(o.side) and 76 or 110
+    local width = IsWeapon(o.side) and (cfg.weaponTextWidth or 76) or (cfg.textWidth or 110)
     o.lineH = (size or cfg.size) + 2
     o.gap = (cfg.showGems and not IsWeapon(o.side)) and 11 or 4
     for _, fs in ipairs(o.texts) do
@@ -459,7 +470,7 @@ local function SetGemIcon(g, id)
     end
 end
 
-local function UpdateGems(o, btn, info, cfg)
+local function UpdateGems(o, btn, info, cfg, unit, slot)
     local n = 0
     local blizzard = btn.SocketDisplay
     if cfg.showGems and not (Usable(blizzard) and blizzard:IsShown()) then
@@ -485,6 +496,7 @@ local function UpdateGems(o, btn, info, cfg)
         local id = info.gems and info.gems[i]
         local gi = gemInfo[g]
         gi.id = id
+        gi.slot = (cfg.gemClick and unit == "player") and slot or nil
         if id then
             SetGemIcon(g, id)
         else
@@ -604,7 +616,12 @@ function SO.Update(btn, unit, slot, side, cfg)
     end
     Stack(o, btn)
 
-    UpdateGems(o, btn, info, cfg)
+    UpdateGems(o, btn, info, cfg, unit, slot)
+    o.sockets = info.sockets or 0
+    o.hasUse = nil
+    if unit == "player" and C_Item and C_Item.GetItemSpell then
+        o.hasUse = PlainString((Call(C_Item.GetItemSpell, link))) and true or nil
+    end
 
     -- item color backdrop
     if cfg.showBackdrops then
@@ -641,6 +658,13 @@ function SO.UpdateDurability(btn, slot, cfg)
     if o and o.frame:IsShown() and cfg then UpdateDurability(o, btn, slot, cfg, "player") end
 end
 
+-- sockets of the item shown in a slot (0 = none), on-use item flag
+function SO.Sockets(btn)
+    local o = overlays[btn]
+    if not (o and o.state.link) then return 0 end
+    return o.sockets or 0, o.hasUse
+end
+
 function SO.HideAll(owner)
     for _, o in pairs(overlays) do
         if o.owner == owner then
@@ -671,6 +695,7 @@ function SO.Config(db, owner)
         enchantColor = { er, eg, eb },
         noEnchantColor = { nr, ng, nb },
         trackHex = U.ToHex(tr, tg, tb),
+        gemClick = db.gemClick ~= false,
     }
 end
 
@@ -679,6 +704,8 @@ end
 -------------------------------------------------------------------------------
 local SKIN                      -- the registered skin object
 local cfg                       -- overlay settings snapshot
+local LAY                       -- wide layout instance (own sheet), see "Wide layout"
+local stats                     -- own stats panel (wide layout)
 local slotOf = U.WeakTable()    -- slot button -> { id, side }
 local catLines = U.WeakTable()  -- stat category frame -> underline texture
 local sideLines = U.WeakTable() -- sidebar tab -> selected underline
@@ -720,8 +747,22 @@ local function HeaderColor(db)
     return r, g, b
 end
 
+-- stat tooltips off: fade the tooltip instead of hiding it (Hide from addon
+-- code would run GameTooltip's OnHide tainted); alpha back on its next hide
+local gated, gateHooked = false, false
 local function TooltipGate(frame)
-    if SKIN and SKIN:DB().showTooltips == false and GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
+    if not (SKIN and SKIN:DB().showTooltips == false and GameTooltip:IsOwned(frame)) then return end
+    if not gateHooked then
+        gateHooked = true
+        GameTooltip:HookScript("OnHide", function(tt)
+            if gated then
+                gated = false
+                tt:SetAlpha(1)
+            end
+        end)
+    end
+    gated = true
+    GameTooltip:SetAlpha(0)
 end
 
 local function StyleCategory(cat)
@@ -820,8 +861,8 @@ local function BreakUp(n)
     return tostring(n)
 end
 
-local function FormatStat(statFrame, label, _, isPercentage, numericValue)
-    if not isPercentage or not SKIN then return end
+local function FormatStat(statFrame, label, _, _, numericValue)
+    if not SKIN then return end
     if type(label) ~= "string" or issecretvalue(label) then return end
     local fmt = SKIN:DB().secondaryStatFormat
     if fmt ~= "percent" and fmt ~= "rating" and fmt ~= "both" then return end
@@ -951,7 +992,7 @@ end
 local function SkinWindow(skin)
     local f = _G.CharacterFrame
     skin:StripFrame(f)
-    skin:Box(f, { kind = "window" })
+    skin:Box(f, { kind = "window", anchor = LAY and LAY.sheet or nil })
     if f.GetTitleText then
         local ok, fs = pcall(f.GetTitleText, f)
         if ok and fs then skin:Title(fs) end
@@ -1060,6 +1101,152 @@ local function SkinToken(skin)
 end
 
 -------------------------------------------------------------------------------
+-- Wide layout (Skins\CharacterLayout.lua): slot lanes with room for the
+-- overlay texts, model in its own lane, stats column with own rows and stat
+-- bars, header with item level + Mythic+ rating. Only Blizzard anchors are
+-- changed (saved + restored); the window's own size stays Blizzard's.
+-------------------------------------------------------------------------------
+local wideOn = false
+local wideKey                   -- geometry the overlay settings were built for
+
+local function BuildCfg()
+    local c = SO.Config(SKIN:DB(), "character")
+    c.onPending = OnPending
+    if wideOn and LAY and LAY.geo then
+        c.textWidth = LAY.geo.tw - 6
+        c.weaponTextWidth = LAY.geo.tw - 6
+        c.size = min(c.size, 13)          -- three lines must fit the slot pitch
+    end
+    cfg = c
+    wideKey = wideOn and LAY and LAY.geo and LAY.geo.tw or false
+end
+
+local function StatsCfg(db)
+    local lr, lg, lb = Color(db.statsTextColor, 0.953, 0.957, 0.965)
+    local hr, hg, hb = HeaderColor(db)
+    local tex = US:Bar()
+    return {
+        size = U.Clamp(tonumber(db.statsTextSize) or 11, 6, 18),
+        headerSize = U.Clamp(tonumber(db.headerTextSize) or 12, 6, 20),
+        labelColor = { lr, lg, lb }, headerColor = { hr, hg, hb },
+        bars = db.statBars ~= false, showTooltips = db.showTooltips ~= false,
+        barTexture = tex, barAlpha = 1,
+    }
+end
+
+local function RefreshStatsPanel()
+    if not (SKIN and SKIN:IsActive() and wideOn and stats and stats:IsShown() and US.CharLayout) then return end
+    US.CharLayout.UpdateStats(stats, StatsCfg(SKIN:DB()))
+end
+
+local function SyncStatsPanel()
+    if not stats then return end
+    local pane = _G.CharacterStatsPane
+    local show = SKIN:IsActive() and wideOn and Usable(pane) and pane:IsShown()
+    stats:SetShown(show and true or false)
+    if show then RefreshStatsPanel() end
+end
+
+local function ItemLevelColor()
+    if type(GetItemLevelColor) == "function" then
+        local r, g, b = Call(GetItemLevelColor)
+        if PlainNumber(r) then return { r, PlainNumber(g) or 1, PlainNumber(b) or 1 } end
+    end
+    local r, g, b = Call(C_Item and C_Item.GetItemQualityColor, 4)
+    return { PlainNumber(r) or 0.64, PlainNumber(g) or 0.21, PlainNumber(b) or 0.93 }
+end
+
+local function UpdateHeader()
+    if not (LAY and wideOn and LAY.geo) then return end
+    local db = SKIN:DB()
+    local text, color
+    if db.showItemLevelHeader ~= false then
+        local overall, equipped = Call(GetAverageItemLevel)
+        overall, equipped = PlainNumber(overall), PlainNumber(equipped)
+        if equipped and equipped > 0 then
+            text = ("%.1f"):format(equipped)
+            if overall and abs(overall - equipped) >= 0.05 then
+                text = text .. ("  |cff9a9a9a/ %.1f|r"):format(overall)
+            end
+            color = ItemLevelColor()
+        end
+    end
+    LAY:UpdateHeader(LAY.geo, text, color, db.showMythicPlus ~= false and "player" or nil)
+end
+
+local function Relayout()
+    if not (SKIN and SKIN:IsActive()) then return end
+    local Lm = US.CharLayout
+    local f, pd = _G.CharacterFrame, _G.PaperDollFrame
+    if not (Lm and LAY and Usable(f) and Usable(pd)) then return end
+    local db = SKIN:DB()
+    local pane = _G.CharacterStatsPane
+    if db.wideLayout == false or not pd:IsShown() then
+        LAY:RestoreAll()
+        LAY:Narrow()
+        wideOn = false
+        if Usable(pane) then SKIN:Unfade(pane) end
+        SyncStatsPanel()
+        if wideKey ~= false then BuildCfg() RefreshSlots() end
+        return
+    end
+    local ir = f.InsetRight or _G.CharacterFrameInsetRight
+    local withStats = Usable(ir) and ir:IsShown()
+    local g = Lm.Geometry(db.slotTextWidth, withStats)
+    LAY.geo = g
+    LAY:Wide(g.w, g.h)
+    local s = LAY.sheet
+    LAY:Retarget(f.TitleContainer, f, s)
+    LAY:Retarget(f.CloseButton or _G.CharacterFrameCloseButton, f, s)
+    LAY:Retarget(_G.CharacterFrameTab1, f, s)
+    LAY:Move(f.Inset, { { "TOPLEFT", s, "TOPLEFT", 4, -60 }, { "BOTTOMRIGHT", s, "TOPLEFT", g.dollW - 2, -(g.h - 6) } })
+    LAY:PlaceSlots("Character", g)
+    LAY:PlaceModel(_G.CharacterModelScene, g)
+    if withStats then
+        LAY:Move(ir, { { "TOPLEFT", s, "TOPLEFT", g.dollW + 2, -60 }, { "BOTTOMRIGHT", s, "BOTTOMRIGHT", -4, 6 } })
+    end
+    if _G.CharacterLevelText then
+        LAY:Move(_G.CharacterLevelText, { { "CENTER", s, "TOPLEFT", floor(g.dollW / 2), -42 } })
+    end
+    wideOn = true
+    if Usable(pane) then
+        SKIN:Fade(pane)
+        if not stats then stats = Lm.CreateStats(s) end
+        stats:ClearAllPoints()
+        stats:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
+        stats:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
+        stats:SetFrameLevel((pane:GetFrameLevel() or 1) + 30)
+    end
+    if wideKey ~= g.tw then BuildCfg() RefreshSlots() end
+    UpdateHeader()
+    SyncStatsPanel()
+end
+
+-- Blizzard re-anchors the level text on every level / spec update
+local function OnSetLevel()
+    if wideOn and LAY and LAY.geo and _G.CharacterLevelText then
+        LAY:Move(_G.CharacterLevelText, { { "CENTER", LAY.sheet, "TOPLEFT", floor(LAY.geo.dollW / 2), -42 } })
+    end
+end
+
+local function OnUpdateStats()
+    StyleStats()
+    RefreshStatsPanel()
+    UpdateHeader()
+end
+
+-- right click on a socketed item (no on-use effect): socket window (v1)
+local function SlotClick(btn, button)
+    if button ~= "RightButton" or not SKIN or SKIN:DB().rightClickSockets == false then return end
+    if InCombatLockdown() or IsModifierKeyDown() then return end
+    local n, hasUse = SO.Sockets(btn)
+    if n > 0 and not hasUse and type(SocketInventoryItem) == "function" then
+        local id = btn:GetID()
+        if PlainNumber(id) then pcall(SocketInventoryItem, id) end
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Registration
 -------------------------------------------------------------------------------
 local tokenOwner = {}
@@ -1083,9 +1270,19 @@ SKIN = US:RegisterSkin({
         enchantClassColor = false, enchantTextColor = { 0, 0.573, 0.988, 1 },
         noEnchantTextColor = { 0.5, 0.5, 0.5, 1 },
         upgradeTrackColor = { 0.98, 0.6, 0.35, 1 },
+        wideLayout = true,                      -- slot lanes + model lane + stats column
+        slotTextWidth = 140,                    -- width of one overlay text lane (wide layout)
+        showItemLevelHeader = true,             -- equipped / overall item level in the header
+        showMythicPlus = true,                  -- Mythic+ rating in the header (tooltip: best runs)
+        statBars = true,                        -- colored bars for secondary / tertiary stats
+        gemClick = true,                        -- click a gem / socket icon: socket window
+        rightClickSockets = true,               -- right click a socketed item: socket window
     },
-    note = "Keeps Blizzard's layout; overlays sit next to the slots. Stat format changes show on the next stats "
-        .. "update (reopen the window). The gear set icon picker and the currency transfer log keep Blizzard's look.",
+    note = "Wide layout: the paper doll gets lanes for the slot texts and the model, the stats column own rows "
+        .. "with bars (values and tooltips from Blizzard). The window itself keeps Blizzard's size for the panel "
+        .. "manager, the styled area extends to the right - a panel opened next to it can overlap the stats column. "
+        .. "Stat format changes show on the next stats update. The gear set icon picker and the currency transfer "
+        .. "log keep Blizzard's look.",
 
     setup = function(skin)
         for _, s in ipairs(SO.SLOTS) do
@@ -1093,9 +1290,25 @@ SKIN = US:RegisterSkin({
             if Usable(btn) then slotOf[btn] = { id = s[2], side = s[3] } end
         end
         skin:SecureHook("PaperDollItemSlotButton_Update", SlotUpdate)
-        skin:SecureHook("PaperDollFrame_UpdateStats", StyleStats)
+        skin:SecureHook("PaperDollFrame_UpdateStats", OnUpdateStats)
         skin:SecureHook("PaperDollFrame_SetLabelAndText", FormatStat)
         skin:SecureHook("PaperDollFrame_UpdateSidebarTabs", UpdateSidebar)
+        skin:SecureHook("PaperDollFrame_SetLevel", OnSetLevel)
+        local f = _G.CharacterFrame
+        if Usable(f) then
+            skin:SecureHook(f, "RefreshDisplay", Relayout, "char-layout-refresh")
+            skin:SecureHook(f, "Expand", Relayout, "char-layout-expand")
+            skin:SecureHook(f, "Collapse", Relayout, "char-layout-collapse")
+        end
+        if Usable(_G.PaperDollFrame) then
+            skin:HookScript(_G.PaperDollFrame, "OnShow", Relayout, "char-layout-show")
+            skin:HookScript(_G.PaperDollFrame, "OnHide", Relayout, "char-layout-hide")
+        end
+        if Usable(_G.CharacterStatsPane) then
+            skin:HookScript(_G.CharacterStatsPane, "OnShow", SyncStatsPanel, "char-stats-show")
+            skin:HookScript(_G.CharacterStatsPane, "OnHide", SyncStatsPanel, "char-stats-hide")
+        end
+        for btn in pairs(slotOf) do skin:HookScript(btn, "OnClick", SlotClick, "char-socket-click") end
         GUI:RegisterEvent("UPDATE_INVENTORY_DURABILITY", tokenOwner, RefreshDurability)
         GUI:On("UISTYLING_ADDON_LOADED", tokenOwner, function(_, _, name)
             if name == "Blizzard_TokenUI" and skin:IsActive() then skin:Safe(SkinToken, skin) end
@@ -1105,18 +1318,26 @@ SKIN = US:RegisterSkin({
     apply = function(skin)
         if not Usable(_G.CharacterFrame) then return end
         local db = skin:DB()
-        cfg = SO.Config(db, "character")
-        cfg.onPending = OnPending
+        if US.CharLayout and not LAY then LAY = US.CharLayout.New(_G.CharacterFrame) end
+        BuildCfg()
         SkinWindow(skin)
         SkinPaperDoll(skin)
         SkinReputation(skin)
         SkinToken(skin)
         ApplyScale(skin, _G.CharacterFrame, db.panelScale)
+        wideKey = nil
+        Relayout()
         RefreshSlots()
     end,
 
     restore = function(skin)
         SO.HideAll("character")
+        if LAY then
+            LAY:RestoreAll()
+            LAY:Narrow()
+        end
+        wideOn, wideKey = false, nil
+        if stats then stats:Hide() end
         RestoreScale(skin, _G.CharacterFrame)
     end,
 
@@ -1125,6 +1346,15 @@ SKIN = US:RegisterSkin({
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
             "Scale of the character window (applied out of combat).", "%.2f")
+        S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
+            "Room for the slot texts next to the slots, the model in its own lane and an own stats column. "
+            .. "Off: Blizzard's compact layout.")
+        S:Slider("Slot text width", 100, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+            "Width of the text lane next to each slot column (wide layout).")
+        S:Toggle("Item level in the header", H.Get(ref, "showItemLevelHeader"), H.Set(ref, "showItemLevelHeader"),
+            "Equipped (and overall) average item level above the slots (wide layout).")
+        S:Toggle("Mythic+ rating", H.Get(ref, "showMythicPlus"), H.Set(ref, "showMythicPlus"),
+            "Mythic+ rating in the header; hover for the best run per dungeon (wide layout).")
 
         S = L:Section("Slot Overlays")
         S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")
@@ -1132,15 +1362,22 @@ SKIN = US:RegisterSkin({
         S:Toggle("Enchant status", H.Get(ref, "showEnchants"), H.Set(ref, "showEnchants"),
             "Enchant name, or \"No Enchant\" on enchantable slots (at max level).")
         S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"), "Socketed gems and empty sockets.")
+        S:Toggle("Click gems to socket", H.Get(ref, "gemClick"), H.Set(ref, "gemClick"),
+            "Clicking a gem or socket icon opens the socket window (out of combat).")
+        S:Toggle("Right click to socket", H.Get(ref, "rightClickSockets"), H.Set(ref, "rightClickSockets"),
+            "Right clicking a socketed item without an on-use effect opens the socket window (out of combat).")
         S:Toggle("Durability bars", H.Get(ref, "showDurability"), H.Set(ref, "showDurability"))
         S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"),
             "Soft bar behind the texts in the item quality color.")
         S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
         S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
-        S:Slider("Slot text size", 6, 24, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"))
+        S:Slider("Slot text size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"),
+            "Up to 13 in the wide layout (three lines per slot).")
 
         S = L:Section("Stats")
         S:Toggle("Stat tooltips", H.Get(ref, "showTooltips"), H.Set(ref, "showTooltips"), "Tooltips on the stat rows.")
+        S:Toggle("Stat bars", H.Get(ref, "statBars"), H.Set(ref, "statBars"),
+            "Colored bars under the secondary and tertiary stats (wide layout).")
         S:Dropdown("Secondary stat format", H.Items({ { "both", "Both (1,234 (19.5%))" }, { "percent", "Percentage (19.50%)" },
             { "rating", "Rating (1,234)" }, { "blizzard", "Blizzard (20%)" } }),
             H.Get(ref, "secondaryStatFormat"), H.Set(ref, "secondaryStatFormat"),
