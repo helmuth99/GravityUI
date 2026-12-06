@@ -295,6 +295,11 @@ end
 -------------------------------------------------------------------------------
 local function Build()
     win = W:Window("GravityUIv2_Welcome", WIDTH, 560)
+    -- closing with X counts as "Start fresh": nothing is changed and the
+    -- popup does not come back (the X is hidden on the post-import summary)
+    if win.close then
+        win.close:HookScript("OnClick", function() M:MarkDone(false) end)
+    end
     win:SetFrameStrata("DIALOG")
     win.titleBar:SetHeight(TITLE_H)
     local logo = win.titleBar:CreateTexture(nil, "ARTWORK")
