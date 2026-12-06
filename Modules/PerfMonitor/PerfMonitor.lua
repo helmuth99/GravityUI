@@ -13,12 +13,14 @@ local W, T, U = GUI.Widgets, GUI.Theme, GUI.Utils
 -------------------------------------------------------------------------------
 -- Traffic lights. Each value is graded on its own, the worse grade wins.
 -------------------------------------------------------------------------------
+-- Calibrated on play impact: 10 ms/s = 1 % of the time, 16.7 ms = one frame
+-- at 60 FPS. Many tiny calls stay green; spikes that can be felt go red.
 -- one row (event / hook / module)
-local ROW_MSPS_GOOD, ROW_MSPS_OK = 0.5, 2   -- ms per measured second
-local ROW_MAX_GOOD,  ROW_MAX_OK  = 2, 8     -- slowest single call in ms (60 FPS frame = 16.7 ms)
+local ROW_MSPS_GOOD, ROW_MSPS_OK = 3, 10    -- ms per measured second
+local ROW_MAX_GOOD,  ROW_MAX_OK  = 4, 12    -- slowest single call in ms
 -- the whole addon (header)
-local ALL_MSPS_GOOD, ALL_MSPS_OK = 2, 6     -- ms per measured second, all top-level work
-local ALL_PEAK_GOOD, ALL_PEAK_OK = 4, 12    -- busiest single frame in ms
+local ALL_MSPS_GOOD, ALL_MSPS_OK = 5, 15    -- ms per measured second, all top-level work
+local ALL_PEAK_GOOD, ALL_PEAK_OK = 6, 14    -- busiest single frame in ms
 -- good / okay / needs work
 local LIGHT = { { 0.30, 0.85, 0.40 }, { 1.00, 0.78, 0.20 }, { 1.00, 0.32, 0.32 } }
 local LIGHT_TEXT = { "Good", "Okay", "Needs work" }
