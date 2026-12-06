@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts: Pet
+-- GravityUI - Combat Alerts: Pet
 -- Big center text when the pet is dead / missing ("*** SUMMON PET ***") or
 -- stands idle while you fight ("*** PET NOT ATTACKING ***").
 --

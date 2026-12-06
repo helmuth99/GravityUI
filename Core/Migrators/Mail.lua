@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Mail
+-- GravityUI - Migration: Mail
 --
 --   v1 profile  uiimprovements.mail { enabled, openAll, addressBook,
 --               trackGold, contacts } -> modules.Mail + profile.mail
@@ -142,7 +142,7 @@ local function GlobalFromV1(_, g, ctx)
             end
         end
         ctx:Mapped(MOD, "global.mailAlts", ("global.mail.alts (%d characters)"):format(n))
-        if kept > 0 then ctx:Mapped(MOD, "characters already recorded by v2", ("%d kept"):format(kept)) end
+        if kept > 0 then ctx:Mapped(MOD, "characters already recorded by GravityUI", ("%d kept"):format(kept)) end
         if bad > 0 then ctx:Unmapped(MOD, "mailAlts", ("%d records without name / realm"):format(bad)) end
     end
 end

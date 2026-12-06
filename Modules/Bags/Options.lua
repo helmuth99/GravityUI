@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Bags
+-- GravityUI - Options: Bags
 -- Tabs: General | Layout | Items | Categories | Bank
 -- Getters resolve the profile lazily (profile switches / section resets keep
 -- working); every setter applies live. The Layout / Bank builders are also

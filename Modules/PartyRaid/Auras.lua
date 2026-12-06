@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: auras
+-- GravityUI - Party & Raid: auras
 --
 -- Every aura on a group button is rendered by the client's aura containers
 -- (oUF frame:CreateAurasElement): we declare filters (filter tokens +

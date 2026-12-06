@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Alt Manager: dashboard window
+-- GravityUI - Alt Manager: dashboard window
 --
 -- Two layouts (option "Layout"):
 --   columns (default, v1 style)  characters side by side in a sticky header

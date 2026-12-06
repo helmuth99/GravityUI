@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cursor & Crosshair (core)
+-- GravityUI - Cursor & Crosshair (core)
 -- Cursor ring (reticle, GCD swipe, cast progress, taunt / dispel cooldown
 -- texts), a cursor trail and a screen-center crosshair with range check.
 -- Everything applies live (no reload). Files:

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: HUD bars
+-- GravityUI - UI Styling: HUD bars
 --
 --   timerbars   Blizzard's mirror timers (breath, fatigue, feign death:
 --               MirrorTimerContainer.mirrorTimers, Blizzard_MirrorTimer):

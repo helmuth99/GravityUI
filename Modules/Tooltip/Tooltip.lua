@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Tooltip
+-- GravityUI - Tooltip
 -- Enhances Blizzard's game tooltips:
 --   * anchor     Edit Mode position (element "Tooltip" with a sample tooltip
 --                as preview), follow the cursor or Blizzard's default

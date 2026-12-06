@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI scale
+-- GravityUI - UI scale
 --
 -- Modes (account-wide, GUI.db.global.uiscale):
 --   "off"    Blizzard manages the scale (nothing is touched)

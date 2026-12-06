@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Calendar skin
+-- GravityUI - UI Styling: Calendar skin
 -- CalendarFrame (window, month title + arrows, filter dropdown, weekday
 -- header, the 42 day cells) and its dialogs: view holiday / raid / event,
 -- create + edit event (fields, dropdowns, check boxes, invite list), mass

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks
+-- GravityUI - World Marks
 -- Raid tools in one live-toggle module:
 --   * Bar.lua          marker bar: raid target icons / world markers, clear
 --                      buttons, ready check, pull timer, role check, tools

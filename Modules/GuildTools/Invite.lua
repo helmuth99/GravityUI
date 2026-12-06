@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Guild Tools: rank invites (/guiinv)
+-- GravityUI - Guild Tools: rank invites (/guiinv)
 --
 -- Invites every online guild member of the selected ranks, one invite every
 -- "delay" seconds. A party that would overflow is turned into a raid first:
@@ -260,7 +260,7 @@ end
 -- /guiinv and the options button
 function GT:InviteRanks()
     if not self:IsEnabled() then
-        self:Error("The Guild Tools module is disabled (/gui2 > Guild Tools).")
+        self:Error("The Guild Tools module is disabled (" .. GUI.slash .. " > Guild Tools).")
         return
     end
     if self:IsInviting() then
@@ -269,7 +269,7 @@ function GT:InviteRanks()
     end
     if not IsInGuild() then self:Error("You are not in a guild.") return end
     if not self:HasSelectedRanks() then
-        self:Error("No guild ranks selected - choose them under /gui2 > Guild Tools > Invite.")
+        self:Error("No guild ranks selected - choose them under " .. GUI.slash .. " > Guild Tools > Invite.")
         return
     end
     local ok, why = CanInvite()
@@ -334,7 +334,7 @@ end
 local function SlashRoles()
     if not GT:IsEnabled() then
         if v1Roles then return v1Roles() end
-        GT:Error("The Guild Tools module is disabled (/gui2 > Guild Tools).")
+        GT:Error("The Guild Tools module is disabled (" .. GUI.slash .. " > Guild Tools).")
         return
     end
     GT:UpdateRolesNow()

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: party target frames
+-- GravityUI - Party & Raid: party target frames
 --
 -- Small frames for party1target .. party4target (+ your own target as an
 -- option), single oUF buttons (oUF polls the *target units twice a second;

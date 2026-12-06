@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Settings sections
+-- GravityUI - Settings sections
 -- Two-column rows inside a card: label on the left, compact control on the
 -- right. This is the main building block of every options page.
 --

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mail: gold report & mail expiry warning
+-- GravityUI - Mail: gold report & mail expiry warning
 --
 -- Gold: every gain of money while the mailbox is open is mail money (the
 -- mailbox closes every other interaction). Printed when the mailbox closes,

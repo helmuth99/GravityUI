@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: XP / reputation bar (v1 "XP/Rep")
+-- GravityUI - UI Styling: XP / reputation bar (v1 "XP/Rep")
 --
 --   * own bar (experience below max level + watched reputation: plain,
 --     friendship, renown, paragon) with the window look of UI Styling

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Delves
+-- GravityUI - UI Styling: Delves
 --
 --   delves       companion configuration (DelvesCompanionConfigurationFrame)
 --                and the companion ability list (DelvesCompanionAbilityList-

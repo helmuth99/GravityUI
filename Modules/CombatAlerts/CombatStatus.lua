@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts: Combat Status
+-- GravityUI - Combat Alerts: Combat Status
 -- Short text when combat starts ("+Combat") and ends ("-Combat"): shows at
 -- full alpha for the display duration, then fades out. Driven by
 -- PLAYER_REGEN_DISABLED / ENABLED (plain events, nothing secret involved).

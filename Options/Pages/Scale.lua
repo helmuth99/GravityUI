@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Global Settings > UI Scale
+-- GravityUI - Options: Global Settings > UI Scale
 -- (runtime: Core\Scale.lua)
 -------------------------------------------------------------------------------
 local _, GUI = ...

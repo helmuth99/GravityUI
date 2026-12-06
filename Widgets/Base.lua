@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Widget base
+-- GravityUI - Widget base
 -- Shared helpers for every control. All widgets are plain frames styled with
 -- GUI:Style / GUI:CreateBackdrop and bound to the Theme, so the accent color
 -- updates live everywhere.

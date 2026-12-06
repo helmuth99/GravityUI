@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat settings (CVars + spell queue window)
+-- GravityUI - Combat settings (CVars + spell queue window)
 --
 -- Every option edits a game CVar directly (the CVar is the source of truth,
 -- so Blizzard's settings and ours always agree). Options whose CVar does not

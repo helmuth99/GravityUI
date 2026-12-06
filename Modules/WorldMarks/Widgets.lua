@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks: module widgets
+-- GravityUI - World Marks: module widgets
 --   WM:StyleButton(button, opts)        themed flat button states (hover /
 --                                       pressed / active / disabled), works
 --                                       for secure and plain buttons

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Quality of Life (General + Autohide)
+-- GravityUI - Options: Quality of Life (General + Autohide)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets

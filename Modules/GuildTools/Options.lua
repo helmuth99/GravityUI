@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Guild Tools (Invite | Assist)
+-- GravityUI - Options: Guild Tools (Invite | Assist)
 -- Getters resolve the profile lazily; the tabs are rebuilt when a name list
 -- changes (rows are added / removed).
 -------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Action Bars
+-- GravityUI - Migration: Action Bars
 --
 -- Ownership: v1 had its own action bars (on by default). When they were on,
 -- v1 owns the whole module and the external suite's bar data is dropped
@@ -329,7 +329,7 @@ local function FromV1(v1, out, ctx)
                  mirrorKeybind = zone.mirrorExtraKeybind and true or false }
     ctx:Mapped("actionbars", "bars.MicroBar/BagBar/ExtraAbilities/VehicleLeave", "actionbars.micro/bags/extra + movers")
     if srcBars.zoneAbility and srcBars.zoneAbility.position then
-        ctx:Unmapped("actionbars", "bars.zoneAbility.position", "v2 moves extra action + zone ability together")
+        ctx:Unmapped("actionbars", "bars.zoneAbility.position", "GravityUI moves extra action + zone ability together")
     end
 
     -- module-wide settings
@@ -351,9 +351,9 @@ local function FromV1(v1, out, ctx)
     ab.global = gl
     ctx:Mapped("actionbars", "global (range, usability, lock modifier, proc glow, fade link)", "actionbars.global")
     if src.skinDominos or src.skinBartender4 then
-        ctx:Unmapped("actionbars", "skinDominos/skinBartender4", "skinning other bar addons is not part of v2")
+        ctx:Unmapped("actionbars", "skinDominos/skinBartender4", "skinning other bar addons is not part of GravityUI")
     end
-    if g.showGloss then ctx:Unmapped("actionbars", "global.showGloss", "no gloss in v2") end
+    if g.showGloss then ctx:Unmapped("actionbars", "global.showGloss", "no gloss in GravityUI") end
 end
 
 GUI:RegisterMigrator("actionbars", {

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mail: Open All
+-- GravityUI - Mail: Open All
 --
 -- One step at a time, every step re-reads the whole inbox:
 --   1. scan: the first mail with something to take (money first, then the

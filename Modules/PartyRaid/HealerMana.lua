@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: player group label
+-- GravityUI - Party & Raid: player group label
 --
 --   Player Group  your raid subgroup ("3" or "Group 3"), hidden outside
 --                 raids; the (possibly secret) subgroup is only formatted.

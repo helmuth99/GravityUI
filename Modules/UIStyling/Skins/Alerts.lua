@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: alerts and toasts
+-- GravityUI - UI Styling: alerts and toasts
 --
 -- Alerts (AlertFrame sub systems: achievements, loot, money, upgrades,
 -- dungeon completion, recipes, collections, ...)

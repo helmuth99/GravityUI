@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action Bars: extra action button + zone ability, vehicle
+-- GravityUI - Action Bars: extra action button + zone ability, vehicle
 -- leave button, micro menu and bag bar.
 --
 -- Blizzard-owned frames are never given fields or replaced methods. They are

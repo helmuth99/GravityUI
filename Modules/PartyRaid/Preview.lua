@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: preview / test mode
+-- GravityUI - Party & Raid: preview / test mode
 --
 -- Plain (non-secure) frames built with the same BuildButton / LayoutButton
 -- code as the real buttons and painted with fake data, laid out exactly like

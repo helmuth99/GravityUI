@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter: windows
+-- GravityUI - Damage Meter: windows
 --
 -- Window object i always uses the mover "DM_Win<i>" (Edit Mode element) and
 -- shows DB window i (re-bound when a window in front of it is closed).

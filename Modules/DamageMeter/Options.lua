@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter options
+-- GravityUI - Damage Meter options
 -- Tabs: General (Behavior | Visibility) | Windows | Look (Window | Header) |
 --       Bars (Bars | Text) | Breakdown | Combat Timer | Spell History (Icons | Bars)
 -- Edit Mode: every meter window, the combat timer and both spell history

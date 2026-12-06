@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks: setup manager
+-- GravityUI - World Marks: setup manager
 --
 --   Default arrangement  tanks -> melee -> ranged -> healers (configurable
 --                        order), filling group 1, then 2, ...

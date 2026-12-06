@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Controls
+-- GravityUI - Controls
 --   W:Button(parent, text, w, h, onClick, variant)        variant: nil|"primary"|"danger"
 --   W:Toggle(parent, label, get, set, tooltip)
 --   W:Slider(parent, label, min, max, step, get, set, width, fmt)

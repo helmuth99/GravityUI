@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Guild & Communities skin
+-- GravityUI - UI Styling: Guild & Communities skin
 -- CommunitiesFrame (Blizzard_Communities): window, maximize / minimize,
 -- community list (pooled rows), side tabs, chat, member list + column
 -- headers, guild member details, guild benefits (perks, rewards, reputation

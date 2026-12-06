@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Extras
+-- GravityUI - Migration: Extras
 --
 --   v1: uiimprovements.liquidLuster (Features > Stuff > Liquid Luster Bar)
 --       -> extras.liquidLuster + movers.EX_LiquidLuster
@@ -95,7 +95,7 @@ local function FromV1(v1, out, ctx)
         font = H.Font(s.font) or "",
     }
     ctx:Mapped(MOD, src .. " (enabled, locked, width, height, useThemeColor, barColor, bgColor, lastStackColor, "
-        .. "texture, font)", "extras.liquidLuster (sizes in v2 UI units)")
+        .. "texture, font)", "extras.liquidLuster (sizes in GravityUI UI units)")
 
     -- position: the bar's own point on UIParent
     local pos = raw and type(raw.position) == "table" and raw.position or nil

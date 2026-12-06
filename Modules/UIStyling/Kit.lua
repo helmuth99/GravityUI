@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: skin kit
+-- GravityUI - UI Styling: skin kit
 -- Primitives every window skin uses. All of them are methods of the skin
 -- object (skin:Box(frame), skin:Button(btn), ...), idempotent (safe to call
 -- on every show / theme change) and record what they change, so

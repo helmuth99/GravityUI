@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Pixel-perfect styling primitives
+-- GravityUI - Pixel-perfect styling primitives
 --
 --   GUI:Pixel(frame)                        -> size of 1 physical pixel in frame units
 --   GUI:CreateBackdrop(frame)               -> flat bg + 1px border (+ optional shadow)

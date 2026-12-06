@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Buff Reminder
+-- GravityUI - Migration: Buff Reminder
 -- (profile key buffreminder, movers BR_Reminders / BR_ReadyCheck / BR_RaidStatus)
 --
 -- Sources:

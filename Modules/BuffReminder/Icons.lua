@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder: reminder bar
+-- GravityUI - Buff Reminder: reminder bar
 --   * visual icons (plain frames) on a container that follows the mover
 --     "BR_Reminders" - they can change freely in combat;
 --   * one secure action button per icon on a separate click layer, set up

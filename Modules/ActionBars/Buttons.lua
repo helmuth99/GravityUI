@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action Bars: buttons
+-- GravityUI - Action Bars: buttons
 --   * own buttons for bars 1-10 (ActionBarButtonTemplate + SecureActionButtonTemplate)
 --   * Blizzard's stance / pet buttons adopted into our bars
 --   * restricted snippets (paging, empty slots, press-and-hold)

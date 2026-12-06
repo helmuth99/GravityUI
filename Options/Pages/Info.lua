@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Info page
+-- GravityUI - Info page
 -- Top entry of the options sidebar:
 --   Overview        version header, what's new, quick facts
 --   Patch Notes     Core\Changelog.lua (newest open, older ones collapsible)
@@ -595,7 +595,7 @@ local STEPS = {
     { title = "Arrange your interface in Edit Mode",
       text = function() return "Unlock every GravityUI element at once: drag frames, let them snap to each other and fine-tune "
           .. "anchors and exact offsets in the Edit Mode panel. The options window comes back when you leave Edit Mode. "
-          .. "Shortcut: " .. Cmd("/gui2 edit") .. " or right-click the GravityUI entry in the addon menu." end,
+          .. "Shortcut: " .. Cmd(GUI.slash .. " edit") .. " or right-click the GravityUI entry in the addon menu." end,
       buttons = { { label = "Open Edit Mode", fn = EditMode, variant = "primary" } } },
     { title = "Pick your theme and accent color",
       text = "One accent color drives borders, highlights and bars in every module. Fonts, surfaces, shadows and the statusbar texture are set in the same place.",
@@ -607,9 +607,9 @@ local STEPS = {
       text = "Every character uses a profile. Create, copy and switch profiles, let your specializations switch them automatically and share complete profiles or single modules as import strings.",
       buttons = { GoBtn("Profiles", "profiles", "profiles"), GoBtn("Import / Export", "profiles", "sharing") } },
     { title = "Coming from the previous GravityUI?",
-      text = function() return "Type " .. Cmd("/gui2 import") .. " to list every module with settings to bring over, then "
-          .. Cmd("/gui2 import <module>") .. " to import one of them into the active profile. Every import keeps a backup - "
-          .. Cmd("/gui2 import <module> undo") .. " restores it." end,
+      text = function() return "Type " .. Cmd(GUI.slash .. " import") .. " to list every module with settings to bring over, then "
+          .. Cmd(GUI.slash .. " import <module>") .. " to import one of them into the active profile. Every import keeps a backup - "
+          .. Cmd(GUI.slash .. " import <module> undo") .. " restores it." end,
       buttons = { { label = "List importable modules", fn = RunSlash("import") } } },
     { title = "Turn modules on or off",
       text = "Every module has a power switch next to its name in the sidebar (and on its tile in Features). Disabled modules stay completely inactive; some changes ask for a reload.",
@@ -631,19 +631,27 @@ local STEPS = {
       buttons = { { label = "Print commands", fn = RunSlash("help") }, { label = "Join Discord", fn = CopyDiscord } } },
 }
 
+local SL = GUI.slash
 local COMMANDS = {
-    { "/gui2", "Open or close the options" },
-    { "/gui2 edit", "Toggle Edit Mode (move frames)" },
-    { "/gui2 import", "List modules with settings to import" },
-    { "/gui2 import <module>", "Import one module (add \"undo\" to revert)" },
-    { "/gui2 profile <name>", "Switch to another profile" },
-    { "/gui2 reset movers", "Reset all frame positions of this profile" },
-    { "/gui2 keys", "Show what the Cooldown Manager keybind scan sees (support)" },
-    { "/gui2 debug", "Toggle debug output" },
-    { "/guialt", "Open the Alt Manager" },
+    { SL, "Open or close the options (also /gravityui)" },
+    { SL .. " edit", "Toggle Edit Mode (move frames)" },
+    { SL .. " kb", "Quick Keybind Mode (also /kb)" },
+    { SL .. " import", "List modules with settings to import" },
+    { SL .. " import <module>", "Import one module (add \"undo\" to revert)" },
+    { SL .. " profile <name>", "Switch to another profile" },
+    { SL .. " reset movers", "Reset all frame positions of this profile" },
+    { SL .. " reset window", "Reset size, position and scale of the options window" },
+    { SL .. " perf", "Performance Monitor" },
+    { SL .. " block", "List the frames under the mouse (finds click blockers)" },
+    { SL .. " keys", "Show what the Cooldown Manager keybind scan sees (support)" },
+    { SL .. " debug", "Toggle debug output" },
+    { "/rl", "Reload the UI" },
+    { "/cdm", "Blizzard's Cooldown Manager settings" },
+    { "/guialt", "Open the Alt Manager (also /alt)" },
+    { "/gbr", "Buff Reminder: raid | test | reset (also /guic)" },
+    { "/gcl", "Combat logging status, /gcl toggle starts / stops (also /glog)" },
     { "/guiinv", "Guild Tools: rank invite" },
 }
-
 local BTN_W = 156
 
 local function StepCard(parent, index, step, refresh)

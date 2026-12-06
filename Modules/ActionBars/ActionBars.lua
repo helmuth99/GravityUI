@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action Bars (module core)
+-- GravityUI - Action Bars (module core)
 --
 -- Own secure bar frames and own action buttons (ActionBarButtonTemplate +
 -- SecureActionButtonTemplate) for bars 1-10, Blizzard's pet / stance buttons

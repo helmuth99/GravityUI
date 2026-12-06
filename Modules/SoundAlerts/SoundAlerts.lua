@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Sound Alerts
+-- GravityUI - Sound Alerts
 -- Every LibSharedMedia sound in the sound list of Blizzard's Cooldown Manager
 -- alerts (submenu "GravityUI" of the alert's sound dropdown, with a play
 -- sample button per entry), played when Blizzard fires the alert.

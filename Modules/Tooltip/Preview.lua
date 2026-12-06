@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Tooltip: Edit Mode element + preview
+-- GravityUI - Tooltip: Edit Mode element + preview
 -- The element "Tooltip" is the corner the game tooltip is attached to (anchor
 -- mode "Edit Mode position"). In Edit Mode - or with the options' Preview
 -- switch - a sample tooltip drawn with the current settings sits in it, so

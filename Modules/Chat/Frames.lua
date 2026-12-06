@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat: windows
+-- GravityUI - Chat: windows
 --
 --   * chat box: an own flat background frame behind every window (strata
 --     BACKGROUND, child of the window so it shows / hides with it); Blizzard's

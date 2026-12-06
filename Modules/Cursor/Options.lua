@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Cursor & Crosshair (Cursor | Trail | Crosshair)
+-- GravityUI - Options: Cursor & Crosshair (Cursor | Trail | Crosshair)
 -- Every setter writes the value and re-applies the affected part live.
 -------------------------------------------------------------------------------
 local _, GUI = ...

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: boss frames
+-- GravityUI - Party & Raid: boss frames
 --
 -- boss1 .. boss5 as single oUF buttons in their own mover ("Boss Frames").
 -- Two displays:

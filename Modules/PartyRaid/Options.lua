@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid options
+-- GravityUI - Party & Raid options
 --
 -- Tabs: General (Preview & Blizzard | Look & Colors)
 --       Party (Frame | Sorting | Health & Power | Borders & Absorbs | Texts |

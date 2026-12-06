@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Group Trackers
+-- GravityUI - Migration: Group Trackers
 --
 --   v1         : profile.screenindicators.healerMana / battleRes / bloodlust
 --                (Indicators > "Mana/Lust/BR Tracker"). AceDB stores only
@@ -219,7 +219,7 @@ local function EUIPosition(eui, ctx, out, id, mover, size, src)
             end
         end
     end
-    ctx:Unmapped(R, id .. " position", "no saved position - v2 default position")
+    ctx:Unmapped(R, id .. " position", "no saved position - GravityUI default position")
 end
 
 local function EUIIcon(eui, ctx, out, src, dst, id, mover, label)
@@ -241,7 +241,7 @@ local function EUIIcon(eui, ctx, out, src, dst, id, mover, label)
         "grouptrackers." .. id .. ".enabled/visibility/size/border/timer")
     for _, k in ipairs({ "iconZoom", "shape", "displayMode", "borderUseClass", "durationOffsetX", "durationOffsetY",
                          "countOffsetX", "countOffsetY", "textSize" }) do
-        if src[k] ~= nil then ctx:Unmapped(R, label .. "." .. k, "kept at the v2 default") end
+        if src[k] ~= nil then ctx:Unmapped(R, label .. "." .. k, "kept at the GravityUI default") end
     end
     EUIPosition(eui, ctx, out, (id == "battleRes") and "EUI_BattleRes" or "EUI_Bloodlust", mover,
         dst.size or 36, src)
@@ -312,7 +312,7 @@ local function HealerMana(s, gt, out, ctx)
     ctx:Mapped(R, "healerMana.growDown/iconSize/frameWidth/frameSpacing/strata",
         "grouptrackers.healerMana.growth/icon.size/width/spacing/strata (spec icons like v1)")
     ctx:Mapped(R, "healerMana.fontSize/highManaColor", "grouptrackers.healerMana.mana.size (name 1 smaller)/mana.color")
-    ctx:Unmapped(R, "healerMana font", "v1 always used the client default font - v2 uses the module / theme font")
+    ctx:Unmapped(R, "healerMana font", "v1 always used the client default font - GravityUI uses the module / theme font")
 
     -- position: v1 centered a container (1 row in parties, maxHealers rows in
     -- raid-only setups) on its anchor; v2 pins the corner the rows grow from

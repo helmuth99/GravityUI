@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Professions
+-- GravityUI - UI Styling: Professions
 -- Two skins in one file:
 --
 --   professionsbook  ProfessionsBookFrame (Blizzard_ProfessionsBook): window

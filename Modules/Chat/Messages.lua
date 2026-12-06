@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat: messages
+-- GravityUI - Chat: messages
 --
 --   timestamps   Blizzard's showTimestamps CVar with a colored format: the
 --                stamp is added inside Blizzard's own (untainted) message

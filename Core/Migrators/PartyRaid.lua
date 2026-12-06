@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Party & Raid
+-- GravityUI - Migration: Party & Raid
 --
 -- v1 had no group frames: everything comes from the raid frame module of the
 -- external suite ("legacy_eui"). Its saved data is a flat table per profile
@@ -15,7 +15,7 @@
 --
 -- fromEUI writes a COMPLETE profile.partyraid section: a deep copy of the
 -- module defaults with every mapped value written over it, so a re-import
--- (/gui2 import partyraid) replaces the whole section consistently.
+-- (/gui import partyraid) replaces the whole section consistently.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local U = GUI.Utils
@@ -482,8 +482,8 @@ local function ConvertHealth(S, l, rep, kind)
         h.gradient = { low = Col(get("dynamicColor0"), DEF.dynamicColor0), mid = Col(get("dynamicColor50"), DEF.dynamicColor50),
                        high = Col(get("dynamicColor100"), DEF.dynamicColor100) }
         rep.Map("healthColorMode=customDynamic", "health.colorMode = gradient (3 stops)")
-        rep.Lossy("dynamicLow", "no gradient thresholds in v2")
-        rep.Lossy("dynamicHigh", "no gradient thresholds in v2")
+        rep.Lossy("dynamicLow", "no gradient thresholds in GravityUI")
+        rep.Lossy("dynamicHigh", "no gradient thresholds in GravityUI")
     elseif mode == "classReactive" then
         h.colorMode = "classGradient"
         rep.Map("healthColorMode=classReactive", "health.colorMode = classGradient")
@@ -494,10 +494,10 @@ local function ConvertHealth(S, l, rep, kind)
     end
     h.vertical = Bool(get("healthVerticalFill"), false)
     rep.Map("health colors / background / opacity / vertical fill", "health.*")
-    rep.Lossy("healthInvertFill", "no 'fill missing health' mode in v2")
-    rep.Lossy("textureBg", "no textured background in v2")
-    rep.Lossy("healthGradientEnabled", "no health fill gradient overlay in v2")
-    rep.Lossy("bgGradientEnabled", "no background gradient in v2")
+    rep.Lossy("healthInvertFill", "no 'fill missing health' mode in GravityUI")
+    rep.Lossy("textureBg", "no textured background in GravityUI")
+    rep.Lossy("healthGradientEnabled", "no health fill gradient overlay in GravityUI")
+    rep.Lossy("bgGradientEnabled", "no background gradient in GravityUI")
     if kind == "party" then
         local raidTex, partyTex = H.Statusbar(S.R("healthBarTexture")), H.Statusbar(S.P("healthBarTexture"))
         if partyTex ~= raidTex then h.texture = partyTex end
@@ -512,7 +512,7 @@ local function ConvertHealth(S, l, rep, kind)
     l.highlight.aggro.enabled = threat > 0
     if threat > 0 then l.highlight.aggro.size = Clamp(Round(threat), 1, 6, 2) end
     rep.Map("threatBorderSize / healPrediction", "highlight.aggro, absorbs.prediction")
-    rep.Lossy("threatCustomBorder", "threat recolors the own border - v2 draws its aggro border")
+    rep.Lossy("threatCustomBorder", "threat recolors the own border - GravityUI draws its aggro border")
 end
 
 local function ConvertAbsorbs(S, l, rep)
@@ -523,7 +523,7 @@ local function ConvertAbsorbs(S, l, rep)
         local tex, approx = AbsorbTex(style)
         t.enabled = style ~= "none"
         if tex then t.texture = tex end
-        if approx then rep.Note(key .. "=" .. tostring(style), "texture not in v2 - '" .. tex .. "' used", key) end
+        if approx then rep.Note(key .. "=" .. tostring(style), "texture not in GravityUI - '" .. tex .. "' used", key) end
     end
     local sh = ab.shield
     Tex("absorbStyle", sh)
@@ -533,7 +533,7 @@ local function ConvertAbsorbs(S, l, rep)
     local os = get("overshieldMode")
     if os == nil then sh.overshield = Bool(get("showOvershield"), true) else sh.overshield = os ~= "never" end
     if os == "fromleft" then rep.Note("overshieldMode=fromleft", "overshield glow at the bar end only", "overshieldMode") end
-    rep.Lossy("absorbEdgeMode", "absorbs always overlay the missing health in v2")
+    rep.Lossy("absorbEdgeMode", "absorbs always overlay the missing health in GravityUI")
     rep.Lossy("healAbsorbOverDispel", "no draw order option")
 
     -- thin absorb strips (left-growing / vertical variants have no equivalent)
@@ -559,7 +559,7 @@ local function ConvertAbsorbs(S, l, rep)
     Tex("healAbsorbStyle", ha)
     ha.color = Col(get("healAbsorbColor"), DEF.healAbsorbColor)
     ha.alpha = Clamp(Alpha100(get("healAbsorbOpacity"), 0.75), 0.05, 1, 0.75)
-    rep.Lossy("healAbsorbEdgeMode", "heal absorbs always overlay the current health in v2")
+    rep.Lossy("healAbsorbEdgeMode", "heal absorbs always overlay the current health in GravityUI")
 
     local ml = ab.maxHealthLoss
     Tex("maxHealthStyle", ml)
@@ -591,7 +591,7 @@ local function ConvertPower(S, l, rep)
     rep.Lossy("powerBorderMatchFrame", "power border keeps its own size")
     rep.Lossy("powerBorderMatchColor", "power border keeps its own color")
     rep.Lossy("powerBgPowerColored", "power background is always the darkened power color")
-    rep.Lossy("powerBgColor", "power background is the darkened power color in v2")
+    rep.Lossy("powerBgColor", "power background is the darkened power color in GravityUI")
     rep.Lossy("extendHealthBehindPower", "no option")
     rep.Lossy("powerUniformAnchors", "icons always anchor on the health bar")
     rep.Lossy("powerGradientEnabled", "no power gradient")
@@ -800,7 +800,7 @@ local function ConvertIcons(S, l, rep)
     role.enabled = style ~= "none" and rp ~= nil and not Bool(get("roleText"), false)
     if ROLE_STYLE[style] then role.style = ROLE_STYLE[style] end
     if style ~= "none" and not ROLE_EXACT[style] then
-        rep.Note("roleIconStyle=" .. tostring(style), "own artwork of the suite - closest v2 style '" .. role.style .. "'", "roleIconStyle")
+        rep.Note("roleIconStyle=" .. tostring(style), "own artwork of the suite - closest GravityUI style '" .. role.style .. "'", "roleIconStyle")
     end
     role.tank = Bool(get("showRoleForTank"), true)
     role.healer = Bool(get("showRoleForHealer"), true)
@@ -852,7 +852,7 @@ local function ConvertIcons(S, l, rep)
     local cb = ic.combat
     local cp = PlaceIcon(cb, get, "combatIndicator", get("combatIndicatorSize"), rep)
     cb.enabled = Bool(get("showCombatIndicator"), false) and cp ~= nil
-    if cb.enabled then rep.Lossy("combatIndicatorStyle", "one combat icon style in v2") end
+    if cb.enabled then rep.Lossy("combatIndicatorStyle", "one combat icon style in GravityUI") end
     -- ping marker
     if ic.ping then
         local pp = PlaceIcon(ic.ping, get, "pingMarker", get("pingMarkerSize"), rep)
@@ -877,7 +877,7 @@ local function ConvertDispel(S, l, rep)
     dc.icon.enabled = Bool(get("showDispelIcons"), false) and ip ~= nil
     dc.enabled = dc.overlay ~= "none" or dc.border > 0 or dc.icon.enabled
     rep.Map("dispelOverlay / Opacity / BorderSize / dispelShowAll / dispel icon", "dispel.*")
-    rep.Lossy("dispelCustomBorder", "dispel color on the own border - v2 draws a colored border")
+    rep.Lossy("dispelCustomBorder", "dispel color on the own border - GravityUI draws a colored border")
     rep.Lossy("dispelClockBorder", "no clock border")
 end
 
@@ -1307,7 +1307,7 @@ local function ConvertRaidLayout(S, l, ctx, rep)
                 local capDef = ({ [10] = 10, [15] = 15, [25] = 21, [30] = 26, [40] = 31 })[n]
                 local cap = tonumber(t.sizeCap or t.sizeMin)
                 if cap and cap ~= capDef then
-                    rep.Note("raidSizeOverrides[" .. n .. "] size boundary " .. cap, "fixed tier boundaries in v2")
+                    rep.Note("raidSizeOverrides[" .. n .. "] size boundary " .. cap, "fixed tier boundaries in GravityUI")
                 end
             end
         end
@@ -1402,7 +1402,7 @@ local function ConvertPortrait(S, l, rep)
     p.border.color = Col(R("partyPortraitBorderColor"), BLACK)
     local shape = R("partyPortraitShape")
     if shape ~= "portrait" and shape ~= "square" and shape ~= "none" then
-        rep.Note("partyPortraitShape=" .. tostring(shape), "portraits are square in v2")
+        rep.Note("partyPortraitShape=" .. tostring(shape), "portraits are square in GravityUI")
     end
     if shape == "none" then p.border.size = 0 end
     rep.Map("partyPortraitStyle / Mode / Side / Border", ("portrait.mode=%s style=%s side=%s"):format(p.mode, p.style, p.side))
@@ -1435,7 +1435,7 @@ local function PlaceContainer(ctx, eui, out, id, mover, w, h, saved, srcCorner, 
     end
     L:Add(id, w, h, pos, mover)
     if not pos and not L:Anchor(id) then
-        ctx:Unmapped(KEY, label .. " position", "never moved in the source - v2 default position")
+        ctx:Unmapped(KEY, label .. " position", "never moved in the source - GravityUI default position")
         return nil
     end
     local mp, how = L:ToMover(id, { point = srcCorner, noAttach = true })
@@ -1459,7 +1459,7 @@ local function ConvertPositions(S, eui, out, ctx, raidInfo, partyInfo)
     local rl = pr.raid
     local ourCorner = OurCorner(rl.unitGrowth, rl.groupGrowth)
     if srcCorner ~= ourCorner then
-        ctx:Unmapped(KEY, "raid growth corner " .. srcCorner, "v2 grows from " .. ourCorner .. " for this growth pair")
+        ctx:Unmapped(KEY, "raid growth corner " .. srcCorner, "GravityUI grows from " .. ourCorner .. " for this growth pair")
     end
     PlaceContainer(ctx, eui, out, "RF_RaidFrames", "PR_raid", W, Hh, S.src.unlockPos, srcCorner, ourCorner, "raid")
 
@@ -1651,14 +1651,14 @@ local function ConvertExtra(S, pr, out, ctx)
     local wa = Num(xf.wrapAfter, 0)
     E.wrapAfter = (wa > 0) and Clamp(Round(wa), 0, 20, 5) or (free and 0 or 5)
     if xf.autoResizeIndicators == false then
-        ctx:Mapped(KEY, "extraFrames.autoResizeIndicators=false", "icon sizes are fixed in v2 anyway")
+        ctx:Mapped(KEY, "extraFrames.autoResizeIndicators=false", "icon sizes are fixed in GravityUI anyway")
     end
     ctx:Mapped(KEY, "extraFrames (showTanks / players / size / growth)",
         ("extra (enabled=%s, %d players, growth %s / %s)"):format(tostring(E.enabled), #players, E.growth, E.wrapGrowth))
     if free then
         FreeMover(ctx, out, "PR_extra", xf, "extra frames")
     elseif E.enabled then
-        ctx:Unmapped(KEY, "extraFrames.position=" .. tostring(xf.position), "extra frames have their own mover in v2 (default position)")
+        ctx:Unmapped(KEY, "extraFrames.position=" .. tostring(xf.position), "extra frames have their own mover in GravityUI (default position)")
     end
 end
 
@@ -2044,7 +2044,7 @@ local function ConvertGeneral(S, _, g, ctx)
     g.texture = H.Statusbar(R("healthBarTexture"))
     local raw = R("healthBarTexture")
     ctx:Mapped(KEY, "healthBarTexture=" .. tostring(raw),
-        "general.texture = '" .. g.texture .. "'" .. ((g.texture == "") and " (theme statusbar; not a v2 texture)" or ""))
+        "general.texture = '" .. g.texture .. "'" .. ((g.texture == "") and " (theme statusbar; not a GravityUI texture)" or ""))
     g.smooth = Bool(R("smoothBars"), true)
     -- health colors were converted explicitly per group: keep them (no live
     -- Unit Frame colors) and mark the profile as already on health model 2
@@ -2074,7 +2074,7 @@ local function ReportExtras(S, ctx)
         ctx:Unmapped(KEY, "useBlizzardStyle / useClassicStyle", "stock Blizzard frame look has no equivalent")
     end
     if type(src.specUnlockOverrides) == "table" then
-        ctx:Unmapped(KEY, "per-spec layout positions", "one position per profile in v2 (the live one is used)")
+        ctx:Unmapped(KEY, "per-spec layout positions", "one position per profile in GravityUI (the live one is used)")
     end
 end
 

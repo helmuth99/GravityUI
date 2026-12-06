@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cursor & Crosshair: everything on the cursor
+-- GravityUI - Cursor & Crosshair: everything on the cursor
 --   ring + reticle, GCD swipe over the ring, cast / channel progress ring,
 --   taunt and dispel cooldown numbers next to the cursor.
 -- One root frame follows the cursor (C.Track); every element is anchored to

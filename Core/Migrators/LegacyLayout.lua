@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: layout resolver for the external UI suite
+-- GravityUI - Migration: layout resolver for the external UI suite
 -- ("legacy_eui")
 --
 -- Their elements are placed either by a saved position ({point, relPoint,

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - AFK Screen options
+-- GravityUI - AFK Screen options
 -- Tabs: General | Appearance | Text & Time | Notifications (Settings | Events)
 -- Getters resolve the profile tables lazily (profile switches / section
 -- resets keep working); every setter applies live while the screen (or its

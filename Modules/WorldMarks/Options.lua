@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks options
+-- GravityUI - World Marks options
 -- Tabs: Bar (General | Layout | Style) | Pull & Break (Pull | Break) |
 --       Tools (Panel | Setup Manager) | Raid & Dungeon Marks | Visibility
 -- The same section builders feed the Edit Mode panels of the bar, the break

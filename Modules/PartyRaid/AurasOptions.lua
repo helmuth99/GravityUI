@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: aura options
+-- GravityUI - Party & Raid: aura options
 --
 -- Hands its tab to Options.lua through PR.optionTabs.auras (this file loads
 -- right before it) and adds an "Auras" tab to the Edit Mode panels of the

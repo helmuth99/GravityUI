@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quality of Life (core)
+-- GravityUI - Quality of Life (core)
 -- Small automation and interface helpers. Every feature is switched on its
 -- own and applies live (no reload). Options: General + Autohide tabs
 -- (Modules/QualityOfLife/Options.lua).

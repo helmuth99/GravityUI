@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mail (core)
+-- GravityUI - Mail (core)
 -- Port of v1 "Features > Mail":
 --   * Open All: collects gold and items of every mail (OpenAll.lua)
 --   * Address Book on the Send Mail tab: alts, friends, guild, contacts,

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quality of Life: cinematics, delete confirmation, release
+-- GravityUI - Quality of Life: cinematics, delete confirmation, release
 -- protection, resurrection.
 -------------------------------------------------------------------------------
 local _, GUI = ...

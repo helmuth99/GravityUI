@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Trainer (Blizzard_TrainerUI)
+-- GravityUI - UI Styling: Trainer (Blizzard_TrainerUI)
 -- ClassTrainerFrame: window box, title, close, status bar (skill rank),
 -- filter dropdown, train button, insets, the skill list (flat rows,
 -- cropped icons, hover / selection kept readable) and category rows.

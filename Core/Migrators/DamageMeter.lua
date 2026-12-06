@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Damage Meter
+-- GravityUI - Migration: Damage Meter
 --
 -- v1 had no damage meter: everything comes from the external suite
 -- ("legacy_eui"). Its meter settings live in
@@ -185,7 +185,7 @@ local function ConvertGeneral(d, out, ctx)
     out.toggleSpellHistory = d.toggleIncludeSpellHistory == true
     out.hideBlizzard = true
     ctx:Mapped(MOD, "refreshRate / numberFormat / forceEnglishUnits / hideResetButton / showPinnedSelf / showPlayerMarker / keybind scope", "damagemeter")
-    if d.nameFormat ~= nil then ctx:Unmapped(MOD, "nameFormat=" .. tostring(d.nameFormat), "own name formats in v2 (short / full / trim)") end
+    if d.nameFormat ~= nil then ctx:Unmapped(MOD, "nameFormat=" .. tostring(d.nameFormat), "own name formats in GravityUI (short / full / trim)") end
     if d.resetDataKey or d.toggleWindowsKey then
         ctx:Unmapped(MOD, "resetDataKey / toggleWindowsKey", "set the keys under Key Bindings > AddOns > GravityUI - Damage Meter")
     end
@@ -201,7 +201,7 @@ local function ConvertGeneral(d, out, ctx)
     for _, k in ipairs({ "visHideInstances", "visOnlyDungeons", "visHideDungeons", "visHideHousing", "visOnlyHousing", "visOnlyMounted",
                          "visHideDragonriding", "visOnlySkyriding", "visHideNoTarget", "visHideWithTarget", "visHideNoEnemy",
                          "visHideWithEnemy", "visOnlyResting", "visOnlyVehicle", "visHideVehicle", "visOnlyPartyMode", "visHidePartyMode" }) do
-        if d[k] then ctx:Unmapped(MOD, k, "visibility condition not in v2") end
+        if d[k] then ctx:Unmapped(MOD, k, "visibility condition not in GravityUI") end
     end
     if type(d.visibility) == "string" and not VISIBILITY[d.visibility] then
         ctx:Unmapped(MOD, "visibility=" .. d.visibility, "shown always")
@@ -229,9 +229,9 @@ local function ConvertLook(d, out, ctx)
     bd.gradientDir = d.windowBorderGradientDir == "VERTICAL" and "VERTICAL" or "HORIZONTAL"
     out.border = bd
     if bd.size > 0 and d.windowBorderTexture and d.windowBorderTexture ~= "solid" then
-        ctx:Unmapped(MOD, "windowBorderTexture=" .. tostring(d.windowBorderTexture), "plain pixel border in v2")
+        ctx:Unmapped(MOD, "windowBorderTexture=" .. tostring(d.windowBorderTexture), "plain pixel border in GravityUI")
     end
-    if H.Num(d.windowCornerRadius, 0) > 0 then ctx:Unmapped(MOD, "windowCornerRadius", "square windows in v2") end
+    if H.Num(d.windowCornerRadius, 0) > 0 then ctx:Unmapped(MOD, "windowCornerRadius", "square windows in GravityUI") end
 
     local tc = {
         size = U.Round(Clamp(d.hdrFontSize, 7, 24, 11)), font = "", outline = "global",
@@ -285,11 +285,11 @@ local function ConvertBars(d, out, ctx)
         },
     }
     out.bars = b
-    if not ICON_STYLE[d.iconStyle] then ctx:Unmapped(MOD, "iconStyle=" .. tostring(d.iconStyle), "class icons in v2") end
+    if not ICON_STYLE[d.iconStyle] then ctx:Unmapped(MOD, "iconStyle=" .. tostring(d.iconStyle), "class icons in GravityUI") end
     if d.borderTexture and d.borderTexture ~= "solid" and b.border.size > 0 then
-        ctx:Unmapped(MOD, "borderTexture=" .. tostring(d.borderTexture), "plain pixel border in v2")
+        ctx:Unmapped(MOD, "borderTexture=" .. tostring(d.borderTexture), "plain pixel border in GravityUI")
     end
-    if H.Num(d.barCornerRadius, 0) > 0 then ctx:Unmapped(MOD, "barCornerRadius", "square bars in v2") end
+    if H.Num(d.barCornerRadius, 0) > 0 then ctx:Unmapped(MOD, "barCornerRadius", "square bars in GravityUI") end
 
     local base = H.Num(d.fontSize, 11)
     out.text = {

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts: options
+-- GravityUI - Combat Alerts: options
 -- One tab per registered alert type (Pet | Combat Status | Deaths | Raid
 -- Warnings | Gateway). The alert
 -- files build their own sections (A:Sections(L, O, edit)) with the helpers

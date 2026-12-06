@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Minimap options
+-- GravityUI - Minimap options
 -- Section builders (B.*) are used by BOTH the options window and the Edit
 -- Mode panel (tabs of the "Minimap" and "Icon Catcher" movers), so both
 -- always edit the same values. Every getter resolves the DB lazily, so cached

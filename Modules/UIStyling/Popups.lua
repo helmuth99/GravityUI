@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: popups
+-- GravityUI - UI Styling: popups
 -- Blizzard's static popups (StaticPopup1-4: group invites, duels,
 -- resurrection, confirmations, ...): flat dialog box, flat buttons, flat
 -- edit box / dropdown / money input, theme font, optional fade-in and a

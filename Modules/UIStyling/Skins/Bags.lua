@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Bags skin
+-- GravityUI - UI Styling: Bags skin
 -- Blizzard bags only (no own bag module): ContainerFrame1..N (separate
 -- bags) and ContainerFrameCombinedBags (one bag), item slots with cropped
 -- icons and quality border, money frame, search box, sort button.

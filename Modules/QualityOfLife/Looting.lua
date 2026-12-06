@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quality of Life: looting, containers, merchants, auction
+-- GravityUI - Quality of Life: looting, containers, merchants, auction
 -- house, trainers, collections, item transforms, bonus roll confirmation.
 -------------------------------------------------------------------------------
 local _, GUI = ...

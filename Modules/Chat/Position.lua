@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat: position + size of the main chat window
+-- GravityUI - Chat: position + size of the main chat window
 --
 -- ChatFrame1 is a Blizzard Edit Mode system: by default Blizzard's Edit Mode
 -- places and sizes it (docked windows follow it). "Move with GravityUI Edit

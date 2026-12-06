@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: group headers, layout, sorting, visibility
+-- GravityUI - Party & Raid: group headers, layout, sorting, visibility
 --
 -- Party: one oUF group header (party1-4, optionally the player; raid1-5 in
 -- arenas / small raids) plus a separate player button for "player first /

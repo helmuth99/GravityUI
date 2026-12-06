@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Group Trackers: Battle Res + Bloodlust icons
+-- GravityUI - Group Trackers: Battle Res + Bloodlust icons
 --
 -- Battle Res  shared combat resurrection pool (C_Spell.GetSpellCharges of
 --             Rebirth, the canonical pool spell) during a key / encounter.

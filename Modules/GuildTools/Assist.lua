@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Guild Tools: raid assistants
+-- GravityUI - Guild Tools: raid assistants
 --
 -- Promotes the players of the "Assistants" list (and optionally every guild
 -- member up to a chosen rank) to raid assistant when they join your raid.
@@ -89,7 +89,7 @@ function GT:PromoteScan(manual)
             if db.promoteRanks then
                 self:Print("Loading the guild roster - try again in a moment.")
             else
-                self:Print("No assistants set - add names under /gui2 > Guild Tools > Assist.")
+                self:Print("No assistants set - add names under " .. GUI.slash .. " > Guild Tools > Assist.")
             end
         end
         return

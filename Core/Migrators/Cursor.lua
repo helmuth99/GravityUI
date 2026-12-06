@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Cursor & Crosshair
+-- GravityUI - Migration: Cursor & Crosshair
 --
 --   v1         : screenindicators.cursor (ring, reticle, GCD swipe, taunt /
 --                dispel cooldown texts) and screenindicators.crosshair
@@ -126,8 +126,8 @@ local function EUICast(p, cur, ctx)
     if col then cast.color = col end
     cast.alpha = H.Clamp(H.Alpha(cc.alpha or 80), 0.1, 1)
     ctx:Mapped(MOD, "cursor.castCircle", "cursor.cast")
-    if cc.sparkEnabled then ctx:Unmapped(MOD, "cursor.castCircle.sparkEnabled", "no orbiting spark in v2") end
-    if cc.attached == false then ctx:Unmapped(MOD, "cursor.castCircle.attached", "v2's cast ring always sits on the cursor") end
+    if cc.sparkEnabled then ctx:Unmapped(MOD, "cursor.castCircle.sparkEnabled", "no orbiting spark in GravityUI") end
+    if cc.attached == false then ctx:Unmapped(MOD, "cursor.castCircle.attached", "GravityUI's cast ring always sits on the cursor") end
 end
 
 local function EUITrail(p, cur, ctx)
@@ -206,7 +206,7 @@ local function FromEUI(eui, out, ctx)
         cur.show = combat and "combat" or "always"
     end
     if vis ~= "always" and vis ~= "never" and vis ~= "in_combat" and vis ~= "mouseover" then
-        ctx:Unmapped(MOD, "cursor.visibility = " .. tostring(vis), "v2 offers always / combat / instances")
+        ctx:Unmapped(MOD, "cursor.visibility = " .. tostring(vis), "GravityUI offers always / combat / instances")
     end
     if p.onlyWhenHidden then cur.mouselook = "only" end
     if p.visHideMounted then cur.hideMounted = true end
@@ -224,7 +224,7 @@ local function FromEUI(eui, out, ctx)
     if p.reticle then ring.reticleSize = math.max(4, U.Round(ring.size * 0.2)) end
     ctx:Mapped(MOD, "cursor (ring, visibility, color, size, reticle)", "cursor.ring / cursor.show")
     for _, k in ipairs({ "visHideHousing", "visHideNoTarget", "visHideNoEnemy" }) do
-        if p[k] then ctx:Unmapped(MOD, "cursor." .. k, "no such visibility rule in v2") end
+        if p[k] then ctx:Unmapped(MOD, "cursor." .. k, "no such visibility rule in GravityUI") end
     end
 
     -- GCD ring -> GCD swipe over the cursor ring
@@ -237,7 +237,7 @@ local function FromEUI(eui, out, ctx)
         if gc then gcd.color = gc end
         gcd.alpha = H.Clamp(H.Alpha(g.alpha or 80), 0.1, 1)
         ctx:Mapped(MOD, "cursor.gcd", "cursor.gcd")
-        ctx:Unmapped(MOD, "cursor.gcd.radius/ringTex", "v2 draws the GCD swipe in the cursor ring's shape and size")
+        ctx:Unmapped(MOD, "cursor.gcd.radius/ringTex", "GravityUI draws the GCD swipe in the cursor ring's shape and size")
     end
 
     EUICast(p, cur, ctx)

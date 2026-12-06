@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Events
+-- GravityUI - Events
 -- One shared event frame + internal message bus (callbacks).
 --
 --   GUI:RegisterEvent("PLAYER_ENTERING_WORLD", owner, handler)
@@ -52,7 +52,7 @@ end
 local eventFrame = CreateFrame("Frame")
 local eventHandlers = {}   -- [event] = { [owner] = handler }
 
--- swapped by GUI.Perf (/gui2 perf): no per-call check while profiling is off
+-- swapped by GUI.Perf (/gui perf): no per-call check while profiling is off
 local EventDispatch = Dispatch
 local function UnitDispatch(owner, h, ev, ...)
     xpcall(h, geterrorhandler(), owner, ev, ...)
@@ -64,7 +64,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     if list then EventDispatch(list, event, ...) end
 end)
 
--- where a non-module owner first registered (file:line), for /gui2 perf
+-- where a non-module owner first registered (file:line), for /gui perf
 -- labels; captured once per owner, registration is rare (load time)
 local regSite = setmetatable({}, { __mode = "k" })
 local function NoteSite(owner)
@@ -181,7 +181,7 @@ function GUI:NotifySettingsChanged()
 end
 
 -------------------------------------------------------------------------------
--- Profiling engine (window: Core/Profiler.lua, /gui2 perf)
+-- Profiling engine (window: Core/Profiler.lua, /gui perf)
 -- Time per event + owner in the shared dispatchers, plus registered hot
 -- functions (e.g. the nameplate callbacks). Starting swaps the dispatch
 -- functions / wraps the hooks; stopping restores the originals, so there is
@@ -461,6 +461,6 @@ function Perf:Toggle()
         self:Report(15)
     else
         self:Start()
-        GUI:Print("Profiling started. Run |cFF30D1FF/gui2 perf stop|r to stop and see the top 15.")
+        GUI:Print("Profiling started. Run |cFF30D1FF" .. GUI.slash .. " perf stop|r to stop and see the top 15.")
     end
 end

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: text tags (pr:*)
+-- GravityUI - Party & Raid: text tags (pr:*)
 -- Each tag returns ONE (possibly secret) value. oUF joins tags through
 -- SetFormattedText, so secret values are never compared, sliced or
 -- concatenated in Lua. Status checks (connected / dead) are never secret.

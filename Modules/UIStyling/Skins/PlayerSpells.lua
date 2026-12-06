@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Talents & Spellbook (Blizzard_PlayerSpells)
+-- GravityUI - UI Styling: Talents & Spellbook (Blizzard_PlayerSpells)
 -- PlayerSpellsFrame: window box, title, close + maximize/minimize buttons,
 -- bottom tabs (TabSystem); spellbook (book art faded, category tabs,
 -- search, page text, spell names / headers readable on the dark

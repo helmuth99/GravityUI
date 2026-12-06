@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Ready Check + Mythic+ Keystone window
+-- GravityUI - UI Styling: Ready Check + Mythic+ Keystone window
 --
 -- Ready Check (ReadyCheckFrame / ReadyCheckListenerFrame)
 --   * Blizzard art faded, flat window box, theme fonts, flat Yes / No buttons

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Frame Mover: supported windows
+-- GravityUI - Frame Mover: supported windows
 --
 -- One entry per Blizzard window:
 --   name    global frame name (checked against the live 12.x interface source)

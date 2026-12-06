@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: World Map (Blizzard_WorldMap)
+-- GravityUI - UI Styling: World Map (Blizzard_WorldMap)
 -- Only the window around the map: frame box (border, accent line, title
 -- strip), title, close button, kit maximize / minimize glyphs, the nav bar
 -- art, and the quest log side panel (QuestMapFrame: side tabs, quest list,

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Frame Mover (General | Windows)
+-- GravityUI - Options: Frame Mover (General | Windows)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets

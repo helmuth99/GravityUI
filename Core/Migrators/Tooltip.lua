@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Tooltip
+-- GravityUI - Migration: Tooltip
 --
 --   v1 profile  uiimprovements.tooltip -> modules.Tooltip + profile.tooltip
 --               (every option of v1's Styling > Tooltip tab; v1 stored no
@@ -254,7 +254,7 @@ local function FromEUI(eui, prof, ctx)
         ctx:Mapped(MOD, "legacy_eui tooltipHideHealthStrip", "hideHealthBar")
     end
     if EUI_KEY[root.itemStackModifier] and EUI_KEY[root.itemStackModifier] ~= "NONE" then
-        ctx:Unmapped(MOD, "legacy_eui itemStackModifier", "the max stack line has no own key in v2")
+        ctx:Unmapped(MOD, "legacy_eui itemStackModifier", "the max stack line has no own key in GravityUI")
     end
 
     if root.customTooltips == false then
@@ -277,10 +277,10 @@ local function FromEUI(eui, prof, ctx)
     ctx:Mapped(MOD, "legacy_eui tooltipBgOpacity / tooltipBgColor / tooltipBorderSize / tooltipFontScale",
         "bgAlpha / bgColor / borderSize / fonts")
     if root.tooltipBorderTexture and root.tooltipBorderTexture ~= "solid" then
-        ctx:Unmapped(MOD, "legacy_eui tooltipBorderTexture", "textured borders: v2 draws a flat pixel border")
+        ctx:Unmapped(MOD, "legacy_eui tooltipBorderTexture", "textured borders: GravityUI draws a flat pixel border")
     end
     if root.tooltipRoundedCorners ~= nil then
-        ctx:Unmapped(MOD, "legacy_eui tooltipRoundedCorners", "v2 tooltips have square corners")
+        ctx:Unmapped(MOD, "legacy_eui tooltipRoundedCorners", "GravityUI tooltips have square corners")
     end
 
     -- anchor
@@ -334,7 +334,7 @@ local function FromEUI(eui, prof, ctx)
         "showTitles / showItemLevel / showMythicScore / showMount / showGuildRank / showTarget / showColoredLevel / showSpecAndClass / showFaction / guildmateHighlight / compactLevel / showAFK")
 
     if root.tooltipShowBuffs then
-        ctx:Unmapped(MOD, "legacy_eui tooltipShowBuffs", "no aura icons on v2 tooltips (other players' auras are often hidden from addons)")
+        ctx:Unmapped(MOD, "legacy_eui tooltipShowBuffs", "no aura icons on GravityUI tooltips (other players' auras are often hidden from addons)")
     end
     if root.bagTooltipCounts then
         ctx:Unmapped(MOD, "legacy_eui bagTooltipCounts", "item counts need a bag module")

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Item text skin
+-- GravityUI - UI Styling: Item text skin
 -- ItemTextFrame (books, letters, plaques): window, page background
 -- (parchment / stone / ... materials), page text color, page arrows,
 -- scroll bar and the translation progress bar.

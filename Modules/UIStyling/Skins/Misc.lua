@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: smaller windows and popups
+-- GravityUI - UI Styling: smaller windows and popups
 --
 --   playerchoice  PlayerChoiceFrame (Blizzard_PlayerChoice): border, header
 --                 and title art faded, flat edge / accent, title font, close

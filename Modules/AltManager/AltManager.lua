@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Alt Manager (core)
+-- GravityUI - Alt Manager (core)
 -- Account-wide dashboard of every character: item level, Mythic+ rating,
 -- keystone and season bests, Great Vault, raid lockouts, Prey hunts, delves,
 -- gold and currencies.

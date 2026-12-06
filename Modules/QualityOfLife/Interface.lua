@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quality of Life: interface helpers
+-- GravityUI - Quality of Life: interface helpers
 --   preyBar     progress bar of the active Prey hunt (Midnight)
 --   mapCoords   player / cursor coordinates on the world map
 --   durability  low durability warning (movable Edit Mode element)

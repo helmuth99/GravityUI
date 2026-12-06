@@ -1,9 +1,9 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Welcome / first-start import window
+-- GravityUI - Welcome / first-start import window
 --
 -- Shown once (see Core/Migration.lua). Users of the previous GravityUI
 -- version get the import offer; everyone else a short welcome.
--- /gui2 migrate re-opens it (testing).
+-- /gui migrate re-opens it (testing).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets
@@ -194,7 +194,7 @@ local function BuildSummary(result)
     if pages.summary then pages.summary:Hide() end
     local p = NewPage()
     pages.summary = p
-    p:Hero("Import complete", "Your settings were converted into GravityUI v2.")
+    p:Hero("Import complete", "Your settings were converted into GravityUI.")
 
     local lines = {}
     local names = {}
@@ -273,7 +273,7 @@ end
 
 local function BuildWelcome(hasV1)
     local p = NewPage()
-    p:Hero("Welcome to GravityUI v2", "What's new - the complete interface, rebuilt.")
+    p:Hero("Welcome to GravityUI", "What's new - the complete interface, rebuilt.")
     FeatureGrid(p)
     if hasV1 then
         ImportCard(p)
@@ -312,7 +312,7 @@ local function Build()
     word:SetSize(162, 21)
     word:SetPoint("LEFT", logo, "RIGHT", 8, 0)
     local ver = W:Text(win.titleBar, 10, "textDim")
-    ver:SetText("v2")
+    ver:SetText(GUI.version)
     ver:SetPoint("LEFT", word, "RIGHT", 8, -5)
 end
 

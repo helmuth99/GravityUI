@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Tooltip: IDs and item info
+-- GravityUI - Tooltip: IDs and item info
 --   spell / aura / macro (the spell #showtooltip resolves to), item, NPC
 --   (from the GUID), icon, texture, other (currency, mount, quest,
 --   achievement, toy) + max stack size and item quality border.

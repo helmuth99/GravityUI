@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Alt Manager: season data
+-- GravityUI - Alt Manager: season data
 --
 -- Derived at runtime wherever the client offers it:
 --   * Mythic+ pool      C_ChallengeMode.GetMapTable() (last pool kept in the DB

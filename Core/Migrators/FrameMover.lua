@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Frame Mover
+-- GravityUI - Migration: Frame Mover
 --
 --   v1: frameMover = { enabled, rememberPositions, positions = {
 --           [frameName] = { point, relativePoint, xOfs, yOfs } } }

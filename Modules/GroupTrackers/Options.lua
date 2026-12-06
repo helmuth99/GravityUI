@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Group Trackers options
+-- GravityUI - Group Trackers options
 -- Page tabs: General | Healer Mana (General | Layout | Texts | Bar) |
 --            Battle Res (General | Texts) | Bloodlust (General | Texts)
 -- The same section builders feed the Edit Mode panels of the three elements

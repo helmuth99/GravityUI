@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quest Tracker: extras
+-- GravityUI - Quest Tracker: extras
 --   * Sounds        a sound when a quest objective is finished and when a
 --                   quest is ready to turn in (quest log snapshots, no hooks)
 --   * Wowhead link  extra entry in the tracker's quest right-click menu

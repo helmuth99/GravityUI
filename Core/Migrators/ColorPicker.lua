@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Color Picker (account-wide)
+-- GravityUI - Migration: Color Picker (account-wide)
 --
 --   v1 profile.colorPicker = { enabled, hookAllAddons, savedColors, recentColors }
 --   -> global.colorpicker   = { enabled, global, saved, recent }
@@ -79,7 +79,7 @@ local function ApplyColorPicker(v1, g, ctx)
     out.saved, out.recent = saved, recent
     ctx:Mapped("colorpicker", "colorPicker.savedColors", ("global.colorpicker.saved (%d colors)"):format(nS))
     ctx:Mapped("colorpicker", "colorPicker.recentColors", ("global.colorpicker.recent (%d colors)"):format(nR))
-    ctx:Unmapped("colorpicker", "colorPicker.useSquarePicker", "v2 always uses the square field")
+    ctx:Unmapped("colorpicker", "colorPicker.useSquarePicker", "GravityUI always uses the square field")
 end
 
 GUI:RegisterMigrator("colorpicker", {

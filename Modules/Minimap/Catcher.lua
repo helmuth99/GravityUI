@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Minimap: Icon Catcher (detection + capture)
+-- GravityUI - Minimap: Icon Catcher (detection + capture)
 --
 -- Sources (all merged, deduplicated per frame):
 --   1. LibDBIcon-1.0: lib.objects + the "LibDBIcon_IconCreated" callback. The

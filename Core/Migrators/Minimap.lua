@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Minimap + Icon Catcher
+-- GravityUI - Migration: Minimap + Icon Catcher
 --
 -- Ownership: v1 had its own minimap (on by default). Whenever a v1 profile
 -- exists and its minimap was on, v1 owns the whole module and the external
@@ -111,7 +111,7 @@ local function V1Catcher(c, mm, out, ctx, prof)
     cc.showBackground = c.showIconBackground ~= false
     cc.icon = "logo"
     if c.catcherIcon and c.catcherIcon ~= "GravityUI" then
-        ctx:Unmapped(MOD, "catcher.catcherIcon", "v1 icon textures are not part of v2 - GravityUI logo used")
+        ctx:Unmapped(MOD, "catcher.catcherIcon", "v1 icon textures are not part of GravityUI - GravityUI logo used")
     end
     cc.fade = c.fadeOutEnabled and true or false
     cc.fadeDelay = U.Clamp(Round(H.Num(c.fadeOutTime, 10)), 1, 60)
@@ -152,7 +152,7 @@ local function V1Catcher(c, mm, out, ctx, prof)
         ctx:SetMover(prof, CATCHER_MOVER, ctx:Pos("v1", "CENTER", "mover:" .. MAP_MOVER, "CENTER", x, y))
         ctx:Mapped(MOD, "catcher.minimapPos (icon angle)", "movers." .. CATCHER_MOVER .. " (on mover:Minimap)")
     end
-    if c.locked ~= nil then ctx:Unmapped(MOD, "catcher.locked", "positions are locked outside Edit Mode in v2") end
+    if c.locked ~= nil then ctx:Unmapped(MOD, "catcher.locked", "positions are locked outside Edit Mode in GravityUI") end
 end
 
 local function FromV1(v1, prof, ctx)
@@ -259,7 +259,7 @@ local function FromV1(v1, prof, ctx)
     for _, k in ipairs({ "showMRT", "mrtConfig", "showPing", "showAccuracy", "fadeElements", "hideAddonButtons" }) do
         if raw[k] ~= nil then ctx:Unmapped(MOD, k, "no longer used in v1 / no equivalent") end
     end
-    if raw.lock ~= nil then ctx:Unmapped(MOD, "lock", "positions are locked outside Edit Mode in v2") end
+    if raw.lock ~= nil then ctx:Unmapped(MOD, "lock", "positions are locked outside Edit Mode in GravityUI") end
 end
 
 -------------------------------------------------------------------------------

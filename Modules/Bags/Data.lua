@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags: item data
+-- GravityUI - Bags: item data
 -- One record per (bag, slot), refilled on every scan (tables are reused, no
 -- garbage per update). Static item facts (class, equip slot, bind type,
 -- stack size, sell price) are memoized per link; item level per link too.

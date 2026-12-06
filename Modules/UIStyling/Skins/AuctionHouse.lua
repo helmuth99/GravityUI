@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Auction House (Blizzard_AuctionHouseUI)
+-- GravityUI - UI Styling: Auction House (Blizzard_AuctionHouseUI)
 -- Window box, title, close, Buy / Sell / Auctions tabs, money display,
 -- search bar, category list (flat rows), every result / sell / auction list
 -- (flat panel, column headers, scroll bars, item icons in the rows cropped

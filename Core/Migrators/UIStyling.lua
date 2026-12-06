@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: UI Styling
+-- GravityUI - Migration: UI Styling
 --
 --   v1         : styling.* (v1 UI Styling: Game Menu, Static Popups, Ready
 --                Check, Keystone, Loot, Loot Rolls, Loot History, Chat
@@ -218,7 +218,7 @@ local V1_WINDOWS = {
         if pos then
             ctx:SetMover(out, "LootRolls", pos)
             w.ownPosition = true
-            ctx:Mapped(R, "styling.lootRoll.position", "movers.LootRolls + lootroll.ownPosition (approximate: v2 anchors the stack edge)")
+            ctx:Mapped(R, "styling.lootRoll.position", "movers.LootRolls + lootroll.ownPosition (approximate: GravityUI anchors the stack edge)")
         end
         ctx:Mapped(R, "styling.lootRoll.*", "uistyling.windows.lootroll")
         ctx:Unmapped(R, "lootRoll.height / maxFrames", "Blizzard's roll frames keep their height and count")
@@ -267,7 +267,7 @@ local V1_WINDOWS = {
             if mp then ctx:SetMover(out, d[4], mp) end
         end
         ctx:Mapped(R, "styling.powerBar / widgetPowerBar / widgetBelowMinimap / widgetTopCenter",
-            "uistyling.windows.powerbar + movers (approximate: v2 anchors the container top)")
+            "uistyling.windows.powerbar + movers (approximate: GravityUI anchors the container top)")
     end,
     -- alerts & toasts
     function(_, styling, us, ctx, out)
@@ -387,7 +387,7 @@ local function FromV1(v1, out, ctx)
     us.bubblesMigrated = true
     ctx:Mapped(R, "styling.chatBubbles.enabled/fontSize/fontOutline", "uistyling.bubbles (v1 used the theme font)")
     if bs.fontOutline == "MONOCHROME" then
-        ctx:Unmapped(R, "chatBubbles.fontOutline = MONOCHROME", "no monochrome outline in v2 (none)")
+        ctx:Unmapped(R, "chatBubbles.fontOutline = MONOCHROME", "no monochrome outline in GravityUI (none)")
     end
 
     -- static popups
@@ -476,7 +476,7 @@ local function FromEUI(eui, out, ctx)
         else
             us.border.size = 1
             if btex == "glow" or btex == "shadow" then us.shadow = true end
-            ctx:Unmapped(R, "blizzWinBorderTexture = " .. tostring(btex), "v2 draws a pixel border (+ shadow)")
+            ctx:Unmapped(R, "blizzWinBorderTexture = " .. tostring(btex), "GravityUI draws a pixel border (+ shadow)")
         end
     end
     local bgc = EUIColor(root.blizzWindowModernDefault) or { 0.067, 0.067, 0.067, 0.97 }
@@ -484,7 +484,7 @@ local function FromEUI(eui, out, ctx)
         us.background = { style = "custom", color = { bgc[1], bgc[2], bgc[3] }, alpha = bgc[4] }
         ctx:Mapped(R, "blizzWindowBackground = custom + blizzWindowModernDefault", "uistyling.background")
     elseif root.blizzWindowBackground == "eui" then
-        ctx:Unmapped(R, "blizzWindowBackground = eui", "the suite's background picture: v2 uses the theme window color")
+        ctx:Unmapped(R, "blizzWindowBackground = eui", "the suite's background picture: GravityUI uses the theme window color")
     end
     local ab = root.blizzWinAccentBar
     if type(ab) == "table" then
@@ -556,7 +556,7 @@ local function FromEUI(eui, out, ctx)
         ctx:Mapped(R, "profile.chatBubbles (enabled, font, fontSize, outline, bgColor/bgAlpha, borderColor/Size)",
             "uistyling.bubbles")
         ctx:Unmapped(R, "chatBubbles padding / maxWidth / showName / channels / cornerRadius / offsetY / textColor",
-            "v2 keeps Blizzard's bubble layout and text")
+            "GravityUI keeps Blizzard's bubble layout and text")
     end
 end
 

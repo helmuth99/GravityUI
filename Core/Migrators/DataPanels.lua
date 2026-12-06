@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Data Panels (profile key datapanels)
+-- GravityUI - Migration: Data Panels (profile key datapanels)
 --
 -- Sources:
 --   v1        minimap.datatext (panel under the minimap, 3 slots) and

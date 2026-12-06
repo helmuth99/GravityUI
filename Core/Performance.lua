@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Performance (graphics CVars)
+-- GravityUI - Performance (graphics CVars)
 --
 -- Presets write a curated set of graphics CVars. Before the first preset is
 -- applied, the player's current values are backed up once (account-wide);

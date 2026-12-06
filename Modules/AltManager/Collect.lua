@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Alt Manager: data collection (logged-in character)
+-- GravityUI - Alt Manager: data collection (logged-in character)
 --
 -- Character record (global.altmanager.characters["Name-Realm"]):
 --   key, guid, name, realm, class, className, race, faction, level,

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quest Tracker: visibility
+-- GravityUI - Quest Tracker: visibility
 -- Rules: always / on mouseover / only in combat / hidden in combat / never,
 -- plus "hidden during boss encounters" (raids or everywhere).
 --

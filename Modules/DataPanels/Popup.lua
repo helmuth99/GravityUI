@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Data Panels: list popup (guild members, friends)
+-- GravityUI - Data Panels: list popup (guild members, friends)
 --
 --   DP.Popup:Open(anchor, {
 --       title = "...", hint = "...", empty = "...",

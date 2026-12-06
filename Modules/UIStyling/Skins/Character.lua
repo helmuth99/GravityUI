@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Character Sheet
+-- GravityUI - UI Styling: Character Sheet
 -- CharacterFrame (paper doll, reputation, currency) in the GravityUI look:
 -- window box, tabs, close button, flat item slots (cropped icons, quality
 -- border), stats pane (category headers, rows, secondary stat format),

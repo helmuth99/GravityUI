@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Data Panels options
+-- GravityUI - Data Panels options
 -- Tabs: Panels (card overview + drill-down per panel, "+ New Panel" with
 -- templates) | Data Texts (behavior + per-text settings) | Style (font and
 -- colors of every panel).

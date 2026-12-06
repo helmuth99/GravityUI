@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Tooltip: units (players + NPCs)
+-- GravityUI - Tooltip: units (players + NPCs)
 --
 -- Runs in the Unit post-call (mouseover in the world, unit frames, nameplates
 -- - every unit tooltip, including SetWorldCursor ones that never call

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks: raid & dungeon marks
+-- GravityUI - World Marks: raid & dungeon marks
 --
 --   Raid     a raid icon per raid member (by name) + custom targets (bosses /
 --            NPCs by exact name)

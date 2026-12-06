@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Group Trackers
+-- GravityUI - Group Trackers
 -- Three small group displays, each with its own Edit Mode element:
 --   * Healer Mana   one row per healer of the group: icon, name, mana
 --                   percent (+ "Drinking" while it can be read), optional bar

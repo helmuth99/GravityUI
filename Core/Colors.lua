@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Shared colors (class, power, class resources, reaction)
+-- GravityUI - Shared colors (class, power, class resources, reaction)
 --
 -- The profile only stores overrides; everything else falls back to the
 -- Blizzard / oUF defaults captured when this file loads. Overrides are pushed

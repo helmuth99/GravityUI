@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter: popup menus (window header buttons)
+-- GravityUI - Damage Meter: popup menus (window header buttons)
 --
 --   DM.Menu:Open(anchor, items)      -- opens above the anchor (below when
 --                                       there is no room); anchor nil = cursor

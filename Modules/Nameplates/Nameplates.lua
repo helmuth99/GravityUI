@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates (module core)
+-- GravityUI - Nameplates (module core)
 --
 -- Nameplates are built on the embedded oUF (oUF:SpawnNamePlates): one oUF
 -- frame per Blizzard nameplate, re-used for whatever unit the plate shows.
@@ -952,7 +952,7 @@ function NP:OnEnable()
     C_Timer.After(0, function() GUI:RunOOC(function() NP:Spawn() end, "np-spawn") end)
 end
 
--- /gui2 perf: the nameplate hot paths (only wrapped while profiling runs)
+-- /gui perf: the nameplate hot paths (only wrapped while profiling runs)
 function NP:RegisterPerfHooks()
     local P = GUI.Perf
     if self.perfHooked or not P then return end

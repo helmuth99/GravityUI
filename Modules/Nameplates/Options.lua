@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates options
+-- GravityUI - Nameplates options
 -- Tabs: General (Look | Highlights | Icons) | Enemy (NPCs | Players) |
 -- Friendly (NPCs | Players | Personal) | Castbar (Bar | Colors | Texts) |
 -- Auras (Debuffs | Buffs | Crowd Control | Texts) |

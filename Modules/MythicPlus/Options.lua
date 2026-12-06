@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+ options
+-- GravityUI - Mythic+ options
 -- Tabs: Timer (General | Clock & Bar | Thresholds | Forces | Bosses) |
 --       Kick Tracker (General | Bars | Nameplates) |
 --       Teleports (Teleporter | Group List | Reminder)

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: unit button style
+-- GravityUI - Party & Raid: unit button style
 --
 -- BuildButton(frame)   widgets only (shared with the non-secure preview)
 -- LayoutButton(frame)  geometry, fonts, tags from the settings (out of combat)

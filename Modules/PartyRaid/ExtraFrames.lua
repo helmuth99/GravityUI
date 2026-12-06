@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: extra frames (tanks + chosen players)
+-- GravityUI - Party & Raid: extra frames (tanks + chosen players)
 --
 -- A second copy of chosen raid members in its own mover ("Extra Frames"),
 -- kind "extra" with a complete layout table of its own. Two oUF group

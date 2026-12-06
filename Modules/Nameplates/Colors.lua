@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates: health colors, threat, execute range, quest mobs
+-- GravityUI - Nameplates: health colors, threat, execute range, quest mobs
 --
 -- Priority (first match wins):
 --   tapped > threat (enemy NPCs, see below) > focus color > target color >

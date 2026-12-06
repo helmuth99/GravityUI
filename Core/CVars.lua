@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Console variables (CVars)
+-- GravityUI - Console variables (CVars)
 -- Safe access for every settings page that edits game CVars.
 --
 --   local CV = GUI.CVars

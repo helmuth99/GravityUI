@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Merchant skin
+-- GravityUI - UI Styling: Merchant skin
 -- MerchantFrame: item cards (merchant + buyback page), item buttons with
 -- quality border, page arrows, tabs, filter dropdown, repair / sell junk
 -- buttons, money and currency insets.

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quality of Life: Autohide
+-- GravityUI - Quality of Life: Autohide
 -- Hides parts of the default interface. Edit Mode safe: managed / protected
 -- Blizzard frames are faded with alpha (Q.Fade) instead of Hide(), so no
 -- Blizzard layout code runs under addon taint and nothing is blocked in

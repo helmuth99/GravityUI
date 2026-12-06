@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: click casting options
+-- GravityUI - Party & Raid: click casting options
 --
 -- Tab "Click Casting" of the Party & Raid page (handed to Options.lua via
 -- PR.optionTabs.clickcast; this file loads before Options.lua):

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Quality of Life + Combat Logging
+-- GravityUI - Migration: Quality of Life + Combat Logging
 --
 --   v1         : uiimprovements (Automation / QoL / Autohide pages) and the
 --                "Dungeon & Raid" auto logging switches; the durability text
@@ -117,14 +117,14 @@ local EUI_MAP = {
 }
 
 local EUI_UNMAPPED = {
-    hideBanners = "no top screen banner hiding in v2 yet",
+    hideBanners = "no top screen banner hiding in GravityUI yet",
     suppressErrors = "game setting (CVar scriptErrors), shown live under Autohide",
-    dialogKeys = "dialog keys are not part of v2 yet",
-    hideTransformItems = "per item picks; v2 removes transforms per category",
-    blizzCDMSlash = "/cd command is not part of v2",
-    disableRightClickTarget = "right-click targeting is not part of v2 yet",
-    disableRightClickTargetAllyCombat = "right-click targeting is not part of v2 yet",
-    repairCoinIcons = "v2 always shows coin icons",
+    dialogKeys = "dialog keys are not part of GravityUI yet",
+    hideTransformItems = "per item picks; GravityUI removes transforms per category",
+    blizzCDMSlash = "/cd command is not part of GravityUI",
+    disableRightClickTarget = "right-click targeting is not part of GravityUI yet",
+    disableRightClickTargetAllyCombat = "right-click targeting is not part of GravityUI yet",
+    repairCoinIcons = "GravityUI always shows coin icons",
 }
 
 local LOG_DEFAULTS = {
@@ -199,7 +199,7 @@ local function FromEUI(eui, out, ctx)
         H.Set(qol, "autohide.lootToasts", on and Bool(loot))
         H.Set(qol, "autohide.achievementToasts", on and Bool(r.hideAlertToastsAchievements))
         ctx:Mapped("qol", "hideAlertToasts(+Loot/Achievements)", "qol.autohide.lootToasts/achievementToasts")
-        if r.hideAlertToastsHousing then ctx:Unmapped("qol", "hideAlertToastsHousing", "no housing toast option in v2") end
+        if r.hideAlertToastsHousing then ctx:Unmapped("qol", "hideAlertToastsHousing", "no housing toast option in GravityUI") end
     end
     for key, why in pairs(EUI_UNMAPPED) do
         if r[key] ~= nil then ctx:Unmapped("qol", key, why) end
@@ -264,10 +264,10 @@ local function FromV1(v1, out, ctx)
     -- dropped or owned elsewhere
     ctx:Unmapped("qol", "uiimprovements.autoRoleAccept", "kept off: role automation was reported as unreliable - switch on under Social & Group if wanted")
     ctx:Unmapped("qol", "char.lfgRole_*", "per-character LFG role boxes were dropped (unreliable)")
-    ctx:Unmapped("qol", "uiimprovements.checkEditmodeOnSpecSwitch", "dropped: v2 does not use a Blizzard Edit Mode layout")
+    ctx:Unmapped("qol", "uiimprovements.checkEditmodeOnSpecSwitch", "dropped: GravityUI does not use a Blizzard Edit Mode layout")
     ctx:Unmapped("qol", "uiimprovements.hideFriendlyPlayerNameplates/hideFriendlyNPCNameplates",
         "game CVars, already set by v1; shown live under Autohide > Nameplates")
-    ctx:Unmapped("qol", "uiimprovements.hideTransformsList", "v2 removes transforms per category")
+    ctx:Unmapped("qol", "uiimprovements.hideTransformsList", "GravityUI removes transforms per category")
     -- uiimprovements.quickSalvage: migrated by the Extras migrator (extras.quickSalvage).
 
     -- Difficulty Changer: only the two "Instant ... Mythic" switches. v1 ran
@@ -280,7 +280,7 @@ local function FromV1(v1, out, ctx)
     ctx:Mapped("qol", "screenindicators.difficulty.instantDungeon (+enabled)", "qol.difficultyDungeonMythic")
     ctx:Mapped("qol", "screenindicators.difficulty.instantRaid (+enabled)", "qol.difficultyRaidMythic")
     if dc.autoMythic or dcOn then
-        ctx:Unmapped("qol", "screenindicators.difficulty (selection bar, autoMythic)", "the difficulty selection bar is not part of v2")
+        ctx:Unmapped("qol", "screenindicators.difficulty (selection bar, autoMythic)", "the difficulty selection bar is not part of GravityUI")
     end
 
     -- Dungeon & Raid auto logging -> Combat Logging
@@ -319,7 +319,7 @@ local function FromV1(v1, out, ctx)
         ctx:Mapped("qol", "raidWarnings.textInfos.durabilityX/Y", "movers.QoL_Durability (CENTER of UIParent)")
         if rw.showInGroup == false or rw.showInRaid == false then
             ctx:Unmapped("qol", "raidWarnings.showInGroup/showInRaid (durability text)",
-                "the v2 durability warning shows solo and in every group")
+                "the GravityUI durability warning shows solo and in every group")
         end
     end
 end

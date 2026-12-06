@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Bags
+-- GravityUI - Migration: Bags
 --
 -- Source: the external suite's bag module. Its settings live in
 --   EllesmereUIDB.profiles[active].addons.EllesmereUIBags  (only values that

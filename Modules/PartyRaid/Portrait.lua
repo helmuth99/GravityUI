@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: portraits + shared helpers of the extra groups
+-- GravityUI - Party & Raid: portraits + shared helpers of the extra groups
 --
 -- Portraits (party / raid buttons): 2D face, 3D model or class icon, either
 -- attached outside the button (left / right of it) or as a translucent

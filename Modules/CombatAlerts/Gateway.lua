@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts: Gateway Usable
+-- GravityUI - Combat Alerts: Gateway Usable
 -- "Gateway usable!" while you stand in range of a Demonic Gateway. The game
 -- has no event for that: the Gateway Control Shard (item 188152, a
 -- Mythic+ / raid consumable every class can carry) becomes usable while a

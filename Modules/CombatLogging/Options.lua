@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Combat Logging
+-- GravityUI - Options: Combat Logging
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets

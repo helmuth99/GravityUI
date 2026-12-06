@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action Bars: bar frames, layout, paging, visibility,
+-- GravityUI - Action Bars: bar frames, layout, paging, visibility,
 -- grid (empty slots while dragging), mouseover fading, key bindings, setup.
 -------------------------------------------------------------------------------
 local _, GUI = ...

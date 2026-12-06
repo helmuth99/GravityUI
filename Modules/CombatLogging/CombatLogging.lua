@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Logging
+-- GravityUI - Combat Logging
 -- Starts the combat log (Logs\WoWCombatLog.txt, e.g. for Warcraft Logs) when
 -- entering the chosen content and stops it after leaving.
 --

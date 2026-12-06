@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Sounds (generated from Media\Sounds - do not edit by hand)
+-- GravityUI - Sounds (generated from Media\Sounds - do not edit by hand)
 -- Registered with LibSharedMedia as 'Gravity: <name>' so they group together.
 -------------------------------------------------------------------------------
 local _, GUI = ...

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags: the bag window
+-- GravityUI - Bags: the bag window
 -- Views: categories (default) / one bag (slot order) / per bag (one block
 -- per equipped bag). Header: search, junk mark mode, bag bar, view, sort,
 -- settings. Footer: money, tracked currencies, free slots, "Sell junk" at a

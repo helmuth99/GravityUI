@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter (module core)
+-- GravityUI - Damage Meter (module core)
 --
 -- Data comes from Blizzard's C_DamageMeter API (no combat log parsing is
 -- possible in Midnight). In combat most values are secret: names, GUIDs,

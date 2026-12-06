@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Profile system
+-- GravityUI - Profile system
 -- Per-specialization profiles, using the profile of another character
 -- (share or copy), the first-login suggestion for new characters and the
 -- import API for shipped ("community") profiles.

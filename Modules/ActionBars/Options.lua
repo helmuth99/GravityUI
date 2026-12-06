@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action bar options
+-- GravityUI - Action bar options
 -- Section builders (B.*) are used by BOTH the options window (one sub-tab
 -- per bar) and the Edit Mode panel (small tabs per bar), so both always edit
 -- the same values. All getters resolve the bar table lazily, so cached pages

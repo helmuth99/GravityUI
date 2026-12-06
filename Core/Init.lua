@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Init
+-- GravityUI - Init
 -- Namespace, constants and the global handle.
 -------------------------------------------------------------------------------
 local ADDON_NAME, GUI = ...
@@ -12,8 +12,23 @@ GUI.version     = C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version") or "dev"
 if GUI.version:find("@") then GUI.version = "dev" end
 
 GUI.mediaPath   = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
-GUI.slash       = "/gui2"
 GUI.DISCORD_URL = "https://discord.gg/nBwzzHc"
+
+-- Main slash command. The previous GravityUI (addon "GravityUI", an
+-- OptionalDep, so it is loaded before this file runs) owns /gui and
+-- /gravityui itself: while it is loaded this addon keeps the old /gui2 and
+-- leaves both commands alone (Core/Slash.lua).
+do
+    local v1 = false
+    if C_AddOns and C_AddOns.IsAddOnLoaded then
+        local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "GravityUI")
+        v1 = ok and loaded and true or false
+    end
+    -- second signal: v1 sets this at file level (debug export command)
+    if not v1 and rawget(_G, "SLASH_GUIEXPORT1") == "/gui" then v1 = true end
+    GUI.v1OwnsSlash = v1
+    GUI.slash       = v1 and "/gui2" or "/gui"
+end
 
 -- Client flags (v2 targets Retail; Forever support comes later)
 local _, _, _, tocVersion = GetBuildInfo()
@@ -43,7 +58,7 @@ function GUI:Printf(fmt, ...)
     self:Print(fmt:format(...))
 end
 
--- Debug output, only when /gui2 debug is on
+-- Debug output, only when /gui debug is on
 function GUI:Debug(...)
     if self.db and self.db.global and self.db.global.debug then
         self:Print("|cFFFFAA00[debug]|r", ...)

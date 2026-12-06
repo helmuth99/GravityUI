@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat
+-- GravityUI - Chat
 -- Restyles Blizzard's chat windows (flat box, flat tabs with an accent line,
 -- styled input box) and adds message extras (timestamps, clickable links,
 -- short channel names, copy window, whisper sound, ...).
@@ -457,7 +457,7 @@ function CH:Blocked()
     return blockedVal
 end
 
-CH.V1_NOTE = "GravityUI v1 skins the chat as well - the v2 chat stays off until v1 or its chat is disabled "
+CH.V1_NOTE = "GravityUI v1 skins the chat as well - this version's chat stays off until v1 or its chat is disabled "
     .. "(v1: UI Styling > Chat > Enable GUI Chatbox, then /reload)."
 
 -------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Data Panels: shared helpers + built-in data texts
+-- GravityUI - Data Panels: shared helpers + built-in data texts
 --
 -- Each text is registered with DP:RegisterText (see DataPanels.lua for the
 -- definition format). Values that may be secret (combat restricted APIs)

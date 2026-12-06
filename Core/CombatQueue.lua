@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Queue
+-- GravityUI - Combat Queue
 -- Protected changes (positions, Show/Hide of secure frames, bindings) are
 -- queued while in combat and replayed once PLAYER_REGEN_ENABLED fires.
 --

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter: views
+-- GravityUI - Damage Meter: views
 --   Home screen     list of the bookmarked meter types (left click = show,
 --                   "Customize" = choose / reorder the types)
 --   Drill-down      click a row: spells (+ top targets), death recap or the

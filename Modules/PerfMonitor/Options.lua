@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Performance Monitor
+-- GravityUI - Options: Performance Monitor
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets
@@ -16,7 +16,7 @@ local function Build(content, width)
     end
 
     local S = L:Section("Performance Monitor")
-    S:Button(nil, "Open monitor", function() PM:Show() end, "primary", "Also: /gui2 perf (window), /gui2 perf start | stop (macros).")
+    S:Button(nil, "Open monitor", function() PM:Show() end, "primary", "Also: " .. GUI.slash .. " perf (window), " .. GUI.slash .. " perf start | stop (macros).")
     S:Button(nil, "Reset position", function() PM:ResetPosition() end)
     S:Toggle("Start on pull, stop when it ends", function() return G().auto end,
         function(v) G().auto = v and true or false; PM:UpdateAuto(); PM:Refresh() end,

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Skyriding: HUD frames, layout and painting
+-- GravityUI - Skyriding: HUD frames, layout and painting
 --   Column (top -> bottom): [Second Wind dots] [speed bar, top] charges
 --   [Second Wind bar] [speed bar, bottom]; ability icons beside it.
 --   The column is the Edit Mode element; its size follows the settings only

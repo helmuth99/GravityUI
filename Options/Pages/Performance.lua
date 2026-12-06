@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Global Settings > Performance
+-- GravityUI - Options: Global Settings > Performance
 -- (runtime: Core\Performance.lua, CVar access: Core\CVars.lua)
 -------------------------------------------------------------------------------
 local _, GUI = ...

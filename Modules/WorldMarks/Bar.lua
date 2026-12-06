@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks: marker bar
+-- GravityUI - World Marks: marker bar
 --
 -- Buttons (keys):
 --   m1..m8       secure: raid target icon on the target ("raidtarget") and

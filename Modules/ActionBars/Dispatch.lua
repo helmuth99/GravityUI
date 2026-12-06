@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action Bars: live button state
+-- GravityUI - Action Bars: live button state
 --   one central dispatcher (content, cooldowns, charges, counts), range,
 --   usable colors, proc glows, assisted highlight, pet / stance painting,
 --   bar dormancy and the control events (bindings, grid, vehicle, combat).

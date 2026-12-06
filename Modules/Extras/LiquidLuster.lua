@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Extras: Liquid Luster bar
+-- GravityUI - Extras: Liquid Luster bar
 -- A progress bar for the Liquid Luster potion (Edit Mode element "Liquid
 -- Luster Bar"): the potion grants Lustrous Gleam, 5 stacks of +420
 -- Versatility, one every 6 seconds, 30 seconds in total.

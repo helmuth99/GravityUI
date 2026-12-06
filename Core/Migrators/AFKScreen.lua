@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: AFK Screen
+-- GravityUI - Migration: AFK Screen
 --
 --   v1: profile.screenindicators.afkScreen (Indicators > AFK Screen). AceDB
 --       stores only changed values, so the v1 defaults are merged in first.
@@ -84,10 +84,10 @@ local function FromV1(v1, out, ctx)
 
     -- keys without an option in the v1 tab (never reachable from its interface)
     if raw.fpView ~= nil then
-        ctx:Unmapped(MOD, "fpView", "had no option in v1; v2 keeps your camera view and only rotates it")
+        ctx:Unmapped(MOD, "fpView", "had no option in v1; GravityUI keeps your camera view and only rotates it")
     end
     if raw.resetCamera ~= nil then
-        ctx:Unmapped(MOD, "resetCamera", "had no option in v1; v2 never resets your camera")
+        ctx:Unmapped(MOD, "resetCamera", "had no option in v1; GravityUI never resets your camera")
     end
 end
 

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Edit Mode (movers)
+-- GravityUI - Edit Mode (movers)
 --
 -- Every movable element is anchored to a "holder" owned by the mover system:
 --   local holder = GUI:CreateMover("UF_player", "Player Frame", 240, 48,

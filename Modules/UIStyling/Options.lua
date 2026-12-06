@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling options
+-- GravityUI - UI Styling options
 -- Tabs: Window Skins | Popups | Chat Bubbles
 --
 -- Window Skins: one style for all windows (+ Apply to all, Disable), the

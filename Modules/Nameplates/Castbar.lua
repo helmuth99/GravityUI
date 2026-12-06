@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates: castbar
+-- GravityUI - Nameplates: castbar
 --
 -- oUF's castbar element runs the bar (duration objects / SetTimerDuration,
 -- secret-safe). The interruptible flag, the "important spell" flag and the

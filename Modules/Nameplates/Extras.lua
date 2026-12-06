@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates: extras
+-- GravityUI - Nameplates: extras
 --
 --  * Class resource on the target plate (combo points, holy power, chi, ...)
 --    One set of pips, re-parented to whichever plate is the current target.

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags: window frame + layout engine (shared by bags and bank)
+-- GravityUI - Bags: window frame + layout engine (shared by bags and bank)
 --
 --   local win = B:NewWindow({
 --       key = "Bags", name = "GravityUIv2Bags", title = "Bags",

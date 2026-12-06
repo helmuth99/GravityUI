@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: wide character / inspect layout
+-- GravityUI - UI Styling: wide character / inspect layout
 -- Shared by Skins\Character.lua and Skins\Inspect.lua (US.CharLayout).
 --
 --   * an own "sheet" frame (child of the window) defines the styled area:

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder: raid status (from GravityUI v1, reworked)
+-- GravityUI - Buff Reminder: raid status (from GravityUI v1, reworked)
 --   One row per group member: ready check answer, durability, food, flask,
 --   augment rune, weapon enhancement, vantus rune (raids) and the six raid
 --   buffs. Buttons: announce what is missing to group chat, whisper each

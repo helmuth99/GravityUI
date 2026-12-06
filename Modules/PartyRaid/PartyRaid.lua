@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid (module core)
+-- GravityUI - Party & Raid (module core)
 --
 -- Group frames for party and raid, built on the embedded oUF (group headers
 -- via oUF:SpawnHeader). Why oUF and not hand-made secure headers: every unit

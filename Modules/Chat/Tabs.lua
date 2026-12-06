@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat: tabs
+-- GravityUI - Chat: tabs
 --
 -- The visible tabs are own frames ("faces"); Blizzard's tabs stay the click
 -- targets (select, drag, right-click menu, docking stay Blizzard's secure

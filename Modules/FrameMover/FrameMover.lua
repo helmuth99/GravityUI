@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Frame Mover (core)
+-- GravityUI - Frame Mover (core)
 -- Move Blizzard windows by dragging their title bar.
 --
 --   Left-drag the title bar   move the window

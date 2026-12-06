@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Media
+-- GravityUI - Media
 -- Registers our fonts / textures / sounds with LibSharedMedia and offers
 -- lookup helpers that always return a valid path.
 -------------------------------------------------------------------------------

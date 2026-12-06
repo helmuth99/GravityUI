@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Data Panels: further data texts + LibDataBroker sources
+-- GravityUI - Data Panels: further data texts + LibDataBroker sources
 -- (item level, XP / reputation, professions, currencies, Mythic+, Great
 -- Vault, volume, time played, combat, mail, difficulty, secondary stats,
 -- speed, spacer). Helpers: DP.H (Texts.lua).

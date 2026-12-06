@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat: input box
+-- GravityUI - Chat: input box
 --
 -- Re-anchoring and re-texturing the input box does not taint it; what would
 -- taint the send path (secure slash commands, whisper targets) is writing

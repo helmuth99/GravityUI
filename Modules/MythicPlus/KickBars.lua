@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: Kick Tracker bars
+-- GravityUI - Mythic+: Kick Tracker bars
 -- One row per group member with a known interrupt (roster order): spell
 -- icon, class colored bar that drains while the interrupt cools down, name,
 -- countdown, and the raid marker of the mob that was kicked.

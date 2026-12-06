@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags (core)
+-- GravityUI - Bags (core)
 -- Own bag and bank windows that replace Blizzard's container frames:
 --   * Inventory.lua - one combined bag window (categories / one bag / per bag)
 --   * Bank.lua      - character bank tabs + Warband bank tabs
@@ -796,7 +796,7 @@ GUI:On("PROFILE_SECTION_RESET", B, function(_, _, key)
     if key == "bags" and B:IsActive() then B:Refresh("all", 0) end
 end)
 
--- /gui2 bags (open / close) for tests and macros
+-- /gui bags (open / close) for tests and macros
 function B:Slash()
     if not self:IsActive() then
         self:Print(self.conflict and (self.conflict .. " handles the bags.") or "The Bags module is disabled.")

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Minimap: Blizzard minimap buttons + arrange placeholders
+-- GravityUI - Minimap: Blizzard minimap buttons + arrange placeholders
 --
 -- Every element is a Blizzard frame. It is moved onto our overlay (a child
 -- of Minimap) with base widget methods and re-captured whenever Blizzard

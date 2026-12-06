@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks: pull countdown + break timer
+-- GravityUI - World Marks: pull countdown + break timer
 --
 -- Pull: Blizzard's party countdown (C_PartyInfo.DoCountdown, looked up at call
 -- time - boss mods that wrap it keep working; BigWigs shows its own bar from

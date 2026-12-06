@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: Kick Tracker engine
+-- GravityUI - Mythic+: Kick Tracker engine
 --
 -- Midnight gives addons no combat log and, inside dungeons, no casts of other
 -- group members. What remains readable:

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Module system
+-- GravityUI - Module system
 --
 --   local M = GUI:NewModule("UnitFrames", {
 --       label    = "Unit Frames",

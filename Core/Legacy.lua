@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - GravityUI v1 side by side
+-- GravityUI - GravityUI v1 side by side
 --
 -- While v1 is still loaded next to v2 (during the switch), both may restyle
 -- the same Blizzard frames. Modules ask here whether v1 actively owns a

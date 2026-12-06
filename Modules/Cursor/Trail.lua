@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cursor & Crosshair: cursor trail
+-- GravityUI - Cursor & Crosshair: cursor trail
 --
 -- Design (cheap on purpose):
 --   * a ring buffer of recent cursor positions (x, y, time), filled only when

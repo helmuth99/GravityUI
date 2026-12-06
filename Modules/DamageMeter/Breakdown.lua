@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter: player breakdown window
+-- GravityUI - Damage Meter: player breakdown window
 --
 -- Opened by a left click on a player row (option "Click on a player").
 -- Shows one player for one meter type and segment:

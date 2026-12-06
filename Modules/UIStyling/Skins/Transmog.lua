@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Transmogrification (Blizzard_Transmog) and the
+-- GravityUI - UI Styling: Transmogrification (Blizzard_Transmog) and the
 -- dressing room (DressUpFrame, SideDressUpFrame)
 --
 -- Transmog: window box, outfit list panel, tabs of the wardrobe, filter /

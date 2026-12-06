@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Alt Manager: columns
+-- GravityUI - Alt Manager: columns
 -- Every dashboard column is a small table:
 --   { key, group, label, width, icon, align,
 --     text(c, ctx) -> string, sort(c, ctx) -> number|string|nil,

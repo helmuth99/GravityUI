@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quest Tracker
+-- GravityUI - Quest Tracker
 -- Restyles Blizzard's objective tracker (ObjectiveTrackerFrame, an Edit Mode
 -- system frame) and adds positioning, visibility rules and quest extras.
 -- Blizzard keeps building and laying out every block; this module only

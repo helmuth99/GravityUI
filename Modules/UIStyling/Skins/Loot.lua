@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Loot
+-- GravityUI - UI Styling: Loot
 --
 --   loot         Loot window (LootFrame, pooled ScrollBox rows): flat window,
 --                flat rows with cropped icon + 1px quality border (color read

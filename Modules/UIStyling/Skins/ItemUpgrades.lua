@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: item sockets, item upgrade, item interaction
+-- GravityUI - UI Styling: item sockets, item upgrade, item interaction
 -- (catalyst / conversion)
 --
 --   socket       ItemSocketingFrame (Blizzard_ItemSocketingUI): parchment,

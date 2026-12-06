@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Inspect
+-- GravityUI - UI Styling: Inspect
 -- InspectFrame (Blizzard_InspectUI, load on demand) in the GravityUI look:
 -- window box, tabs, close button, flat item slots and the slot overlays of
 -- the Character Sheet skin (item name, item level + upgrade track, enchant /

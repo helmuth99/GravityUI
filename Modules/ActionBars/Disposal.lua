@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Action Bars: disposal of Blizzard's bars + broadcaster
+-- GravityUI - Action Bars: disposal of Blizzard's bars + broadcaster
 --
 -- Runs as early as possible (when the profile is loaded, before any of our
 -- buttons exist) and only when the module is enabled. Rules:

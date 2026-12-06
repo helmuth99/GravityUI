@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Group Trackers: Healer Mana
+-- GravityUI - Group Trackers: Healer Mana
 --
 -- One row per healer of the group: icon (spec / class), name, mana percent,
 -- optional "Drinking" tag and an optional mana bar.

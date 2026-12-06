@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Skyriding options
+-- GravityUI - Skyriding options
 -- Tabs: General | Visibility | Bars (Charges | Second Wind | Speed) | Texts |
 --       Abilities
 -- The same section builders feed the Edit Mode panel of the "Skyriding"

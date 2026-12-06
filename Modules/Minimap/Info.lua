@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Minimap: info texts
+-- GravityUI - Minimap: info texts
 --   zone text, clock (+ time / reset / lockout / Great Vault tooltip),
 --   coordinates, performance (FPS + latency) and instance difficulty text.
 -- All texts are own frames on the map overlay; their positions use the same

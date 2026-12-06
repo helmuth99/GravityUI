@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Damage Meter: extras
+-- GravityUI - Damage Meter: extras
 --   Combat timer   big fight clock (Edit Mode element "DM_Timer"), free or
 --                  attached to the meter windows
 --   Spell history  your own casts (UNIT_SPELLCAST_* of the player, no damage

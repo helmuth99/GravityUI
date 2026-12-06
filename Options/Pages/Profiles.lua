@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Profiles, Import / Export
+-- GravityUI - Options: Profiles, Import / Export
 --   Profiles tab   : Active profile | Specializations | Copy / Delete / Reset
 --   Characters tab : every character with its profile (+ per-spec) | New characters
 --   Community tab  : shipped profiles (Options/Pages/ProfilesCommunity.lua),
@@ -436,7 +436,7 @@ local function CharacterList(content, width)
     local function relayout() list:Relayout() end
     for _, e in ipairs(entries) do rows[#rows + 1] = CharRow(list, width, e, relayout) end
     if #entries <= 1 then
-        none = W:Label(list, "No other characters known yet. Log in once with GravityUI v2 on another character - "
+        none = W:Label(list, "No other characters known yet. Log in once with GravityUI on another character - "
             .. "it then shows up here.", 12, "textDim", width)
     end
     function list:Refresh()
@@ -602,7 +602,7 @@ local function BuildSharing(content, width)
             end)
         end
     end, "primary")
-    L:Text("Paste a GravityUI v2 string below, then click Import.")
+    L:Text("Paste a GravityUI string below, then click Import.")
     L:Add(importBox)
     return L
 end

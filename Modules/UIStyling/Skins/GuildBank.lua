@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Guild Bank skin
+-- GravityUI - UI Styling: Guild Bank skin
 -- GuildBankFrame (Blizzard_GuildBankUI, load on demand): window (the guild
 -- tabard emblem on top stays, its gold frame goes), 7 columns x 14 item
 -- slots, bank tabs on the right (cropped icons, accent border when selected

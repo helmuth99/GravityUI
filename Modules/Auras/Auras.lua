@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buffs & Debuffs
+-- GravityUI - Buffs & Debuffs
 -- Restyles Blizzard's player buff and debuff frames (BuffFrame / DebuffFrame,
 -- Edit Mode system frames) and can position them with GravityUI's Edit Mode.
 --

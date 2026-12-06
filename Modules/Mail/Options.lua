@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Mail (General | Address Book)
+-- GravityUI - Options: Mail (General | Address Book)
 -- Getters resolve the profile lazily; a tab is rebuilt when one of its lists
 -- changes (rows are added / removed).
 -------------------------------------------------------------------------------
@@ -211,7 +211,7 @@ local function BuildBook(L, D)
     local on = Is("addressBook")
     Toggle(S, "Contacts", "abContacts", "Names you added. The menu adds or removes the name in the To field.", on)
     Toggle(S, "Recent recipients", "abRecent", ("The last %d names you sent mail to, plus \"Last recipient\" on top."):format(MAIL.RECENT_MAX), on)
-    Toggle(S, "Alts", "abAlts", "Your characters (Alt Manager data and every character logged in with GravityUI v2) on connected realms.", on)
+    Toggle(S, "Alts", "abAlts", "Your characters (Alt Manager data and every character logged in with GravityUI) on connected realms.", on)
     Toggle(S, "Alts of the other faction", "abOtherFaction", "Shown with their faction - the game may refuse mail across factions.", Is("addressBook", "abAlts"))
     Toggle(S, "Friends", "abFriends", "Character friends and Battle.net friends playing on a connected realm (same faction).", on)
     Toggle(S, "Guild", "abGuild", "Online guild members on connected realms.", on)

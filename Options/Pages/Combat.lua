@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Global Settings > Combat
+-- GravityUI - Options: Global Settings > Combat
 -- (runtime: Core\Combat.lua, CVar access: Core\CVars.lua)
 -------------------------------------------------------------------------------
 local _, GUI = ...

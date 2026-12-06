@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Minimap: Icon Catcher drawer
+-- GravityUI - Minimap: Icon Catcher drawer
 --   toggle (square button or thin bar) on its own mover, flyout panel with a
 --   grid or a name list, a row of pinned buttons that always stays visible,
 --   flat square skin / Masque, our own GravityUI button and proxy buttons

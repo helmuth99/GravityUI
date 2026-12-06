@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - AFK Screen
+-- GravityUI - AFK Screen
 -- While the player is flagged away, the interface fades out and a cinematic
 -- view takes over: a slowly turning camera, the character model, name /
 -- title / guild, clock and AFK timer - plus a list of everything that

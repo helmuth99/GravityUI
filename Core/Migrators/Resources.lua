@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: class resources / power / health bars
+-- GravityUI - Migration: class resources / power / health bars
 -- (Cooldown Manager > Resources, profile key cooldownmanager.resources)
 --
 -- Source: the external suite's resource bars ("legacy_eui"); v1 had none.

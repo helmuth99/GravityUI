@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Skyriding
+-- GravityUI - Migration: Skyriding
 --
 --   v1: profile.skyriding (Features > Dragonriding). AceDB stores only
 --       changed values, so the v1 defaults are merged in first.
@@ -137,7 +137,7 @@ local function FromV1(v1, out, ctx)
     ctx:SetMover(out, MOVER, pos)
     ctx:Mapped(R, "offsetX/offsetY", "movers.Skyriding (CENTER of UIParent, column center)")
     if raw.locked ~= nil then
-        ctx:Unmapped(R, "locked", "v2 moves every element in Edit Mode (/gui2 move); there is no per-element lock")
+        ctx:Unmapped(R, "locked", "GravityUI moves every element in Edit Mode (/gui move); there is no per-element lock")
     end
 end
 

@@ -1,7 +1,7 @@
-# GravityUI v2
+# GravityUI
 
 Modern, modular complete UI for World of Warcraft (Retail, Season 3).
-Development build — installed in-game as `GravityUIv2` (parallel to GravityUI v1), slash command `/gui2`.
+Development build — installed in-game as `GravityUIv2` (internal folder name), slash command `/gui` (also `/gravityui`; `/gui2` kept for old macros).
 
 ## Structure
 

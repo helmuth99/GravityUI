@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - World Marks: tools panel
+-- GravityUI - World Marks: tools panel
 --
 -- A themed panel (not a flat dropdown) opened from the bar's Tools button or
 -- the key binding. Sections with small accent headers (click = collapse):

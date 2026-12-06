@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Quest Tracker
+-- GravityUI - Migration: Quest Tracker
 --
 --   v1         : styling.objectives ("UI Styling > Objective Tracker").
 --                v1 owned the tracker, so its converter runs second and wins
@@ -85,7 +85,7 @@ local function FromV1(v1, out, ctx)
     }
     ctx:Mapped(R, "dividerThickness/lineColorType/customLineColor", "questtracker.divider.*")
     if raw.dividerSpacing ~= nil then
-        ctx:Unmapped(R, "dividerSpacing", "v1 pushed quest titles down by it (they overlapped the next quest); v2 offers a line offset instead")
+        ctx:Unmapped(R, "dividerSpacing", "v1 pushed quest titles down by it (they overlapped the next quest); GravityUI offers a line offset instead")
     end
 
     qt.colors = {
@@ -114,7 +114,7 @@ local function FromV1(v1, out, ctx)
             qt.headers.custom = RGB(s.customHeaderFontColor) or { 1, 1, 1 }
         end
         ctx:Mapped(R, "modernSkinning = false (classic panels)", "questtracker.background + header color")
-        ctx:Unmapped(R, "cosmeticBar", "the accent bar of the classic header panels has no v2 counterpart")
+        ctx:Unmapped(R, "cosmeticBar", "the accent bar of the classic header panels has no GravityUI counterpart")
     end
 
     -- dropped (with reasons)
@@ -247,8 +247,8 @@ local function FromEUI(eui, out, ctx)
             if c then qt.background.borderColor = c end
         end
         ctx:Mapped(R, "bgAlpha / bgR,G,B / showTopLine / bgBorder*", "questtracker.background")
-        if s.bgGradientEnabled then ctx:Unmapped(R, "bgGradientEnabled", "no gradient background in v2") end
-        if s.bgCornerRadius or s.bgBorderTexture then ctx:Unmapped(R, "bgCornerRadius / bgBorderTexture", "v2 uses a pixel border") end
+        if s.bgGradientEnabled then ctx:Unmapped(R, "bgGradientEnabled", "no gradient background in GravityUI") end
+        if s.bgCornerRadius or s.bgBorderTexture then ctx:Unmapped(R, "bgCornerRadius / bgBorderTexture", "GravityUI uses a pixel border") end
     end
 
     if Has("showQuestIcons") then

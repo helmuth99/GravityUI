@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder: static data
+-- GravityUI - Buff Reminder: static data
 --   raid buffs, class auras / extras, consumables (Midnight + The War Within),
 --   weapon enhancement items, potions, vantus runes.
 -- Pure data; no frames, no events. Loaded right after BuffReminder.lua.

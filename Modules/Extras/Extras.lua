@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Extras
+-- GravityUI - Extras
 -- A home for small standalone features that do not justify a module of
 -- their own. The module has the usual power button; inside, every extra is
 -- one tab of the options page, has its own "Enable" switch and (when it

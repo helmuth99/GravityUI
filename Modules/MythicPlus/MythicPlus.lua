@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+
+-- GravityUI - Mythic+
 -- Features of this live-toggle module:
 --   * Timer        (Timer.lua)      keystone clock, chest thresholds, deaths,
 --                                   bosses with splits, enemy forces + pull

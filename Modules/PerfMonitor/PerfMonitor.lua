@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Performance Monitor (window around GUI.Perf, Core/Events.lua)
+-- GravityUI - Performance Monitor (window around GUI.Perf, Core/Events.lua)
 --
 -- Small movable window: start / stop, live top list (1 update per second),
 -- traffic lights per row and for the whole addon, "by module" view, copy box,

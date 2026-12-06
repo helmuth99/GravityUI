@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Gossip + Quest skins
+-- GravityUI - UI Styling: Gossip + Quest skins
 --   gossip  GossipFrame (NPC dialog): window, greeting text, option / quest
 --           rows (pooled ScrollBox rows), Goodbye, scroll bar
 --   quest   QuestFrame (accept / progress / reward / greeting panels):

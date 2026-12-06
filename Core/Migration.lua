@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - First-start migration
+-- GravityUI - First-start migration
 --
 -- On the very first start of v2 (account-wide flag global.migration) a single
 -- welcome window is shown (Options/Welcome.lua). If data of GravityUI v1 is
@@ -31,7 +31,7 @@
 --       globalFromV1   = function(v1, globalOut, ctx) end,     -- account-wide, once
 --       replacesAddons = { "<folder name>" },  -- turned off after an import
 --       available      = function() return true end,           -- v2 side exists?
---       aliases        = { "np" },             -- optional extra names for /gui2 import
+--       aliases        = { "np" },             -- optional extra names for /gui import
 --   })
 --   eui = { root, profile, addons, layout, name } (see M:EUIProfileData)
 --   v1  = the v1 AceDB profile table; ctx.v1db / ctx.v1Global for the rest.
@@ -693,10 +693,10 @@ end)
 
 -------------------------------------------------------------------------------
 -- Per-module import into the ACTIVE profile
---   /gui2 import                         list modules + sources with data
---   /gui2 import <module> [v1|eui|all]   import (default all = same order and
+--   /gui import                         list modules + sources with data
+--   /gui import <module> [v1|eui|all]   import (default all = same order and
 --                                        priority as the full migration)
---   /gui2 import <module> undo           restore the backup
+--   /gui import <module> undo           restore the backup
 -- Every registered migrator takes part (fromV1 / fromEUI / globalFrom*).
 -- Profile sections are overlaid (lists replaced), movers per key, account-wide
 -- keys and per-character values (current character) only where they change.
@@ -705,7 +705,7 @@ end)
 -------------------------------------------------------------------------------
 M.SOURCE_HINT = {
     v1 = "GravityUI v1 data is not loaded: enable the addon 'GravityUI' (v1) in the AddOn list for one reload "
-        .. "(v2 stays enabled), then run the command again.",
+        .. "(this version stays enabled), then run the command again.",
     eui = "EllesmereUI data is not loaded: enable the addon 'EllesmereUI' (the base addon is enough) in the AddOn "
         .. "list for one reload, then run the command again.",
 }
@@ -862,7 +862,7 @@ function M:SourcesWithData(def)
     return out
 end
 
--- lines for "/gui2 import" without arguments
+-- lines for "/gui import" without arguments
 function M:ImportList()
     local items = {}
     for _, def in ipairs(self:ImportCandidates()) do
@@ -1004,7 +1004,7 @@ function M:ImportIntoActive(input, mode)
             for _, d in ipairs(ambiguous) do keys[#keys + 1] = d.key end
             return false, ("'%s' is ambiguous: %s"):format(tostring(input), table.concat(keys, ", "))
         end
-        return false, ("Unknown module '%s'. Type /gui2 import for the list."):format(tostring(input))
+        return false, ("Unknown module '%s'. Type %s import for the list."):format(tostring(input), GUI.slash)
     end
     local hints = {}
     local sources, wanted = {}, (mode == "all") and { "eui", "v1" } or { mode }

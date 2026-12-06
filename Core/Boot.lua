@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Boot
+-- GravityUI - Boot
 -- ADDON_LOADED  -> DB ready, modules initialized
 -- PLAYER_LOGIN  -> movers positioned, modules enabled
 -------------------------------------------------------------------------------
@@ -26,7 +26,7 @@ function Boot:PLAYER_LOGIN()
 
     if not GUI.db.global.welcomed then
         GUI.db.global.welcomed = true
-        GUI:Print("v2 loaded. Type |cFF30D1FF" .. GUI.slash .. "|r to open the options.")
+        GUI:Print("loaded. Type |cFF30D1FF" .. GUI.slash .. "|r to open the options.")
     end
 end
 

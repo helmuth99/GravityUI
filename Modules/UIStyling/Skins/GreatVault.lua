@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Great Vault (Blizzard_WeeklyRewards)
+-- GravityUI - UI Styling: Great Vault (Blizzard_WeeklyRewards)
 -- Window box, header, close / select buttons, category rows (raid, dungeons,
 -- world / PvP) and the reward slots: flat panels, cropped item icons with a
 -- pixel border. Progress orbs, lock icons, glows and the selection

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Combat Alerts
+-- GravityUI - Migration: Combat Alerts
 --
 --   v1: screenindicators.petWarnings   (Indicators > Pet Info)       -> combatalerts.pet
 --       screenindicators.combatStatus  (Indicators > Combat Status)  -> combatalerts.status

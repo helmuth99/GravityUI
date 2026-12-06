@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Extras: Quick Salvage
+-- GravityUI - Extras: Quick Salvage
 -- Hold the modifier (Alt / Alt + Ctrl / Alt + Shift) and hover an item in
 -- your bags: a secure click overlay with a colored glow appears on the slot,
 -- a left click then

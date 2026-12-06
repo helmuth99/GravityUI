@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: Kick Tracker nameplate icons + focus announce
+-- GravityUI - Mythic+: Kick Tracker nameplate icons + focus announce
 -- When the engine is SURE who kicked, that member's icon moves onto the
 -- kicked enemy's nameplate (your own icon the moment you cast, onto your
 -- target). It shows the interrupt cooldown (swipe + countdown) and stays on

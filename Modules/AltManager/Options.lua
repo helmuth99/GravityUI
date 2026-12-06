@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Alt Manager
+-- GravityUI - Options: Alt Manager
 -- Tabs: General | Columns & Filters | Currencies | Characters
 -- Every setter re-renders the dashboard right away (no reload).
 -------------------------------------------------------------------------------

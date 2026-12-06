@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Tooltip options
+-- GravityUI - Tooltip options
 -- Tabs: General | Visibility | Player | NPC & Mounts | Health Bar | Style | IDs
 -- The same section builders feed the Edit Mode panel of the "Tooltip"
 -- element. Getters resolve the profile lazily (profile switches / section

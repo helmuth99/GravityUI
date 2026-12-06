@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options window
+-- GravityUI - Options window
 --
 --   GUI.Options:RegisterPage({
 --       key = "unitframes", label = "Unit Frames", group = "Modules", order = 10,
@@ -776,7 +776,7 @@ function O:Build()
     word:SetPoint("LEFT", logo, "RIGHT", 8, 0)
     local ver = W:Text(f.titleBar, 10, "textDim")
     ver:SetPoint("LEFT", word, "RIGHT", 8, -5)
-    ver:SetText("v2 · " .. GUI.version)
+    ver:SetText(GUI.version)
 
     -- window scale (title bar, right)
     local scale = W:Slider(f.titleBar, nil, 0.7, 1.5, 0.05,
@@ -1062,6 +1062,19 @@ function O:Open(key, tab)
         target = q and q.key
     end
     if target then self:Select(target, tab) end
+end
+
+-- /gui reset window, /gravityreset: default size, centered, scale 1
+function O:ResetWindow()
+    GUI.db.global.optionsScale = nil
+    local f = self.frame
+    if not f then return end
+    f:StopMovingOrSizing()
+    f:ClearAllPoints()
+    f:SetPoint("CENTER")
+    f:SetSize(WIDTH, HEIGHT)
+    f:SetScale(1)
+    if self.scaleSlider and self.scaleSlider.Refresh then self.scaleSlider:Refresh() end
 end
 
 function O:Toggle()

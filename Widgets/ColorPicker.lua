@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Color Picker
+-- GravityUI - Color Picker
 -- Own picker window. Used by every W:ColorSwatch while enabled and, opt-in,
 -- for the color pickers other addons open through Blizzard's ColorPickerFrame.
 --

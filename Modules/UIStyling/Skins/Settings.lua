@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Settings, AddOn List, Macros
+-- GravityUI - UI Styling: Settings, AddOn List, Macros
 --
 --   settings   SettingsPanel chrome only: window box, title, close / apply /
 --              defaults buttons, Game / AddOns tabs, search box, category

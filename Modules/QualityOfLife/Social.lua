@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quality of Life: quests, gossip, invites, group finder,
+-- GravityUI - Quality of Life: quests, gossip, invites, group finder,
 -- keystones and instance resets.
 -------------------------------------------------------------------------------
 local _, GUI = ...

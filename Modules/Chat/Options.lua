@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Chat options
+-- GravityUI - Chat options
 -- Tabs: General | Tabs | Messages | Edit Box | Extras (chat bubbles: UI Styling)
 -- The same section builders feed the Edit Mode panel of the Chat element
 -- (CH.Options.EditTabs), so both always edit the same values. Getters

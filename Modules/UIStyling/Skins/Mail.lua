@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Mail skin
+-- GravityUI - UI Styling: Mail skin
 -- MailFrame (inbox rows, page arrows, Open All, tabs), SendMailFrame (To /
 -- Subject fields, letter body, attachment slots, money input, Send /
 -- Cancel) and OpenMailFrame (letter, invoice texts, attachments, Reply /

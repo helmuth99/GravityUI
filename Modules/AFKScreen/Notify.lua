@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - AFK Screen: notifications while away
+-- GravityUI - AFK Screen: notifications while away
 -- While the AFK screen is shown, important events are collected in a list on
 -- the screen (icon, time, text), each one with its own switch, optional
 -- sound (LibSharedMedia) and optional taskbar flash (FlashClientIcon).

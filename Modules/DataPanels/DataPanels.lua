@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Data Panels (module core)
+-- GravityUI - Data Panels (module core)
 --
 -- Movable panels that show data texts (time, latency, gold, durability ...).
 -- The built-in "minimap" panel sits under the minimap (anchored to the

@@ -1,5 +1,5 @@
 ## Interface: 120107, 120105, 120100
-## Title: |cFF30D1FFGravity|r|cFFFFFFFFUI|r |cFF808080v2|r
+## Title: |cFF30D1FFGravity|r|cFFFFFFFFUI|r
 ## Notes: Modern, modular complete UI for World of Warcraft
 ## Author: Gravity
 ## Version: @project-version@
@@ -11,6 +11,8 @@
 ## AddonCompartmentFuncOnLeave: GravityUIv2_OnCompartmentLeave
 ## X-License: GPLv3
 ## X-Website: https://Gravity-Guild.eu
+## X-Curse-Project-ID: 1102290
+## X-Wago-ID: 96E7e8Gg
 
 # Libraries
 Libs\LibStub\LibStub.lua

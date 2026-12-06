@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Bank skin
+-- GravityUI - UI Styling: Bank skin
 -- BankFrame (character bank, Warband bank): window, bank type tabs, bank
 -- tab buttons (purchased tabs + purchase tab), item slots with quality
 -- border, search box, money frame (withdraw / deposit), auto deposit,

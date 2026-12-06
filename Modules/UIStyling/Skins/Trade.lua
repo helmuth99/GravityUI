@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Trade skin
+-- GravityUI - UI Styling: Trade skin
 -- TradeFrame: player / recipient item cards (6 + "will not be traded"
 -- enchant slot), item buttons with quality border, money input and display,
 -- insets, Trade / Cancel and the accept highlight of both sides.

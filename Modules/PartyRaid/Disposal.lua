@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: Blizzard group frames
+-- GravityUI - Party & Raid: Blizzard group frames
 --
 -- Blizzard's compact raid / party frames are parked under a hidden parent
 -- (plain widget SetParent, never Edit Mode's Lua overrides) and lose their

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts: Deaths
+-- GravityUI - Combat Alerts: Deaths
 -- On-screen message when a group / raid member dies ("Name died!", name in
 -- class color), up to N stacked messages that fade in, hold and fade out.
 --

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Community Profiles (tab of "Profiles & Sharing")
+-- GravityUI - Options: Community Profiles (tab of "Profiles & Sharing")
 -- Gallery of the profiles shipped with the addon (Profiles\<key>\profile.lua,
 -- registered through GUI.Profiles:RegisterCommunityProfile). Cards -> detail
 -- view with screenshots, notes and a one-click import. Nothing is uploaded or

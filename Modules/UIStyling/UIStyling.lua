@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling
+-- GravityUI - UI Styling
 -- Reskins Blizzard windows, menus, popups and chat bubbles in the GravityUI
 -- look (flat background, pixel border, accent line, theme font).
 --

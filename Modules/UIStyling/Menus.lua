@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: menus
+-- GravityUI - UI Styling: menus
 -- Blizzard's menu system (right-click / context menus, dropdown lists of
 -- WowStyle dropdown buttons, unit menus): flat background + pixel border,
 -- accent hover highlight, quiet dividers, accent titles, theme font and a

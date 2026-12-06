@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Alt Manager
+-- GravityUI - Migration: Alt Manager
 --
 --   v1 profile  altManager { enabled, openOnRightClick, announceParty,
 --               showVault/Prey/Delves/MPlus/Raids/Currencies, onlyMaxLevel,
@@ -107,7 +107,7 @@ local function FromV1(v1, prof, ctx)
     end
 
     if raw.visibleColumns ~= nil then
-        ctx:Unmapped(MOD, "visibleColumns", "v2 shows characters as rows in a resizable, scrolling window")
+        ctx:Unmapped(MOD, "visibleColumns", "GravityUI shows characters as rows in a resizable, scrolling window")
     end
     for k in pairs(raw) do
         if not KNOWN[k] then ctx:Unmapped(MOD, k, "not used by v1's Alt Manager") end
@@ -296,7 +296,7 @@ local function GlobalFromV1(_, g, ctx)
     end
     if reset > Num(am.weeklyReset, 0) then am.weeklyReset = reset end
     ctx:Mapped(MOD, "global.altManager.alts", ("global.altmanager.characters (%d converted)"):format(n))
-    if kept > 0 then ctx:Mapped(MOD, "characters already recorded by v2", ("%d kept (newer)"):format(kept)) end
+    if kept > 0 then ctx:Mapped(MOD, "characters already recorded by GravityUI", ("%d kept (newer)"):format(kept)) end
     if skipped > 0 then ctx:Unmapped(MOD, "alts", ("%d records without name / realm"):format(skipped)) end
     ctx:Mapped(MOD, "global.altManager.currencyCaps / lastWeeklyReset", "global.altmanager.currencyCaps / weeklyReset")
 end

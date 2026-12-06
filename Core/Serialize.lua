@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Import / Export
+-- GravityUI - Import / Export
 -- Uses the native C_EncodingUtil (CBOR + Deflate + Base64), no extra libs.
 --
 -- String format:   !GUI2!<base64>
@@ -32,7 +32,7 @@ end
 function GUI:DecodeString(str)
     if type(str) ~= "string" then return nil, "No string" end
     str = U.Trim(str)
-    if str:sub(1, #PREFIX) ~= PREFIX then return nil, "Not a GravityUI v2 string" end
+    if str:sub(1, #PREFIX) ~= PREFIX then return nil, "Not a GravityUI string" end
     if not (E and E.DecodeBase64) then return nil, "C_EncodingUtil not available" end
     local ok, payload = pcall(function()
         local zipped = E.DecodeBase64(str:sub(#PREFIX + 1))

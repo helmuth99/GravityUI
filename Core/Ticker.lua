@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Shared ticker
+-- GravityUI - Shared ticker
 --
 -- One hidden driver frame for every periodic update of the addon. It only
 -- runs (is shown) while at least one subscriber exists.

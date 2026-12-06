@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Extras: options
+-- GravityUI - Extras: options
 -- One tab per registered extra. The extra files build their own sections
 -- (X:Sections(L, O, edit)) with the helpers below; the SAME builders feed the
 -- Edit Mode panel of the extra's element (where the panel adds "Position"

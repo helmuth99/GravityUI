@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quest Tracker: position, scale, clamping
+-- GravityUI - Quest Tracker: position, scale, clamping
 --
 -- "Move with GravityUI Edit Mode": the tracker follows the Quest Tracker
 -- element of GravityUI's Edit Mode (snapping, anchoring, pixel nudging).

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder: ready check consumables (from GravityUI v1)
+-- GravityUI - Buff Reminder: ready check consumables (from GravityUI v1)
 --   On a ready check a bar shows my food, flask, weapon enhancements, augment
 --   rune, healthstones, potions and the vantus rune of the current raid with
 --   time left, ready / missing marks and bag counts. It sits on top of

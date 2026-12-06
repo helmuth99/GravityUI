@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Database & Profiles
+-- GravityUI - Database & Profiles
 --
 -- SavedVariables layout (GravityUIv2DB):
 --   global      = account-wide settings (debug, install state, ...)

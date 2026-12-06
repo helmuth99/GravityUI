@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cursor & Crosshair: crosshair, range engine, distance text
+-- GravityUI - Cursor & Crosshair: crosshair, range engine, distance text
 --
 -- Crosshair at the screen center (optional x / y offset, no mover - it is
 -- a center marker by design). Sizes are physical pixels, so it stays crisp

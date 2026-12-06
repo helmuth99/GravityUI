@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Chat
+-- GravityUI - Migration: Chat
 --
 --   v1         : uiimprovements.chat (UI Styling > Chat). v1 owned the chat
 --                look, so its converter runs second and wins for everything
@@ -126,7 +126,7 @@ local function FromV1(v1, out, ctx)
     ctx:Mapped(R, "urls.enabled/color", "chat.urls")
     local short = s.abbreviateChannels or raw.shortenChannelNames
     ch.channels = { short = Bool(short), letters = type(ch.channels) == "table" and Bool(ch.channels.letters) or false }
-    ctx:Mapped(R, "abbreviateChannels / shortenChannelNames", "chat.channels.short (v1 stored the switch only; v2 shortens)")
+    ctx:Mapped(R, "abbreviateChannels / shortenChannelNames", "chat.channels.short (v1 stored the switch only; GravityUI shortens)")
     ch.fade = { enabled = Bool(s.fade.enabled), delay = H.Clamp(s.fade.delay, 5, 300) or 15 }
     ctx:Mapped(R, "fade.enabled/delay", "chat.fade")
     ch.jump = { enabled = Bool(s.jumpDown.enabled), delay = H.Clamp(s.jumpDown.delay, 3, 60) or 10 }
@@ -215,7 +215,7 @@ local function FromEUI(eui, out, ctx)
         ctx:Mapped(R, "panelBorderThickness / Color / Opacity", "chat.background.border / borderMode / borderColor")
     end
     if s.bgGradientEnabled or s.bgTexture and s.bgTexture ~= "none" then
-        ctx:Unmapped(R, "bgGradient / bgTexture", "the v2 chat box is a flat color")
+        ctx:Unmapped(R, "bgGradient / bgTexture", "the GravityUI chat box is a flat color")
     end
 
     -- chat text
@@ -269,7 +269,7 @@ local function FromEUI(eui, out, ctx)
         ctx:Mapped(R, "activeUnderline (+ColorMode/Color)", "chat.tabs.line (bottom) / activeColor")
     end
     if s.tabHeight or s.tabSpacing or s.tabInnerPaddingX then
-        ctx:Unmapped(R, "tabHeight / tabSpacing / tabInnerPaddingX", "tabs keep Blizzard's size and position in v2")
+        ctx:Unmapped(R, "tabHeight / tabSpacing / tabInnerPaddingX", "tabs keep Blizzard's size and position in GravityUI")
     end
 
     -- input box
@@ -318,7 +318,7 @@ local function FromEUI(eui, out, ctx)
                     strength = H.Clamp(s.idleFadeStrength, 0, 100) or 40 }
         ctx:Mapped(R, "idleFadeEnabled / Delay / Strength", "chat.idle")
         if type(s.idleFadeWake) == "table" and next(s.idleFadeWake) then
-            ctx:Unmapped(R, "idleFadeWake", "v2 wakes on player chat, whispers, typing and the mouse")
+            ctx:Unmapped(R, "idleFadeWake", "GravityUI wakes on player chat, whispers, typing and the mouse")
         end
     end
     if Has("persistChatHistory") then
@@ -328,7 +328,7 @@ local function FromEUI(eui, out, ctx)
     local key = s.whisperSoundKey
     if type(key) == "string" and key ~= "" and key ~= "none" then
         if key == "mute" then
-            ctx:Unmapped(R, "whisperSoundKey = mute", "v2 offers an own sound instead of silence")
+            ctx:Unmapped(R, "whisperSoundKey = mute", "GravityUI offers an own sound instead of silence")
         else
             ch.whisper = { sound = H.Media(key) or "None", replace = true }
             ctx:Mapped(R, "whisperSoundKey", "chat.whisper.sound (if the sound is not registered, pick one again)")
@@ -351,7 +351,7 @@ local function FromEUI(eui, out, ctx)
         ctx:Mapped(R, "showScroll / scrollButtonOnChat", "chat.buttons.scroll")
     end
     if s.visibility and s.visibility ~= "always" then
-        ctx:Unmapped(R, "visibility = " .. tostring(s.visibility), "the chat is always shown in v2 (idle fade instead)")
+        ctx:Unmapped(R, "visibility = " .. tostring(s.visibility), "the chat is always shown in GravityUI (idle fade instead)")
     end
     if s.toastPosition then
         ctx:Unmapped(R, "toastPosition", "Battle.net toasts stay at Blizzard's position")

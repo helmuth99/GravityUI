@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: Kick Tracker data
+-- GravityUI - Mythic+: Kick Tracker data
 -- Interrupt spells, cooldowns and modifiers (patch 12.x), and the rules for
 -- which interrupt a group member has (class / spec / talents / demon).
 -------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags: the bank window
+-- GravityUI - Bags: the bank window
 -- Character bank (tabs 1-6) and Warband bank (account tabs), same look as
 -- the bags: one tab or all tabs, slot order or categories.
 --   * Blizzard's BankFrame keeps running hidden (reparented while closed, see

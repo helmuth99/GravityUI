@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags: item slots
+-- GravityUI - Bags: item slots
 -- One slot widget per (window, bag, slot), created once and kept:
 --   holder (own Frame, holder:SetID(bag))
 --     button (Blizzard ContainerFrameItemButtonTemplate, button:SetID(slot))

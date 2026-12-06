@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quest Tracker options
+-- GravityUI - Quest Tracker options
 -- Tabs: General | Style | Texts | Visibility | Extras
 -- The same section builders feed the Edit Mode panel of the Quest Tracker
 -- element (QT.Options.EditTabs), so both always edit the same values.

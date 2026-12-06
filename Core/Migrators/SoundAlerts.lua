@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Sound Alerts
+-- GravityUI - Migration: Sound Alerts
 --
 --   v1: profile.soundAlerts (Features > Sound Alerts)
 --       { enabled, channel, payloadMeta, sharedMediaNameToPayload,
@@ -84,13 +84,13 @@ local function FromV1(v1, out, ctx)
     end
     sa.legacy = legacy
     ctx:Mapped(R, "payloadMeta/sharedMediaNameToPayload",
-        ("soundalerts.legacy (%d sounds, numbers kept, names -> v2 sounds)"):format(count))
+        ("soundalerts.legacy (%d sounds, numbers kept, names -> GravityUI sounds)"):format(count))
 
     if raw.nextCustomPayload ~= nil then
-        ctx:Unmapped(R, "nextCustomPayload", "not needed: v2 allocates new payloads account-wide from -300000 down")
+        ctx:Unmapped(R, "nextCustomPayload", "not needed: GravityUI allocates new payloads account-wide from -300000 down")
     end
     if type(raw.sounds) == "table" then
-        ctx:Unmapped(R, "sounds", "older 'replace a Blizzard sound' list: v2 cannot silence Blizzard's sound "
+        ctx:Unmapped(R, "sounds", "older 'replace a Blizzard sound' list: GravityUI cannot silence Blizzard's sound "
             .. "without replacing its code - pick the sound in the alert's GravityUI submenu instead")
     end
 end

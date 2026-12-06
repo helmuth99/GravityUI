@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Mythic+ timer + kick tracker (external suite)
+-- GravityUI - Migration: Mythic+ timer + kick tracker (external suite)
 -- and the teleport features (GravityUI v1, see FromV1 at the end)
 -- (profile key mythicplus, movers MP_Timer / MP_KickBars / MP_GroupKeys /
 --  MP_TeleportReminder, account-wide split records global.mythicplus)

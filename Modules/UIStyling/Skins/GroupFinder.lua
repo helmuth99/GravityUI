@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Group Finder
+-- GravityUI - UI Styling: Group Finder
 -- PVEFrame shell (window, tabs at the bottom, left category bar) and its
 -- panels: Dungeon Finder (LFDQueueFrame), Raid Finder, Premade Groups
 -- (LFGListFrame: categories, search panel, application viewer, entry

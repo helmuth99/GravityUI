@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid options: "Boss & Extras"
+-- GravityUI - Party & Raid options: "Boss & Extras"
 --
 -- Subtabs: Portraits (party + raid) | Pets | Party Targets | Boss Frames.
 -- Loads before Options.lua and hands the tab over through

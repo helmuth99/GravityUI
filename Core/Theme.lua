@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Theme
+-- GravityUI - Theme
 -- Single source of truth for every design-related color, font and texture.
 -- Every module reads from here, so changing the accent color updates the
 -- whole UI live.

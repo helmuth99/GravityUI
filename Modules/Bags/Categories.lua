@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Bags: categories
+-- GravityUI - Bags: categories
 -- Every item lands in exactly one category: the first enabled rule in
 -- PRIORITY that matches. The display order is separate and can be changed
 -- in the options (catOrder, no default in the profile - lists are never

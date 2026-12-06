@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Window & scroll primitives
+-- GravityUI - Window & scroll primitives
 --   W:Window(name, width, height, title)   -> draggable themed window with title bar
 --   W:ScrollArea(parent)                   -> scroll frame + child with a slim accent scrollbar
 --   W:CloseButton(parent)

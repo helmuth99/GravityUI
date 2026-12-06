@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Quest Tracker: skin
+-- GravityUI - Quest Tracker: skin
 -- Headers (font, color, divider line, tinted collapse buttons, click anywhere
 -- to collapse), quest titles (state colors: focus / ready / normal, hover),
 -- objective lines, progress + timer bars, quest item buttons, POI buttons,

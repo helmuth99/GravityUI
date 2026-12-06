@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder
+-- GravityUI - Buff Reminder
 --   * Reminders: icons for missing raid buffs, class auras / extras and
 --     consumables. Left-click applies them out of combat (secure buttons),
 --     middle-click hides one until the next loading screen. Never shown in

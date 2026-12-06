@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: click casting (engine)
+-- GravityUI - Party & Raid: click casting (engine)
 --
 -- Bindings for mouse buttons, keys and the mouse wheel on unit frames, plus
 -- "mouseover" bindings that work on any unit under the mouse (frames,

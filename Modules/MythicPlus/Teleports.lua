@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: Teleporter (Mythic+ tab of the Group Finder)
+-- GravityUI - Mythic+: Teleporter (Mythic+ tab of the Group Finder)
 -- Every dungeon icon of Blizzard's Challenges frame becomes clickable: a
 -- secure overlay button casts that dungeon's teleport. Plus a short dungeon
 -- label and an optional Great Vault button.

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder: collectors
+-- GravityUI - Buff Reminder: collectors
 -- BR:Collect() -> list of reminder entries for the reminder bar:
 --   { key, cat, icon, label, action = { type = "spell"|"item"|"macro", ... },
 --     request = spell name (chat request on click), count, countColor,

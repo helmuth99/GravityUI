@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Buff Reminder: options
+-- GravityUI - Buff Reminder: options
 -- Section builders (B.*) feed the options page (Reminders | Ready Check |
 -- Raid Status) AND the Edit Mode panels of the three movers, so both always
 -- edit the same values. Every getter resolves the profile lazily.

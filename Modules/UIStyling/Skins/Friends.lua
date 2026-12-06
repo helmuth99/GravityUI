@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Friends / Social skin
+-- GravityUI - UI Styling: Friends / Social skin
 -- Two generations of the social window, both skinned when present:
 --   FriendsFrame (Blizzard_FriendsFrame): contacts list + top tabs, Battle.net
 --     bar (status dropdown, broadcast, contacts menu), ignore list window,

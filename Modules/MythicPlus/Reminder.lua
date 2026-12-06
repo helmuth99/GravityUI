@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: teleport reminder
+-- GravityUI - Mythic+: teleport reminder
 -- Joining a Group Finder group (or listing one yourself) for a dungeon with a
 -- teleport shows a small popup with a one-click teleport button (Edit Mode
 -- element "Teleport Reminder"). It goes away when you enter the dungeon,

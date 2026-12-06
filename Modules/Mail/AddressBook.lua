@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mail: Address Book (Send Mail tab)
+-- GravityUI - Mail: Address Book (Send Mail tab)
 --
 -- Own button next to the To field, Blizzard menu (MenuUtil) with:
 --   Last recipient, Add / Remove contact (the name in the To field),

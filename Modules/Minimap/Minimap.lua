@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Minimap (module core)
+-- GravityUI - Minimap (module core)
 --
 -- Square / round minimap built around Blizzard's Minimap widget, Blizzard
 -- minimap buttons placed freely on the map, info texts and the Icon Catcher

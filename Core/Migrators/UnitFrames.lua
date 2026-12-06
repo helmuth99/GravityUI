@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Unit Frames
+-- GravityUI - Migration: Unit Frames
 --
 -- v1 had no unit frames: everything comes from the external suite
 -- ("legacy_eui"), except v1's free-floating "Stance Text", which becomes an
@@ -140,7 +140,7 @@ local function ConvertAuras(d, udb, kind, ctx, unit)
     udb[kind .. "s"] = a
     local perRow = H.Num(d[kind .. "MaxPerRow"])
     if enabled and perRow and perRow < a.max then
-        ctx:Unmapped("unitframes", unit .. "." .. kind .. "MaxPerRow", "no per-row limit in v2 (wraps at the frame width)")
+        ctx:Unmapped("unitframes", unit .. "." .. kind .. "MaxPerRow", "no per-row limit in GravityUI (wraps at the frame width)")
     end
 end
 
@@ -167,7 +167,7 @@ local function ConvertCastbar(d, udb, unit, ctx)
     cb.name = { size = U.Round(H.Num(d.castSpellNameSize, 11)) }
     cb.time = { size = U.Round(H.Num(d.castDurationSize, 10)) }
     udb.castbar = cb
-    if d.showCastTarget then ctx:Unmapped("unitframes", unit .. ".showCastTarget", "no cast target text in v2") end
+    if d.showCastTarget then ctx:Unmapped("unitframes", unit .. ".showCastTarget", "no cast target text in GravityUI") end
 end
 
 local function ConvertUnit(src, unit, uf, ctx)
@@ -283,11 +283,11 @@ local function ConvertShared(src, eui, out, ctx)
         theme.statusbar = theme.statusbar or tex
     end
     if src.dispelOverlay and src.dispelOverlay ~= "none" then
-        ctx:Unmapped("unitframes", "dispelOverlay", "no dispel overlay in v2")
+        ctx:Unmapped("unitframes", "dispelOverlay", "no dispel overlay in GravityUI")
     end
-    if type(src.boss) == "table" then ctx:Unmapped("unitframes", "boss frames", "v2 has no boss frames yet") end
+    if type(src.boss) == "table" then ctx:Unmapped("unitframes", "boss frames", "GravityUI has no boss frames yet") end
     if type(src.playerAuraBars) == "table" then
-        ctx:Unmapped("unitframes", "playerAuraBars", "own buff/debuff bars - v2 styles Blizzard's buff frames (Buffs & Debuffs)")
+        ctx:Unmapped("unitframes", "playerAuraBars", "own buff/debuff bars - GravityUI styles Blizzard's buff frames (Buffs & Debuffs)")
     end
 end
 
@@ -328,7 +328,7 @@ local function ConvertPositions(src, eui, out, ctx)
                 ctx:Mapped("unitframes", "position " .. id, "movers.Castbar_" .. unit .. " (" .. how .. ")")
             end
         elseif udb.castbar and udb.castbar.enabled then
-            ctx:Unmapped("unitframes", "position " .. id, "no anchor saved - v2 default position")
+            ctx:Unmapped("unitframes", "position " .. id, "no anchor saved - GravityUI default position")
         end
     end
     return L
@@ -383,7 +383,7 @@ local function StanceFromV1(v1, out, ctx)
     ctx:Mapped("unitframes", "screenindicators.stanceText (enabled, combat, caster form, font size / outline, brackets, colors, strata, position)",
         "unitframes.units.player.stanceText (detached) + movers.UF_StanceText")
     if s.enabled and player.enabled == false then
-        ctx:Unmapped("unitframes", "screenindicators.stanceText", "part of the Player frame in v2 - shows once the Player frame is enabled")
+        ctx:Unmapped("unitframes", "screenindicators.stanceText", "part of the Player frame in GravityUI - shows once the Player frame is enabled")
     end
 end
 
@@ -426,9 +426,38 @@ local function FocusSoundFromV1(v1, out, ctx)
         "unitframes.focusSound (sound -> " .. uf.focusSound.sound .. ", every cast like v1)")
 end
 
+-------------------------------------------------------------------------------
+-- v1 castbar ticks (general.castbarTicks = { <spell> = { tickWidth, tickHeight,
+-- enabled } }) -> channel ticks of the player castbar. Runs after this
+-- migrator's own fromEUI, so the external unit frames cannot replace it.
+-- Full-height marks in v2: tickHeight is dropped.
+-------------------------------------------------------------------------------
+local function CastbarTicksFromV1(v1, out, ctx)
+    local gen = type(v1.general) == "table" and v1.general or nil
+    local src = gen and gen.castbarTicks
+    if type(src) ~= "table" then return end
+    local any, on, width = false, false, nil
+    for _, e in pairs(src) do
+        if type(e) == "table" then
+            any = true
+            if e.enabled ~= false then on = true end
+            local w = H.Num(e.tickWidth)
+            if w and (not width or w > width) then width = w end
+        end
+    end
+    if not any then return end
+    H.Set(out, "unitframes.units.player.castbar.ticks", on)
+    if width then
+        H.Set(out, "unitframes.units.player.castbar.tickWidth", U.Round(H.Clamp(width, 1, 4)))
+    end
+    ctx:Mapped("unitframes", "general.castbarTicks (per spell enabled / tickWidth)",
+        "unitframes.units.player.castbar.ticks / tickWidth (tickHeight dropped: full-height marks)")
+end
+
 local function FromV1(v1, out, ctx)
     StanceFromV1(v1, out, ctx)
     FocusSoundFromV1(v1, out, ctx)
+    CastbarTicksFromV1(v1, out, ctx)
 end
 
 GUI:RegisterMigrator("unitframes", {

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts
+-- GravityUI - Combat Alerts
 -- Big on-screen texts around combat. Every alert type is one tab of the
 -- options page and one Edit Mode element:
 --   Pet            pet dead / missing, pet not attacking         (Pet.lua)

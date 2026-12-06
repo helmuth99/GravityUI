@@ -27,7 +27,7 @@ GUI.Profiles:RegisterCommunityProfile({
     resolution = "2560x1440",
     uiScale    = 0.64,
 
-    -- export string from /gui2 > Profiles & Sharing > Import / Export ("!GUI2!...").
+    -- export string from /gui > Profiles & Sharing > Import / Export ("!GUI2!...").
     -- Empty = listed as "Coming soon", import disabled.
     string = nil,
 })

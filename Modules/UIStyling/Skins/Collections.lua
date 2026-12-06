@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Collections skin
+-- GravityUI - UI Styling: Collections skin
 -- CollectionsJournal (Blizzard_Collections) in the GravityUI look: window
 -- box, title, close button, bottom tabs and every tab:
 --   Mounts      list rows (icon, selection, unusable), search, filter,

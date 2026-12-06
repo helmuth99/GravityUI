@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Guild Tools (core)
+-- GravityUI - Guild Tools (core)
 -- Port of v1 "Features > Guildtools":
 --   * Invite: /guiinv invites every online guild member of the selected
 --     ranks (Invite.lua)

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - AFK Screen: the screen itself
+-- GravityUI - AFK Screen: the screen itself
 --   * dims the world, shows the character model, a bottom panel with title /
 --     name / guild (left), AFK timer (center), clock + GravityUI logo (right)
 --   * any key or click leaves (Escape only closes the screen, no game menu)

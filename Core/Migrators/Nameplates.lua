@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Nameplates
+-- GravityUI - Migration: Nameplates
 --
 -- v1 had no nameplates of its own (its nameplate import strings were never
 -- installed): everything comes from the external suite ("legacy_eui"), whose
@@ -157,7 +157,7 @@ local function ConvertTexts(d, tdb, ctx)
         elseif HEALTH_EL[el] and not healthSlot then healthSlot = s
         elseif el == "level" and not levelSlot then levelSlot = s
         elseif el and el ~= "none" and el ~= "" then
-            ctx:Unmapped(MOD, "textSlot" .. s .. "=" .. tostring(el), "no matching text in v2")
+            ctx:Unmapped(MOD, "textSlot" .. s .. "=" .. tostring(el), "no matching text in GravityUI")
         end
     end
     if nameSlot then
@@ -166,7 +166,7 @@ local function ConvertTexts(d, tdb, ctx)
         local el = d["textSlot" .. nameSlot]
         if el == "levelName" or el == "nameLevel" then
             levelSlot = levelSlot or nameSlot
-            ctx:Unmapped(MOD, "textSlot" .. nameSlot .. "=" .. el, "level is a separate text in v2")
+            ctx:Unmapped(MOD, "textSlot" .. nameSlot .. "=" .. el, "level is a separate text in GravityUI")
         end
     else
         tdb.name = { show = false }
@@ -299,7 +299,7 @@ local function ConvertAuras(d, out, ctx)
     out.auras.stacks.color = Col(d.auraStackTextColor)
     ctx:Mapped(MOD, "aura filters / texts", "nameplates.auras")
     ConvertRowLists(d, out, f, ctx)
-    if d.pandemicGlow then ctx:Unmapped(MOD, "pandemicGlow", "no pandemic glow in v2") end
+    if d.pandemicGlow then ctx:Unmapped(MOD, "pandemicGlow", "no pandemic glow in GravityUI") end
 
     -- icons
     local ic = { raidMarker = {}, classification = {}, quest = {} }
@@ -381,7 +381,7 @@ local function ConvertCastbar(d, out, ctx)
     cb.inFront = d.castOverlayEnabled == true
     cb.castScale = H.Clamp(H.Num(d.castScale, 100) / 100, 1, 1.5)
     ctx:Mapped(MOD, "kickTickEnabled / kickTickColor / castOverlayEnabled / castScale / castCombineNameTarget", "nameplates.castbar")
-    if d.interruptMidCastEnabled then ctx:Unmapped(MOD, "interruptMidCastEnabled", "interrupt marker is a line only in v2") end
+    if d.interruptMidCastEnabled then ctx:Unmapped(MOD, "interruptMidCastEnabled", "interrupt marker is a line only in GravityUI") end
 end
 
 -------------------------------------------------------------------------------
@@ -411,9 +411,9 @@ local function ConvertDebuffColors(d, c, ctx)
     c.byDebuff = { enabled = d.debuffColorsEnabled == true and #entries > 0, onlyMine = d.debuffColorsPlayerOnly ~= false, entries = entries }
     if #entries > 0 then ctx:Mapped(MOD, ("debuffColors<CLASS> (%d spells)"):format(#entries), "nameplates.colors.byDebuff") end
     if skipped > 0 then ctx:Unmapped(MOD, ("debuffColors (%d switched-off rows)"):format(skipped), "only active rows are converted") end
-    if combos > 0 then ctx:Unmapped(MOD, ("debuffColors (%d spell combinations)"):format(combos), "combinations are not supported in v2") end
+    if combos > 0 then ctx:Unmapped(MOD, ("debuffColors (%d spell combinations)"):format(combos), "combinations are not supported in GravityUI") end
     if d.debuffColorsMode and d.debuffColorsMode ~= "nameplate" then
-        ctx:Unmapped(MOD, "debuffColorsMode=" .. tostring(d.debuffColorsMode), "v2 tints the health bar")
+        ctx:Unmapped(MOD, "debuffColorsMode=" .. tostring(d.debuffColorsMode), "GravityUI tints the health bar")
     end
 end
 
@@ -444,7 +444,7 @@ local function ConvertColors(d, out, ctx, raw)
     c.trash = { enabled = type(raw) == "table" and type(raw.miniEnemy) == "table" or false,
                 color = Col(d.miniEnemy) or Col(d.enemyInCombat), dungeonOnly = d.miniColoringMPlusOnly == true }
     ctx:Mapped(MOD, "miniEnemy / miniColoringMPlusOnly", "nameplates.colors.trash")
-    if d.castingEnemyColors then ctx:Unmapped(MOD, "castingEnemyColors", "no casting-enemy health colors in v2") end
+    if d.castingEnemyColors then ctx:Unmapped(MOD, "castingEnemyColors", "no casting-enemy health colors in GravityUI") end
     ConvertDebuffColors(d, c, ctx)
 
     local t = { tank = {}, dps = {} }
@@ -464,7 +464,7 @@ local function ConvertColors(d, out, ctx, raw)
     t.dps.safeEnabled = d.dpsNoAggroEnabled == true
     ctx:Mapped(MOD, "threat mode / tank / dps colors", "nameplates.threat")
     if d.threatColorBorder or d.threatColorName then
-        ctx:Unmapped(MOD, "threatColorBorder / threatColorName", "threat colors only on the health bar in v2")
+        ctx:Unmapped(MOD, "threatColorBorder / threatColorName", "threat colors only on the health bar in GravityUI")
     end
 end
 
@@ -532,7 +532,7 @@ local function ConvertHighlights(d, out, ctx)
     local mode = d.outOfRangeMode
     a.range = { enabled = mode == "auto" or mode == "custom", alpha = H.Clamp(H.Alpha(H.Num(d.outOfRangeAlpha, 50)) or 0.5, 0.1, 1), spell = 0 }
     ctx:Mapped(MOD, "nonTargetAlpha / nonTargetKeepFocus / nonTargetCastFull / outOfCombatAlpha / outOfRange*", "nameplates.alpha")
-    if mode == "custom" then ctx:Unmapped(MOD, "outOfRangeCustomRange", "range comes from a spell in v2 (class default)") end
+    if mode == "custom" then ctx:Unmapped(MOD, "outOfRangeCustomRange", "range comes from a spell in GravityUI (class default)") end
 end
 
 -------------------------------------------------------------------------------
@@ -595,7 +595,7 @@ local function ConvertLook(d, out, ctx)
             border.style, border.texture = "texture", H.Media(bt)
             border.edgeSize = U.Round(H.Clamp(8 * H.Num(d.customBorderSize, 1), 4, 32))
         elseif bt and bt ~= "solid" then
-            ctx:Unmapped(MOD, "customBorderTexture=" .. tostring(bt), "plain pixel border in v2")
+            ctx:Unmapped(MOD, "customBorderTexture=" .. tostring(bt), "plain pixel border in GravityUI")
         end
     else
         border.size = d.showBorder == false and 0 or U.Round(H.Clamp(H.Num(d.borderSize, 1), 0, 4))
@@ -606,7 +606,7 @@ local function ConvertLook(d, out, ctx)
     ab.color = Col(d.absorbColor)
     ab.alpha = H.Clamp((H.Num(d.absorbAlpha, 80)) / 100, 0.05, 1)
     ctx:Mapped(MOD, "health texture / background / border / absorbs / smooth", "nameplates")
-    if H.Num(d.cornerRadius, 0) > 0 then ctx:Unmapped(MOD, "cornerRadius", "square plates in v2") end
+    if H.Num(d.cornerRadius, 0) > 0 then ctx:Unmapped(MOD, "cornerRadius", "square plates in GravityUI") end
 
     out.click = {}
     local cw = 150 + H.Num(d.healthBarWidth, 6)

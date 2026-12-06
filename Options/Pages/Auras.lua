@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Global Settings > Buffs & Debuffs
+-- GravityUI - Options: Global Settings > Buffs & Debuffs
 -- (runtime: Modules\Auras\Auras.lua)
 --
 -- The same section builders feed the options tab and the Edit Mode panel of

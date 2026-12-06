@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Adventure Guide (Blizzard_EncounterJournal)
+-- GravityUI - UI Styling: Adventure Guide (Blizzard_EncounterJournal)
 -- Window box, tabs, search box, nav bar art, instance selection (flat
 -- instance buttons with border + hover), boss list, encounter loot list
 -- (flat rows, square cropped icons with quality border), dropdowns and

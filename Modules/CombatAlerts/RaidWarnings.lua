@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Combat Alerts: Raid Warnings
+-- GravityUI - Combat Alerts: Raid Warnings
 -- Big on-screen message when a group member puts down something the group
 -- can use: Soulwell, Summoning Ritual, Feast, Repair Bot, Refreshment Table,
 -- Demonic Gateway, Mage Portal and own extra spells ("Soulwell created by

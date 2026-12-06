@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: dungeon data
+-- GravityUI - Mythic+: dungeon data
 -- Challenge map -> teleport spell, short names, "is the teleport known".
 --   * The current pool always comes from C_ChallengeMode.GetMapTable().
 --   * Teleport spells: our table (verified IDs), and for any current map we

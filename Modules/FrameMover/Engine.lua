@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Frame Mover: engine
+-- GravityUI - Frame Mover: engine
 --
 -- How a window is moved without tainting it:
 --   * Drag handle: an invisible frame of ours over the window's title region

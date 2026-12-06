@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: Timer
+-- GravityUI - Mythic+: Timer
 -- Keystone clock with chest thresholds (+3 / +2 / +1), deaths with time lost
 -- (and who died), bosses with kill times and split comparison, enemy forces
 -- with an optional "current pull" overlay.

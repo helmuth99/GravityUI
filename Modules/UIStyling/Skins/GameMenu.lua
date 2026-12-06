@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Game Menu (ESC menu, GameMenuFrame)
+-- GravityUI - UI Styling: Game Menu (ESC menu, GameMenuFrame)
 --
 --   * Blizzard border / header art faded; own flat box measured from
 --     Blizzard's laid out buttons (same padding on every side, own title

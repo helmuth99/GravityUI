@@ -1,7 +1,7 @@
 # Community Profiles
 
 Profiles in this folder ship with GravityUI and show up in
-**/gui2 → Profiles & Sharing → Community Profiles** (the tab only appears when at
+**/gui → Profiles & Sharing → Community Profiles** (the tab only appears when at
 least one profile is registered). Players import them as a *new* profile with one
 click. Their own profiles are never overwritten, and the active profile is backed up
 before the switch. There is no way to submit or share profiles from inside the addon:
@@ -10,7 +10,7 @@ new profiles come in through our Discord.
 ## Adding a profile
 
 1. **Export it in the game.** On the character with the finished setup, open
-   `/gui2` → *Profiles & Sharing* → *Import / Export*, choose
+   `/gui` → *Profiles & Sharing* → *Import / Export*, choose
    *Entire profile (all modules)* → *Generate export string*, then copy it (Ctrl+C).
 2. **Create the folder** `Profiles\<key>\`. The key is lower case with no spaces,
    e.g. `cronix_dk`.

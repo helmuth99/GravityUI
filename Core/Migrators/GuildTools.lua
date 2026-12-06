@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Guild Tools
+-- GravityUI - Migration: Guild Tools
 --
 --   v1: uiimprovements.tools (Features > Guildtools)
 --         guildInviteRanks = { [rankIndex] = true }   (0 = Guild Master)

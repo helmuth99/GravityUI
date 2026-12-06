@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates: auras + custom tracking
+-- GravityUI - Nameplates: auras + custom tracking
 --
 -- Blizzard's aura containers through oUF (frame:CreateAurasElement): the
 -- client filters, sorts and paints the icons, Lua never reads aura data, so

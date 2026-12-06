@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Mythic+: group keys
+-- GravityUI - Mythic+: group keys
 --   * Group key list (Edit Mode element "Group Keys"): every party member's
 --     keystone, a click on the icon casts that dungeon's teleport.
 --   * Chat responder: !key / !keys (your keystone link) and !score.

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Tooltip: style + health bar
+-- GravityUI - Tooltip: style + health bar
 --
 -- Style: Blizzard's NineSlice art is faded (alpha 0, never hidden or
 -- re-laid), our flat background + pixel border are plain textures created

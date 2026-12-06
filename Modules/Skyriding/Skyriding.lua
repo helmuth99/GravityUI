@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Skyriding
+-- GravityUI - Skyriding
 -- A compact skyriding HUD (Edit Mode element "Skyriding"):
 --   * charges   the 6 shared charges of Skyward Ascent / Surge Forward with
 --               the recharge of the next one (pips or one continuous bar)

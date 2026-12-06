@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Options: Global Settings (theme)
+-- GravityUI - Options: Global Settings (theme)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets

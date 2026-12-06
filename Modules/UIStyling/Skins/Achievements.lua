@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Achievements skin
+-- GravityUI - UI Styling: Achievements skin
 -- AchievementFrame (Blizzard_AchievementUI): window box incl. the header
 -- (title, points), close button, tabs, search box with preview list and full
 -- results, filter dropdown, category list, achievement cards with criteria /

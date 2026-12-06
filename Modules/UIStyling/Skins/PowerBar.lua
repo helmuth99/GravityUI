@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: Encounter power bar + UI widget containers
+-- GravityUI - UI Styling: Encounter power bar + UI widget containers
 --
 -- Encounter power bar (v1 "Power Bar")
 --   * own flat bar (theme texture / color, value text, tooltip) for the

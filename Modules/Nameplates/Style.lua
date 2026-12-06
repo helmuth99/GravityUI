@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates: oUF style + per-type layout
+-- GravityUI - Nameplates: oUF style + per-type layout
 --
 -- Geometry note: regions inside the nameplate tree are positioned with two
 -- anchors (corner + corner or left + right) instead of one point plus a

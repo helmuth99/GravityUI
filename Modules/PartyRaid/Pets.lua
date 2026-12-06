@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Party & Raid: pet frames
+-- GravityUI - Party & Raid: pet frames
 --
 -- One oUF pet header (SecureGroupPetHeaderTemplate: oUF marks it as a pet
 -- header, its buttons show partypetN / raidpetN / pet) under a plain

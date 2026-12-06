@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: World Marks (marker bar + player marks)
+-- GravityUI - Migration: World Marks (marker bar + player marks)
 --
 --   v1 : uiimprovements.marks  (marks bar: size, spacing, border, mouseover,
 --                                ready check / pull line, pull duration,

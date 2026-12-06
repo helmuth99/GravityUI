@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - UI Styling: chat bubbles
+-- GravityUI - UI Styling: chat bubbles
 -- (moved here from the Chat module)
 --   * font     the global ChatBubbleFont object every bubble uses: works in
 --              instances too, where the bubbles themselves are protected
