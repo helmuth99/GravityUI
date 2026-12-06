@@ -367,30 +367,48 @@ local function GetOverlay(btn, side, owner)
     return o
 end
 
--- text to the right of the slot (left column, off hand) or to the left
-local function TextRight(side) return side == "left" or side == "offhand" end
-local function IsWeapon(side) return side == "mainhand" or side == "offhand" end
+-- text to the right of the slot (left column, off hand) or to the left.
+-- WoW Forever adds "ranged" (text to the right, past cfg.rangedGap) and
+-- "above" (lines stacked above the slot, centered)
+local function TextRight(side) return side == "left" or side == "offhand" or side == "ranged" end
+local function IsWeapon(side)
+    return side == "mainhand" or side == "offhand" or side == "ranged" or side == "above"
+end
 
 local function Layout(o, btn, cfg)
     local size = SetFont(o.name, cfg.size, "OUTLINE")
     SetFont(o.level, cfg.size, "OUTLINE")
     SetFont(o.enchant, cfg.size, "OUTLINE")
     local right = TextRight(o.side)
+    local above = o.side == "above"
     local width = IsWeapon(o.side) and (cfg.weaponTextWidth or 76) or (cfg.textWidth or 110)
+    if cfg.widthBySide and cfg.widthBySide[o.side] then width = cfg.widthBySide[o.side] end
     o.lineH = (size or cfg.size) + 2
     o.gap = (cfg.showGems and not IsWeapon(o.side)) and 11 or 4
+    if o.side == "ranged" then o.gap = cfg.rangedGap or 4 end
     for _, fs in ipairs(o.texts) do
         fs:SetWordWrap(false)
         fs:SetShadowOffset(1, -1)
         fs:SetShadowColor(0, 0, 0, 0.9)
         fs:SetWidth(width)
-        fs:SetJustifyH(right and "LEFT" or "RIGHT")
+        fs:SetJustifyH(above and "CENTER" or (right and "LEFT" or "RIGHT"))
     end
     -- backdrop behind the texts
     local bd = o.backdrop
     bd:ClearAllPoints()
     bd:SetWidth(width + o.gap + 4)
-    if right then
+    if above then
+        -- height follows the stacked lines (Stack)
+        bd:SetWidth(width + 4)
+        bd:SetPoint("BOTTOM", btn, "TOP", 0, 0)
+        bd:SetHeight(o.gap)
+    elseif o.side == "ranged" then
+        -- starts past the gap (the ammo slot sits there)
+        local off = max(0, o.gap - 4)
+        bd:SetWidth(width + 8)
+        bd:SetPoint("TOPLEFT", btn, "TOPRIGHT", off, 0)
+        bd:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", off, 0)
+    elseif right then
         bd:SetPoint("TOPLEFT", btn, "TOPRIGHT", 0, 0)
         bd:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 0, 0)
     else
@@ -415,8 +433,18 @@ end
 local function Stack(o, btn)
     local vis = {}
     for _, fs in ipairs(o.texts) do if fs:IsShown() then vis[#vis + 1] = fs end end
-    local h = PlainNumber(btn:GetHeight()) or 37
     local lh = o.lineH or 12
+    if o.side == "above" then
+        -- bottom line right above the slot, the others upwards
+        local n = #vis
+        for i, fs in ipairs(vis) do
+            fs:ClearAllPoints()
+            fs:SetPoint("BOTTOM", btn, "TOP", 0, o.gap + (n - i) * lh)
+        end
+        o.backdrop:SetHeight(max(1, n * lh + o.gap))
+        return
+    end
+    local h = PlainNumber(btn:GetHeight()) or 37
     local top = max(0, (h - (#vis * lh - 2)) / 2)
     local right = TextRight(o.side)
     for i, fs in ipairs(vis) do
@@ -489,7 +517,11 @@ local function UpdateGems(o, btn, info, cfg, unit, slot)
             o.gems[i] = g
         end
         g:ClearAllPoints()
-        if IsWeapon(o.side) then
+        if o.side == "above" then
+            -- the texts are above: gems in a row on the lower edge
+            local rowW = n * (GEM + 1) - 1
+            g:SetPoint("TOPLEFT", btn, "BOTTOM", -rowW / 2 + (i - 1) * (GEM + 1), 3)
+        elseif IsWeapon(o.side) then
             local rowW = n * (GEM + 1) - 1
             g:SetPoint("BOTTOMLEFT", btn, "TOP", -rowW / 2 + (i - 1) * (GEM + 1), -3)
         elseif o.side == "left" then
@@ -515,15 +547,22 @@ local function UpdateGems(o, btn, info, cfg, unit, slot)
     for i = n + 1, #o.gems do o.gems[i]:Hide() end
 end
 
-local function Enchantable(slot, info)
-    if not ENCHANTABLE[slot] then return false end
-    if slot == S_OFF and (not info.equipLoc or NOT_A_WEAPON[info.equipLoc]) then return false end
+-- cfg.enchantable / cfg.offhandBlock: client specific lists (WoW Forever)
+local function Enchantable(slot, info, cfg)
+    local list = cfg.enchantable or ENCHANTABLE
+    if not list[slot] then return false end
+    local block = cfg.offhandBlock or NOT_A_WEAPON
+    if slot == S_OFF and (not info.equipLoc or block[info.equipLoc]) then return false end
     return true
 end
 
 local function MissingCounts(unit)
     local lvl = PlainNumber(Call(UnitLevel, unit))
     local cap = GetMaxLevelForPlayerExpansion and PlainNumber(Call(GetMaxLevelForPlayerExpansion))
+    if not cap then
+        -- clients without the expansion call (WoW Forever)
+        cap = (GetMaxPlayerLevel and PlainNumber(Call(GetMaxPlayerLevel))) or PlainNumber(MAX_PLAYER_LEVEL)
+    end
     if not (lvl and cap) then return true end
     return lvl >= cap
 end
@@ -606,7 +645,7 @@ function SO.Update(btn, unit, slot, side, cfg)
 
     -- line 3: enchant / missing enchant
     o.enchant:Hide()
-    if cfg.showEnchants and Enchantable(slot, info) then
+    if cfg.showEnchants and Enchantable(slot, info, cfg) then
         if info.enchant or info.enchanted then
             o.enchant:SetText(info.enchant or (ENCHANTS or "Enchanted"))
             o.enchant:SetTextColor(EnchantColor(cfg, unit))
@@ -638,7 +677,9 @@ function SO.Update(btn, unit, slot, side, cfg)
             r, g, b, a = 0, 0, 0, 0.4
         end
         local solid, clear = CreateColor(r, g, b, a), CreateColor(r, g, b, 0)
-        if right then
+        if side == "above" then
+            o.backdrop:SetGradient("VERTICAL", solid, clear)
+        elseif right then
             o.backdrop:SetGradient("HORIZONTAL", solid, clear)
         else
             o.backdrop:SetGradient("HORIZONTAL", clear, solid)
@@ -1293,7 +1334,7 @@ local function ForeverPath() return FOREVER and US.CharacterForever or nil end
 SKIN = US:RegisterSkin({
     key = "character", label = "Character Sheet", order = 20,
     clients = { retail = true, forever = true },
-    desc = FOREVER and "Character window: flat window, item slots, stats pane, side tabs, reputation, skills and currency."
+    desc = FOREVER and "Character window: flat window, item slot overlays, stats pane, side tabs, reputation, skills and currency."
         or "Character window, item slot overlays (item level, enchants, gems), stats, reputation and currency.",
     group = "windows",
     default = "gravity",
@@ -1320,8 +1361,9 @@ SKIN = US:RegisterSkin({
         gemClick = true,                        -- click a gem / socket icon: socket window
         rightClickSockets = true,               -- right click a socketed item: socket window
     },
-    note = FOREVER and ("WoW Forever: flat window, item slots with quality borders, stats pane, sidebar and side "
-        .. "tabs. Slot overlays, the wide layout and the Mythic+ rating are retail only. Reputation and skill bars, "
+    note = FOREVER and ("WoW Forever: flat window, item slots with quality borders and overlays (name, item level, "
+        .. "enchant, gems, durability), stats pane, sidebar and side tabs. The wide layout and the Mythic+ rating "
+        .. "are retail only. Reputation and skill bars, "
         .. "the PvP page and the gear set icon picker keep Blizzard's look. Stays off while EllesmereUI Blizzard "
         .. "Skins styles the character sheet.")
         or ("Wide layout: the paper doll gets lanes for the slot texts and the model, the stats column own rows "

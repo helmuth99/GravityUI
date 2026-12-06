@@ -4,8 +4,9 @@
 -- mode tabs on the right side, stats pane as a ScrollBox, reputation, skills,
 -- PvP and currency pages) in the GravityUI look. Driven by the "character"
 -- skin of Skins\Character.lua (setup / apply / restore / options branch here
--- on WoW Forever); none of the retail extras (wide layout, slot overlays,
--- gems, Mythic+, own stats panel) run on Forever.
+-- on WoW Forever). The slot overlays come from US.SlotOverlay (Character.lua,
+-- unit based) with Forever's slot sides; the wide layout, Mythic+ and the own
+-- stats panel stay retail only.
 --
 --   window       flat box, portrait / pane art faded, title + level text in
 --                the theme font, flat close button, right pane toggle as a
@@ -34,7 +35,7 @@ if not GUI.isForever then return end
 local U = GUI.Utils
 local T = GUI.Theme
 
-local pcall, type, ipairs, rawget, tonumber = pcall, type, ipairs, rawget, tonumber
+local pcall, type, pairs, ipairs, rawget, tonumber = pcall, type, pairs, ipairs, rawget, tonumber
 local Usable = US.Usable
 local NewTex = US.NewTex
 
@@ -152,7 +153,11 @@ local function SkinWindow(skin)
     skin:Box(f, { kind = "window" })
     SkinTitle(skin)
     skin:CloseButton(f.CloseButton or _G.CharacterFrameCloseButton)
-    if Usable(f.LeftPaneHost) then skin:FadeRegions(f.LeftPaneHost) end
+    if Usable(f.LeftPaneHost) then
+        skin:FadeRegions(f.LeftPaneHost)
+        -- own surface for the paper doll, matching the right pane's inset box
+        skin:Box(f.LeftPaneHost, { kind = "inset", inset = { 6, 4, 2, 6 } })
+    end
     local rp = f.RightPaneHost
     if Usable(rp) then
         skin:FadeRegions(rp)                    -- pane background + stone header
@@ -516,6 +521,134 @@ local function SkinToken(skin)
 end
 
 -------------------------------------------------------------------------------
+-- Slot overlays (US.SlotOverlay from Skins\Character.lua, unit based):
+-- item name, item level, enchant / missing enchant, gems, durability.
+--   left column   text to the right       right column  text to the left
+--   main hand     text to the left        off hand      lines above the slot
+--   ranged        text to the right, past the ammo slot
+-- Read on PLAYER_EQUIPMENT_CHANGED (+ Blizzard's slot update), when the
+-- window opens and once missing item data has loaded; durability on
+-- UPDATE_INVENTORY_DURABILITY. No OnUpdate.
+-------------------------------------------------------------------------------
+local S_MAIN, S_OFF, S_RANGED = INVSLOT_MAINHAND or 16, INVSLOT_OFFHAND or 17, INVSLOT_RANGED or 18
+
+-- button suffix, inventory slot, overlay side (also usable for a Forever
+-- inspect sheet: SO.Update(button, unit, slot, side, cfg))
+CF.SLOTS = {
+    { "Head", INVSLOT_HEAD or 1, "left" },
+    { "Neck", INVSLOT_NECK or 2, "left" },
+    { "Shoulder", INVSLOT_SHOULDER or 3, "left" },
+    { "Back", INVSLOT_BACK or 15, "left" },
+    { "Chest", INVSLOT_CHEST or 5, "left" },
+    { "Shirt", INVSLOT_BODY or 4, "left" },
+    { "Tabard", INVSLOT_TABARD or 19, "left" },
+    { "Wrist", INVSLOT_WRIST or 9, "left" },
+    { "Hands", INVSLOT_HAND or 10, "right" },
+    { "Waist", INVSLOT_WAIST or 6, "right" },
+    { "Legs", INVSLOT_LEGS or 7, "right" },
+    { "Feet", INVSLOT_FEET or 8, "right" },
+    { "Finger0", INVSLOT_FINGER1 or 11, "right" },
+    { "Finger1", INVSLOT_FINGER2 or 12, "right" },
+    { "Trinket0", INVSLOT_TRINKET1 or 13, "right" },
+    { "Trinket1", INVSLOT_TRINKET2 or 14, "right" },
+    { "MainHand", S_MAIN, "mainhand" },
+    { "SecondaryHand", S_OFF, "above" },
+    { "Ranged", S_RANGED, "ranged" },
+}
+
+-- slots that take a permanent enchant on Forever (shields do, held items not)
+CF.ENCHANTABLE = {
+    [INVSLOT_HEAD or 1] = true, [INVSLOT_SHOULDER or 3] = true, [INVSLOT_BACK or 15] = true,
+    [INVSLOT_CHEST or 5] = true, [INVSLOT_WRIST or 9] = true, [INVSLOT_HAND or 10] = true,
+    [INVSLOT_LEGS or 7] = true, [INVSLOT_FEET or 8] = true, [S_MAIN] = true, [S_OFF] = true,
+}
+local OFFHAND_BLOCK = { INVTYPE_HOLDABLE = true }
+
+local cfg                               -- overlay settings snapshot
+local slotOf = U.WeakTable()            -- slot button -> { id, side }
+
+local function SO() return US.SlotOverlay end
+
+local function SlotUpdate(btn)
+    local s = slotOf[btn]
+    local so = SO()
+    if not (s and cfg and so and SKIN and SKIN:IsActive()) then return end
+    so.Update(btn, "player", s.id, s.side, cfg)
+end
+
+local function RefreshSlots()
+    for btn in pairs(slotOf) do SlotUpdate(btn) end
+end
+
+-- room between a point and the left pane's edges (nil: not laid out yet)
+local function Room(a, b, pad)
+    if type(a) ~= "number" or type(b) ~= "number" then return nil end
+    return b - a - pad
+end
+
+local function BuildCfg()
+    local so = SO()
+    if not (so and SKIN) then cfg = nil return end
+    local db = SKIN:DB()
+    local c = so.Config(db, "character")
+    local tw = U.Clamp(tonumber(db.slotTextWidth) or 120, 90, 200)
+    c.textWidth, c.weaponTextWidth = tw, tw
+    c.enchantable, c.offhandBlock = CF.ENCHANTABLE, OFFHAND_BLOCK
+    c.onPending = SlotUpdate
+    -- weapon row: room inside the left pane
+    local f = _G.CharacterFrame
+    local pane = Usable(f) and f.LeftPaneHost
+    local mh, oh, rg = _G.CharacterMainHandSlot, _G.CharacterSecondaryHandSlot, _G.CharacterRangedSlot
+    local ammo = _G.CharacterAmmoSlot
+    local gap = 4
+    if Usable(ammo) and ammo:IsShown() and Usable(rg) then
+        local r1, r2 = ammo:GetRight(), rg:GetRight()
+        if type(r1) == "number" and type(r2) == "number" and r1 > r2 then gap = r1 - r2 + 4 else gap = 50 end
+    end
+    c.rangedGap = gap
+    local w = {}
+    if Usable(pane) then
+        if Usable(mh) then w.mainhand = Room(pane:GetLeft(), mh:GetLeft(), 4 + 6) end
+        if Usable(rg) then w.ranged = Room(rg:GetRight(), pane:GetRight(), gap + 6) end
+    end
+    -- off hand lines between the two slot columns' text lanes
+    local lc, rc = _G.CharacterWristSlot, _G.CharacterTrinket1Slot
+    if Usable(lc) and Usable(rc) then
+        local free = Room(lc:GetRight(), rc:GetLeft(), 2 * (tw + 15))
+        if free then w.above = free end
+    end
+    for k, v in pairs(w) do w[k] = U.Clamp(v, (k == "above") and 80 or 50, tw) end
+    w.mainhand = w.mainhand or 100
+    w.ranged = w.ranged or 80
+    w.above = w.above or 90
+    c.widthBySide = w
+    cfg = c
+end
+
+local function OnEquipmentChanged(_, _, slot)
+    if not (SKIN and SKIN:IsActive()) then return end
+    local f = _G.CharacterFrame
+    if not (Usable(f) and f:IsShown()) then return end     -- read again on open
+    slot = tonumber(slot)
+    for btn, s in pairs(slotOf) do
+        if not slot or s.id == slot then SlotUpdate(btn) end
+    end
+end
+
+local function OnDurability()
+    local so = SO()
+    if not (so and cfg and SKIN and SKIN:IsActive()) then return end
+    local f = _G.CharacterFrame
+    if not (Usable(f) and f:IsShown()) then return end
+    for btn, s in pairs(slotOf) do so.UpdateDurability(btn, s.id, cfg) end
+end
+
+local function OnFrameShow()
+    BuildCfg()          -- geometry of the weapon row
+    RefreshSlots()
+end
+
+-------------------------------------------------------------------------------
 -- Entry points (called by the "character" skin in Skins\Character.lua)
 -------------------------------------------------------------------------------
 function CF.Setup(skin)
@@ -533,6 +666,15 @@ function CF.Setup(skin)
         skin:SecureHook(tab, "SetChecked", UpdateModeTab, "charf-mode")
     end
     skin:SecureHook("PaperDollFrame_UpdateSidebarTabs", UpdateSidebar, "charf-sidebar")
+    -- slot overlays
+    for _, s in ipairs(CF.SLOTS) do
+        local btn = _G["Character" .. s[1] .. "Slot"]
+        if Usable(btn) then slotOf[btn] = { id = s[2], side = s[3] } end
+    end
+    skin:SecureHook("PaperDollItemSlotButton_Update", SlotUpdate, "charf-slot")
+    if Usable(f) then skin:HookScript(f, "OnShow", OnFrameShow, "charf-show") end
+    GUI:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", owner, OnEquipmentChanged)
+    GUI:RegisterEvent("UPDATE_INVENTORY_DURABILITY", owner, OnDurability)
     GUI:On("UISTYLING_ADDON_LOADED", owner, function(_, _, name)
         if name == "Blizzard_TokenUI" and skin:IsActive() then skin:Safe(SkinToken, skin) end
     end)
@@ -546,11 +688,16 @@ function CF.Apply(skin)
     SkinPaperDoll(skin)
     SkinPages(skin)
     SkinToken(skin)
+    BuildCfg()
+    RefreshSlots()
 end
 
--- everything above goes through the kit (faded art, boxes, own textures,
--- fonts): skin:RestoreTracked() undoes it
+-- the kit undoes faded art, boxes, own textures and fonts
+-- (skin:RestoreTracked()); the slot overlays are own frames
 function CF.Restore()
+    local so = SO()
+    if so then so.HideAll("character") end
+    cfg = nil
 end
 
 function CF.Options(L, ref, H)
@@ -559,11 +706,32 @@ function CF.Options(L, ref, H)
         H.Note(S, "|cffffaa00EllesmereUI Blizzard Skins styles the character sheet on WoW Forever - this skin "
             .. "stays off.|r To use it, turn the Character Sheet skin off there (or pick Blizz Default) and /reload.")
     end
-    H.Note(S, "WoW Forever: flat window, slots, stats pane and tabs. Slot overlays, the wide layout and the "
+    H.Note(S, "WoW Forever: flat window, slots with overlays, stats pane and tabs. The wide layout and the "
         .. "Mythic+ rating are retail only.")
     H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
     S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
         "Scale of the character window (applied out of combat).", "%.2f")
+
+    S = L:Section("Slot Overlays")
+    S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")
+    S:Toggle("Item level", H.Get(ref, "showItemLevel"), H.Set(ref, "showItemLevel"))
+    S:Toggle("Enchant status", H.Get(ref, "showEnchants"), H.Set(ref, "showEnchants"),
+        "Enchant, or \"No Enchant\" on enchantable slots (at max level).")
+    S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"),
+        "Socketed gems and empty sockets (when Blizzard's own socket row is not shown).")
+    S:Toggle("Click gems to socket", H.Get(ref, "gemClick"), H.Set(ref, "gemClick"),
+        "Clicking a gem or socket icon opens the socket window (out of combat).")
+    S:Toggle("Durability bars", H.Get(ref, "showDurability"), H.Set(ref, "showDurability"))
+    S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"),
+        "Soft bar behind the texts in the item quality color.")
+    S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
+    S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
+    S:Slider("Slot text size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"))
+    S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+        "Width of the texts next to the slot columns (the weapon texts fit into the room they have).")
+    S:Toggle("Enchant class color", H.Get(ref, "enchantClassColor"), H.Set(ref, "enchantClassColor"))
+    S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor"))
+    S:Color("No enchant color", H.CGet(ref, "noEnchantTextColor"), H.CSet(ref, "noEnchantTextColor"))
 
     S = L:Section("Stats")
     S:Toggle("Stat tooltips", H.Get(ref, "showTooltips"), H.Set(ref, "showTooltips"), "Tooltips on the stat rows.")
