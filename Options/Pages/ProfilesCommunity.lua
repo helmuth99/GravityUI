@@ -26,7 +26,15 @@ local ROLE = {
 }
 local ROLE_ORDER = { "TANK", "HEALER", "DAMAGER" }
 
-local filter = { role = "", class = "" }
+local filter = { role = "", class = "", other = false }
+
+-- classes that do not exist in WoW Forever (classic content)
+local NOT_IN_FOREVER = { DEATHKNIGHT = true, MONK = true, DEMONHUNTER = true, EVOKER = true }
+
+-- "Retail profile" / "WoW Forever profile" for entries of the other game version
+local function OtherClientText(def)
+    return def.clientLabel .. " profile"
+end
 
 -------------------------------------------------------------------------------
 -- Small helpers
@@ -92,8 +100,11 @@ local function TagChips(parent, def)
     if def.class then
         local cr, cg, cb = U.ClassColor(def.class)
         chips[#chips + 1] = Chip(parent, ClassName(def.class), cr, cg, cb)
+    else
+        chips[#chips + 1] = Chip(parent, "All classes")
     end
-    for _, id in ipairs(def.specs) do
+    -- spec IDs only exist on Retail (Forever: class + roles)
+    for _, id in ipairs(GUI.isForever and {} or def.specs) do
         local n = SpecName(id)
         if n then chips[#chips + 1] = Chip(parent, n) end
     end
@@ -124,7 +135,9 @@ local function PlaceChips(chips, anchor, x, y, maxW)
 end
 
 local function Matches(def)
-    if filter.class ~= "" and def.class ~= filter.class then return false end
+    if not def.supported and not filter.other then return false end
+    -- profiles without a class work for every class
+    if filter.class ~= "" and def.class and def.class ~= filter.class then return false end
     if filter.role ~= "" then
         local hit = false
         for _, r in ipairs(def.roles) do if r == filter.role then hit = true end end
@@ -209,7 +222,13 @@ local function Card(parent, def, width, onClick)
     img:SetHeight(imgH - 1)
     if def.thumbPath then img:SetTexture(def.thumbPath) else img:SetColorTexture(0.1, 0.1, 0.12, 1) end
 
-    if not P:IsCommunityAvailable(def) then
+    if not def.supported then
+        -- made for the other game version: shown greyed, not importable
+        local other = Chip(c, OtherClientText(def), 0.75, 0.77, 0.8)
+        other:SetPoint("TOPRIGHT", img, "TOPRIGHT", -8, -8)
+        img:SetDesaturated(true)
+        c:SetAlpha(0.6)
+    elseif not P:IsCommunityAvailable(def) then
         local soon = Chip(c, "Coming soon", 1, 0.75, 0.25)
         soon:SetPoint("TOPRIGHT", img, "TOPRIGHT", -8, -8)
     end
@@ -361,7 +380,8 @@ local function BuildDetail(view, def, width, onBack)
         GUI.isForever
             and "Turns on per-talent-group profiles for this character. The profile becomes active whenever that talent group is active."
             or "Turns on per-spec profiles for this character. The profile becomes active whenever you play that specialization.")
-    local btn = S:Button(nil, available and "Import as new profile" or "Not available yet", function()
+    local btn = S:Button(nil, available and "Import as new profile"
+        or (def.supported and "Not available yet" or ("Made for " .. def.clientLabel)), function()
         local ok, res = P:ImportCommunityProfile(def.key, {
             name = U.Trim(st.name or "") ~= "" and st.name or nil,
             activate = st.activate,
@@ -385,14 +405,18 @@ local function BuildDetail(view, def, width, onBack)
     end
     y = y - S.layoutHeight - 8
     if not available then
-        local soon = W:Label(f, "This entry is a preview - the profile string will be added with a later update.", 11, "textDim", width)
+        local msg = def.supported
+            and "This entry is a preview - the profile string will be added with a later update."
+            or ("This profile is made for %s - its settings and layouts do not fit %s.")
+                :format(def.clientLabel, GUI.isForever and "WoW Forever" or "Retail")
+        local soon = W:Label(f, msg, 11, "textDim", width)
         soon:SetPoint("TOPLEFT", 0, y)
         y = y - soon:GetHeight() - 8
     end
 
     -- additional setups: Blizzard Edit Mode, BigWigs, other addon strings
     local extraSection
-    if def.hasAdditional then
+    if def.hasAdditional and def.supported then
         y = y - 8
         local X = W:Section(f, "Additional Setups", width)
         X:SetPoint("TOPLEFT", 0, y)
@@ -481,16 +505,18 @@ end
 -------------------------------------------------------------------------------
 function CU.Build(content, width)
     local L = W:Layout(content, width)
-    local defs = P:GetCommunityProfiles()
+    local defs = P:GetCommunityProfiles(true)     -- incl. other game versions (hidden by the filter)
+    local own = P:GetCommunityProfiles()
+    local hasOther = #defs > #own
     L:Text("Ready-made layouts from the GravityUI community, shipped with the addon. Click a profile to see "
         .. "screenshots and details, then import it as a new profile - your own profiles stay untouched.")
 
-    if #defs > 1 then
+    if #own > 1 or hasOther then
         local roleItems = { { value = "", text = "All roles" } }
         for _, r in ipairs(ROLE_ORDER) do roleItems[#roleItems + 1] = { value = r, text = ROLE[r].label } end
         local classItems, seen = { { value = "", text = "All classes" } }, {}
-        for _, d in ipairs(defs) do
-            if d.class and not seen[d.class] then
+        for _, d in ipairs(own) do
+            if d.class and not seen[d.class] and not (GUI.isForever and NOT_IN_FOREVER[d.class]) then
                 seen[d.class] = true
                 classItems[#classItems + 1] = { value = d.class, text = ClassName(d.class) }
             end
@@ -498,6 +524,11 @@ function CU.Build(content, width)
         local S = L:Section("Filter")
         S:Dropdown("Role", roleItems, function() return filter.role end, function(v) filter.role = v CU.Relayout() end)
         S:Dropdown("Class", classItems, function() return filter.class end, function(v) filter.class = v CU.Relayout() end)
+        if hasOther then
+            S:Toggle("Show profiles for other game versions", function() return filter.other end,
+                function(v) filter.other = v CU.Relayout() end,
+                (GUI.isForever and "Retail" or "WoW Forever") .. " profiles are shown greyed out - they cannot be imported here.")
+        end
     end
 
     local W0 = L.width

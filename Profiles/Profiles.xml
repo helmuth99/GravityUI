@@ -2,4 +2,5 @@
     <!-- Community profiles shipped with the addon. One line per profile folder
          (see README.md in this folder). -->
     <Script file="cronix_dk\profile.lua"/>
+    <Script file="cronix_forever\profile.lua"/>
 </Ui>

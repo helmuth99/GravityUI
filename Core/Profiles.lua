@@ -700,6 +700,8 @@ end
 --   thumb = "screen1" (default: first image), imageAspect = 2 (width / height of the images),
 --   addons = { "Details", { name = "Plater", optional = true } },  -- other addons the profile expects
 --   resolution = "2560x1440", uiScale = 0.64,
+--   clients = { retail = true }   -- game versions it is made for ({ forever = true } for WoW
+--                                 -- Forever); without the field: Retail only
 --   string = "!GUI2!..."   -- export string; nil/"" = listed, but not importable yet
 --   -- optional additional setups (empty / nil = not shown):
 --   editMode      = "...",  -- Blizzard Edit Mode layout export string
@@ -743,23 +745,45 @@ function P:RegisterCommunityProfile(def)
     end
     def.extras = extras
     def.hasAdditional = (def.editMode or def.bigwigs or def.bigwigsBosses or #extras > 0) and true or false
+    -- game versions: strings / Edit Mode layouts of one client do not fit the other
+    if type(def.clients) ~= "table" or next(def.clients) == nil then def.clients = { retail = true } end
+    if GUI.ClientSupports then
+        def.supported = GUI:ClientSupports({ clients = def.clients })
+    else
+        def.supported = def.clients[GUI.isForever and "forever" or "retail"] == true
+    end
+    def.clientLabel = def.clients.retail and "Retail" or (def.clients.forever and "WoW Forever") or "other game version"
     self.community[def.key] = def
 end
 
-function P:GetCommunityProfiles()
+-- Profiles for this game version (includeOther = also the other versions).
+function P:GetCommunityProfiles(includeOther)
     local out = {}
-    for _, def in pairs(self.community) do out[#out + 1] = def end
+    for _, def in pairs(self.community) do
+        if includeOther or def.supported then out[#out + 1] = def end
+    end
     table.sort(out, function(a, b) return a.name < b.name end)
     return out
 end
 
 function P:HasCommunityProfiles()
-    return next(self.community) ~= nil
+    for _, def in pairs(self.community) do
+        if def.supported then return true end
+    end
+    return false
+end
+
+function P:HasOtherClientProfiles()
+    for _, def in pairs(self.community) do
+        if not def.supported then return true end
+    end
+    return false
 end
 
 function P:IsCommunityAvailable(def)
     if type(def) == "string" then def = self.community[def] end
-    return type(def) == "table" and type(def.string) == "string" and def.string:find("^%s*!GUI2!") ~= nil
+    return type(def) == "table" and def.supported ~= false and type(def.string) == "string"
+        and def.string:find("^%s*!GUI2!") ~= nil
 end
 
 -- Import a shipped profile, always as a NEW profile (never overwrites).
@@ -771,6 +795,7 @@ end
 function P:ImportCommunityProfile(key, opts)
     local def = self.community[key]
     if not def then return false, "Unknown community profile" end
+    if def.supported == false then return false, "This profile is made for " .. def.clientLabel end
     if not self:IsCommunityAvailable(def) then return false, "This profile is not available yet" end
     local o = {}
     for k, v in pairs(opts or {}) do o[k] = v end

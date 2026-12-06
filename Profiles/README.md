@@ -35,6 +35,7 @@ new profiles come in through our Discord.
    | `imageAspect` | Width / height of the images (2 for 1024 × 512) |
    | `addons` | Other addons the profile expects: `{ "Details", { name = "NorthernSkyRaidTools", title = "Northern Sky Raid Tools", recommended = true } }`. `name` = addon folder name (status check), `title` = shown name, `recommended` / `optional` = tag |
    | `resolution`, `uiScale` | The setup the profile was made for, e.g. `"2560x1440"`, `0.64` |
+   | `clients` | Game versions the profile is for: `{ retail = true }` or `{ forever = true }`. **Without the field: Retail only.** |
    | `string` | The export string `"!GUI2!..."`. If it is empty, the entry shows as *Coming soon* and cannot be imported. |
    | `editMode` | *(optional)* Blizzard Edit Mode layout export string (Edit Mode → Layouts → Share → Copy to Clipboard) |
    | `editModeName` | *(optional)* Name of the imported layout; default is `name` |
@@ -59,6 +60,26 @@ new profiles come in through our Discord.
 5. **Register the file.** Add one line to `Profiles\Profiles.xml`:
    `<Script file="<key>\profile.lua"/>`. The TOC already loads `Profiles\Profiles.xml`
    before the options pages, so nothing has to be added there.
+
+## Game versions (Retail / WoW Forever)
+
+Profiles are tied to the game version they were exported in. GravityUI strings and
+Edit Mode layouts from Retail do not fit WoW Forever, and the reverse is also true.
+`clients` decides where a profile shows up:
+
+- The gallery only lists profiles for the running client. The tab stays hidden when
+  the client has none.
+- *Show profiles for other game versions* (in the filter) lists the rest greyed out,
+  marked e.g. "Retail profile". These cannot be imported.
+- On Forever, cards show only the class and roles (there are no spec IDs there), and
+  classes that do not exist in Forever (Death Knight, Monk, Demon Hunter, Evoker) are
+  not offered in the class filter.
+
+**A Forever version of a profile is a separate folder**, e.g.
+`Profiles\cronix_shaman_forever\`, with `clients = { forever = true }` and its own
+strings: the GravityUI export string and the Edit Mode layout (and any addon
+strings) all exported **in the Forever client**. Add it to `Profiles.xml` like any
+other profile.
 
 ## API (Core/Profiles.lua)
 

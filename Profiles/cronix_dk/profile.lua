@@ -29,6 +29,7 @@ GUI.Profiles:RegisterCommunityProfile({
     },
     resolution = "2560x1440",
     uiScale    = 0.64,
+    clients    = { retail = true },      -- Retail strings / Edit Mode layout (not for WoW Forever)
 
     -- additional setups (optional; empty = section hidden)
     -- Blizzard Edit Mode layout export string
