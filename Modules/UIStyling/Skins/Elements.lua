@@ -4,7 +4,9 @@
 --   Blizzard HUD elements that Blizzard's own Edit Mode does not manage get
 --   an optional GravityUI Edit Mode element + scale:
 --     Boss Banner, Error Messages (UIErrorsFrame), Zone Text, Return to
---     Graveyard (GhostFrame)
+--     Graveyard (GhostFrame); WoW Forever: World Refresh Timer
+--     (ShardTransferImminentFrame, also given a flat look; left alone when
+--     EllesmereUIBlizzardSkin positions / skins it)
 --   * per element "Move with GravityUI" (default off) + scale 0.3 - 2. While
 --     off there is no Edit Mode element and Blizzard's anchor / scale stay.
 --   * moving: the element is anchored to our holder with the plain widget
@@ -51,7 +53,30 @@ local ELEMENTS = {
     { id = "ghost",       frame = "GhostFrame",            mover = "BlizzGhost",       label = "Return to Graveyard",
       desc = "The \"Return to Graveyard\" button while dead.", w = 180, h = 46, point = "TOP",
       default = { "TOP", "TOP", 0, -100 } },
+    -- WoW Forever: shard transfer warning ("World refresh in 10 Minutes"), a
+    -- social toast from Blizzard_SocialToast that Blizzard anchors once (its
+    -- OnLoad) above ChatAlertFrame; its minimize button hangs off its left side
+    { id = "shardTransfer", frame = "ShardTransferImminentFrame", mover = "BlizzShardTransfer",
+      label = "World Refresh Timer", forever = true, flat = true,
+      button = "ShardTransferImminentMinimizeButton",
+      desc = "WoW Forever: the \"World refresh in ... Minutes\" notice.", w = 250, h = 50, point = "CENTER",
+      default = { "BOTTOMLEFT", "BOTTOMLEFT", 160, 300 } },
 }
+
+-- other addons that already position an element (read only)
+local function ForeignOwner(el)
+    if el.id ~= "shardTransfer" then return nil end
+    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return nil end
+    local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "EllesmereUIBlizzardSkin")
+    -- that suite anchors the toast to its own Unlock Mode box and skins it
+    if ok and loaded and rawget(_G, "EllesmereUI_ShardTransferAnchor") ~= nil then return "EllesmereUI" end
+    return nil
+end
+
+-- offered on this client at all (Forever-only elements are left out on Retail)
+local function Offered(el)
+    return not el.forever or GUI.isForever
+end
 
 -- Blizzard Edit Mode elements: note only
 local EDIT_MODE = {
@@ -66,6 +91,7 @@ local savedScale = U.WeakTable()     -- element frame -> original scale
 local tabsSet = {}                    -- mover key -> true (Edit Mode tab registered)
 
 local function Frame(el)
+    if not Offered(el) then return nil end
     local f = rawget(_G, el.frame)
     if US.Usable(f) then return f end
     return nil
@@ -101,7 +127,26 @@ local function Scale(db, el)
 end
 
 local function WantMove(el, f)
-    return SKIN:IsActive() and SKIN:DB()[el.id .. "Move"] and not EditModeOwned(f) and true or false
+    return SKIN:IsActive() and SKIN:DB()[el.id .. "Move"] and not EditModeOwned(f) and not ForeignOwner(el)
+        and true or false
+end
+
+-- flat look for elements that have none of their own (Blizzard art faded,
+-- theme box and font; tracked by the kit, undone on restore)
+local function Style(el)
+    if not el.flat then return end
+    local f = Frame(el)
+    if not f or not SKIN:IsActive() or ForeignOwner(el) then return end
+    SKIN:FadeNineSlice(f)
+    SKIN:FadeRegions(f)
+    SKIN:Box(f, { kind = "window", title = false, accent = false })
+    if f.Text then SKIN:Text(f.Text) end
+    local b = el.button and rawget(_G, el.button)
+    if US.Usable(b) then
+        SKIN:FadeNineSlice(b)
+        SKIN:FadeRegions(b, { layers = { BACKGROUND = true, BORDER = true } })
+        SKIN:Box(b, { kind = "control", title = false })
+    end
 end
 
 local ElementRows   -- forward (options builder)
@@ -150,7 +195,7 @@ local function Place(el)
     if GUI:GetMover(el.mover) then GUI:SetMoverEnabled(el.mover, move) end
     -- scale (only when moved or explicitly changed; Blizzard Edit Mode systems never)
     local scale = Scale(db, el)
-    if SKIN:IsActive() and not EditModeOwned(f) and abs(scale - 1) > 0.001 then
+    if SKIN:IsActive() and not EditModeOwned(f) and not ForeignOwner(el) and abs(scale - 1) > 0.001 then
         if savedScale[f] == nil then savedScale[f] = Num(f:GetScale(), 1) end
         RawSetScale(f, scale)
     elseif savedScale[f] ~= nil then
@@ -160,16 +205,27 @@ local function Place(el)
 end
 
 local function PlaceAll()
-    for _, el in ipairs(ELEMENTS) do Place(el) end
+    for _, el in ipairs(ELEMENTS) do
+        if Offered(el) then
+            Place(el)
+            Style(el)
+        end
+    end
 end
 
 -------------------------------------------------------------------------------
 -- Options (options window + Edit Mode tab of each element)
 -------------------------------------------------------------------------------
 ElementRows = function(S, ref, H, el)
+    if not Offered(el) then return end
     local f = Frame(el)
     if not f then
         H.Note(S, el.label .. ": not available on this client.")
+        return
+    end
+    local owner = ForeignOwner(el)
+    if owner then
+        H.Note(S, el.label .. ": positioned and styled by " .. owner .. " (its Unlock Mode) - left to it.")
         return
     end
     if EditModeOwned(f) then
@@ -184,8 +240,10 @@ end
 
 local defaults = {}
 for _, el in ipairs(ELEMENTS) do
-    defaults[el.id .. "Move"] = false
-    defaults[el.id .. "Scale"] = 1
+    if Offered(el) then
+        defaults[el.id .. "Move"] = false
+        defaults[el.id .. "Scale"] = 1
+    end
 end
 
 SKIN = US:RegisterSkin({
@@ -205,6 +263,9 @@ SKIN = US:RegisterSkin({
                 skin:SecureHook(f, "SetPoint", function()
                     if WantMove(el, f) then Place(el) end
                 end, "element-pos-" .. el.id)
+                if el.flat then
+                    skin:HookScript(f, "OnShow", function() Style(el) end, "element-style-" .. el.id)
+                end
             end
         end
     end,
@@ -232,9 +293,11 @@ SKIN = US:RegisterSkin({
 -- Edit Mode "Elements" list: "move with GravityUI" per element can be switched there
 if US.OptionalElement then
     for _, el in ipairs(ELEMENTS) do
-        US:OptionalElement("blizzelements", { key = el.mover, label = el.label,
-            desc = el.desc .. " (Blizzard Elements > move with GravityUI)",
-            get = function(db) return db[el.id .. "Move"] end,
-            set = function(db, on) db[el.id .. "Move"] = on end })
+        if Offered(el) then
+            US:OptionalElement("blizzelements", { key = el.mover, label = el.label,
+                desc = el.desc .. " (Blizzard Elements > move with GravityUI)",
+                get = function(db) return db[el.id .. "Move"] end,
+                set = function(db, on) db[el.id .. "Move"] = on end })
+        end
     end
 end
