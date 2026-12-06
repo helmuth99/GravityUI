@@ -12,9 +12,9 @@ ignore:
   - "GravityUI/Profiles/README.md"
 
 # No required dependencies. Optional: shown as "optional" on CurseForge.
-# (CurseForge slugs - check if needed: big-wigs, northern-sky-raid-tools)
+# CurseForge slugs (as in the project URLs): bigwigs, northern-sky-raid-tools
 optional-dependencies:
-  - big-wigs
+  - bigwigs
   - northern-sky-raid-tools
 
 # Libraries are fetched fresh by the packager on every release.
