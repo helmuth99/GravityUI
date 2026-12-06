@@ -14,4 +14,18 @@
     <Script file="ActionBars\Bars.lua"/>
     <Script file="ActionBars\Extra.lua"/>
     <Script file="ActionBars\Options.lua"/>
+    <!-- M3: Cooldown Manager -->
+    <Script file="CooldownManager\CooldownManager.lua"/>
+    <Script file="CooldownManager\Store.lua"/>
+    <Script file="CooldownManager\Viewers.lua"/>
+    <Script file="CooldownManager\Icons.lua"/>
+    <Script file="CooldownManager\Bars.lua"/>
+    <Script file="CooldownManager\Entries.lua"/>
+    <Script file="CooldownManager\Reanchor.lua"/>
+    <Script file="CooldownManager\TrackingBars.lua"/>
+    <Script file="CooldownManager\Rotation.lua"/>
+    <Script file="CooldownManager\BarGlows.lua"/>
+    <Script file="CooldownManager\Movement.lua"/>
+    <Script file="CooldownManager\OptionsWidgets.lua"/>
+    <Script file="CooldownManager\Options.lua"/>
 </Ui>

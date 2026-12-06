@@ -1,0 +1,509 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Cooldown Manager: Blizzard viewers
+--   viewer shells, hooks (installed once, guarded), item anchoring with a
+--   deferred restore queue, offscreen parking, the Tracked Bars viewer park,
+--   Blizzard settings panel callbacks and the Edit Mode layout check.
+--
+-- Never: Hide / SetParent / SetScale on pool frames, field writes on them,
+-- calls into Blizzard paint methods. Geometry writes that answer a Blizzard
+-- layout are deferred by one frame (Edit Mode / layout measuring).
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local CDM = GUI:GetModule("CooldownManager")
+if not CDM or CDM.broken then return end
+CDM.broken = true
+
+local issecretvalue = CDM.issecretvalue
+local U = GUI.Utils
+
+local PARK_X, PARK_Y = -10000, 10000
+
+-------------------------------------------------------------------------------
+-- Viewer lookup
+-------------------------------------------------------------------------------
+function CDM:Viewer(name)
+    local v = _G[name]
+    if type(v) == "table" and v.GetObjectType then return v end
+    return nil
+end
+
+function CDM:ViewerInfoFor(viewer)
+    for _, info in ipairs(self.VIEWERS) do
+        if _G[info.name] == viewer then return info end
+    end
+    return nil
+end
+
+function CDM:IsSettingsOpen()
+    local s = _G.CooldownViewerSettings
+    if not s or not s.IsShown then return false end
+    local ok, shown = pcall(s.IsShown, s)
+    return ok and not issecretvalue(shown) and shown or false
+end
+
+-------------------------------------------------------------------------------
+-- Anchoring Blizzard / own item frames
+--   PlaceFrame stamps the expected anchor BEFORE writing, so the SetPoint
+--   hook can tell our writes from Blizzard's.
+-------------------------------------------------------------------------------
+local function ScaleRatio(f, container)
+    local ok, fe = pcall(f.GetEffectiveScale, f)
+    local ce = container:GetEffectiveScale()
+    if not ok or issecretvalue(fe) or type(fe) ~= "number" or fe <= 0 or not ce or ce <= 0 then return 1 end
+    return fe / ce
+end
+
+local function ApplyAnchor(f, d)
+    local a = d.anchor
+    if not a then return end
+    d.writing = true
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", a.rel, "TOPLEFT", a.x, a.y)
+    f:SetSize(a.w, a.h)
+    d.writing = nil
+end
+
+-- x, y: offsets from the container's top left (container units, y down)
+function CDM:PlaceFrame(f, container, x, y, w, h)
+    local d = self:FD(f)
+    local s = d.blizz and ScaleRatio(f, container) or 1
+    local a = d.anchor or {}
+    a.rel, a.x, a.y, a.w, a.h = container, x / s, -y / s, w / s, h / s
+    d.anchor, d.scale, d.parked = a, s, nil
+    ApplyAnchor(f, d)
+end
+
+function CDM:ParkFrame(f)
+    local d = self:FD(f)
+    d.anchor = nil
+    pcall(f.SetAlpha, f, 0)
+    if d.parked then return end
+    d.parked = true
+    d.writing = true
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", PARK_X, PARK_Y)
+    d.writing = nil
+end
+
+-- deferred restore after Blizzard moved one of our frames
+local pending, pendingScheduled = {}, false
+local function FlushRestores()
+    pendingScheduled = false
+    for f in pairs(pending) do
+        pending[f] = nil
+        local d = CDM:PeekFD(f)
+        if d and not d.writing then
+            if d.anchor and d.claimGen == CDM.passGen then
+                ApplyAnchor(f, d)
+            elseif d.parked then
+                d.parked = nil
+                CDM:ParkFrame(f)
+            else
+                CDM:QueueReanchor(true)
+            end
+        end
+    end
+end
+
+local function QueueRestore(f)
+    pending[f] = true
+    if pendingScheduled then return end
+    pendingScheduled = true
+    C_Timer.After(0, FlushRestores)
+end
+
+local function OnItemSetPoint(f, _, rel)
+    local d = CDM:PeekFD(f)
+    if not d or d.writing then return end
+    if d.anchor and rel == d.anchor.rel then return end
+    QueueRestore(f)
+end
+
+-- re-assert every claimed anchor (after a viewer layout pass)
+function CDM:ReassertAnchors(viewer)
+    for f, d in pairs(self.claimed or {}) do
+        if d.anchor and (not viewer or d.viewer == viewer) then QueueRestore(f) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Instance hooks (lazy, once per frame; mixin hooks miss existing instances)
+-------------------------------------------------------------------------------
+local hookedItems = U.WeakTable()
+
+function CDM:HookItem(f, family)
+    if hookedItems[f] then return end
+    hookedItems[f] = true
+    hooksecurefunc(f, "SetPoint", OnItemSetPoint)
+    if family == "buff" and f.OnActiveStateChanged then
+        hooksecurefunc(f, "OnActiveStateChanged", function() CDM:QueueReanchor(true) end)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Viewer hooks
+-------------------------------------------------------------------------------
+local hookedViewers = U.WeakTable()
+local lastBuffDirect = 0
+
+local function OnViewerLayout(info)
+    if not CDM.isSetup or CDM:IsSettingsOpen() then return end
+    if info.family == "bar" then
+        if CDM.WakeTracking then CDM:WakeTracking() end
+        return
+    end
+    if info.family == "buff" then
+        -- buffs are dynamic: reanchor right away (tiny guard collapses churn)
+        local now = GetTime()
+        if now - lastBuffDirect >= 0.05 then
+            lastBuffDirect = now
+            CDM:QueueReanchor(true)
+        else
+            CDM:QueueReanchor()
+        end
+    else
+        CDM:ReassertAnchors(CDM:Viewer(info.name))
+        -- a frame we have never seen (transform / new talent): full pass
+        local v = CDM:Viewer(info.name)
+        local pool = v and v.itemFramePool
+        if pool and pool.GetNumActive then
+            local ok, n = pcall(pool.GetNumActive, pool)
+            if ok and not issecretvalue(n) and n ~= (CDM.viewerCounts and CDM.viewerCounts[info.name]) then
+                CDM:QueueReanchor()
+            end
+        end
+    end
+end
+
+local function HookViewer(info)
+    local v = CDM:Viewer(info.name)
+    if not v or hookedViewers[v] then return v ~= nil end
+    hookedViewers[v] = true
+    if v.RefreshLayout then
+        hooksecurefunc(v, "RefreshLayout", function() OnViewerLayout(info) end)
+    end
+    local pool = v.itemFramePool
+    if pool and pool.Acquire then
+        hooksecurefunc(pool, "Acquire", function()
+            if info.family == "buff" then CDM:QueueReanchor(true) end
+            if info.tracking and CDM.WakeTracking then CDM:WakeTracking() end
+        end)
+    end
+    -- new buff frames never flash at Blizzard's position (only after the first pass)
+    if info.family == "buff" and v.OnAcquireItemFrame then
+        hooksecurefunc(v, "OnAcquireItemFrame", function(_, item)
+            if CDM.initialPassDone and item and item.SetAlpha and not CDM:IsSettingsOpen() then
+                pcall(item.SetAlpha, item, 0)
+                CDM:QueueReanchor(true)
+            end
+        end)
+    end
+    return true
+end
+
+local mixinsHooked = false
+local function HookMixins()
+    if mixinsHooked then return end
+    mixinsHooked = true
+    local function hook(mixin, fn)
+        if type(mixin) == "table" and mixin.OnCooldownIDSet then hooksecurefunc(mixin, "OnCooldownIDSet", fn) end
+    end
+    hook(_G.CooldownViewerBuffIconItemMixin, function() CDM:QueueReanchor(true) end)
+    hook(_G.CooldownViewerBuffBarItemMixin, function() if CDM.WakeTracking then CDM:WakeTracking() end end)
+    local bump = function() CDM.resGen = (CDM.resGen or 0) + 1 end
+    hook(_G.CooldownViewerEssentialItemMixin, bump)
+    hook(_G.CooldownViewerUtilityItemMixin, bump)
+end
+
+local panelHooked = false
+local function HookSettingsPanel()
+    if panelHooked or not EventRegistry or not EventRegistry.RegisterCallback then return end
+    panelHooked = true
+    EventRegistry:RegisterCallback("CooldownViewerSettings.OnShow", function()
+        CDM.settingsOpen = true
+    end, CDM)
+    EventRegistry:RegisterCallback("CooldownViewerSettings.OnHide", function()
+        CDM.settingsOpen = false
+        C_Timer.After(0.1, function() CDM:Changed(false) end)
+        C_Timer.After(0.4, function() CDM:Changed(false) end)
+    end, CDM)
+end
+
+local editModeHooked = false
+local function HookEditMode()
+    if editModeHooked or not _G.EditModeManagerFrame then return end
+    editModeHooked = true
+    hooksecurefunc(_G.EditModeManagerFrame, "Hide", function()
+        C_Timer.After(0.1, function()
+            CDM:ApplyViewerShells()
+            CDM:Changed(false)
+        end)
+    end)
+end
+
+function CDM:InstallViewerHooks()
+    for _, info in ipairs(self.VIEWERS) do HookViewer(info) end
+    HookViewer({ name = self.BUFFBAR_VIEWER, family = "bar", tracking = true })
+    HookMixins()
+    HookSettingsPanel()
+    HookEditMode()
+end
+
+-------------------------------------------------------------------------------
+-- Shells: icon viewers stay in place at alpha 1 (their icons inherit the
+-- viewer's visibility); the Tracked Bars viewer is parked offscreen.
+-------------------------------------------------------------------------------
+local buffBarGuard = false
+local buffBarHooked = false
+
+function CDM:ParkBuffBarViewer()
+    local v = self:Viewer(self.BUFFBAR_VIEWER)
+    if not v then return end
+    if not self:TrackingEnabled() then return end
+    pcall(v.SetAlpha, v, 0)
+    if not buffBarHooked then
+        buffBarHooked = true
+        local function repark()
+            if buffBarGuard then return end
+            -- one frame later: re-parking inline would carry taint into Edit Mode's pass
+            C_Timer.After(0, function() CDM:ParkBuffBarViewer() end)
+        end
+        hooksecurefunc(v, "SetPoint", repark)
+        if v.SetAllPoints then hooksecurefunc(v, "SetAllPoints", repark) end
+    end
+    if InCombatLockdown() then
+        self.buffBarParkPending = true
+        return
+    end
+    local ok, l, t = pcall(function() return v:GetLeft(), v:GetTop() end)
+    if ok and not issecretvalue(l) and not issecretvalue(t) and l and t and l < PARK_X + 10 then return end
+    buffBarGuard = true
+    pcall(function()
+        v:ClearAllPoints()
+        v:SetPoint("TOPLEFT", UIParent, "TOPLEFT", PARK_X, PARK_Y)
+    end)
+    buffBarGuard = false
+end
+
+function CDM:TrackingEnabled()
+    return self.db and self.db.tracking and self.db.tracking.enabled and true or false
+end
+
+function CDM:ApplyViewerShells()
+    if not self.isSetup then return end
+    self:InstallViewerHooks()
+    GUI:RunOOC(function()
+        for _, info in ipairs(CDM.VIEWERS) do
+            local v = CDM:Viewer(info.name)
+            if v then pcall(v.EnableMouse, v, false) end
+        end
+        if CDM.buffBarParkPending then CDM.buffBarParkPending = nil end
+        CDM:ParkBuffBarViewer()
+    end, "cdm-shells")
+    if InCombatLockdown() then self:ParkBuffBarViewer() end
+end
+
+-- viewer alpha vote: a viewer goes to alpha 0 only when every bar showing its
+-- icons is hidden (icons inherit the viewer's alpha)
+function CDM:ApplyViewerAlpha(votes)
+    for _, info in ipairs(self.VIEWERS) do
+        local v = self:Viewer(info.name)
+        if v then
+            local want = (votes[info.name] == false) and 0 or 1
+            pcall(v.SetAlpha, v, want)
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Proc alerts (hooked before PLAYER_LOGIN: Blizzard re-fires active procs)
+-------------------------------------------------------------------------------
+CDM.procOn = U.WeakTable()
+local alertsHooked = false
+
+local function IsViewerItem(frame)
+    if type(frame) ~= "table" then return false end
+    local ok, v = pcall(function() return frame.viewerFrame end)
+    if not ok or v == nil then return false end
+    for _, info in ipairs(CDM.VIEWERS) do
+        if _G[info.name] == v then return true end
+    end
+    return false
+end
+
+function CDM:InstallAlertHooks()
+    if alertsHooked then return end
+    local M = _G.ActionButtonSpellAlertManager
+    if not M or not M.ShowAlert then return end
+    alertsHooked = true
+    hooksecurefunc(M, "ShowAlert", function(_, frame)
+        if not IsViewerItem(frame) then return end
+        CDM.procOn[frame] = true
+        if CDM.UpdateProcGlow then CDM:UpdateProcGlow(frame) end
+    end)
+    if M.HideAlert then
+        hooksecurefunc(M, "HideAlert", function(_, frame)
+            if not CDM.procOn[frame] then return end
+            CDM.procOn[frame] = nil
+            if CDM.UpdateProcGlow then CDM:UpdateProcGlow(frame) end
+        end)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Blizzard settings panel (plain Show / Hide only - its setters taint)
+-------------------------------------------------------------------------------
+function CDM:ToggleBlizzardSettings()
+    local s = _G.CooldownViewerSettings
+    if not s then
+        self:Print("Blizzard's Cooldown Manager settings are not available.")
+        return
+    end
+    if InCombatLockdown() then
+        self:Print("Not available in combat.")
+        return
+    end
+    if s:IsShown() then s:Hide() else s:Show() end
+end
+
+-------------------------------------------------------------------------------
+-- Edit Mode layout check: the viewers must stay "Always" visible (a hidden
+-- viewer hides / freezes our icons) and the buff icon viewer has to hide
+-- inactive buffs. Detect and ask; never save or reload on our own.
+-------------------------------------------------------------------------------
+local function EditModeEnums()
+    local E = Enum
+    if not (C_EditMode and C_EditMode.GetLayouts and E and E.EditModeSystem and E.EditModeSystem.CooldownViewer
+            and E.EditModeCooldownViewerSetting and E.CooldownViewerVisibleSetting
+            and E.EditModeCooldownViewerSystemIndices) then
+        return nil
+    end
+    return {
+        system   = E.EditModeSystem.CooldownViewer,
+        vis      = E.EditModeCooldownViewerSetting.VisibleSetting,
+        always   = E.CooldownViewerVisibleSetting.Always,
+        hide     = E.EditModeCooldownViewerSetting.HideWhenInactive,
+        buffIcon = E.EditModeCooldownViewerSystemIndices.BuffIcon,
+        buffBar  = E.EditModeCooldownViewerSystemIndices.BuffBar,
+        names    = {
+            [E.EditModeCooldownViewerSystemIndices.Essential or -1] = "Essential Cooldowns",
+            [E.EditModeCooldownViewerSystemIndices.Utility or -2]   = "Utility Cooldowns",
+            [E.EditModeCooldownViewerSystemIndices.BuffIcon or -3]  = "Tracked Buffs",
+            [E.EditModeCooldownViewerSystemIndices.BuffBar or -4]   = "Tracked Bars",
+        },
+    }
+end
+
+-- returns layoutInfo (with presets merged in front, the format the client
+-- expects back), the active layout and the list of problems
+local function ScanLayout()
+    local E = EditModeEnums()
+    if not E then return nil end
+    local ok, info = pcall(C_EditMode.GetLayouts)
+    if not ok or type(info) ~= "table" or type(info.layouts) ~= "table" then return nil end
+    local presets = {}
+    local M = _G.EditModePresetLayoutManager
+    if M and M.GetCopyOfPresetLayouts then
+        local ok2, p = pcall(M.GetCopyOfPresetLayouts, M)
+        if ok2 and type(p) == "table" then presets = p end
+    end
+    local merged = {}
+    for _, l in ipairs(presets) do merged[#merged + 1] = l end
+    for _, l in ipairs(info.layouts) do merged[#merged + 1] = l end
+    info.layouts = merged
+    local idx = info.activeLayout
+    if type(idx) ~= "number" then return nil end
+    local layout = merged[idx]
+    if not layout or type(layout.systems) ~= "table" then return nil end
+    local isPreset = idx <= #presets
+    local problems, fixes = {}, {}
+    for _, sys in ipairs(layout.systems) do
+        if sys.system == E.system and type(sys.settings) == "table" then
+            local relevant = sys.systemIndex ~= E.buffBar or CDM:TrackingEnabled()
+            for _, s in ipairs(sys.settings) do
+                if relevant and s.setting == E.vis and s.value ~= E.always then
+                    problems[#problems + 1] = (E.names[sys.systemIndex] or "Cooldown viewer") .. ": visibility is not \"Always\""
+                    fixes[#fixes + 1] = { s = s, value = E.always }
+                elseif s.setting == E.hide and sys.systemIndex == E.buffIcon and s.value ~= 1 then
+                    problems[#problems + 1] = "Tracked Buffs: \"Hide when inactive\" is off"
+                    fixes[#fixes + 1] = { s = s, value = 1 }
+                end
+            end
+        end
+    end
+    return info, layout, problems, fixes, isPreset
+end
+
+StaticPopupDialogs["GRAVITYUIV2_CDM_LAYOUT"] = {
+    text = "%s",
+    button1 = "Fix & Reload",
+    button2 = "Not now",
+    button3 = "Don't ask again",
+    OnAccept = function() CDM:FixEditModeLayout() end,
+    OnAlt = function() GUI.db.global.cdmLayoutCheckOff = true end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+StaticPopupDialogs["GRAVITYUIV2_CDM_LAYOUT_MANUAL"] = {
+    text = "%s",
+    button1 = OKAY,
+    button2 = "Don't ask again",
+    OnCancel = function(_, _, reason)
+        if reason == "clicked" then GUI.db.global.cdmLayoutCheckOff = true end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+local MANUAL = "Open Blizzard's Edit Mode (Esc > Edit Mode), select the Cooldown Manager frames and set "
+    .. "|cffffffffVisibility|r to |cffffffffAlways|r (Tracked Buffs: enable |cffffffffHide when inactive|r)."
+
+function CDM:CheckEditModeLayout(force)
+    if not self.db.editModeCheck and not force then return end
+    if GUI.db.global.cdmLayoutCheckOff and not force then return end
+    if InCombatLockdown() then
+        GUI:RunOOC(function() CDM:CheckEditModeLayout(force) end, "cdm-layoutcheck")
+        return
+    end
+    local info, _, problems, _, isPreset = ScanLayout()
+    if not info then
+        if force then self:Print("The Edit Mode layout could not be read.") end
+        return
+    end
+    if #problems == 0 then
+        GUI.db.global.cdmLayoutFixPending = nil
+        if force then self:Print("Edit Mode layout: everything is set up correctly.") end
+        return
+    end
+    local list = "|cFF30D1FFGravity|rUI Cooldown Manager\n\nYour Edit Mode layout hides Blizzard's cooldown viewers:\n\n"
+        .. table.concat(problems, "\n") .. "\n\n"
+    if isPreset or GUI.db.global.cdmLayoutFixPending then
+        -- presets can't be saved / the last fix did not stick: manual steps only
+        StaticPopup_Show("GRAVITYUIV2_CDM_LAYOUT_MANUAL", list .. MANUAL)
+        return
+    end
+    StaticPopup_Show("GRAVITYUIV2_CDM_LAYOUT", list .. "Fix the layout and reload the UI now?")
+end
+
+function CDM:FixEditModeLayout()
+    if InCombatLockdown() then self:Print("Not available in combat.") return end
+    local info, _, problems, fixes, isPreset = ScanLayout()
+    if not info or isPreset or #problems == 0 then return end
+    for _, f in ipairs(fixes) do f.s.value = f.value end
+    local ok, err = pcall(C_EditMode.SaveLayouts, info)
+    if not ok then
+        self:Print("Saving the Edit Mode layout failed:", tostring(err))
+        StaticPopup_Show("GRAVITYUIV2_CDM_LAYOUT_MANUAL", MANUAL)
+        return
+    end
+    -- loop breaker: if the problem is still there next session, show manual steps
+    GUI.db.global.cdmLayoutFixPending = true
+    ReloadUI()
+end
+
+CDM.broken = nil

@@ -340,6 +340,15 @@ function GUI:SetMoverEnabled(key, enabled)
     if not enabled and selected == m then Select(nil) end
 end
 
+-- Rename an element (e.g. a user-named bar); updates the overlay and the panel
+function GUI:SetMoverLabel(key, label)
+    local m = movers[key]
+    if not m or not label or m.label == label then return end
+    m.label = label
+    if m.overlay and m.overlay.label then m.overlay.label:SetText(label) end
+    if panel and panel:IsShown() then panel:Refresh() end
+end
+
 function GUI:ResetMover(key)
     local m = movers[key]
     if not m then return end
