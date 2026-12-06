@@ -450,24 +450,25 @@ local function SlotSpell(slot)
     if kind == "spell" then return ID(id), nil end
     if kind == "item" then return nil, ID(id) end
     if kind == "macro" then
-        if sub == "spell" then return ID(id), nil end
-        if sub == "item" then return nil, ID(id) end
+        -- a macro can report its spell ("/use 13" -> the trinket's use spell)
+        -- while the icon wants the item: always resolve both
+        local sid = (sub == "spell") and ID(id) or nil
+        local itemID = (sub == "item") and ID(id) or nil
+        local index
         local okn, name = pcall(GetActionText, slot)
-        if okn and name and not issecretvalue(name) then
-            local index = GetMacroIndexByName(name)
-            if index and index > 0 then
-                -- "/use 13" also reports the trinket's use spell: keep both,
-                -- so the item entry (trinket slot) finds its key as well
-                local sid = GetMacroSpell and SafeCall(GetMacroSpell, index)
-                local itemID
-                if GetMacroItem then
-                    local _, link = pcall(GetMacroItem, index)
-                    itemID = type(link) == "string" and not issecretvalue(link) and tonumber(link:match("item:(%d+)")) or nil
-                end
-                itemID = ID(itemID) or MacroBodyItem(index)
-                if sid or itemID then return sid and ID(sid) or nil, itemID end
-            end
+        if okn and type(name) == "string" and not issecretvalue(name) and name ~= "" then
+            index = GetMacroIndexByName(name)
         end
+        if not (index and index > 0) and (sub == nil or sub == "") then index = ID(id) end
+        if index and index > 0 then
+            if not sid and GetMacroSpell then sid = ID(SafeCall(GetMacroSpell, index)) end
+            if not itemID and GetMacroItem then
+                local _, link = pcall(GetMacroItem, index)
+                itemID = ID(type(link) == "string" and not issecretvalue(link) and tonumber(link:match("item:(%d+)")) or nil)
+            end
+            if not itemID then itemID = MacroBodyItem(index) end
+        end
+        if sid or itemID then return sid, itemID end
     end
     return nil
 end
