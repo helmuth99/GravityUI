@@ -242,10 +242,21 @@ local function ConvertLook(d, out, ctx)
         height = U.Round(Clamp(d.hdrHeight, 14, 40, 22)),
         color = Col(d.hdrBgColor), alpha = Clamp(d.hdrBgAlpha, 0, 1, 1),
         lineSize = U.Round(Clamp(d.hdrBottomBorderSize, 0, 4, 0)), lineColor = Col(d.hdrBottomBorderColor, true),
-        iconSize = U.Round(Clamp(d.hdrIconSize, 14, 30, 22)), mouseoverIcons = d.hdrMouseoverIcons == true,
-        iconAccent = d.iconColorUseAccent == true, iconColor = Col(d.iconColor),
+        mouseoverIcons = d.hdrMouseoverIcons == true,
         title = tc,
     }
+    -- header buttons: only explicit choices of the source (its defaults =
+    -- white glyphs at size 22) are kept; otherwise our defaults apply
+    local hs = H.Num(d.hdrIconSize, 22)
+    if hs ~= 22 then out.header.buttonSize = U.Round(Clamp(hs + 2, 14, 32, 24)) end
+    if d.iconColorUseAccent == true then
+        out.header.iconColorMode = "accent"
+    else
+        local ic = Col(d.iconColor)
+        if ic and not (ic[1] == 1 and ic[2] == 1 and ic[3] == 1) then
+            out.header.iconColorMode, out.header.iconColor = "custom", ic
+        end
+    end
     ctx:Mapped(MOD, "style / background / window border / header / title", "damagemeter.bg|border|header")
 end
 

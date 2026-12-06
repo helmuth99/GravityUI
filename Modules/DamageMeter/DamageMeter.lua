@@ -122,8 +122,21 @@ local DEFAULTS = {
     header = {
         height = 22, color = { 0.106, 0.106, 0.106 }, alpha = 1,
         lineSize = 0, lineColor = { 0, 0, 0, 1 },
-        iconSize = 22, mouseoverIcons = false, iconAccent = false, iconColor = { 1, 1, 1 },
+        buttonSize = 24,          -- header button size (pixels, clamped to the header)
+        mouseoverIcons = false,
+        iconColorMode = "accent", -- accent | white | custom
+        iconColor = { 1, 1, 1 }, iconAlpha = 1,
         title = Text(11, { accent = true }),
+    },
+    home = {
+        values = true,            -- your current value next to each meter type
+        iconColors = "category",  -- category | accent | white
+        colors = {
+            damage = { 1, 0.42, 0.2 }, dps = { 1, 0.6, 0.15 }, taken = { 0.66, 0.4, 0.95 },
+            avoidable = { 1, 0.82, 0.2 }, enemy = { 0.62, 0.63, 0.68 },
+            healing = { 0.3, 0.85, 0.4 }, hps = { 0.5, 0.9, 0.45 }, absorbs = { 0.55, 0.85, 1 },
+            interrupts = { 0.3, 0.6, 1 }, dispels = { 0.2, 0.85, 0.8 }, deaths = { 0.86, 0.86, 0.9 },
+        },
     },
     bars = {
         texture = "", height = 18, spacing = 2, alpha = 1,

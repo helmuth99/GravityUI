@@ -41,6 +41,8 @@ local TIMER_ANCHOR = Items({ { "free", "Free (Edit Mode)" }, { "topleft", "Above
 local GROW = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" }, { "UP", "Up" }, { "DOWN", "Down" } })
 local ANIM = Items({ { "none", "None" }, { "slide", "Slide in" }, { "fly", "Fly in" } })
 local SH_COLOR = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "accent", "Accent color" } })
+local ICON_COLOR = Items({ { "accent", "Accent color" }, { "white", "White" }, { "custom", "Custom color" } })
+local HOME_COLORS = Items({ { "category", "Category colors" }, { "accent", "Accent color" }, { "white", "White" } })
 
 local function TypeItems(withOff)
     local out = {}
@@ -346,15 +348,32 @@ function B.LookHeader(L)
     S:Color("Bottom line color", CGet(h, "lineColor"), CSet(h, "lineColor", R), true)
 
     S = L:Section("Header Buttons")
-    S:Slider("Icon size", 14, 30, 1, Get(h, "iconSize"), Set(h, "iconSize", R))
+    S:Slider("Button size", 14, 32, 1, Get(h, "buttonSize"), Set(h, "buttonSize", R), "Never taller than the header + 6 pixels.")
     S:Toggle("Show only on mouseover", Get(h, "mouseoverIcons"), Set(h, "mouseoverIcons", R),
         "The title uses the full width while the buttons are hidden.")
-    S:Toggle("Accent colored icons", Get(h, "iconAccent"), Set(h, "iconAccent", R))
-    S:Color("Icon color", CGet(h, "iconColor"), CSet(h, "iconColor", R))
+    S:Dropdown("Icon color", ICON_COLOR, Get(h, "iconColorMode"), Set(h, "iconColorMode", R))
+    S:Color("Custom icon color", CGet(h, "iconColor"), CSet(h, "iconColor", R))
+    S:Slider("Icon opacity", 0.2, 1, 0.05, Get(h, "iconAlpha"), Set(h, "iconAlpha", R), "Hovered buttons are always fully visible.")
 
     TextSection(L, "Title & Timer", DBRef("header", "title"), R, function(S2)
         S2:Toggle("Accent colored title", Get(DBRef("header", "title"), "accent"), Set(DBRef("header", "title"), "accent", R))
     end)
+end
+
+function B.Home(L)
+    local hm, cols = DBRef("home"), DBRef("home", "colors")
+    local function RH() for _, w in pairs(DM.windows) do if w.active and w.RefreshHome then w:RefreshHome() end end end
+    local S = L:Section("Home Screen")
+    S:Toggle("Show your values", Get(hm, "values"), Set(hm, "values", RH),
+        "Your current amount next to each meter type (deaths: number of deaths, enemy damage taken: the top enemy).")
+    S:Dropdown("Icon colors", HOME_COLORS, Get(hm, "iconColors"), Set(hm, "iconColors", RH))
+    S = L:Section("Category Colors")
+    for _, t in ipairs(DM.TYPE_ORDER) do
+        local key = DM.TYPE_INFO[t].key
+        S:Color(DM:TypeLabel(t), CGet(cols, key), CSet(cols, key, RH))
+    end
+    L:Text("Right click a window (or use the meter button in its header) to open the home screen. \"Customize\" at the bottom of the list "
+        .. "chooses which meter types are listed and their order.")
 end
 
 function B.Bars(L)
@@ -495,7 +514,7 @@ function DM:EditTabs(i)
         { key = "window", label = "Window", build = Tab(function(L) B.Window(L, i) end) },
         { key = "bars",   label = "Bars",   build = Tab(B.Bars) },
         { key = "text",   label = "Text",   build = Tab(B.Text) },
-        { key = "look",   label = "Look",   build = Tab(B.LookWindow, B.LookHeader) },
+        { key = "look",   label = "Look",   build = Tab(B.LookWindow, B.LookHeader, B.Home) },
     }
 end
 
@@ -528,6 +547,7 @@ GUI.Options:RegisterPage({
         { key = "look", label = "Look", subtabs = {
             { key = "window", label = "Window", build = Tab(B.LookWindow) },
             { key = "header", label = "Header", build = Tab(B.LookHeader) },
+            { key = "home", label = "Home Screen", build = Tab(B.Home) },
         } },
         { key = "bars", label = "Bars", subtabs = {
             { key = "bars", label = "Bars", build = Tab(B.Bars) },

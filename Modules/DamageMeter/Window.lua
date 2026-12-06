@@ -26,7 +26,6 @@ local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 
 local SNAP = 6
 local POOL_MAX = 40
-local ICON_ALPHA, ICON_HOVER = 0.45, 0.95
 local ENEMY_RED = { 0.87, 0.19, 0.19 }
 
 local Window = {}
@@ -335,6 +334,11 @@ end
 local function HeaderButton(w, icon, tip, onClick)
     local b = CreateFrame("Button", nil, w.header)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.hl = b:CreateTexture(nil, "BACKGROUND")
+    b.hl:SetTexture(GUI.Media.tex.white)
+    b.hl:SetPoint("TOPLEFT", 1, -1)
+    b.hl:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.hl:Hide()
     b.tex = b:CreateTexture(nil, "ARTWORK")
     b.tex:SetAllPoints()
     b.tex:SetTexture(icon)
@@ -342,7 +346,7 @@ local function HeaderButton(w, icon, tip, onClick)
     b:SetScript("OnEnter", function(self)
         w:OnHover(true)
         if self.dim then return end
-        self.tex:SetAlpha(ICON_HOVER)
+        w:PaintButton(self, true)
         if not DM.Menu:IsOpenFor(self) then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine(type(self.tip) == "function" and self.tip() or self.tip, 1, 1, 1)
@@ -350,9 +354,11 @@ local function HeaderButton(w, icon, tip, onClick)
         end
     end)
     b:SetScript("OnLeave", function(self)
-        self.tex:SetAlpha(self.dim and ICON_ALPHA * 0.5 or ICON_ALPHA)
+        w:PaintButton(self, false)
         GameTooltip_Hide()
     end)
+    b:SetScript("OnMouseDown", function(self) if not self.dim then self.tex:SetPoint("TOPLEFT", 0, -1) end end)
+    b:SetScript("OnMouseUp", function(self) self.tex:SetAllPoints() end)
     b:SetScript("OnClick", function(self, button)
         GameTooltip_Hide()
         if self.dim then return end
@@ -548,30 +554,53 @@ end
 
 function Window:IconColor()
     local h = DM:DB().header
-    if h.iconAccent then return T:Accent() end
-    return DM:ColorOf(h.iconColor)
+    local m = h.iconColorMode or "accent"
+    if m == "white" then return 1, 1, 1 end
+    if m == "custom" then return DM:ColorOf(h.iconColor) end
+    return T:Accent()
+end
+
+-- idle: full color at the chosen opacity; hover: brighter + soft highlight
+function Window:PaintButton(btn, hover)
+    local h = DM:DB().header
+    local r, g, b = self:IconColor()
+    local a = h.iconAlpha or 1
+    btn.tex:SetDesaturated(true)
+    if btn.dim then
+        btn.tex:SetVertexColor(r, g, b, 1)
+        btn.tex:SetAlpha(a * 0.35)
+        btn.hl:Hide()
+        return
+    end
+    if hover then
+        btn.tex:SetVertexColor(r + (1 - r) * 0.45, g + (1 - g) * 0.45, b + (1 - b) * 0.45, 1)
+        btn.tex:SetAlpha(1)
+        btn.hl:SetVertexColor(r, g, b, 0.18)
+        btn.hl:Show()
+    else
+        btn.tex:SetVertexColor(r, g, b, 1)
+        btn.tex:SetAlpha(a)
+        btn.hl:Hide()
+    end
 end
 
 function Window:LayoutButtons()
     local db = DM:DB()
     local h = db.header
-    local size = h.iconSize or 22
+    local size = h.buttonSize or 24
     local hdrH = self.hdrH or 22
-    size = min(size, hdrH + 4)
+    size = min(size, hdrH + 6)
     local order = { "settings", "segment", "mode" }
     if not db.hideReset then order[#order + 1] = "reset" end
     order[#order + 1] = "action"
     self.btn.reset:SetShown(not db.hideReset)
-    local r, g, b = self:IconColor()
     local x = -2
     for _, k in ipairs(order) do
         local btn = self.btn[k]
         btn:SetSize(size, size)
         btn:ClearAllPoints()
         btn:SetPoint("RIGHT", self.header, "RIGHT", x, 0)
-        btn.tex:SetVertexColor(r, g, b)
-        btn.tex:SetDesaturated(true)
-        x = x - size + 2
+        x = x - size
     end
     self.btnLeft = self.btn.action
     self.buttonsWidth = -x
@@ -579,10 +608,7 @@ function Window:LayoutButtons()
     local act = self.btn.action
     act.tex:SetTexture(DM:Icon(self.index == 1 and "plus" or "close"))
     act.dim = (self.index == 1 and DM:NumWindows() >= DM.MAX_WINDOWS) or (self.index > 1 and self:IsLocked())
-    act.tex:SetAlpha(act.dim and ICON_ALPHA * 0.5 or ICON_ALPHA)
-    for k, btn in pairs(self.btn) do
-        if k ~= "action" then btn.tex:SetAlpha(ICON_ALPHA) end
-    end
+    for _, btn in pairs(self.btn) do self:PaintButton(btn, false) end
     self.btn.mode.tex:SetTexture(DM:TypeIcon(self:DB().meter))
     self:UpdateHeaderIcons()
     self:UpdateTitle()
@@ -1123,6 +1149,7 @@ function Window:Refresh(fromTicker)
     if (count > 0) ~= had and DM:DB().visData ~= "ignore" then self:UpdateVisibility() end
     self:UpdateTimer()
     if self.breakdownOpen and self.RefreshBreakdown then self:RefreshBreakdown() end
+    if self.homeShown and self.RefreshHome and not self.customizing then self:RefreshHome() end
     if DM.RefreshTooltip then DM:RefreshTooltip(self) end
 end
 

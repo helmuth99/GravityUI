@@ -1,7 +1,7 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Damage Meter: views
---   Home screen     grid of bookmarked meter types (left click = show,
---                   middle click = remove, "+ Add" = more types)
+--   Home screen     list of the bookmarked meter types (left click = show,
+--                   "Customize" = choose / reorder the types)
 --   Drill-down      click a row: spells (+ top targets), death recap or the
 --                   attackers of an enemy; click anywhere to go back
 --   Hover breakdown compact version of the drill-down in a shared tooltip
@@ -404,64 +404,172 @@ local function PaintEntry(r, e)
 end
 
 -------------------------------------------------------------------------------
--- Home screen
+-- Home screen: vertical list of the bookmarked meter types (category icon
+-- tile, label, your current value, chevron). "Customize" turns the list into
+-- an inline editor: tick the types to show, reorder them with the arrows.
 -------------------------------------------------------------------------------
-local CARD_H, CARD_GAP, PAD = 26, 4, 8
+local ROW_H, ROW_GAP, PAD = 24, 2, 6
 
-local function NewCard(w, parent)
-    local c = CreateFrame("Button", nil, parent)
-    c:RegisterForClicks("LeftButtonUp", "MiddleButtonUp", "RightButtonUp")
-    c:SetHeight(CARD_H)
-    c.bg = c:CreateTexture(nil, "BACKGROUND")
-    c.bg:SetTexture(GUI.Media.tex.white)
-    c.bg:SetAllPoints()
-    c.strip = c:CreateTexture(nil, "ARTWORK")
-    c.strip:SetTexture(GUI.Media.tex.white)
-    c.strip:SetPoint("TOPLEFT")
-    c.strip:SetPoint("BOTTOMLEFT")
-    c.strip:SetWidth(2)
-    c.icon = c:CreateTexture(nil, "ARTWORK")
-    c.icon:SetSize(18, 18)
-    c.icon:SetPoint("LEFT", 7, 0)
-    c.label = c:CreateFontString(nil, "OVERLAY")
-    DM:ApplyFont(c.label, nil, 11)
-    c.label:SetPoint("LEFT", c.icon, "RIGHT", 6, 0)
-    c.label:SetPoint("RIGHT", -16, 0)
-    c.label:SetJustifyH("LEFT")
-    c.label:SetWordWrap(false)
-    c.arrow = c:CreateTexture(nil, "ARTWORK")
-    c.arrow:SetTexture(DM:Icon("back"))
-    c.arrow:SetTexCoord(1, 0, 0, 1)
-    c.arrow:SetSize(9, 9)
-    c.arrow:SetPoint("RIGHT", -6, 0)
-    c:SetScript("OnEnter", function(self) self.hover = true; w:PaintCard(self) end)
-    c:SetScript("OnLeave", function(self) self.hover = false; w:PaintCard(self) end)
-    c:SetScript("OnClick", function(self, button)
-        if button == "MiddleButton" then
-            local list = DM:Bookmarks()
-            for i, t in ipairs(list) do if t == self.meter then table.remove(list, i) break end end
-            DM:SetBookmarks(list)
-        elseif button == "RightButton" then
-            w:HideHome()
-        else
-            w:SetMeter(self.meter)
-        end
-    end)
-    c:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
-    return c
+-- category color of a meter type (home icons)
+function DM:TypeColor(t)
+    local home = self:DB().home
+    local mode = home.iconColors or "category"
+    if mode == "accent" then return T:Accent() end
+    if mode == "white" then return 0.92, 0.93, 0.95 end
+    local info = TYPE_INFO[t]
+    local c = info and home.colors and home.colors[info.key]
+    if type(c) == "table" then return c[1] or 1, c[2] or 1, c[3] or 1 end
+    return T:Accent()
 end
 
-function Window:PaintCard(c)
-    local r, g, b = T:Accent()
-    local active = self:DB().meter == c.meter
+-- your value for a meter type (secret values pass straight to the widget);
+-- deaths = number of deaths, enemy damage taken = the top enemy
+function DM:PreviewValue(fs, w, t)
+    local st = w:State()
+    st.meter, st.preview = t, nil
+    local s = self:GetSession(st)
+    local list = s and s.combatSources
+    if type(list) ~= "table" or #list == 0 then fs:SetText("") return end
+    if t == MT.Deaths then
+        local n = 0
+        for _, src in ipairs(list) do
+            local rid = src.deathRecapID
+            if not issecretvalue(rid) and type(rid) == "number" and rid > 0 and not self:IsFeigned(src) then n = n + 1 end
+        end
+        fs:SetText(n > 0 and tostring(n) or "")
+        return
+    end
+    if t == MT.EnemyDamageTaken then
+        fs:SetFormattedText("%s", self:Abbrev(list[1].totalAmount))
+        return
+    end
+    for _, src in ipairs(list) do
+        if src.isLocalPlayer == true then
+            local info = TYPE_INFO[t] or {}
+            fs:SetFormattedText("%s", self:Abbrev(info.perSec and src.amountPerSecond or src.totalAmount))
+            return
+        end
+    end
+    fs:SetText("")
+end
+
+local function SmallButton(parent, icon, rot, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(14, 14)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b.tex:SetTexture(DM:Icon(icon))
+    if rot then b.tex:SetRotation(rot) end
+    b:SetScript("OnEnter", function(self) self.tex:SetVertexColor(1, 1, 1, 1) end)
+    b:SetScript("OnLeave", function(self) self.tex:SetVertexColor(0.7, 0.72, 0.76, 1) end)
+    b.tex:SetVertexColor(0.7, 0.72, 0.76, 1)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+local function NewHomeRow(w, parent)
+    local r = CreateFrame("Button", nil, parent)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetHeight(ROW_H)
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetTexture(GUI.Media.tex.white)
+    r.bg:SetAllPoints()
+    r.bar = r:CreateTexture(nil, "ARTWORK")
+    r.bar:SetTexture(GUI.Media.tex.white)
+    r.bar:SetPoint("TOPLEFT")
+    r.bar:SetPoint("BOTTOMLEFT")
+    r.bar:SetWidth(2)
+    r.check = CreateFrame("Frame", nil, r)
+    r.check:SetSize(14, 14)
+    r.check:SetPoint("LEFT", 8, 0)
+    GUI:CreateBackdrop(r.check)
+    r.check.mark = r.check:CreateTexture(nil, "OVERLAY")
+    r.check.mark:SetPoint("TOPLEFT", -1, 1)
+    r.check.mark:SetPoint("BOTTOMRIGHT", 1, -1)
+    r.check.mark:SetTexture(DM:Icon("check"))
+    r.tile = CreateFrame("Frame", nil, r)
+    r.tile:SetSize(ROW_H - 6, ROW_H - 6)
+    GUI:CreateBackdrop(r.tile)
+    r.icon = r.tile:CreateTexture(nil, "OVERLAY")
+    r.icon:SetPoint("TOPLEFT", 1, -1)
+    r.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    r.label = r:CreateFontString(nil, "OVERLAY")
+    r.label:SetJustifyH("LEFT")
+    r.label:SetWordWrap(false)
+    r.value = r:CreateFontString(nil, "OVERLAY")
+    r.value:SetJustifyH("RIGHT")
+    r.value:SetWordWrap(false)
+    r.chev = r:CreateTexture(nil, "ARTWORK")
+    r.chev:SetTexture(DM:Icon("back"))
+    r.chev:SetTexCoord(1, 0, 0, 1)
+    r.chev:SetSize(10, 10)
+    r.chev:SetPoint("RIGHT", -7, 0)
+    r.down = SmallButton(r, "arrow", math.pi, function() w:MoveBookmark(r.meter, 1) end)
+    r.down:SetPoint("RIGHT", -6, 0)
+    r.up = SmallButton(r, "arrow", nil, function() w:MoveBookmark(r.meter, -1) end)
+    r.up:SetPoint("RIGHT", r.down, "LEFT", -3, 0)
+    r:SetScript("OnEnter", function(self) self.hover = true; w:PaintHomeRow(self) end)
+    r:SetScript("OnLeave", function(self) self.hover = false; w:PaintHomeRow(self) end)
+    r:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then w:HideHome() return end
+        if w.customizing then w:ToggleBookmark(self.meter) else w:SetMeter(self.meter) end
+    end)
+    r:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
+    return r
+end
+
+function Window:PaintHomeRow(r)
+    local ar, ag, ab = T:Accent()
+    local active = not self.customizing and self:DB().meter == r.meter
     local pr, pg, pb = T:Color("panelLight")
-    if c.hover then pr, pg, pb = pr + 0.06, pg + 0.06, pb + 0.06 end
-    c.bg:SetVertexColor(pr, pg, pb, c.hover and 0.95 or 0.8)
-    c.strip:SetVertexColor(r, g, b, 1)
-    c.strip:SetShown(active)
-    c.icon:SetVertexColor(r, g, b, active and 1 or 0.65)
-    c.label:SetTextColor(1, 1, 1, active and 1 or 0.82)
-    c.arrow:SetVertexColor(1, 1, 1, c.hover and 0.8 or 0.35)
+    local a = 0.55
+    if active then
+        pr, pg, pb, a = pr + (ar - pr) * 0.12, pg + (ag - pg) * 0.12, pb + (ab - pb) * 0.12, 0.95
+    end
+    if r.hover then pr, pg, pb, a = pr + 0.05, pg + 0.05, pb + 0.05, math.min(1, a + 0.25) end
+    r.bg:SetVertexColor(pr, pg, pb, a)
+    r.bar:SetVertexColor(ar, ag, ab, 1)
+    r.bar:SetShown(active)
+    local cr, cg, cb = DM:TypeColor(r.meter)
+    local dim = self.customizing and not r.checked
+    GUI:SetBackdropColor(r.tile, cr * 0.25, cg * 0.25, cb * 0.25, dim and 0.4 or 0.9)
+    GUI:SetBorderColor(r.tile, cr, cg, cb, dim and 0.3 or 0.6)
+    r.icon:SetVertexColor(cr, cg, cb, dim and 0.45 or 1)
+    if dim then r.label:SetTextColor(0.55, 0.57, 0.6, 1)
+    elseif active then r.label:SetTextColor(1, 1, 1, 1)
+    else r.label:SetTextColor(T:Color("text")) end
+    r.value:SetTextColor(0.62, 0.64, 0.68, 1)
+    r.chev:SetVertexColor(1, 1, 1, r.hover and 0.85 or 0.35)
+    GUI:SetBackdropColor(r.check, T:Color("panel"))
+    GUI:SetBorderColor(r.check, r.checked and ar or 0.4, r.checked and ag or 0.42, r.checked and ab or 0.46, 1)
+    r.check.mark:SetVertexColor(ar, ag, ab, 1)
+    r.check.mark:SetShown(r.checked and true or false)
+end
+
+-- reorder / show / hide meter types (customize mode)
+function Window:MoveBookmark(t, dir)
+    local list = DM:Bookmarks()
+    for i, v in ipairs(list) do
+        if v == t then
+            local j = i + dir
+            if j >= 1 and j <= #list then list[i], list[j] = list[j], list[i] end
+            break
+        end
+    end
+    DM:SetBookmarks(list)
+end
+
+function Window:ToggleBookmark(t)
+    local list = DM:Bookmarks()
+    for i, v in ipairs(list) do
+        if v == t then
+            if #list > 1 then table.remove(list, i) end
+            DM:SetBookmarks(list)
+            return
+        end
+    end
+    list[#list + 1] = t
+    DM:SetBookmarks(list)
 end
 
 function Window:EnsureHome()
@@ -479,38 +587,28 @@ function Window:EnsureHome()
     h:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
     h:SetScript("OnEnter", function() w:OnHover(true) end)
     h.content = CreateFrame("Frame", nil, h)
-    h.content:SetPoint("TOPLEFT")
-    h.content:SetPoint("TOPRIGHT")
-    h.cards = {}
-    local add = CreateFrame("Button", nil, h.content)
-    add:SetHeight(CARD_H)
-    add.bg = add:CreateTexture(nil, "BACKGROUND")
-    add.bg:SetTexture(GUI.Media.tex.white)
-    add.bg:SetAllPoints()
-    add.text = add:CreateFontString(nil, "OVERLAY")
-    DM:ApplyFont(add.text, nil, 10)
-    add.text:SetPoint("CENTER")
-    add.text:SetText("+  ADD   |cff808080(middle click a card to remove it)|r")
-    add:SetScript("OnEnter", function(self) self.text:SetAlpha(1) end)
-    add:SetScript("OnLeave", function(self) self.text:SetAlpha(0.6) end)
-    add.text:SetAlpha(0.6)
-    add:SetScript("OnClick", function()
-        local have = {}
-        for _, t in ipairs(DM:Bookmarks()) do have[t] = true end
-        local items = {}
-        for _, t in ipairs(DM.TYPE_ORDER) do
-            if not have[t] then
-                items[#items + 1] = { text = DM:TypeLabel(t), onClick = function()
-                    local list = DM:Bookmarks()
-                    list[#list + 1] = t
-                    DM:SetBookmarks(list)
-                end }
-            end
-        end
-        DM.Menu:Open(nil, items)
+    h.rows = {}
+    -- customize / done
+    local c = CreateFrame("Button", nil, h.content)
+    c:SetHeight(ROW_H - 4)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(12, 12)
+    c.icon:SetPoint("RIGHT", c, "CENTER", -24, 0)
+    c.text = c:CreateFontString(nil, "OVERLAY")
+    c.text:SetPoint("LEFT", c.icon, "RIGHT", 5, 0)
+    c.line = c:CreateTexture(nil, "ARTWORK")
+    c.line:SetTexture(GUI.Media.tex.white)
+    c.line:SetPoint("TOPLEFT")
+    c.line:SetPoint("TOPRIGHT")
+    c.line:SetHeight(1)
+    c:SetScript("OnEnter", function(self) self.hover = true; w:RefreshHome() end)
+    c:SetScript("OnLeave", function(self) self.hover = false; w:RefreshHome() end)
+    c:SetScript("OnClick", function()
+        w.customizing = not w.customizing
+        w:RefreshHome()
     end)
-    add:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
-    h.add = add
+    c:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
+    h.custom = c
     h.scroll = 0
     h:Hide()
     self.home = h
@@ -520,51 +618,86 @@ end
 function Window:RefreshHome()
     local h = self.home
     if not (h and h:IsShown()) then return end
+    local db = DM:DB()
     h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -(self.hdrH or 22))
-    h:SetPoint("BOTTOMRIGHT")
-    local pr, pg, pb = T:Color("bg")
-    h.bg:SetVertexColor(pr, pg, pb, 0.96)
-    local width = (self.root:GetWidth() or 200) - PAD * 2
-    local colW = (width - CARD_GAP) / 2
-    local list = DM:Bookmarks()
-    for i, t in ipairs(list) do
-        local c = h.cards[i] or NewCard(self, h.content)
-        h.cards[i] = c
-        c.meter = t
-        c.icon:SetTexture(DM:TypeIcon(t))
-        c.label:SetText(DM:TypeLabel(t))
-        DM:ApplyFont(c.label, nil, 11)
-        c:SetWidth(colW)
-        c:ClearAllPoints()
-        local col, line = (i - 1) % 2, floor((i - 1) / 2)
-        c:SetPoint("TOPLEFT", h.content, "TOPLEFT", PAD + col * (colW + CARD_GAP), -6 - line * (CARD_H + CARD_GAP))
-        self:PaintCard(c)
-        c:Show()
+    h:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.borderPx or 0, -(self.hdrH or 22))
+    h:SetPoint("BOTTOMRIGHT", -(self.borderPx or 0), self.borderPx or 0)
+    local br, bgg, bb = DM:ColorOf(db.bg.color)
+    h.bg:SetVertexColor(br, bgg, bb, math.max(0.85, db.bg.alpha or 0.75))
+    local size = math.min(14, math.max(10, db.text.left.size or 12))
+    -- rows: bookmarks, in customize mode followed by the hidden types
+    local list, checked = {}, {}
+    for _, t in ipairs(DM:Bookmarks()) do list[#list + 1] = t; checked[t] = true end
+    if self.customizing then
+        for _, t in ipairs(DM.TYPE_ORDER) do if not checked[t] then list[#list + 1] = t end end
     end
-    for i = #list + 1, #h.cards do h.cards[i]:Hide() end
-    local lines = math.ceil(#list / 2)
-    local y = -6 - lines * (CARD_H + CARD_GAP)
-    local missing = #list < #DM.TYPE_ORDER
-    h.add:SetShown(missing)
-    h.add:ClearAllPoints()
-    h.add:SetPoint("TOPLEFT", h.content, "TOPLEFT", PAD, y)
-    h.add:SetWidth(width)
-    local pr2, pg2, pb2 = T:Color("panelLight")
-    h.add.bg:SetVertexColor(pr2, pg2, pb2, 0.4)
-    local total = -y + (missing and (CARD_H + 6) or 0)
+    local width = (h:GetWidth() and h:GetWidth() > 1) and h:GetWidth() or ((self.root:GetWidth() or 200) - 2 * (self.borderPx or 0))
+    h.content:SetWidth(width)
+    local showValues = db.home.values and not self.customizing
+    local y = -PAD
+    for i, t in ipairs(list) do
+        local r = h.rows[i] or NewHomeRow(self, h.content)
+        h.rows[i] = r
+        r.meter, r.checked = t, checked[t] or false
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", h.content, "TOPLEFT", PAD, y)
+        r:SetPoint("TOPRIGHT", h.content, "TOPRIGHT", -PAD, y)
+        r.icon:SetTexture(DM:TypeIcon(t))
+        DM:ApplyFont(r.label, nil, size)
+        DM:ApplyFont(r.value, nil, size - 1)
+        r.label:SetText(DM:TypeLabel(t))
+        local cz = self.customizing
+        r.check:SetShown(cz)
+        r.up:SetShown(cz and r.checked)
+        r.down:SetShown(cz and r.checked)
+        r.chev:SetShown(not cz)
+        r.value:SetShown(showValues)
+        r.tile:ClearAllPoints()
+        if cz then r.tile:SetPoint("LEFT", r.check, "RIGHT", 6, 0) else r.tile:SetPoint("LEFT", 8, 0) end
+        r.label:ClearAllPoints()
+        r.label:SetPoint("LEFT", r.tile, "RIGHT", 7, 0)
+        r.value:ClearAllPoints()
+        r.value:SetPoint("RIGHT", r.chev, "LEFT", -6, 0)
+        if cz then
+            r.label:SetPoint("RIGHT", r.up, "LEFT", -6, 0)
+        elseif showValues then
+            r.label:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+            DM:PreviewValue(r.value, self, t)
+        else
+            r.label:SetPoint("RIGHT", r.chev, "LEFT", -6, 0)
+        end
+        self:PaintHomeRow(r)
+        r:Show()
+        y = y - ROW_H - ROW_GAP
+    end
+    for i = #list + 1, #h.rows do h.rows[i]:Hide() end
+    -- customize button
+    local c = h.custom
+    y = y - 2
+    c:ClearAllPoints()
+    c:SetPoint("TOPLEFT", h.content, "TOPLEFT", PAD, y)
+    c:SetPoint("TOPRIGHT", h.content, "TOPRIGHT", -PAD, y)
+    DM:ApplyFont(c.text, nil, size - 1)
+    c.text:SetText(self.customizing and "Done" or "Customize")
+    c.icon:SetTexture(DM:Icon(self.customizing and "check" or "gear"))
+    local ar, ag, ab = T:Accent()
+    local a = c.hover and 1 or 0.6
+    c.icon:SetVertexColor(ar, ag, ab, a)
+    c.text:SetTextColor(1, 1, 1, a)
+    c.line:SetVertexColor(1, 1, 1, 0.06)
+    y = y - (ROW_H - 4) - PAD
+    local total = -y
     h.content:SetHeight(total)
-    h.maxScroll = max(0, total - (h:GetHeight() or 0))
-    h.scroll = min(h.scroll or 0, h.maxScroll)
+    h.maxScroll = math.max(0, total - (h:GetHeight() or 0))
+    h.scroll = math.min(h.scroll or 0, h.maxScroll)
     h.content:ClearAllPoints()
     h.content:SetPoint("TOPLEFT", 0, h.scroll)
-    h.content:SetPoint("TOPRIGHT", 0, h.scroll)
 end
 
 function Window:ScrollHome(d)
     local h = self.home
     if not h then return end
-    h.scroll = min(h.maxScroll or 0, max(0, (h.scroll or 0) - d * 30))
+    h.scroll = math.min(h.maxScroll or 0, math.max(0, (h.scroll or 0) - d * (ROW_H + ROW_GAP) * 2))
     self:RefreshHome()
 end
 
@@ -572,6 +705,7 @@ function Window:ShowHome()
     self:CloseBreakdown(true)
     local h = self:EnsureHome()
     self.homeShown = true
+    self.customizing = false
     h:Show()
     self:RefreshHome()
     self:Paint()
@@ -579,6 +713,7 @@ end
 
 function Window:HideHome(silent)
     self.homeShown = false
+    self.customizing = false
     if self.home then self.home:Hide() end
     if not silent then self:Paint() end
 end
