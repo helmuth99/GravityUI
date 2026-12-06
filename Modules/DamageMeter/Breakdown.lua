@@ -1,0 +1,980 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Damage Meter: player breakdown window
+--
+-- Opened by a left click on a player row (option "Click on a player").
+-- Shows one player for one meter type and segment:
+--   header   spec icon, name (class colored), previous / next player,
+--            player list, segment picker, close (X / Escape)
+--   tabs     Damage | Healing | Absorbs | Taken | Avoidable | Interrupts | Dispels
+--   summary  total, per second, share, rank, duration
+--   list     every spell / ability: icon, bar, amount, per second, share;
+--            sortable while the values are plain (engine order in combat)
+--   details  selected spell: amount, per second, share, overkill, avoidable /
+--            deadly, unit, spell ID, enemies hit (damage, out of combat)
+-- Blizzard's damage meter data has no hit / crit / average / max numbers.
+-- Secret values only reach SetText / SetFormattedText / StatusBar / SetTexture.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local DM = GUI:GetModule("DamageMeter")
+if not DM then return end
+
+local T = GUI.Theme
+local W = GUI.Widgets
+
+local issecretvalue = DM.issecretvalue
+local Plain, PlainString, BarValue = DM.Plain, DM.PlainString, DM.BarValue
+local MT, TYPE_INFO = DM.MT, DM.TYPE_INFO
+local floor, max, min = math.floor, math.max, math.min
+
+local NAME = "GravityUIv2_DamageMeterBreakdown"
+local MIN_W, MIN_H = 420, 260
+local HEAD_H, TABS_H, SUM_H, COLS_H = 30, 24, 22, 18
+
+local TABS = {
+    { MT.DamageDone, "Damage" }, { MT.HealingDone, "Healing" }, { MT.Absorbs, "Absorbs" },
+    { MT.DamageTaken, "Taken" }, { MT.AvoidableDamageTaken, "Avoidable" },
+    { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" },
+}
+local TAB_OF = { [MT.Dps] = MT.DamageDone, [MT.Hps] = MT.HealingDone }
+local SUPPORTED = {}
+for _, t in ipairs(TABS) do SUPPORTED[t[1]] = true end
+DM.BREAKDOWN_TYPES = SUPPORTED
+
+local BW = { state = nil, sort = "amount", desc = true, scroll = 0 }
+DM.BW = BW
+
+local function DB() return DM:DB().bdWindow end
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+local function TabFor(meter) return TAB_OF[meter] or meter end
+
+local function Accent() return T:Accent() end
+
+local function ClassRGB(class)
+    local r, g, b = DM:ClassColor(class)
+    if r then return r, g, b end
+    return Accent()
+end
+
+-- the source entry of the shown player in a session list (+ rank)
+local function FindEntry(list, st)
+    if type(list) ~= "table" then return nil end
+    for i, src in ipairs(list) do
+        if st.isPlayer and src.isLocalPlayer == true then return src, i end
+        if not st.isPlayer then
+            local g = DM:ResolveGUID(src)
+            if g and st.guid and g == st.guid then return src, i end
+            local cid = Plain(src.sourceCreatureID)
+            if cid and st.cid and cid == st.cid and not st.guid then return src, i end
+        end
+    end
+    return nil
+end
+
+local function FontSize() return DB().fontSize or 12 end
+
+local function Text(parent, size, justify)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(fs, nil, size or FontSize())
+    fs:SetJustifyH(justify or "LEFT")
+    fs:SetWordWrap(false)
+    return fs
+end
+
+local function IconButton(parent, icon, size, tip, onClick, rot)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetAllPoints()
+    b.tex:SetTexture(DM:Icon(icon))
+    if rot then b.tex:SetRotation(rot) end
+    b.hl = b:CreateTexture(nil, "BACKGROUND")
+    b.hl:SetTexture(GUI.Media.tex.white)
+    b.hl:SetAllPoints()
+    b.hl:Hide()
+    local function Paint(hover)
+        local r, g, bl = Accent()
+        if hover then
+            b.tex:SetVertexColor(r + (1 - r) * 0.45, g + (1 - g) * 0.45, bl + (1 - bl) * 0.45, 1)
+            b.hl:SetVertexColor(r, g, bl, 0.18)
+            b.hl:Show()
+        else
+            b.tex:SetVertexColor(r, g, bl, 1)
+            b.hl:Hide()
+        end
+    end
+    b.Paint = Paint
+    Paint(false)
+    b:SetScript("OnEnter", function(self)
+        Paint(true)
+        if tip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(tip, 1, 1, 1)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function() Paint(false); GameTooltip_Hide() end)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+-------------------------------------------------------------------------------
+-- Frame
+-------------------------------------------------------------------------------
+local function SavePosition(f)
+    local l, t = f:GetLeft(), f:GetTop()
+    if not l then return end
+    local s = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    DB().pos = { x = l * s, y = t * s }
+end
+
+local function ApplyPosition(f)
+    f:ClearAllPoints()
+    local p = DB().pos
+    if type(p) == "table" and tonumber(p.x) and tonumber(p.y) then
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p.x, p.y)
+    else
+        f:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+    end
+end
+
+local function NewRow(f)
+    local r = CreateFrame("Button", nil, f.list)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetTexture(GUI.Media.tex.white)
+    r.bg:SetAllPoints()
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.bar = CreateFrame("StatusBar", nil, r)
+    r.bar:EnableMouse(false)
+    r.sel = r:CreateTexture(nil, "OVERLAY")
+    r.sel:SetTexture(GUI.Media.tex.white)
+    r.sel:SetPoint("TOPLEFT")
+    r.sel:SetPoint("BOTTOMLEFT")
+    r.sel:SetWidth(2)
+    local tf = CreateFrame("Frame", nil, r)
+    tf:SetAllPoints()
+    tf:SetFrameLevel(r.bar:GetFrameLevel() + 2)
+    tf:EnableMouse(false)
+    r.name = Text(tf)
+    r.amount = Text(tf, nil, "RIGHT")
+    r.ps = Text(tf, nil, "RIGHT")
+    r.pct = Text(tf, nil, "RIGHT")
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetTexture(GUI.Media.tex.white)
+    r.hl:SetAllPoints()
+    r.hl:SetVertexColor(1, 1, 1, 0.06)
+    r:SetScript("OnClick", function(self)
+        BW.selectedIndex = self.index
+        BW.selectedSpell = self.spellID
+        DM:RefreshBreakdownWindow()
+    end)
+    r:SetScript("OnEnter", function(self)
+        if self.spellID and DM:DB().breakdown.spellTooltips then
+            GameTooltip:SetOwner(self, "ANCHOR_NONE")
+            GameTooltip:SetPoint("TOPRIGHT", self, "TOPLEFT", -8, 0)
+            pcall(GameTooltip.SetSpellByID, GameTooltip, self.spellID)
+            GameTooltip:Show()
+        end
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    r:SetScript("OnMouseWheel", function(_, d) DM:ScrollBreakdownWindow(d) end)
+    return r
+end
+
+local function ColumnHeader(f, label, key, justify)
+    local b = CreateFrame("Button", nil, f.cols)
+    b:SetHeight(COLS_H)
+    b.text = Text(b, max(9, FontSize() - 2), justify)
+    b.text:SetAllPoints()
+    b.text:SetText(label)
+    b.key = key
+    b:SetScript("OnClick", function()
+        if not BW.canSort then
+            GUI:Print("Sorting is available after combat (the values are secret during combat).")
+            return
+        end
+        if BW.sort == key then BW.desc = not BW.desc else BW.sort, BW.desc = key, key ~= "name" end
+        DM:RefreshBreakdownWindow()
+    end)
+    b:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1, 1) end)
+    b:SetScript("OnLeave", function() DM:PaintBreakdownColumns() end)
+    return b
+end
+
+local function EnsureFrame()
+    if BW.frame then return BW.frame end
+    local db = DB()
+    local f = CreateFrame("Frame", NAME, UIParent)
+    f:SetFrameStrata("HIGH")
+    f:SetToplevel(true)
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:SetResizable(true)
+    if f.SetResizeBounds then f:SetResizeBounds(MIN_W, MIN_H) end
+    f:EnableMouse(true)
+    f:SetSize(max(MIN_W, db.width or 620), max(MIN_H, db.height or 400))
+    GUI:Style(f, "window")
+    ApplyPosition(f)
+    tinsert(UISpecialFrames, NAME)          -- Escape closes it
+    f:SetScript("OnHide", function()
+        GameTooltip_Hide()
+        if DM.Menu then DM.Menu:Close() end
+    end)
+
+    -- header (drag to move)
+    local hdr = CreateFrame("Frame", nil, f)
+    hdr:SetPoint("TOPLEFT", 1, -1)
+    hdr:SetPoint("TOPRIGHT", -1, -1)
+    hdr:SetHeight(HEAD_H)
+    hdr:EnableMouse(true)
+    hdr:RegisterForDrag("LeftButton")
+    hdr:SetScript("OnDragStart", function() f:StartMoving() end)
+    hdr:SetScript("OnDragStop", function()
+        f:StopMovingOrSizing()
+        f:SetUserPlaced(false)
+        SavePosition(f)
+        ApplyPosition(f)
+    end)
+    hdr.bg = hdr:CreateTexture(nil, "BACKGROUND")
+    hdr.bg:SetTexture(GUI.Media.tex.white)
+    hdr.bg:SetAllPoints()
+    hdr.line = hdr:CreateTexture(nil, "ARTWORK")
+    hdr.line:SetTexture(GUI.Media.tex.white)
+    hdr.line:SetPoint("BOTTOMLEFT")
+    hdr.line:SetPoint("BOTTOMRIGHT")
+    hdr.line:SetHeight(1)
+    f.hdr = hdr
+    f.spec = hdr:CreateTexture(nil, "ARTWORK")
+    f.spec:SetSize(HEAD_H - 8, HEAD_H - 8)
+    f.spec:SetPoint("LEFT", 8, 0)
+    f.prev = IconButton(hdr, "back", 16, "Previous player", function() DM:StepBreakdownPlayer(-1) end)
+    f.prev:SetPoint("LEFT", f.spec, "RIGHT", 6, 0)
+    f.nameBtn = CreateFrame("Button", nil, hdr)
+    f.nameBtn:SetHeight(HEAD_H - 6)
+    f.nameBtn:SetPoint("LEFT", f.prev, "RIGHT", 4, 0)
+    f.name = Text(f.nameBtn, FontSize() + 3)
+    f.name:SetPoint("LEFT")
+    f.nameBtn:SetScript("OnClick", function(self) DM.Menu:Open(self, DM:BreakdownPlayerMenu()) end)
+    f.nameBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Pick another player", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    f.nameBtn:SetScript("OnLeave", GameTooltip_Hide)
+    f.next = IconButton(hdr, "back", 16, "Next player", function() DM:StepBreakdownPlayer(1) end, math.pi)
+    f.next:SetPoint("LEFT", f.nameBtn, "RIGHT", 4, 0)
+    f.close = IconButton(hdr, "close", 16, "Close (Escape)", function() f:Hide() end)
+    f.close:SetPoint("RIGHT", -8, 0)
+    f.segBtn = CreateFrame("Button", nil, hdr)
+    f.segBtn:SetHeight(20)
+    f.segBtn:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
+    GUI:Style(f.segBtn, "control")
+    W:AddHover(f.segBtn)
+    f.segIcon = f.segBtn:CreateTexture(nil, "ARTWORK")
+    f.segIcon:SetTexture(DM:Icon("clock"))
+    f.segIcon:SetSize(12, 12)
+    f.segIcon:SetPoint("LEFT", 6, 0)
+    f.segText = Text(f.segBtn, max(9, FontSize() - 1))
+    f.segText:SetPoint("LEFT", f.segIcon, "RIGHT", 5, 0)
+    f.segBtn:SetScript("OnClick", function(self) DM.Menu:Open(self, DM:BreakdownSegmentMenu()) end)
+
+    -- metric tabs
+    local tabs = CreateFrame("Frame", nil, f)
+    tabs:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 6, 0)
+    tabs:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
+    tabs:SetHeight(TABS_H)
+    tabs.line = tabs:CreateTexture(nil, "BACKGROUND")
+    tabs.line:SetTexture(GUI.Media.tex.white)
+    tabs.line:SetPoint("BOTTOMLEFT")
+    tabs.line:SetPoint("BOTTOMRIGHT")
+    tabs.line:SetHeight(1)
+    tabs.buttons = {}
+    for i, t in ipairs(TABS) do
+        local b = CreateFrame("Button", nil, tabs)
+        b:SetHeight(TABS_H)
+        b.meter = t[1]
+        b.text = Text(b, max(9, FontSize() - 1), "CENTER")
+        b.text:SetPoint("CENTER", 0, 1)
+        b.text:SetText(t[2])
+        b.line = b:CreateTexture(nil, "ARTWORK")
+        b.line:SetTexture(GUI.Media.tex.white)
+        b.line:SetPoint("BOTTOMLEFT", 4, 0)
+        b.line:SetPoint("BOTTOMRIGHT", -4, 0)
+        b.line:SetHeight(2)
+        b:SetScript("OnClick", function(self)
+            if not BW.state then return end
+            BW.state.meter = self.meter
+            BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
+            DM:RefreshBreakdownWindow()
+        end)
+        b:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1, 1) end)
+        b:SetScript("OnLeave", function() DM:PaintBreakdownTabs() end)
+        tabs.buttons[i] = b
+    end
+    f.tabs = tabs
+
+    -- summary
+    f.summary = Text(f, FontSize())
+    f.summary:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 4, -4)
+    f.summary:SetPoint("TOPRIGHT", tabs, "BOTTOMRIGHT", -4, -4)
+    f.summary:SetHeight(SUM_H)
+
+    -- list area (columns + rows) and details
+    f.left = CreateFrame("Frame", nil, f)
+    f.cols = CreateFrame("Frame", nil, f.left)
+    f.cols:SetPoint("TOPLEFT")
+    f.cols:SetPoint("TOPRIGHT")
+    f.cols:SetHeight(COLS_H)
+    f.colSpell = ColumnHeader(f, "Spell", "name", "LEFT")
+    f.colAmount = ColumnHeader(f, "Amount", "amount", "RIGHT")
+    f.colPS = ColumnHeader(f, "Per sec", "ps", "RIGHT")
+    f.colPct = ColumnHeader(f, "%", "amount", "RIGHT")
+    f.list = CreateFrame("Frame", nil, f.left)
+    f.list:SetPoint("TOPLEFT", f.cols, "BOTTOMLEFT", 0, -2)
+    f.list:SetPoint("BOTTOMRIGHT")
+    f.list:SetClipsChildren(true)
+    f.list:EnableMouseWheel(true)
+    f.list:SetScript("OnMouseWheel", function(_, d) DM:ScrollBreakdownWindow(d) end)
+    f.rows = {}
+    f.empty = Text(f.list, FontSize(), "CENTER")
+    f.empty:SetPoint("CENTER")
+    f.empty:SetTextColor(0.6, 0.62, 0.66)
+
+    local det = CreateFrame("Frame", nil, f)
+    GUI:CreateBackdrop(det)
+    f.det = det
+    det.icon = det:CreateTexture(nil, "ARTWORK")
+    det.icon:SetSize(34, 34)
+    det.icon:SetPoint("TOPLEFT", 10, -10)
+    det.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    det.title = Text(det, FontSize() + 1)
+    det.title:SetPoint("TOPLEFT", det.icon, "TOPRIGHT", 8, -2)
+    det.title:SetPoint("RIGHT", -8, 0)
+    det.sub = Text(det, max(9, FontSize() - 2))
+    det.sub:SetPoint("TOPLEFT", det.title, "BOTTOMLEFT", 0, -4)
+    det.sub:SetPoint("RIGHT", -8, 0)
+    det.sub:SetTextColor(0.6, 0.62, 0.66)
+    det.lines = {}
+    for i = 1, 8 do
+        local l = Text(det)
+        local v = Text(det, nil, "RIGHT")
+        det.lines[i] = { l = l, v = v }
+    end
+    det.tHead = Text(det, max(9, FontSize() - 1))
+    det.tHead:SetTextColor(0.6, 0.62, 0.66)
+    det.targets = {}
+    for i = 1, 8 do
+        local l = Text(det)
+        local v = Text(det, nil, "RIGHT")
+        det.targets[i] = { l = l, v = v }
+    end
+    det.note = Text(det, max(8, FontSize() - 3))
+    det.note:SetPoint("BOTTOMLEFT", 10, 8)
+    det.note:SetPoint("BOTTOMRIGHT", -10, 8)
+    det.note:SetWordWrap(true)
+    det.note:SetTextColor(0.5, 0.52, 0.56)
+    det.note:SetText("Blizzard's damage meter data has no hit, crit, average or maximum numbers.")
+
+    -- resize grip
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(16, 16)
+    grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    grip.tex = grip:CreateTexture(nil, "OVERLAY")
+    grip.tex:SetAllPoints()
+    grip.tex:SetTexture(DM:Icon("resize"))
+    grip.tex:SetAlpha(0.45)
+    grip:SetScript("OnEnter", function(self) self.tex:SetAlpha(0.9) end)
+    grip:SetScript("OnLeave", function(self) self.tex:SetAlpha(0.45) end)
+    grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        f:StopMovingOrSizing()
+        f:SetUserPlaced(false)
+        local d = DB()
+        d.width = max(MIN_W, floor(f:GetWidth() + 0.5))
+        d.height = max(MIN_H, floor(f:GetHeight() + 0.5))
+        f:SetSize(d.width, d.height)
+        SavePosition(f)
+        ApplyPosition(f)
+        DM:RefreshBreakdownWindow()
+    end)
+    f:SetScript("OnSizeChanged", function()
+        if f:IsShown() then DM:LayoutBreakdownWindow() end
+    end)
+    f:Hide()
+    BW.frame = f
+    return f
+end
+
+-------------------------------------------------------------------------------
+-- Layout / painting
+-------------------------------------------------------------------------------
+function DM:PaintBreakdownTabs()
+    local f = BW.frame
+    if not (f and BW.state) then return end
+    local r, g, b = Accent()
+    local cur = TabFor(BW.state.meter)
+    for _, btn in ipairs(f.tabs.buttons) do
+        local active = btn.meter == cur
+        btn.line:SetVertexColor(r, g, b, 1)
+        btn.line:SetShown(active)
+        if active then btn.text:SetTextColor(1, 1, 1, 1) else btn.text:SetTextColor(T:Color("textDim")) end
+    end
+end
+
+function DM:PaintBreakdownColumns()
+    local f = BW.frame
+    if not f then return end
+    local r, g, b = Accent()
+    for _, c in ipairs({ f.colSpell, f.colAmount, f.colPS, f.colPct }) do
+        local active = BW.canSort and BW.sort == c.key and c ~= f.colPct
+        if active then c.text:SetTextColor(r, g, b, 1) else c.text:SetTextColor(T:Color("textDim")) end
+    end
+end
+
+function DM:LayoutBreakdownWindow()
+    local f = BW.frame
+    if not f then return end
+    local fs = FontSize()
+    local w = f:GetWidth()
+    local tr, tg, tb = T:Color("panel")
+    f.hdr.bg:SetVertexColor(tr, tg, tb, 0.9)
+    f.hdr.line:SetVertexColor(T:Color("border"))
+    f.tabs.line:SetVertexColor(1, 1, 1, 0.07)
+    -- tabs
+    local x = 0
+    for _, b in ipairs(f.tabs.buttons) do
+        DM:ApplyFont(b.text, nil, max(9, fs - 1))
+        b:SetWidth(max(54, b.text:GetUnboundedStringWidth() + 18))
+        b:ClearAllPoints()
+        b:SetPoint("BOTTOMLEFT", x, 0)
+        x = x + b:GetWidth() + 2
+    end
+    -- details on the right when there is room
+    local showDet = DB().details and w >= 520
+    local detW = showDet and max(200, floor(w * 0.36)) or 0
+    local top = -(1 + HEAD_H + TABS_H + SUM_H + 8)
+    f.left:ClearAllPoints()
+    f.left:SetPoint("TOPLEFT", 8, top)
+    f.left:SetPoint("BOTTOMRIGHT", -(8 + detW + (showDet and 8 or 0)), 20)
+    f.det:SetShown(showDet)
+    if showDet then
+        f.det:ClearAllPoints()
+        f.det:SetPoint("TOPLEFT", f.left, "TOPRIGHT", 8, 0)
+        f.det:SetPoint("BOTTOMRIGHT", -8, 20)
+        local pr, pg, pb = T:Color("panel")
+        GUI:SetBackdropColor(f.det, pr, pg, pb, 0.75)
+        GUI:SetBorderColor(f.det, T:Color("border"))
+    end
+    -- columns
+    local cw = { pct = 52, ps = 66, amount = 72 }
+    f.colPct:ClearAllPoints(); f.colPct:SetPoint("RIGHT", f.cols, "RIGHT", -4, 0); f.colPct:SetWidth(cw.pct)
+    f.colPS:ClearAllPoints(); f.colPS:SetPoint("RIGHT", f.colPct, "LEFT", -4, 0); f.colPS:SetWidth(cw.ps)
+    f.colAmount:ClearAllPoints(); f.colAmount:SetPoint("RIGHT", f.colPS, "LEFT", -4, 0); f.colAmount:SetWidth(cw.amount)
+    f.colSpell:ClearAllPoints(); f.colSpell:SetPoint("LEFT", f.cols, "LEFT", 4 + fs + 10, 0); f.colSpell:SetPoint("RIGHT", f.colAmount, "LEFT", -4, 0)
+    for _, c in ipairs({ f.colSpell, f.colAmount, f.colPS, f.colPct }) do DM:ApplyFont(c.text, nil, max(9, fs - 2)) end
+    BW.colW = cw
+    BW.rowH = fs + 9
+end
+
+-------------------------------------------------------------------------------
+-- Data -> window
+-------------------------------------------------------------------------------
+local function SessionLabel(st)
+    if st.sessionID then
+        local s = DM:SegmentInfo(st.sessionID)
+        return (s and s.name) or "Combat", s and s.duration
+    end
+    if st.session == DM.SESSION_OVERALL then return "Overall", nil end
+    return "Current fight", DM:CurrentDuration()
+end
+
+local function SpellLabel(s)
+    local name = DM.SpellName(s.spellID)
+    local pet = s.creatureName
+    if PlainString(pet) and PlainString(name) then
+        return { DAMAGE_METER_SPELL_ENTRY_CREATURE or "%s (%s)", name, pet }
+    end
+    if not issecretvalue(name) and name == nil then return { "%s", "Unknown" } end
+    return { "%s", name }
+end
+
+-- view list of the spells (sorted while every value is plain)
+local function BuildView(spells)
+    local view = BW.view or {}
+    BW.view = view
+    wipe(view)
+    if type(spells) ~= "table" then return view, false, 0 end
+    local plain, sum = true, 0
+    for i, s in ipairs(spells) do
+        view[i] = s
+        local v, ps, id = s.totalAmount, s.amountPerSecond, s.spellID
+        if issecretvalue(v) or issecretvalue(ps) or issecretvalue(id) then plain = false
+        elseif plain then sum = sum + (tonumber(v) or 0) end
+    end
+    if plain and BW.sort ~= "amount" or (plain and not BW.desc) then
+        local key, desc = BW.sort, BW.desc
+        local names = {}
+        if key == "name" then
+            for _, s in ipairs(view) do
+                local n = DM.SpellName(s.spellID)
+                names[s] = (type(n) == "string" and n or "") .. (PlainString(s.creatureName) or "")
+            end
+        end
+        table.sort(view, function(a, b)
+            local x, y
+            if key == "name" then x, y = names[a], names[b]
+            elseif key == "ps" then x, y = tonumber(a.amountPerSecond) or 0, tonumber(b.amountPerSecond) or 0
+            else x, y = tonumber(a.totalAmount) or 0, tonumber(b.totalAmount) or 0 end
+            if desc then return x > y end
+            return x < y
+        end)
+    end
+    return view, plain, sum
+end
+
+function DM:ScrollBreakdownWindow(d)
+    local f = BW.frame
+    if not f then return end
+    local n = BW.view and #BW.view or 0
+    local listH = f.list:GetHeight() or 0
+    if listH <= 1 then listH = (f:GetHeight() or 400) - (HEAD_H + TABS_H + SUM_H + COLS_H + 34) end
+    local visible = floor(listH / (BW.rowH or 21))
+    BW.scroll = min(max(0, n - visible), max(0, (BW.scroll or 0) - d * 3))
+    self:RefreshBreakdownWindow()
+end
+
+local function PaintDetails(f, s, sum, meter, st)
+    local det = f.det
+    if not det:IsShown() then return end
+    local lines = det.lines
+    for _, l in ipairs(lines) do l.l:SetText(""); l.v:SetText("") end
+    for _, l in ipairs(det.targets) do l.l:SetText(""); l.v:SetText("") end
+    det.tHead:SetText("")
+    if not s then
+        det.icon:SetTexture(nil)
+        det.title:SetText("Select a spell")
+        det.sub:SetText("")
+        return
+    end
+    det.icon:SetTexture(DM.SpellIcon(s.spellID))
+    local lab = SpellLabel(s)
+    det.title:SetFormattedText(lab[1], lab[2], lab[3])
+    local id = Plain(s.spellID)
+    det.sub:SetText(id and ("Spell ID " .. id) or "")
+    local n = 0
+    local function Line(label, fmt, a, b)
+        n = n + 1
+        local l = lines[n]
+        if not l then return end
+        l.l:SetText(label)
+        l.v:SetFormattedText(fmt, a, b)
+    end
+    Line("Amount", "%s", DM:Abbrev(s.totalAmount))
+    Line("Per second", "%s", DM:Abbrev(s.amountPerSecond))
+    local v = s.totalAmount
+    if sum > 0 and not issecretvalue(v) then Line("Share of the player", "%.1f%%", (tonumber(v) or 0) / sum * 100) end
+    local damage = meter == MT.DamageDone or meter == MT.DamageTaken or meter == MT.AvoidableDamageTaken
+    local ok = s.overkillAmount
+    if damage and (issecretvalue(ok) or (type(ok) == "number" and ok > 0)) then Line("Overkill", "%s", DM:Abbrev(ok)) end
+    if meter == MT.DamageTaken or meter == MT.AvoidableDamageTaken then
+        local av, dl = s.isAvoidable, s.isDeadly
+        if not issecretvalue(av) and av ~= nil then Line("Avoidable", "%s", av and "Yes" or "No") end
+        if not issecretvalue(dl) and dl then Line("Deadly", "%s", "Yes") end
+    end
+    local d = s.combatSpellDetails
+    local un = d and d.unitName
+    local unitLine
+    if d and (issecretvalue(un) or PlainString(un)) then
+        local taken = meter == MT.DamageTaken or meter == MT.AvoidableDamageTaken
+        Line(taken and "From" or "Unit", "%s", un)
+        unitLine = n
+        local class = PlainString(d.unitClassFilename)
+        local cr, cg, cb = DM:ClassColor(class)
+        if cr and lines[n] then lines[n].v:SetTextColor(cr, cg, cb, 1) end
+    end
+    if PlainString(s.creatureName) then Line("Pet / guardian", "%s", s.creatureName) end
+    -- layout
+    local y = -54
+    for i, l in ipairs(lines) do
+        l.l:ClearAllPoints()
+        l.v:ClearAllPoints()
+        l.l:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y)
+        l.v:SetPoint("TOPRIGHT", det, "TOPRIGHT", -10, y)
+        l.l:SetTextColor(0.62, 0.64, 0.68, 1)
+        if i ~= unitLine then l.v:SetTextColor(1, 1, 1, 1) end
+        if i <= n then y = y - (FontSize() + 6) end
+    end
+    -- enemies hit by this spell (damage done, out of combat)
+    if meter ~= MT.DamageDone or not id then return end
+    local map = DM:SpellTargets(st)
+    local list = map and map[id]
+    if not list or #list == 0 then
+        if InCombatLockdown() then
+            det.tHead:ClearAllPoints()
+            det.tHead:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y - 6)
+            det.tHead:SetText("Targets are listed after combat.")
+        end
+        return
+    end
+    y = y - 6
+    det.tHead:ClearAllPoints()
+    det.tHead:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y)
+    det.tHead:SetText("Targets")
+    y = y - (FontSize() + 4)
+    local total = 0
+    for _, t in ipairs(list) do total = total + t.amount end
+    for i, t in ipairs(list) do
+        local l = det.targets[i]
+        if not l then break end
+        l.l:ClearAllPoints()
+        l.v:ClearAllPoints()
+        l.l:SetPoint("TOPLEFT", det, "TOPLEFT", 14, y)
+        l.l:SetPoint("RIGHT", l.v, "LEFT", -6, 0)
+        l.v:SetPoint("TOPRIGHT", det, "TOPRIGHT", -10, y)
+        l.l:SetText(t.name)
+        l.l:SetTextColor(0.87, 0.4, 0.4, 1)
+        l.v:SetFormattedText("%s  %.0f%%", DM:Abbrev(t.amount), total > 0 and t.amount / total * 100 or 0)
+        l.v:SetTextColor(1, 1, 1, 1)
+        y = y - (FontSize() + 5)
+    end
+end
+
+-- enemies hit per spell by a player (EnemyDamageTaken cross reference;
+-- out of combat, plain values only; cached until the data changes)
+function DM:SpellTargets(st)
+    if InCombatLockdown() then return nil end
+    local pname = st.isPlayer and UnitName("player") or PlainString(st.name)
+    if not pname then return nil end
+    local short = (Ambiguate and Ambiguate(pname, "short")) or pname
+    local key = "spells:" .. tostring(st.sessionID or ("t" .. tostring(st.session))) .. ":" .. pname
+    local cached = self.targetCache[key]
+    if cached then return cached end
+    local session = self:GetSession({ meter = MT.EnemyDamageTaken, session = st.session, sessionID = st.sessionID })
+    local enemies = session and session.combatSources
+    local map = {}
+    if type(enemies) == "table" then
+        for i, en in ipairs(enemies) do
+            if i > 40 then break end
+            local g, cid, ename = Plain(en.sourceGUID), Plain(en.sourceCreatureID), PlainString(en.name)
+            if (g or cid) and ename then
+                local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
+                local spells = data and data.combatSpells
+                if type(spells) == "table" then
+                    for _, s in ipairs(spells) do
+                        local d = s.combatSpellDetails
+                        local un = d and PlainString(d.unitName)
+                        local id = Plain(s.spellID)
+                        if id and un and (un == pname or un == short or ((Ambiguate and Ambiguate(un, "short")) == short)) then
+                            local amt = tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0
+                            if amt > 0 then
+                                local list = map[id] or {}
+                                map[id] = list
+                                local hit
+                                for _, t in ipairs(list) do if t.name == ename then hit = t break end end
+                                if hit then hit.amount = hit.amount + amt else list[#list + 1] = { name = ename, amount = amt } end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    for _, list in pairs(map) do table.sort(list, function(a, b) return a.amount > b.amount end) end
+    self.targetCache[key] = map
+    return map
+end
+
+function DM:RefreshBreakdownWindow()
+    local f, st = BW.frame, BW.state
+    if not (f and st and f:IsShown()) then return end
+    local fs = FontSize()
+    st.meter = TabFor(st.meter)
+    local meter = st.meter
+    self:PaintBreakdownTabs()
+    -- session + player entry
+    local session = self:GetSession({ meter = meter, session = st.session, sessionID = st.sessionID })
+    local list = session and session.combatSources
+    local entry, rank = FindEntry(list, st)
+    -- header
+    local class = st.class
+    if entry then
+        st.nameValue = self:SourceName(entry)
+        class = PlainString(entry.classFilename) or class
+        local id = entry.specIconID
+        if issecretvalue(id) or (type(id) == "number" and id ~= 0) then
+            f.spec:SetTexture(id)
+            f.spec:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        else
+            DM.SetClassIcon(f.spec, class, 0.07)
+        end
+    else
+        DM.SetClassIcon(f.spec, class, 0.07)
+    end
+    st.class = class
+    DM:ApplyFont(f.name, nil, fs + 3)
+    f.name:SetText(st.nameValue or "")
+    local cr, cg, cb = ClassRGB(class)
+    f.name:SetTextColor(cr, cg, cb, 1)
+    f.nameBtn:SetWidth(max(40, min(260, f.name:GetUnboundedStringWidth() + 4)))
+    local segName, dur = SessionLabel(st)
+    f.segText:SetText(segName)
+    DM:ApplyFont(f.segText, nil, max(9, fs - 1))
+    f.segBtn:SetWidth(min(200, f.segText:GetUnboundedStringWidth() + 30))
+    -- summary
+    DM:ApplyFont(f.summary, nil, fs)
+    local total, ps = 0, 0
+    if entry then total, ps = entry.totalAmount, entry.amountPerSecond end
+    local info = TYPE_INFO[meter] or {}
+    local parts = {}
+    local args = {}
+    parts[#parts + 1] = "|cff9ea2aaTotal|r %s"
+    args[#args + 1] = self:Abbrev(total)
+    if not info.count then
+        parts[#parts + 1] = "|cff9ea2aaPer second|r %s"
+        args[#args + 1] = self:Abbrev(ps)
+    end
+    local stot = session and session.totalAmount
+    if entry and not issecretvalue(total) and not issecretvalue(stot) and type(stot) == "number" and stot > 0 then
+        parts[#parts + 1] = "|cff9ea2aaShare|r %s"
+        args[#args + 1] = ("%.1f%%"):format((tonumber(total) or 0) / stot * 100)
+    end
+    if rank then
+        parts[#parts + 1] = "|cff9ea2aaRank|r %s"
+        args[#args + 1] = ("#%d of %d"):format(rank, #list)
+    end
+    local pdur = tonumber(Plain(dur))
+    if pdur and pdur > 0 then
+        parts[#parts + 1] = "|cff9ea2aaDuration|r %s"
+        args[#args + 1] = self:FormatTime(pdur)
+    end
+    f.summary:SetFormattedText(table.concat(parts, "     "), args[1], args[2], args[3], args[4], args[5])
+    -- spells
+    local data = self:GetSource({ meter = meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, meter)
+    local spells = data and data.combatSpells
+    local view, plain, sum = BuildView(spells)
+    BW.canSort = plain
+    self:PaintBreakdownColumns()
+    local maxV = data and data.maxAmount
+    if not issecretvalue(maxV) and (type(maxV) ~= "number" or maxV <= 0) then
+        maxV = BarValue(spells and spells[1] and spells[1].totalAmount)
+        if plain then
+            local m = 0
+            for _, s in ipairs(view) do m = max(m, tonumber(s.totalAmount) or 0) end
+            maxV = m
+        end
+    end
+    local rowH = BW.rowH or (fs + 9)
+    local listH = f.list:GetHeight() or 0
+    if listH <= 1 then listH = (f:GetHeight() or 400) - (HEAD_H + TABS_H + SUM_H + COLS_H + 34) end
+    local visible = max(1, math.ceil(listH / rowH))
+    BW.scroll = min(BW.scroll or 0, max(0, #view - floor(listH / rowH)))
+    local cw = BW.colW or { pct = 52, ps = 66, amount = 72 }
+    local barTex = self:Statusbar(self:DB().breakdown.texture)
+    -- selection follows the spell ID when plain
+    if BW.selectedSpell then
+        for i, s in ipairs(view) do if Plain(s.spellID) == BW.selectedSpell then BW.selectedIndex = i break end end
+    end
+    local sel = BW.selectedIndex or 1
+    if sel > #view then sel = #view end
+    local ar, ag, ab = Accent()
+    for k = 1, visible do
+        local idx = BW.scroll + k
+        local s = view[idx]
+        local r = f.rows[k]
+        if s then
+            if not r then r = NewRow(f); f.rows[k] = r end
+            r:SetHeight(rowH - 1)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(k - 1) * rowH)
+            r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(k - 1) * rowH)
+            r.index, r.spellID = idx, Plain(s.spellID)
+            r.icon:ClearAllPoints()
+            r.icon:SetPoint("LEFT", 2, 0)
+            r.icon:SetSize(rowH - 3, rowH - 3)
+            r.icon:SetTexture(DM.SpellIcon(s.spellID))
+            r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            r.bar:ClearAllPoints()
+            r.bar:SetPoint("TOPLEFT", rowH + 2, 0)
+            r.bar:SetPoint("BOTTOMRIGHT")
+            r.bar:SetStatusBarTexture(barTex)
+            r.bar:SetStatusBarColor(cr, cg, cb, 0.55)
+            r.bar:SetMinMaxValues(0, maxV)
+            r.bar:SetValue(BarValue(s.totalAmount))
+            local pr, pg, pb = T:Color("panelLight")
+            r.bg:SetVertexColor(pr, pg, pb, idx == sel and 0.9 or 0.35)
+            r.sel:SetVertexColor(ar, ag, ab, 1)
+            r.sel:SetShown(idx == sel)
+            for _, t in ipairs({ r.name, r.amount, r.ps, r.pct }) do DM:ApplyFont(t, nil, fs) end
+            r.pct:ClearAllPoints(); r.pct:SetPoint("RIGHT", r, "RIGHT", -4, 0); r.pct:SetWidth(cw.pct)
+            r.ps:ClearAllPoints(); r.ps:SetPoint("RIGHT", r.pct, "LEFT", -4, 0); r.ps:SetWidth(cw.ps)
+            r.amount:ClearAllPoints(); r.amount:SetPoint("RIGHT", r.ps, "LEFT", -4, 0); r.amount:SetWidth(cw.amount)
+            r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.bar, "LEFT", 4, 0); r.name:SetPoint("RIGHT", r.amount, "LEFT", -6, 0)
+            local lab = SpellLabel(s)
+            r.name:SetFormattedText(lab[1], lab[2], lab[3])
+            r.amount:SetFormattedText("%s", self:Abbrev(s.totalAmount))
+            if info.count then r.ps:SetText("") else r.ps:SetFormattedText("%s", self:Abbrev(s.amountPerSecond)) end
+            local v = s.totalAmount
+            if plain and sum > 0 then r.pct:SetFormattedText("%.1f%%", (tonumber(v) or 0) / sum * 100) else r.pct:SetText("") end
+            r.ps:SetTextColor(0.75, 0.77, 0.8, 1)
+            r.pct:SetTextColor(0.75, 0.77, 0.8, 1)
+            r:Show()
+        elseif r then
+            r:Hide()
+        end
+    end
+    for k = visible + 1, #f.rows do f.rows[k]:Hide() end
+    if #view == 0 then
+        f.empty:SetText((st.guid or st.cid) and "No data for this player in this view." or "Details are secret during combat.")
+        f.empty:Show()
+    else
+        f.empty:Hide()
+    end
+    PaintDetails(f, view[sel], sum, meter, st)
+end
+
+-------------------------------------------------------------------------------
+-- Navigation
+-------------------------------------------------------------------------------
+-- players of the current view that can be opened (plain / bridged GUID)
+local function Candidates()
+    local st = BW.state
+    local session = DM:GetSession({ meter = st.meter, session = st.session, sessionID = st.sessionID })
+    local list = session and session.combatSources
+    local out = {}
+    if type(list) ~= "table" then return out end
+    for i, src in ipairs(list) do
+        local g = DM:ResolveGUID(src)
+        if g or src.isLocalPlayer == true then
+            out[#out + 1] = { src = src, guid = g, rank = i, isPlayer = src.isLocalPlayer == true }
+        end
+    end
+    return out
+end
+
+local function Select(c)
+    local st = BW.state
+    st.guid, st.isPlayer, st.cid = c.guid, c.isPlayer, nil
+    st.name = Plain(c.src.name)
+    st.nameValue = DM:SourceName(c.src)
+    st.class = PlainString(c.src.classFilename)
+    BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
+    DM:RefreshBreakdownWindow()
+end
+
+function DM:StepBreakdownPlayer(dir)
+    if not BW.state then return end
+    local list = Candidates()
+    if #list == 0 then return end
+    local cur = 0
+    for i, c in ipairs(list) do
+        if (BW.state.isPlayer and c.isPlayer) or (not BW.state.isPlayer and c.guid and c.guid == BW.state.guid) then cur = i break end
+    end
+    local n = cur + dir
+    if n < 1 then n = #list elseif n > #list then n = 1 end
+    Select(list[n])
+end
+
+function DM:BreakdownPlayerMenu()
+    local items = {}
+    for _, c in ipairs(Candidates()) do
+        local name = c.isPlayer and (UnitName("player") or "You") or PlainString(c.src.name)
+        if name then name = (Ambiguate and Ambiguate(name, "short")) or name end
+        local class = PlainString(c.src.classFilename)
+        if not name then
+            name = ((class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class or "Player") .. " #" .. c.rank
+        end
+        local cc = c
+        items[#items + 1] = {
+            text = ("%d. %s"):format(c.rank, name),
+            active = function() return (BW.state.isPlayer and cc.isPlayer) or (cc.guid ~= nil and cc.guid == BW.state.guid) end,
+            onClick = function() Select(cc) end,
+        }
+    end
+    if #items == 0 then items[1] = { header = "No players" } end
+    return items
+end
+
+function DM:BreakdownSegmentMenu()
+    local st = BW.state
+    local items = {}
+    for _, s in ipairs(self:Segments()) do
+        local id = s.id
+        items[#items + 1] = {
+            text = s.name, timer = s.duration and self:FormatTime(s.duration) or nil,
+            active = function() return st.sessionID == id end,
+            onClick = function() st.sessionID = id; BW.selectedSpell = nil; DM:RefreshBreakdownWindow() end,
+        }
+    end
+    items[#items + 1] = "-"
+    items[#items + 1] = { text = "Current fight", active = function() return not st.sessionID and st.session == DM.SESSION_CURRENT end,
+        onClick = function() st.sessionID, st.session = nil, DM.SESSION_CURRENT; DM:RefreshBreakdownWindow() end }
+    items[#items + 1] = { text = "Overall", active = function() return not st.sessionID and st.session == DM.SESSION_OVERALL end,
+        onClick = function() st.sessionID, st.session = nil, DM.SESSION_OVERALL; DM:RefreshBreakdownWindow() end }
+    return items
+end
+
+-------------------------------------------------------------------------------
+-- Open / close
+-------------------------------------------------------------------------------
+-- returns false when the row can't be shown in the window (caller falls back)
+function DM:OpenBreakdownWindow(w, src)
+    if type(src) ~= "table" then return false end
+    local wdb = w:DB()
+    local meter = TabFor(wdb.meter)
+    if not SUPPORTED[meter] then return false end
+    if self.preview or w.editPreview then
+        GUI:Print("Test bars have no details.")
+        return true
+    end
+    local guid = self:ResolveGUID(src)
+    local isPlayer = src.isLocalPlayer == true
+    if not guid and not isPlayer then
+        GUI:Print("Details are secret during combat.")
+        return true
+    end
+    BW.state = {
+        meter = meter, session = wdb.session, sessionID = w.sessionID,
+        guid = guid, isPlayer = isPlayer, name = Plain(src.name), nameValue = self:SourceName(src),
+        class = PlainString(src.classFilename),
+    }
+    BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
+    local f = EnsureFrame()
+    f:Show()
+    f:Raise()
+    self:LayoutBreakdownWindow()
+    self:RefreshBreakdownWindow()
+    if self.HideTooltip then self:HideTooltip() end
+    return true
+end
+
+function DM:HideBreakdownWindow()
+    if BW.frame then BW.frame:Hide() end
+end
+
+function DM:ResetBreakdownWindow()
+    local d = DB()
+    d.pos, d.width, d.height = nil, 620, 400
+    if BW.frame then
+        BW.frame:SetSize(d.width, d.height)
+        ApplyPosition(BW.frame)
+        self:LayoutBreakdownWindow()
+        self:RefreshBreakdownWindow()
+    end
+end
+
+function DM:RestyleBreakdownWindow()
+    local f = BW.frame
+    if not (f and f:IsShown()) then return end
+    for _, b in ipairs({ f.prev, f.next, f.close }) do b.Paint(false) end
+    DM:ApplyFont(f.det.title, nil, FontSize() + 1)
+    DM:ApplyFont(f.det.sub, nil, max(9, FontSize() - 2))
+    DM:ApplyFont(f.det.tHead, nil, max(9, FontSize() - 1))
+    DM:ApplyFont(f.det.note, nil, max(8, FontSize() - 3))
+    for _, l in ipairs(f.det.lines) do DM:ApplyFont(l.l, nil, FontSize()); DM:ApplyFont(l.v, nil, FontSize()) end
+    for _, l in ipairs(f.det.targets) do DM:ApplyFont(l.l, nil, FontSize()); DM:ApplyFont(l.v, nil, FontSize()) end
+    self:LayoutBreakdownWindow()
+    self:RefreshBreakdownWindow()
+end

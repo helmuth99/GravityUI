@@ -132,7 +132,10 @@ local function NewRow(W_, parent)
     r:SetScript("OnClick", function(self, button)
         local w = self.owner
         if button == "RightButton" then w:ToggleHome() return end
-        if self.src then w:OpenBreakdown(self) end
+        if not self.src then return end
+        -- breakdown window (default) for players; deaths / enemies / option: drill-down
+        if DM:DB().clickAction ~= "drill" and DM.OpenBreakdownWindow and DM:OpenBreakdownWindow(w, self.src) then return end
+        w:OpenBreakdown(self)
     end)
     r:SetScript("OnEnter", function(self)
         self.owner:OnHover(true)

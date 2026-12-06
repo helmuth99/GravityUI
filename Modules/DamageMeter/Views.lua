@@ -52,6 +52,7 @@ local function SpellName(id)
     if ok and (issecretvalue(n) or type(n) == "string") then return n end
     return nil
 end
+DM.SpellIcon, DM.SpellName = SpellIcon, SpellName
 
 -- what a row of the main list points at
 function DM:TargetOf(w, src)

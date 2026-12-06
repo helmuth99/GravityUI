@@ -154,6 +154,8 @@ local DEFAULTS = {
         right = Text(11, { mode = "custom" }),   -- custom | class | gradient
     },
     breakdown = { hover = true, spellTooltips = true, texture = "match", scale = 1, anchor = "row", moreSpells = true },
+    clickAction = "window",      -- left click on a player: window (breakdown window) | drill (inside the meter)
+    bdWindow = { width = 620, height = 400, fontSize = 12, details = true },
     timer = {
         enabled = false, size = 26, font = "", outline = "global", align = "CENTER", decimal = false,
         width = 70, height = 32, bgColor = { 0, 0, 0, 0 }, borderColor = { 0, 0, 0, 1 }, borderSize = 0,
@@ -848,6 +850,7 @@ function DM:RefreshAll(fromTicker)
         if w.active then w:Refresh(fromTicker) end
     end
     self:UpdateTimers()
+    if self.RefreshBreakdownWindow then self:RefreshBreakdownWindow() end
 end
 
 function DM:UpdateTimers()
@@ -1233,6 +1236,7 @@ function DM:Restyle()
         DM:RefreshAll()
         if DM.RefreshTimerFrame then DM:RefreshTimerFrame() end
         if DM.RefreshSpellHistory then DM:RefreshSpellHistory() end
+        if DM.RestyleBreakdownWindow then DM:RestyleBreakdownWindow() end
     end)
 end
 
@@ -1296,6 +1300,7 @@ function DM:OnDisable()
     if self.ParkExtras then self:ParkExtras() end
     if self.Menu then self.Menu:Close() end
     if self.HideTooltip then self:HideTooltip() end
+    if self.HideBreakdownWindow then self:HideBreakdownWindow() end
     self:ApplyBlizzardMeter(true)
 end
 

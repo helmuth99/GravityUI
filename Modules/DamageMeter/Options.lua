@@ -42,6 +42,7 @@ local GROW = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" }, { "UP", "Up" }, {
 local ANIM = Items({ { "none", "None" }, { "slide", "Slide in" }, { "fly", "Fly in" } })
 local SH_COLOR = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "accent", "Accent color" } })
 local ICON_COLOR = Items({ { "accent", "Accent color" }, { "white", "White" }, { "custom", "Custom color" } })
+local CLICK_ACTION = Items({ { "window", "Open breakdown window" }, { "drill", "Drill down in the meter" } })
 local HOME_COLORS = Items({ { "category", "Category colors" }, { "accent", "Accent color" }, { "white", "White" } })
 
 local function TypeItems(withOff)
@@ -429,8 +430,18 @@ function B.Breakdown(L)
     S:Slider("Scale", 0.8, 1.5, 0.01, Get(b, "scale"), Set(b, "scale"))
     S:Dropdown("Position", ANCHORS, Get(b, "anchor"), Set(b, "anchor"))
     S = L:Section("Drill-down")
+    S:Dropdown("Click on a player", CLICK_ACTION, Get(DBRef(), "clickAction"), Set(DBRef(), "clickAction"),
+        "Deaths (death recap) and enemies always use the drill-down inside the meter.")
     S:Dropdown("Bar texture", function() return StatusbarItems({ value = "match", text = "Same as the meter" }) end, Get(b, "texture"), Set(b, "texture", RF))
     S:Toggle("Spell tooltips on breakdown rows", Get(b, "spellTooltips"), Set(b, "spellTooltips"))
+    local bw = DBRef("bdWindow")
+    local function RBW() DM:RestyleBreakdownWindow() end
+    S = L:Section("Player Breakdown Window")
+    S:Slider("Font size", 9, 16, 1, Get(bw, "fontSize"), Set(bw, "fontSize", RBW))
+    S:Toggle("Spell details on the right", Get(bw, "details"), Set(bw, "details", RBW), "Shown when the window is at least 520 pixels wide.")
+    S:Button(nil, "Reset window size and position", function() DM:ResetBreakdownWindow() end)
+    L:Text("The window shows one player: tabs for the metric, the segment button and previous / next player in its title. "
+        .. "Drag the title to move it, the corner to resize it; Escape or X closes it. It updates live during combat.")
     L:Text("Left click a row: spells (and the top 3 targets for damage done), the death recap or who damaged an enemy. "
         .. "Click again to go back, right click for the home screen. In combat only your own row, group members and deaths can be opened.")
 end

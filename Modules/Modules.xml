@@ -68,6 +68,7 @@
     <Script file="DamageMeter\Menu.lua"/>
     <Script file="DamageMeter\Window.lua"/>
     <Script file="DamageMeter\Views.lua"/>
+    <Script file="DamageMeter\Breakdown.lua"/>
     <Script file="DamageMeter\Extras.lua"/>
     <Script file="DamageMeter\Options.lua"/>
     <!-- Mythic+ (timer + kick tracker) -->
