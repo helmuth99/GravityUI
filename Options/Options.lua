@@ -95,6 +95,129 @@ local function QuickPages()
     return list
 end
 
+-- read access for pages that list other pages (Info -> feature overview)
+function O:GetGroups() return SortedGroups() end
+O.PageGroup = PageGroup
+
+-- small pill on a sidebar entry (e.g. "NEW"); text = nil hides it
+local function SetNavBadge(b, text)
+    if not text then
+        if b.badge then b.badge:Hide() end
+        return
+    end
+    local bd = b.badge
+    if not bd then
+        bd = CreateFrame("Frame", nil, b)
+        bd:SetPoint("RIGHT", -12, 0)
+        bd.bg = bd:CreateTexture(nil, "ARTWORK")
+        bd.bg:SetTexture(GUI.Media.tex.pill)
+        bd.bg:SetAllPoints()
+        bd.text = bd:CreateFontString(nil, "OVERLAY")
+        bd.text:SetPoint("CENTER", 0, 0)
+        T:Bind(bd.text, function(fs, th)
+            th:ApplyFont(fs, 9)
+            local r, g, bl = th:Accent()
+            bd.bg:SetVertexColor(r, g, bl, 0.95)
+            -- dark text on bright accents, white on dark ones
+            if r * 0.299 + g * 0.587 + bl * 0.114 > 0.6 then
+                fs:SetTextColor(0.06, 0.07, 0.09)
+            else
+                fs:SetTextColor(1, 1, 1)
+            end
+            fs:SetShadowOffset(0, 0)
+            bd:SetSize(math.ceil(fs:GetUnboundedStringWidth() or 18) + 12, 15)
+        end, "font")
+        b.badge = bd
+    end
+    bd.text:SetText(text)
+    bd:SetSize(math.ceil(bd.text:GetUnboundedStringWidth() or 18) + 12, 15)
+    bd:Show()
+end
+
+-- Edit Mode: the main action of the sidebar (accent card with icon)
+local EDIT_H = 32
+local function EditModeButton(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(EDIT_H)
+    GUI:CreateBackdrop(b)
+    -- icon: four corner brackets around a dot (a frame being placed)
+    local icon = CreateFrame("Frame", nil, b)
+    icon:SetSize(14, 14)
+    icon:SetPoint("LEFT", 12, 0)
+    b.iconParts = {}
+    for _, corner in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+        local h = W:Tex(icon, "ARTWORK")
+        h:SetSize(5, 2)
+        h:SetPoint(corner)
+        local v = W:Tex(icon, "ARTWORK")
+        v:SetSize(2, 5)
+        v:SetPoint(corner)
+        b.iconParts[#b.iconParts + 1] = h
+        b.iconParts[#b.iconParts + 1] = v
+    end
+    local dot = icon:CreateTexture(nil, "ARTWORK")
+    dot:SetTexture(GUI.Media.tex.circle)
+    dot:SetSize(4, 4)
+    dot:SetPoint("CENTER")
+    b.iconParts[#b.iconParts + 1] = dot
+    b.text = W:Text(b, 13)
+    b.text:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+    b.hint = W:Text(b, 10, "textDim")
+    b.hint:SetPoint("RIGHT", -10, 0)
+    b.hint:SetText(GUI.slash .. " edit")
+    b:SetScript("OnEnter", function(self)
+        self.hover = true
+        O:UpdateEditButton()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Edit Mode", 1, 1, 1)
+        GameTooltip:AddLine("Unlock every GravityUI element to move it. The options come back when you leave Edit Mode.", 0.75, 0.77, 0.8, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hover = nil
+        O:UpdateEditButton()
+        GameTooltip:Hide()
+    end)
+    b:SetScript("OnMouseDown", function(self) self.text:SetPoint("LEFT", icon, "RIGHT", 10, -1) end)
+    b:SetScript("OnMouseUp", function(self) self.text:SetPoint("LEFT", icon, "RIGHT", 10, 0) end)
+    b:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+        GUI:ToggleUnlocked()
+    end)
+    T:Bind(b, function() O:UpdateEditButton() end, "style")
+    return b
+end
+
+function O:UpdateEditButton()
+    local b = self.nav and self.nav.editBtn
+    if not b then return end
+    local r, g, bl = T:Accent()
+    local on = GUI:IsUnlocked()
+    GUI:SetBackdropColor(b, r, g, bl, on and 0.40 or (b.hover and 0.28 or 0.17))
+    GUI:SetBorderColor(b, r, g, bl, (on or b.hover) and 0.95 or 0.50)
+    for _, t in ipairs(b.iconParts) do t:SetVertexColor(r, g, bl, 1) end
+    b.text:SetText(on and "Edit Mode  ·  active" or "Edit Mode")
+    b.text:SetTextColor(1, 1, 1)
+end
+
+-- divider between the top block and the module categories (fades out to both sides)
+local function NavDivider(parent)
+    local d = CreateFrame("Frame", nil, parent)
+    d:SetHeight(1)
+    local l = W:Tex(d, "ARTWORK")
+    l:SetPoint("TOPLEFT")
+    l:SetPoint("BOTTOMRIGHT", d, "BOTTOM")
+    local r = W:Tex(d, "ARTWORK")
+    r:SetPoint("TOPLEFT", d, "TOP")
+    r:SetPoint("BOTTOMRIGHT")
+    T:Bind(d, function(_, th)
+        local cr, cg, cb = th:Accent()
+        l:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0), CreateColor(cr, cg, cb, 0.45))
+        r:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0.45), CreateColor(cr, cg, cb, 0))
+    end, "accent")
+    return d
+end
+
 -- Power icon (module on/off) - circle with accent fill when enabled
 local function PowerToggle(parent, moduleName)
     local b = CreateFrame("Button", nil, parent)
@@ -221,6 +344,7 @@ function O:BuildNav()
         nav.buttons[bi] = b
         b.page, b.action = page, action
         b.text:SetText(text)
+        SetNavBadge(b, page and page.badge and page.badge() or nil)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 0, y)
         b:SetPoint("TOPRIGHT", 0, y)
@@ -229,11 +353,31 @@ function O:BuildNav()
         return b
     end
 
-    -- quick section (no header)
+    -- top block (no header): pinned pages (Info), Edit Mode, quick pages,
+    -- then a divider above the module categories
     if not self.filter or self.filter == "" then
-        Button("Edit Mode", nil, function() GUI:ToggleUnlocked() end)
-        for _, p in ipairs(QuickPages()) do Button(p.label, p) end
-        y = y - 6
+        local quick = QuickPages()
+        for _, p in ipairs(quick) do if p.pinTop then Button(p.label, p) end end
+        y = y - 4
+        local eb = nav.editBtn or EditModeButton(nav.child)
+        nav.editBtn = eb
+        eb:ClearAllPoints()
+        eb:SetPoint("TOPLEFT", 10, y)
+        eb:SetPoint("TOPRIGHT", -10, y)
+        eb:Show()
+        y = y - EDIT_H - 6
+        for _, p in ipairs(quick) do if not p.pinTop then Button(p.label, p) end end
+        y = y - 9
+        local sep = nav.sep or NavDivider(nav.child)
+        nav.sep = sep
+        sep:ClearAllPoints()
+        sep:SetPoint("TOPLEFT", 14, y)
+        sep:SetPoint("TOPRIGHT", -14, y)
+        sep:Show()
+        y = y - 9
+    else
+        if nav.editBtn then nav.editBtn:Hide() end
+        if nav.sep then nav.sep:Hide() end
     end
 
     for _, entry in ipairs(SortedGroups(self.filter)) do
@@ -270,12 +414,10 @@ function O:UpdateNavState()
             btn.hl:SetVertexColor(r, g, b, 0.12)
             btn.hl:SetShown(active)
             if active then btn.text:SetTextColor(1, 1, 1) else btn.text:SetTextColor(T:Color("text")) end
-            if not btn.page and btn.action then
-                -- unlock entry shows its state
-                btn.text:SetText(GUI:IsUnlocked() and T:AccentText("Edit Mode  (active)") or "Edit Mode")
-            end
+            if btn.page and btn.page.badge then SetNavBadge(btn, btn.page.badge()) end
         end
     end
+    self:UpdateEditButton()
     for _, pw in pairs(self.nav.powers or {}) do
         if pw:IsShown() then pw:Refresh() end
     end
@@ -436,6 +578,10 @@ function O:Select(key, tabKey, subKey)
     if not page then return end
     self:HideCurrent()
     local prev = self.current
+    if prev ~= page then
+        if prev and prev.onLeave then prev.onLeave(prev) end
+        if page.onEnter then page.onEnter(page) end
+    end
     self.current = page
     -- a page inside a collapsed category must still show its sidebar entry
     if self.nav and prev ~= page then
@@ -863,6 +1009,12 @@ function O:Build()
         end)
     end
 
+    -- closing the window counts as leaving the page (Info: "NEW" badge ends)
+    f:HookScript("OnHide", function()
+        local p = O.current
+        if p and p.onLeave then p.onLeave(p) end
+    end)
+
     f:SetScript("OnShow", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPEN)
         O.sideFoot:SetText(("GravityUI %s  ·  Profile: %s"):format(GUI.version, GUI:GetProfileName()))
@@ -904,7 +1056,10 @@ function O:Open(key, tab)
     self:Build()
     self.frame:SetScale(GUI.db.global.optionsScale or 1)
     self.frame:Show()
-    local target = key or (self.current and self.current.key) or GUI.db.global.lastOptionsPage
+    -- no page requested: current page > start page (Info after an update /
+    -- on the very first visit) > last visited page
+    local target = key or (self.current and self.current.key)
+        or (self.StartPage and self:StartPage()) or GUI.db.global.lastOptionsPage
     if not (target and self.pages[target]) then
         local q = QuickPages()[1]
         target = q and q.key

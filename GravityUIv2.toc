@@ -21,6 +21,7 @@ Libs\oUF\oUF.xml
 
 # Core
 Core\Init.lua
+Core\Changelog.lua
 Core\Utils.lua
 Core\Events.lua
 Core\Ticker.lua
@@ -82,6 +83,7 @@ Widgets\ColorPicker.lua
 
 # Options
 Options\Options.lua
+Options\Pages\Info.lua
 Options\Pages\Scale.lua
 Options\Pages\Performance.lua
 Options\Pages\Combat.lua
