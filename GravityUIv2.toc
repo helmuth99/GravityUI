@@ -47,6 +47,11 @@ Core\Migrators\CooldownManager.lua
 Core\Migrators\Resources.lua
 Core\Migrators\Nameplates.lua
 Core\Migrators\DamageMeter.lua
+Core\Migrators\MythicPlus.lua
+Core\Migrators\BuffReminder.lua
+Core\Migrators\QualityOfLife.lua
+Core\Migrators\DataPanels.lua
+Core\Migrators\Minimap.lua
 
 # Widgets
 Widgets\Base.lua

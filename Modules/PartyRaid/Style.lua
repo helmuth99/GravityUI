@@ -1,0 +1,980 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Party & Raid: unit button style
+--
+-- BuildButton(frame)   widgets only (shared with the non-secure preview)
+-- LayoutButton(frame)  geometry, fonts, tags from the settings (out of combat)
+-- UpdateVisuals(frame) colors / highlight / icon visibility (any time)
+-- Style(frame, unit)   oUF style: BuildButton + element wiring
+--
+-- Every value that can be secret goes straight into a widget sink
+-- (StatusBar values, SetAlphaFromBoolean, oUF tags); Lua logic only uses
+-- plain values (issecretvalue-guarded).
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local PR = GUI:GetModule("PartyRaid")
+local T = GUI.Theme
+local U = GUI.Utils
+
+local issecretvalue = PR.issecretvalue
+local Plain = PR.Plain
+local Interp = Enum.StatusBarInterpolation
+
+local LVL_HEALTH, LVL_ABSORB, LVL_DISPEL, LVL_BORDER, LVL_TEXT, LVL_ICON, LVL_HL = 1, 3, 4, 8, 10, 12, 14
+
+local ROLE_ATLAS = {
+    modern = { "UI-LFG-RoleIcon-Tank-Micro-Raid", "UI-LFG-RoleIcon-Healer-Micro-Raid", "UI-LFG-RoleIcon-DPS-Micro-Raid" },
+    circle = { "UI-LFG-RoleIcon-Tank", "UI-LFG-RoleIcon-Healer", "UI-LFG-RoleIcon-DPS" },
+    micro  = { "UI-LFG-RoleIcon-Tank-Micro-GroupFinder", "UI-LFG-RoleIcon-Healer-Micro-GroupFinder", "UI-LFG-RoleIcon-DPS-Micro-GroupFinder" },
+    tiny   = { "roleicon-tiny-tank", "roleicon-tiny-healer", "roleicon-tiny-dps" },
+    gm     = { "GM-icon-role-tank", "GM-icon-role-healer", "GM-icon-role-dps" },
+}
+PR.ROLE_ATLAS = ROLE_ATLAS
+PR.ROLE_STYLES = {
+    { value = "modern", text = "Modern" }, { value = "circle", text = "Circle" },
+    { value = "micro", text = "Group finder" }, { value = "tiny", text = "Tiny" }, { value = "gm", text = "Flat" },
+}
+
+local TEXT_SLOTS = { "name", "health", "power", "status", "healAbsorb", "custom1", "custom2" }
+PR.TEXT_SLOTS = TEXT_SLOTS
+
+local function JustifyOf(point)
+    if point:find("LEFT") then return "LEFT" end
+    if point:find("RIGHT") then return "RIGHT" end
+    return "CENTER"
+end
+
+local function Bar(parent)
+    local sb = CreateFrame("StatusBar", nil, parent)
+    sb:SetStatusBarTexture(GUI.Media.tex.white)
+    return sb
+end
+
+local function BorderFrame(parent, level)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetAllPoints(parent)
+    f:SetFrameLevel(parent:GetFrameLevel() + level)
+    GUI:CreateBackdrop(f)
+    GUI:SetBackdropColor(f, 0, 0, 0, 0)
+    f:Hide()
+    return f
+end
+
+-------------------------------------------------------------------------------
+-- Widgets
+-------------------------------------------------------------------------------
+function PR:BuildButton(frame)
+    local d = self:FD(frame)
+    if d.built then return d end
+    d.built = true
+    local base = frame:GetFrameLevel()
+
+    GUI:CreateBackdrop(frame)
+    GUI:SetBackdropColor(frame, 0, 0, 0, 1)
+
+    -- health + background
+    local health = Bar(frame)
+    health:SetFrameLevel(base + LVL_HEALTH)
+    local hbg = health:CreateTexture(nil, "BACKGROUND")
+    hbg:SetAllPoints()
+    hbg:SetTexture(GUI.Media.tex.white)
+    d.health, d.healthBg = health, hbg
+
+    -- absorb family (oUF sub-widgets of Health)
+    local absorb = Bar(health)
+    absorb:SetFrameLevel(base + LVL_ABSORB)
+    d.absorb = absorb
+    local healAbsorb = Bar(health)
+    healAbsorb:SetFrameLevel(base + LVL_ABSORB)
+    d.healAbsorb = healAbsorb
+    local pred = Bar(health)
+    pred:SetFrameLevel(base + LVL_ABSORB - 1)
+    d.prediction = pred
+    local loss = Bar(health)
+    loss:SetFrameLevel(base + LVL_ABSORB)
+    loss:SetAllPoints(health)
+    d.maxLoss = loss
+    local over = health:CreateTexture(nil, "OVERLAY", nil, 2)
+    over:SetTexture([[Interface\RaidFrame\Shield-Overshield]])
+    over:SetBlendMode("ADD")
+    d.overAbsorb = over
+
+    -- power + separator
+    local power = Bar(frame)
+    power:SetFrameLevel(base + LVL_HEALTH)
+    local pbg = power:CreateTexture(nil, "BACKGROUND")
+    pbg:SetAllPoints()
+    pbg:SetTexture(GUI.Media.tex.white)
+    local sep = frame:CreateTexture(nil, "BORDER", nil, 1)
+    sep:SetTexture(GUI.Media.tex.white)
+    d.power, d.powerBg, d.powerSep = power, pbg, sep
+
+    -- texts
+    local textLayer = CreateFrame("Frame", nil, frame)
+    textLayer:SetAllPoints(frame)
+    textLayer:SetFrameLevel(base + LVL_TEXT)
+    d.textLayer = textLayer
+    d.texts = {}
+    for _, slot in ipairs(TEXT_SLOTS) do
+        local fs = textLayer:CreateFontString(nil, "OVERLAY")
+        fs:SetWordWrap(false)
+        T:ApplyFont(fs, 10)
+        d.texts[slot] = fs
+    end
+
+    -- icons
+    local iconLayer = CreateFrame("Frame", nil, frame)
+    iconLayer:SetAllPoints(frame)
+    iconLayer:SetFrameLevel(base + LVL_ICON)
+    d.iconLayer = iconLayer
+    local function Tex(sub) return iconLayer:CreateTexture(nil, "OVERLAY", nil, sub or 1) end
+    d.icons = {
+        role = Tex(), leader = Tex(), assist = Tex(), raidMarker = Tex(2),
+        readyCheck = Tex(3), summon = Tex(3), resurrect = Tex(3),
+        raidRole = Tex(), combat = Tex(),
+    }
+    d.icons.assist:SetTexture([[Interface\GroupFrame\UI-Group-AssistantIcon]])
+    d.icons.combat:SetAtlas("UI-HUD-UnitFrame-Player-CombatIcon")
+    local phase = CreateFrame("Frame", nil, iconLayer)
+    phase.Icon = phase:CreateTexture(nil, "OVERLAY")
+    phase.Icon:SetAllPoints()
+    d.icons.phase = phase
+    for _, t in pairs(d.icons) do t:Hide() end
+
+    -- borders: hover / target highlight above, aggro inside
+    d.aggro = BorderFrame(frame, LVL_BORDER)
+    d.hl = BorderFrame(frame, LVL_HL)
+    local hoverFill = textLayer:CreateTexture(nil, "BACKGROUND")
+    hoverFill:SetAllPoints(health)
+    hoverFill:SetTexture(GUI.Media.tex.white)
+    hoverFill:SetBlendMode("ADD")
+    hoverFill:Hide()
+    d.hoverFill = hoverFill
+    self:RunHooks("build", frame)
+    return d
+end
+
+-------------------------------------------------------------------------------
+-- Health colors
+-------------------------------------------------------------------------------
+local curves = {}           -- [kind] = { sig, curve }
+local classCurves = {}      -- [kind .. class] = { sig, curve }
+
+local function ColorObj(c) return CreateColor(c[1], c[2], c[3], 1) end
+
+local function GradientSig(gr) return table.concat({ gr.low[1], gr.low[2], gr.low[3], gr.mid[1], gr.mid[2], gr.mid[3], gr.high[1], gr.high[2], gr.high[3] }, ",") end
+
+local function GradientCurve(kind, l)
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
+    local gr = l.health.gradient
+    local sig = GradientSig(gr)
+    local c = curves[kind]
+    if c and c.sig == sig then return c.curve end
+    local curve = C_CurveUtil.CreateColorCurve()
+    if curve.SetType and Enum.LuaCurveType then curve:SetType(Enum.LuaCurveType.Linear) end
+    curve:AddPoint(0, ColorObj(gr.low))
+    curve:AddPoint(0.5, ColorObj(gr.mid))
+    curve:AddPoint(1, ColorObj(gr.high))
+    curves[kind] = { sig = sig, curve = curve }
+    return curve
+end
+
+local function ClassGradientCurve(kind, l, class)
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
+    local gr = l.health.gradient
+    local r, g, b = U.ClassColor(class)
+    local sig = GradientSig(gr) .. ("|%.3f,%.3f,%.3f"):format(r, g, b)
+    local key = kind .. class
+    local c = classCurves[key]
+    if c and c.sig == sig then return c.curve end
+    local curve = C_CurveUtil.CreateColorCurve()
+    if curve.SetType and Enum.LuaCurveType then curve:SetType(Enum.LuaCurveType.Linear) end
+    curve:AddPoint(0, ColorObj(gr.low))
+    curve:AddPoint(0.4, ColorObj(gr.mid))
+    curve:AddPoint(1, CreateColor(r, g, b, 1))
+    classCurves[key] = { sig = sig, curve = curve }
+    return curve
+end
+
+-- background under the fill
+local function PaintHealthBg(d, l, g, r, gg, b, state)
+    local hc = l.health
+    local bg = d.healthBg
+    if state == "dead" then
+        local c = g.deadColor
+        bg:SetVertexColor(c[1], c[2], c[3], 1)
+        return
+    end
+    if hc.bgMode == "class" and d.classColor then
+        local c = d.classColor
+        bg:SetVertexColor(c[1] * 0.3, c[2] * 0.3, c[3] * 0.3, hc.bgAlpha)
+    elseif hc.bgMode == "fill" and r then
+        bg:SetVertexColor(r * 0.25, gg * 0.25, b * 0.25, hc.bgAlpha)
+    else
+        local c = hc.bgColor
+        bg:SetVertexColor(c[1], c[2], c[3], hc.bgAlpha)
+    end
+end
+
+-- oUF Health.UpdateColor override (also used by the preview with fake data)
+local function UpdateHealthColor(frame, _, unit)
+    if not unit or frame.__unit ~= unit then return end
+    local d = PR:FD(frame)
+    local l, g = PR:L(d.kind), PR:G()
+    local el = d.health
+    local hc = l.health
+    if not UnitIsConnected(unit) then
+        local c = g.offlineColor
+        el:SetStatusBarColor(c[1], c[2], c[3])
+        PaintHealthBg(d, l, g, c[1], c[2], c[3], "offline")
+        return
+    end
+    local dead = UnitIsDeadOrGhost(unit)
+    local mode = hc.colorMode
+    local r, gg, b
+    if mode == "dark" then
+        r, gg, b = hc.darkColor[1], hc.darkColor[2], hc.darkColor[3]
+    elseif mode == "custom" then
+        r, gg, b = hc.customColor[1], hc.customColor[2], hc.customColor[3]
+    elseif mode == "gradient" or mode == "classGradient" then
+        local curve
+        if mode == "classGradient" then
+            local _, class = UnitClass(unit)
+            if class and not issecretvalue(class) and UnitIsPlayer(unit) then curve = ClassGradientCurve(d.kind, l, class) end
+        end
+        curve = curve or GradientCurve(d.kind, l)
+        local color = curve and el.values and el.values.EvaluateCurrentHealthPercent
+            and el.values:EvaluateCurrentHealthPercent(curve)
+        if color then
+            el:SetStatusBarColor(color:GetRGB())
+            PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+            return
+        end
+        r, gg, b = hc.gradient.high[1], hc.gradient.high[2], hc.gradient.high[3]
+    else
+        local _, class = UnitClass(unit)
+        if class and (UnitIsPlayer(unit) or (UnitInPartyIsAI and UnitInPartyIsAI(unit))) then
+            if issecretvalue(class) then
+                local c = C_ClassColor.GetClassColor(class)
+                if c then
+                    el:SetStatusBarColor(c:GetRGB())
+                    PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+                    return
+                end
+            else
+                r, gg, b = U.ClassColor(class)
+            end
+        end
+        if not r then
+            local c = GUI.oUF.colors.health
+            r, gg, b = c:GetRGB()
+        end
+    end
+    el:SetStatusBarColor(r, gg, b)
+    PaintHealthBg(d, l, g, r, gg, b, dead and "dead" or nil)
+end
+PR.UpdateHealthColor = UpdateHealthColor
+
+local function PostPowerColor(element, _, color)
+    local d = PR:FD(element.__owner)
+    local r, g, b = 0.4, 0.4, 0.4
+    if color then r, g, b = color:GetRGB() end
+    d.powerBg:SetVertexColor(r * 0.25, g * 0.25, b * 0.25, PR:L(d.kind).power.bgAlpha)
+end
+
+-------------------------------------------------------------------------------
+-- Absorb / prediction anchoring (depends on orientation + fill direction)
+-------------------------------------------------------------------------------
+local function AnchorPrediction(d, l, w, h)
+    local health = d.health
+    local fill = health:GetStatusBarTexture()
+    local vertical, reverse = l.health.vertical, l.health.reverse
+    local orient = vertical and "VERTICAL" or "HORIZONTAL"
+    for _, bar in ipairs({ d.absorb, d.healAbsorb, d.prediction, d.maxLoss }) do
+        bar:SetOrientation(orient)
+        bar:SetRotatesTexture(vertical)
+    end
+    local function Forward(bar)   -- grows from the fill edge into missing health
+        bar:ClearAllPoints()
+        if vertical then
+            bar:SetPoint("LEFT", health, "LEFT")
+            bar:SetPoint("RIGHT", health, "RIGHT")
+            if reverse then bar:SetPoint("TOP", fill, "BOTTOM") else bar:SetPoint("BOTTOM", fill, "TOP") end
+            bar:SetHeight(math.max(h, 1))
+        else
+            bar:SetPoint("TOP", health, "TOP")
+            bar:SetPoint("BOTTOM", health, "BOTTOM")
+            if reverse then bar:SetPoint("RIGHT", fill, "LEFT") else bar:SetPoint("LEFT", fill, "RIGHT") end
+            bar:SetWidth(math.max(w, 1))
+        end
+        bar:SetReverseFill(reverse)
+    end
+    Forward(d.absorb)
+    Forward(d.prediction)
+    -- heal absorb eats into current health from the fill edge backwards
+    local ha = d.healAbsorb
+    ha:ClearAllPoints()
+    if vertical then
+        ha:SetPoint("LEFT", health, "LEFT")
+        ha:SetPoint("RIGHT", health, "RIGHT")
+        if reverse then ha:SetPoint("BOTTOM", fill, "BOTTOM") else ha:SetPoint("TOP", fill, "TOP") end
+        ha:SetHeight(math.max(h, 1))
+    else
+        ha:SetPoint("TOP", health, "TOP")
+        ha:SetPoint("BOTTOM", health, "BOTTOM")
+        if reverse then ha:SetPoint("LEFT", fill, "LEFT") else ha:SetPoint("RIGHT", fill, "RIGHT") end
+        ha:SetWidth(math.max(w, 1))
+    end
+    ha:SetReverseFill(not reverse)
+    d.maxLoss:SetReverseFill(not reverse)
+    -- over-absorb glow at the far end of the bar
+    local over = d.overAbsorb
+    over:ClearAllPoints()
+    if vertical then
+        over:SetPoint("LEFT", health, "LEFT")
+        over:SetPoint("RIGHT", health, "RIGHT")
+        over:SetPoint(reverse and "BOTTOM" or "TOP", health, reverse and "BOTTOM" or "TOP")
+        over:SetHeight(6)
+    else
+        over:SetPoint("TOP", health, "TOP")
+        over:SetPoint("BOTTOM", health, "BOTTOM")
+        over:SetPoint(reverse and "LEFT" or "RIGHT", health, reverse and "LEFT" or "RIGHT", reverse and -2 or 2, 0)
+        over:SetWidth(8)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Layout (out of combat for real buttons; preview any time)
+-------------------------------------------------------------------------------
+local function PlaceIcon(region, anchor, cfg)
+    region:ClearAllPoints()
+    region:SetSize(cfg.size, cfg.size)
+    region:SetPoint("CENTER", anchor, cfg.point, cfg.x, cfg.y)
+end
+
+-- does this button show its power bar (role based)?
+function PR:WantsPower(frame)
+    local d = self:FD(frame)
+    local p = self:L(d.kind).power
+    if not (p.tank or p.healer or p.dps) then return false end
+    local role = d.fakeRole
+    local unit = frame.__unit
+    if not role and unit then
+        if Plain(UnitIsUnit(unit, "player")) then
+            local spec = GetSpecialization and GetSpecialization()
+            role = spec and GetSpecializationRole and GetSpecializationRole(spec) or nil
+        end
+        if not role then role = Plain(UnitGroupRolesAssigned(unit)) end
+    end
+    if role == "TANK" then return p.tank end
+    if role == "HEALER" then return p.healer end
+    return p.dps
+end
+
+function PR:LayoutHealth(frame)
+    local d = self:FD(frame)
+    local l = self:L(d.kind)
+    local w, h = self:ButtonSize(d.kind, frame)
+    local px = GUI:Pixel(frame)
+    local inset = px * math.max(l.border.size, 0)
+    local showPower = d.powerShown
+    local pH = showPower and l.power.height or 0
+    local sepH = (showPower and l.power.separator) and px or 0
+    local health = d.health
+    health:ClearAllPoints()
+    health:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
+    health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset + pH + sepH)
+    local power = d.power
+    power:ClearAllPoints()
+    power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, inset)
+    power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
+    power:SetHeight(math.max(pH, 1))
+    power:SetShown(showPower)
+    local sep = d.powerSep
+    sep:ClearAllPoints()
+    sep:SetPoint("BOTTOMLEFT", power, "TOPLEFT")
+    sep:SetPoint("BOTTOMRIGHT", power, "TOPRIGHT")
+    sep:SetHeight(px)
+    sep:SetShown(showPower and l.power.separator)
+    local iw, ih = w - inset * 2, h - inset * 2 - pH - sepH
+    AnchorPrediction(d, l, iw, ih)
+    return iw, ih
+end
+
+-- oUF shows every health sub-widget when the element is enabled: our
+-- on/off settings are re-applied after each full update
+function PR:ApplyAbsorbShown(frame)
+    local d = self:FD(frame)
+    local ab = self:L(d.kind).absorbs
+    d.absorb:SetShown(ab.shield.enabled)
+    d.overAbsorb:SetShown(ab.shield.enabled and ab.shield.overshield)
+    d.healAbsorb:SetShown(ab.healAbsorb.enabled)
+    d.prediction:SetShown(ab.prediction.enabled)
+    d.maxLoss:SetShown(ab.maxHealthLoss.enabled)
+end
+
+-- power visibility changed (role / settings): re-anchor the health bar
+function PR:UpdatePowerShown(frame)
+    local d = self:FD(frame)
+    local want = self:WantsPower(frame) and true or false
+    if d.powerShown == want and d.powerGen == self.gen then
+        -- oUF shows the bar when the element is enabled: keep our state
+        d.power:SetShown(want)
+        d.powerSep:SetShown(want and self:L(d.kind).power.separator)
+        return
+    end
+    d.powerShown = want
+    d.powerGen = self.gen
+    if d.health:IsProtected() and InCombatLockdown() then
+        self.layoutDirty = true
+        return
+    end
+    self:LayoutHealth(frame)
+end
+
+function PR:LayoutButton(frame)
+    local d = self:FD(frame)
+    if not d.built then return end
+    local l, g = self:L(d.kind), self:G()
+    local w, h = self:ButtonSize(d.kind, frame)
+    if not frame:IsProtected() or not InCombatLockdown() then
+        if math.abs((frame:GetWidth() or 0) - w) > 0.01 or math.abs((frame:GetHeight() or 0) - h) > 0.01 then
+            frame:SetSize(w, h)
+        end
+    end
+    GUI:SetBorderSize(frame, l.border.size)
+    d.powerShown = self:WantsPower(frame) and true or false
+    d.powerGen = self.gen
+
+    -- bars (texture first: the fill texture object is what absorbs anchor to)
+    local tex = self:Statusbar(l.health.texture)
+    local health = d.health
+    health:SetStatusBarTexture(tex)
+    health:SetOrientation(l.health.vertical and "VERTICAL" or "HORIZONTAL")
+    health:SetRotatesTexture(l.health.vertical)
+    health:SetReverseFill(l.health.reverse)
+    health:GetStatusBarTexture():SetAlpha(l.health.opacity)
+    health.smoothing = g.smooth and Interp and Interp.ExponentialEaseOut or (Interp and Interp.Immediate)
+    d.power:SetStatusBarTexture(tex)
+    d.power.smoothing = health.smoothing
+    self:LayoutHealth(frame)
+
+    local ab = l.absorbs
+    d.absorb:SetStatusBarTexture(ab.shield.style == "stripes" and GUI.Media.tex.stripe or tex)
+    d.absorb:SetStatusBarColor(ab.shield.color[1], ab.shield.color[2], ab.shield.color[3], ab.shield.alpha)
+    d.healAbsorb:SetStatusBarTexture(tex)
+    d.healAbsorb:SetStatusBarColor(ab.healAbsorb.color[1], ab.healAbsorb.color[2], ab.healAbsorb.color[3], ab.healAbsorb.alpha)
+    d.prediction:SetStatusBarTexture(tex)
+    d.prediction:SetStatusBarColor(ab.prediction.color[1], ab.prediction.color[2], ab.prediction.color[3], ab.prediction.alpha)
+    d.maxLoss:SetStatusBarTexture(GUI.Media.tex.stripe)
+    d.maxLoss:SetStatusBarColor(ab.maxHealthLoss.color[1], ab.maxHealthLoss.color[2], ab.maxHealthLoss.color[3], ab.maxHealthLoss.alpha)
+    self:ApplyAbsorbShown(frame)
+
+    -- texts
+    for _, slot in ipairs(TEXT_SLOTS) do
+        local cfg = l.texts[slot]
+        local fs = d.texts[slot]
+        self:ApplyFont(fs, cfg)
+        if cfg.color == "custom" and cfg.customColor then
+            fs:SetTextColor(cfg.customColor[1], cfg.customColor[2], cfg.customColor[3])
+        elseif cfg.color == "accent" then
+            fs:SetTextColor(T:Accent())
+        else
+            fs:SetTextColor(1, 1, 1)   -- class / power colors come from the tag
+        end
+        fs:ClearAllPoints()
+        fs:SetPoint(cfg.point, health, cfg.point, cfg.x, cfg.y)
+        fs:SetJustifyH(JustifyOf(cfg.point))
+        fs:SetWidth(math.max(8, math.floor(w * (cfg.width or 100) / 100)))
+        self:ApplyTextTag(frame, slot, cfg)
+    end
+
+    -- icons
+    local ic = l.icons
+    local anchor = health
+    for key, region in pairs(d.icons) do
+        local cfg = ic[key]
+        if key == "assist" then cfg = ic.leader end
+        if key == "summon" or key == "resurrect" then cfg = ic[key] end
+        if cfg then PlaceIcon(region, anchor, cfg) end
+    end
+    local atl = ROLE_ATLAS[ic.role.style] or ROLE_ATLAS.modern
+    local roleEl = d.icons.role
+    roleEl.tankAtlas, roleEl.healerAtlas, roleEl.damageAtlas = atl[1], atl[2], atl[3]
+
+    -- highlight / aggro borders
+    local hb = l.highlight
+    GUI:SetBorderSize(d.aggro, hb.aggro.size)
+    local px = GUI:Pixel(frame)
+    local inset = px * math.max(l.border.size, 0)
+    d.aggro:ClearAllPoints()
+    d.aggro:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
+    d.aggro:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
+
+    self:LayoutDispel(frame)
+    self:ToggleElements(frame)
+    self:RunHooks("layout", frame)
+    self:UpdateVisuals(frame)
+end
+
+-- text tag (re)registration; preview frames get static text instead
+function PR:ApplyTextTag(frame, slot, cfg)
+    local d = self:FD(frame)
+    local fs = d.texts[slot]
+    local tag = self:TextTag(slot, cfg)
+    if d.preview then
+        d.previewTags = d.previewTags or {}
+        d.previewTags[slot] = tag
+        fs:SetShown(tag ~= "")
+        return
+    end
+    if not frame.Tag then return end
+    local cur = d.tags and d.tags[slot]
+    if cur ~= tag then
+        d.tags = d.tags or {}
+        if cur and cur ~= "" then frame:Untag(fs) end
+        d.tags[slot] = tag
+        if tag ~= "" then frame:Tag(fs, tag) end
+    end
+    fs:SetShown(tag ~= "")
+    if tag == "" then fs:SetText("") elseif fs.UpdateTag then fs:UpdateTag() end
+end
+
+-------------------------------------------------------------------------------
+-- Element on/off (oUF): icons that are switched off are disabled elements
+-------------------------------------------------------------------------------
+local ICON_ELEMENTS = {
+    role = "GroupRoleIndicator", leader = "LeaderIndicator", raidMarker = "RaidTargetIndicator",
+    readyCheck = "ReadyCheckIndicator", summon = "SummonIndicator", resurrect = "ResurrectIndicator",
+    phase = "PhaseIndicator", raidRole = "RaidRoleIndicator",
+}
+
+local function Toggle(frame, element, widget, on)
+    if not frame.EnableElement then return end
+    if on then
+        if not frame[element] then frame[element] = widget end
+        if frame.guiStyled and not frame:IsElementEnabled(element) then frame:EnableElement(element) end
+    else
+        if frame:IsElementEnabled(element) then frame:DisableElement(element) end
+        -- before oUF enabled the elements (style time): keep it from enabling
+        if not frame.guiStyled then frame[element] = nil end
+        if widget and widget.Hide then widget:Hide() end
+    end
+end
+
+function PR:ToggleElements(frame)
+    local d = self:FD(frame)
+    if d.preview then return end
+    local l = self:L(d.kind)
+    local ic = l.icons
+    for key, element in pairs(ICON_ELEMENTS) do
+        Toggle(frame, element, d.icons[key], ic[key].enabled)
+    end
+    Toggle(frame, "AssistantIndicator", d.icons.assist, ic.leader.enabled and ic.leader.assist)
+    if d.rangeEl then
+        d.rangeEl.outsideAlpha = l.range.alpha
+        Toggle(frame, "Range", d.rangeEl, l.range.enabled)
+        if not l.range.enabled then frame:SetAlpha(1) end
+    end
+    Toggle(frame, "ThreatIndicator", d.aggro, l.highlight.aggro.enabled)
+    if frame.GUIDispel then
+        if l.dispel.enabled then
+            if not frame.GUIDispelOn then pcall(frame.GUIDispel.SetEnabled, frame.GUIDispel, true) end
+        else
+            pcall(frame.GUIDispel.SetEnabled, frame.GUIDispel, false)
+        end
+        frame.GUIDispelOn = l.dispel.enabled
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Visuals that may change at any time (combat safe: no protected calls)
+-------------------------------------------------------------------------------
+function PR:UpdateBorderColors(frame)
+    local d = self:FD(frame)
+    local l = self:L(d.kind)
+    local b = l.border
+    local r, g, bl = b.color[1], b.color[2], b.color[3]
+    if b.classColor and d.classColor then r, g, bl = d.classColor[1], d.classColor[2], d.classColor[3] end
+    GUI:SetBorderColor(frame, r, g, bl, 1)
+    -- hover beats target
+    local hb = l.highlight
+    local c, size
+    if d.hovered and hb.hover.enabled then c, size = hb.hover.color, hb.hover.size
+    elseif d.isTarget and hb.target.enabled then c, size = hb.target.color, hb.target.size end
+    if c and size > 0 then
+        GUI:SetBorderSize(d.hl, size)
+        GUI:SetBorderColor(d.hl, c[1], c[2], c[3], 1)
+        d.hl:Show()
+    else
+        d.hl:Hide()
+    end
+    local fill = hb.hover.fill or 0
+    if d.hovered and hb.hover.enabled and fill > 0 then
+        local hc = hb.hover.color
+        d.hoverFill:SetVertexColor(hc[1], hc[2], hc[3], fill)
+        d.hoverFill:Show()
+    else
+        d.hoverFill:Hide()
+    end
+    local ag = hb.aggro.color
+    GUI:SetBorderColor(d.aggro, ag[1], ag[2], ag[3], 1)
+end
+
+function PR:UpdateClassColor(frame)
+    local d = self:FD(frame)
+    if d.preview then return end
+    local r, g, b = self:ClassColor(frame.__unit)
+    d.classColor = r and { r, g, b } or nil
+end
+
+function PR:UpdateTarget(frame)
+    local d = self:FD(frame)
+    if d.preview then return end
+    local unit = frame.__unit
+    d.isTarget = unit and UnitExists("target") and Plain(UnitIsUnit(unit, "target")) or false
+end
+
+function PR:UpdateTargetHighlights()
+    for frame in pairs(self.frames) do
+        local d = self:FD(frame)
+        local was = d.isTarget
+        self:UpdateTarget(frame)
+        if was ~= d.isTarget then self:UpdateBorderColors(frame) end
+    end
+end
+
+-- combat icon (secret-safe through SetAlphaFromBoolean) + hide-in-combat icons
+function PR:UpdateCombatIcons(frame)
+    local d = self:FD(frame)
+    if not d.built then return end
+    local ic = self:L(d.kind).icons
+    local inCombat = InCombatLockdown()
+    d.icons.role:SetAlpha((ic.role.hideInCombat and inCombat) and 0 or 1)
+    local la = (ic.leader.hideInCombat and inCombat) and 0 or 1
+    d.icons.leader:SetAlpha(la)
+    d.icons.assist:SetAlpha(la)
+    local tex = d.icons.combat
+    if d.preview then return end
+    if ic.combat.enabled and frame.__unit then
+        tex:Show()
+        if tex.SetAlphaFromBoolean then
+            tex:SetAlphaFromBoolean(UnitAffectingCombat(frame.__unit), 1, 0)
+        else
+            tex:SetAlpha(Plain(UnitAffectingCombat(frame.__unit)) and 1 or 0)
+        end
+    else
+        tex:Hide()
+    end
+end
+
+function PR:UpdateVisuals(frame)
+    local d = self:FD(frame)
+    if not d.built then return end
+    self:UpdateBorderColors(frame)
+    self:UpdateCombatIcons(frame)
+    if d.preview then
+        if self.PaintPreview then self:PaintPreview(frame) end
+        return
+    end
+    if frame.__unit and frame.Health and frame:IsElementEnabled("Health") then
+        UpdateHealthColor(frame, "GUI_Refresh", frame.__unit)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Range (secret-safe): spell checks for dead units / short-range classes,
+-- otherwise UnitInRange through SetAlphaFromBoolean
+-------------------------------------------------------------------------------
+local REZ_SPELL = { DRUID = 20484, PRIEST = 2006, PALADIN = 7328, SHAMAN = 2008, MONK = 115178,
+                    DEATHKNIGHT = 61999, WARLOCK = 20707, EVOKER = 361227 }
+local FRIENDLY_SPELL = { EVOKER = 361469, ROGUE = 36554 }
+local rezSpell, friendlySpell
+
+function PR:UpdateRangeSpells()
+    local _, class = UnitClass("player")
+    local function Known(id) return id and IsPlayerSpell and IsPlayerSpell(id) and id or nil end
+    rezSpell = Known(REZ_SPELL[class or ""])
+    friendlySpell = Known(FRIENDLY_SPELL[class or ""])
+    if (rezSpell or friendlySpell) and not self.rangeTicker then
+        -- spell range has no event: refine twice a second
+        self.rangeTicker = C_Timer.NewTicker(0.5, function()
+            for frame in pairs(PR.frames) do
+                if frame:IsVisible() and frame.Range and frame:IsElementEnabled("Range") then
+                    PR.RangeOverride(frame)
+                end
+            end
+        end)
+    end
+end
+
+local function SpellRange(id, unit)
+    if not (id and C_Spell and C_Spell.IsSpellInRange) then return nil end
+    local r = C_Spell.IsSpellInRange(id, unit)
+    if r == nil or issecretvalue(r) then return nil end
+    return r
+end
+
+function PR.RangeOverride(frame)
+    local element, unit = frame.Range, frame.__unit
+    if not unit then return end
+    local inA, outA = element.insideAlpha or 1, element.outsideAlpha or 0.4
+    if Plain(UnitIsUnit(unit, "player")) then frame:SetAlpha(inA) return end
+    if not UnitIsConnected(unit) then frame:SetAlpha(0.8) return end
+    local phase = Plain(UnitPhaseReason and UnitPhaseReason(unit))
+    if phase then frame:SetAlpha(outA) return end
+    local r
+    if UnitIsDeadOrGhost(unit) then r = SpellRange(rezSpell, unit)
+    else r = SpellRange(friendlySpell, unit) end
+    if r ~= nil then
+        frame:SetAlpha(r and inA or outA)
+        return
+    end
+    if frame.SetAlphaFromBoolean then
+        frame:SetAlphaFromBoolean(UnitInRange(unit), inA, outA)
+    else
+        local v = Plain(UnitInRange(unit))
+        frame:SetAlpha((v == false) and outA or inA)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Threat border (secret status = no aggro shown)
+-------------------------------------------------------------------------------
+local function ThreatOverride(frame, _, unit)
+    if unit and unit ~= frame.__unit then return end
+    unit = frame.__unit
+    local el = frame.ThreatIndicator
+    local status = unit and UnitExists(unit) and UnitThreatSituation(unit)
+    if status and not issecretvalue(status) and status >= 2 then el:Show() else el:Hide() end
+end
+
+-------------------------------------------------------------------------------
+-- Dispel highlight: one engine aura slot per dispel type. The engine shows
+-- the slot while a matching debuff exists; everything visible is built in
+-- the creation window (initializeFrame), Lua never reads the dispel type.
+-------------------------------------------------------------------------------
+local function DispelVisual(frame, button, dtype, prio)
+    local d = PR:FD(frame)
+    local l, g = PR:L(d.kind), PR:G()
+    local dc = l.dispel
+    local c = g.dispelColors[dtype] or { 1, 1, 1 }
+    button:SetSize(1, 1)
+    if button.EnableMouse then button:EnableMouse(false) end
+    button:SetFrameLevel(d.health:GetFrameLevel() + LVL_DISPEL - 1 + (6 - prio))
+    if dc.overlay ~= "none" then
+        local ov = button:CreateTexture(nil, "ARTWORK", nil, 2)
+        if dc.overlay == "fill" then
+            ov:SetPoint("TOPLEFT", d.health, "TOPLEFT")
+            ov:SetPoint("BOTTOMRIGHT", d.health:GetStatusBarTexture(), "BOTTOMRIGHT")
+        else
+            ov:SetAllPoints(d.health)
+        end
+        if dc.overlay == "gradient" then
+            ov:SetTexture(GUI.Media.tex.fadeV)
+        else
+            ov:SetTexture(GUI.Media.tex.white)
+        end
+        ov:SetVertexColor(c[1], c[2], c[3], dc.alpha)
+    end
+    if (dc.border or 0) > 0 then
+        local bf = CreateFrame("Frame", nil, button)
+        bf:SetAllPoints(frame)
+        bf:SetFrameLevel(frame:GetFrameLevel() + LVL_BORDER + 1)
+        GUI:CreateBackdrop(bf)
+        GUI:SetBackdropColor(bf, 0, 0, 0, 0)
+        GUI:SetBorderSize(bf, dc.border)
+        GUI:SetBorderColor(bf, c[1], c[2], c[3], 1)
+    end
+    if dc.icon.enabled then
+        local it = button:CreateTexture(nil, "OVERLAY", nil, 3)
+        it:SetAtlas("RaidFrame-Icon-Debuff" .. dtype)
+        it:SetSize(dc.icon.size, dc.icon.size)
+        it:SetPoint("CENTER", d.health, dc.icon.point, dc.icon.x, dc.icon.y)
+    end
+end
+
+function PR:BuildDispel(frame)
+    local d = self:FD(frame)
+    if d.preview or not frame.CreateAurasElement then return end
+    local l = self:L(d.kind)
+    local ok, el = pcall(frame.CreateAurasElement, frame, { initialAnchor = "TOPLEFT" })
+    if not ok or not el then return end
+    el:SetAllPoints(d.health)
+    el:SetFrameLevel(d.health:GetFrameLevel() + LVL_DISPEL - 1)
+    el.disableMouse = true
+    el.disableCooldown = true
+    local pct = IsPlayerSpell and IsPlayerSpell(383013)   -- Poison Cleansing Totem
+    for prio, dtype in ipairs(self.DISPEL_TYPES) do
+        local filter = "HARMFUL"
+        if l.dispel.onlyMine and not (dtype == "Poison" and pct) then filter = "HARMFUL|RAID_PLAYER_DISPELLABLE" end
+        pcall(el.AddSlot, el, filter, {
+            candidateFilters = { includeDispelTypes = { [dtype] = true } },
+            initializeFrame = function(button) PR:Step(DispelVisual, frame, button, dtype, prio) end,
+        })
+    end
+    frame.GUIDispel = el
+    frame.GUIDispelOn = true
+    d.dispelSig = self:DispelSig(d.kind)
+end
+
+function PR:DispelSig(kind)
+    local dc, g = self:L(kind).dispel, self:G()
+    local parts = { tostring(dc.onlyMine), dc.overlay, dc.alpha, dc.border, tostring(dc.icon.enabled),
+                    dc.icon.size, dc.icon.point, dc.icon.x, dc.icon.y }
+    for _, t in ipairs(self.DISPEL_TYPES) do
+        local c = g.dispelColors[t]
+        parts[#parts + 1] = ("%.2f,%.2f,%.2f"):format(c[1], c[2], c[3])
+    end
+    return table.concat(parts, "|")
+end
+
+-- retire an aura container: oUF keeps a reference, so make it inert
+function PR.KillAuras(el)
+    if not el then return end
+    pcall(el.SetEnabled, el, false)
+    el:Hide()
+    el:ClearAllPoints()
+    local noop = function() end
+    el.SetUnit, el.ForceUpdate, el.SetEnabled, el.PostUpdate = noop, noop, noop, nil
+    el.GetUnit = function() return nil end
+end
+
+-- dispel visuals are fixed at creation: rebuild when they changed
+function PR:LayoutDispel(frame)
+    local d = self:FD(frame)
+    if d.preview or not frame.GUIDispel then return end
+    if d.dispelSig == self:DispelSig(d.kind) then return end
+    self.KillAuras(frame.GUIDispel)
+    frame.GUIDispel = nil
+    self:BuildDispel(frame)
+    local el = frame.GUIDispel
+    if el and frame.__unit then
+        pcall(el.SetEnabled, el, true)
+        pcall(el.SetUnit, el, frame.__unit)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Hover + tooltip (HookScript: the header template's secure enter/leave
+-- handlers must stay intact for click casting)
+-------------------------------------------------------------------------------
+local function OnEnter(frame)
+    local d = PR:FD(frame)
+    d.hovered = true
+    PR:UpdateBorderColors(frame)
+    local mode = PR:L(d.kind).tooltip
+    if mode == "never" or (mode == "ooc" and InCombatLockdown()) then return end
+    local u = frame.__unit
+    if not u or not UnitExists(u) then return end
+    GameTooltip_SetDefaultAnchor(GameTooltip, frame)
+    GameTooltip:SetUnit(u)
+    GameTooltip:Show()
+end
+
+local function OnLeave(frame)
+    local d = PR:FD(frame)
+    d.hovered = false
+    PR:UpdateBorderColors(frame)
+    GameTooltip:Hide()
+end
+
+-- after every full oUF update (unit change, show, zoning)
+local function PostUpdate(frame)
+    PR:UpdateClassColor(frame)
+    PR:UpdateTarget(frame)
+    PR:UpdatePowerShown(frame)
+    PR:ApplyAbsorbShown(frame)
+    PR:UpdateBorderColors(frame)
+    PR:UpdateCombatIcons(frame)
+    -- oUF's Auras element enables every aura container of the frame (once,
+    -- after the style ran): keep a switched-off dispel highlight off
+    local el = frame.GUIDispel
+    if el and not frame.GUIDispelOn then pcall(el.SetEnabled, el, false) end
+    PR:RunHooks("unit", frame)
+end
+
+-------------------------------------------------------------------------------
+-- oUF style
+-------------------------------------------------------------------------------
+function PR:KindOf(frame)
+    local parent = frame:GetParent()
+    local pd = parent and self:FD(parent)
+    return (pd and pd.kind) or self.spawnKind or "raid"
+end
+
+function PR:Style(frame)
+    local kind = self:KindOf(frame)
+    local d = self:FD(frame)
+    d.kind = kind
+    self.frames[frame] = kind
+    self:BuildButton(frame)
+
+    frame:RegisterForClicks("AnyUp")
+    frame:HookScript("OnEnter", OnEnter)
+    frame:HookScript("OnLeave", OnLeave)
+
+    local health = d.health
+    health.UpdateColor = UpdateHealthColor
+    health.DamageAbsorb = d.absorb
+    health.OverDamageAbsorbIndicator = d.overAbsorb
+    health.HealAbsorb = d.healAbsorb
+    health.HealingAll = d.prediction
+    health.TempLoss = d.maxLoss
+    local E = Enum
+    if E.UnitDamageAbsorbClampMode and E.UnitDamageAbsorbClampMode.MissingHealth then
+        health.damageAbsorbClampMode = E.UnitDamageAbsorbClampMode.MissingHealth
+    end
+    if E.UnitHealAbsorbClampMode and E.UnitHealAbsorbClampMode.CurrentHealth then
+        health.healAbsorbClampMode = E.UnitHealAbsorbClampMode.CurrentHealth
+    end
+    if E.UnitIncomingHealClampMode and E.UnitIncomingHealClampMode.MissingHealth then
+        health.incomingHealClampMode = E.UnitIncomingHealClampMode.MissingHealth
+    end
+    health.incomingHealOverflow = 1
+    frame.Health = health
+
+    local power = d.power
+    power.colorPower = true
+    power.colorDisconnected = true
+    power.PostUpdateColor = PostPowerColor
+    frame.Power = power
+
+    local ic = d.icons
+    frame.GroupRoleIndicator = ic.role
+    frame.LeaderIndicator = ic.leader
+    frame.AssistantIndicator = ic.assist
+    frame.RaidTargetIndicator = ic.raidMarker
+    frame.ReadyCheckIndicator = ic.readyCheck
+    frame.SummonIndicator = ic.summon
+    frame.ResurrectIndicator = ic.resurrect
+    frame.PhaseIndicator = ic.phase
+    frame.RaidRoleIndicator = ic.raidRole
+    -- role is an Enum.LFGRole number (nil when secret / none)
+    ic.role.PostUpdate = function(el, role)
+        if not role or issecretvalue(role) or not Enum.LFGRole then return end
+        local rc = PR:L(PR:FD(frame).kind).icons.role
+        local atl = ROLE_ATLAS[rc.style] or ROLE_ATLAS.modern
+        local idx, show
+        if role == Enum.LFGRole.Tank then idx, show = 1, rc.tank
+        elseif role == Enum.LFGRole.Healer then idx, show = 2, rc.healer
+        elseif role == Enum.LFGRole.Damage then idx, show = 3, rc.dps end
+        if idx and show then
+            el:SetAtlas(atl[idx])
+            el:Show()
+        else
+            el:Hide()
+        end
+    end
+    d.rangeEl = { insideAlpha = 1, outsideAlpha = self:L(kind).range.alpha, Override = PR.RangeOverride }
+    frame.Range = d.rangeEl
+    d.aggro.Override = ThreatOverride
+    frame.ThreatIndicator = d.aggro
+
+    frame:RegisterEvent("UNIT_FLAGS", function(f) PR:UpdateCombatIcons(f) end)
+    frame.PostUpdate = PostUpdate
+
+    self:BuildDispel(frame)
+    self:RunHooks("style", frame)
+    self:LayoutButton(frame)
+    frame.guiStyled = true
+end

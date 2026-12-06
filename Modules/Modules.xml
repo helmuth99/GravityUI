@@ -58,6 +58,46 @@
     <Script file="DamageMeter\Views.lua"/>
     <Script file="DamageMeter\Extras.lua"/>
     <Script file="DamageMeter\Options.lua"/>
+    <!-- Mythic+ (timer + kick tracker) -->
+    <Script file="MythicPlus\MythicPlus.lua"/>
+    <Script file="MythicPlus\Timer.lua"/>
+    <Script file="MythicPlus\KickData.lua"/>
+    <Script file="MythicPlus\KickEngine.lua"/>
+    <Script file="MythicPlus\KickBars.lua"/>
+    <Script file="MythicPlus\KickPlates.lua"/>
+    <Script file="MythicPlus\Options.lua"/>
+    <!-- Buff Reminder (reminders, ready check consumables, raid status) -->
+    <Script file="BuffReminder\BuffReminder.lua"/>
+    <Script file="BuffReminder\Data.lua"/>
+    <Script file="BuffReminder\Collect.lua"/>
+    <Script file="BuffReminder\Icons.lua"/>
+    <Script file="BuffReminder\ReadyCheck.lua"/>
+    <Script file="BuffReminder\RaidStatus.lua"/>
+    <Script file="BuffReminder\Options.lua"/>
+    <!-- Minimap + Icon Catcher -->
+    <Script file="Minimap\Minimap.lua"/>
+    <Script file="Minimap\Elements.lua"/>
+    <Script file="Minimap\Info.lua"/>
+    <Script file="Minimap\Catcher.lua"/>
+    <Script file="Minimap\Drawer.lua"/>
+    <Script file="Minimap\Options.lua"/>
+    <!-- Data Panels (minimap panel + own panels with data texts) -->
+    <Script file="DataPanels\DataPanels.lua"/>
+    <Script file="DataPanels\Texts.lua"/>
+    <Script file="DataPanels\TextsExtra.lua"/>
+    <Script file="DataPanels\Popup.lua"/>
+    <Script file="DataPanels\Options.lua"/>
+    <!-- Quality of Life (General + Autohide) -->
+    <Script file="QualityOfLife\QualityOfLife.lua"/>
+    <Script file="QualityOfLife\Looting.lua"/>
+    <Script file="QualityOfLife\Social.lua"/>
+    <Script file="QualityOfLife\Dialogs.lua"/>
+    <Script file="QualityOfLife\Interface.lua"/>
+    <Script file="QualityOfLife\Autohide.lua"/>
+    <Script file="QualityOfLife\Options.lua"/>
+    <!-- Combat Logging -->
+    <Script file="CombatLogging\CombatLogging.lua"/>
+    <Script file="CombatLogging\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>
