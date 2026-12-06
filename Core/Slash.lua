@@ -5,6 +5,7 @@
 --   /gui2 reset movers    reset all frame positions of this profile
 --   /gui2 profile <name>  switch profile
 --   /gui2 debug           toggle debug output
+--   /gui2 import [<module> [v1|eui|all] [undo]]  import one module's old settings
 -------------------------------------------------------------------------------
 local _, GUI = ...
 
@@ -15,6 +16,7 @@ local function Help()
     GUI:Print("  |cFF30D1FF/gui2 reset movers|r - reset all frame positions")
     GUI:Print("  |cFF30D1FF/gui2 profile <name>|r - switch profile")
     GUI:Print("  |cFF30D1FF/gui2 debug|r - toggle debug output")
+    GUI:Print("  |cFF30D1FF/gui2 import|r - import one module's settings of GravityUI v1 / EllesmereUI")
 end
 
 SLASH_GRAVITYUIV21 = GUI.slash
@@ -43,43 +45,48 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
     elseif cmd == "migrate" then
         -- hidden (testing): re-open the first-start welcome / import window
         if GUI.Migration then GUI.Migration:ShowWelcome(true) end
-    elseif cmd == "import" and rest:lower():match("^nameplates") then
-        -- hidden (dev): re-apply the old nameplate settings of the external
-        -- suite to the active profile; "undo" restores the backup
-        local NP = GUI:GetModule("Nameplates")
-        if not NP then return end
-        local ok, text, unmapped
-        if rest:lower():match("undo%s*$") then
-            ok, text = NP:UndoImport()
-        else
-            ok, text, unmapped = NP:ImportOldSettings()
-        end
-        GUI:Print(text)
-        if ok and type(unmapped) == "table" then
-            for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. u) end
-            GUI:Print("Undo with |cFF30D1FF/gui2 import nameplates undo|r")
-        end
     elseif cmd == "import" then
-        -- hidden (dev / transition): import ONE module's settings of the
-        -- external suite into the active profile; "undo" restores the backup
+        -- import ONE module's settings of GravityUI v1 and / or the external
+        -- suite into the active profile (backup + undo per module):
+        --   /gui2 import                          list modules with data
+        --   /gui2 import <module> [v1|eui|all]    (default all)
+        --   /gui2 import <module> [v1|eui|all] undo
         local M = GUI.Migration
         if not (M and M.ImportIntoActive) then return end
-        local key, undo = rest:lower():match("^(%S*)%s*(%S*)$")
-        if not key or key == "" then
-            GUI:Print("Usage: |cFF30D1FF/gui2 import <module> [undo]|r - modules: " .. table.concat(M:ImportableKeys(), ", "))
+        local words = {}
+        for w in rest:lower():gmatch("%S+") do words[#words + 1] = w end
+        local undo, mode = false, "all"
+        local name = {}
+        for _, w in ipairs(words) do
+            if w == "undo" then undo = true
+            elseif w == "v1" or w == "eui" or w == "all" then mode = w
+            else name[#name + 1] = w end
+        end
+        local key = table.concat(name, " ")
+        if key == "" then
+            local items, missing = M:ImportList()
+            GUI:Print("Usage: |cFF30D1FF/gui2 import <module> [v1|eui|all] [undo]|r")
+            GUI:Print("Modules with settings to import: " .. (#items > 0 and table.concat(items, ", ") or "none"))
+            for _, m in ipairs(missing) do GUI:Print("|cFF808080" .. m .. "|r") end
             return
         end
-        local ok, text, unmapped
-        if undo == "undo" then
-            ok, text = M:UndoImportInto(key)
-        else
-            ok, text, unmapped = M:ImportIntoActive(key)
+        if undo then
+            local ok, text, k = M:UndoImportInto(key)
+            -- backups of the old nameplate-only command
+            local NP = GUI:GetModule("Nameplates")
+            if not ok and k == "nameplates" and NP and NP.UndoImport and GUI.db.global.npBackup then
+                ok, text = NP:UndoImport()
+            end
+            GUI:Print(text)
+            return
         end
+        local ok, text, unmapped, hints, k = M:ImportIntoActive(key, mode)
         GUI:Print(text)
         if ok and type(unmapped) == "table" then
             for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. tostring(u)) end
-            GUI:Print("Undo with |cFF30D1FF/gui2 import " .. key .. " undo|r")
         end
+        for _, h in ipairs(hints or {}) do GUI:Print("|cFFFFAA00" .. h .. "|r") end
+        if ok then GUI:Print("Undo with |cFF30D1FF/gui2 import " .. tostring(k) .. " undo|r") end
     elseif cmd == "guildinvite" or cmd == "guiinv" then
         -- alias of /guiinv (Modules/GuildTools/Invite.lua)
         local GT = GUI:GetModule("GuildTools")
