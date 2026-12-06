@@ -1,7 +1,8 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Mythic+ options
 -- Tabs: Timer (General | Clock & Bar | Thresholds | Forces | Bosses) |
---       Kick Tracker (General | Bars | Nameplates)
+--       Kick Tracker (General | Bars | Nameplates) |
+--       Teleports (Teleporter | Group List | Reminder)
 -- The same section builders feed the Edit Mode panels of the timer and the
 -- kick bars, so both always edit the same values. Getters resolve the
 -- profile tables lazily (profile switches / section resets keep working);
@@ -362,8 +363,101 @@ function B.KickPlates(L)
 end
 
 -------------------------------------------------------------------------------
+-- Teleports
+-------------------------------------------------------------------------------
+function B.Teleporter(L)
+    local t = Ref("teleports")
+    local S = L:Section("Teleporter")
+    S:Toggle("Clickable dungeon icons", Get(t, "enabled"), Set(t, "enabled"),
+        "Group Finder > Mythic+ Dungeons: clicking a dungeon icon casts its teleport (if you have earned it).")
+    S:Toggle("Short dungeon names", Get(t, "labels"), Set(t, "labels"), "Abbreviation on every icon (PSF, ROOK ...).")
+    S:Toggle("Hover color", Get(t, "highlight"), Set(t, "highlight"), "Green = ready, yellow = on cooldown, red = not learned.")
+    S:Toggle("Great Vault button", Get(t, "vault"), Set(t, "vault"), "Opens the Great Vault from the Mythic+ tab.")
+    local lbl = Ref("teleports", "label")
+    S:Dropdown("Label font", function() return T:FontOverrideItems() end, Get(lbl, "font"), Set(lbl, "font"))
+    S:Dropdown("Label outline", T.OUTLINE_OVERRIDE_ITEMS, Get(lbl, "outline"), Set(lbl, "outline"))
+    S:Slider("Label size", 6, 20, 1, Get(lbl, "size"), Set(lbl, "size"))
+    Note(S, "The buttons are secure and only change out of combat. Teleports you haven't earned stay visible but can't be cast.")
+
+    S = L:Section("Current Season")
+    local D = MP.Dungeons
+    local pool = D and D.Pool() or {}
+    if #pool == 0 then
+        Note(S, "The Mythic+ dungeon list is not loaded yet (open the Group Finder once).")
+    else
+        local lines = {}
+        for _, map in ipairs(pool) do
+            local sid = D.Spell(map)
+            local state = not sid and "|cffff5555no teleport found|r"
+                or (D.Known(sid) and "|cff55ff55learned|r" or "|cff999999not learned|r")
+            lines[#lines + 1] = ("%s  (%s)  -  %s"):format(D.Name(map), D.Short(map), state)
+        end
+        Note(S, table.concat(lines, "\n"))
+    end
+end
+
+function B.GroupList(L)
+    local k = Ref("keys")
+    local S = L:Section("Group Key List")
+    S:Toggle("Show group key list", Get(k, "enabled"), Set(k, "enabled"),
+        "Keystones of your party (outside instances). Others' keys need an addon that shares them (GravityUI, BigWigs, LittleWigs and most UI suites).")
+    S:Toggle("Preview", function() return MP.previewKeys end, function(v) MP:SetPreview("keys", v) end)
+    S:Toggle("After a finished key", Get(k, "postRun"), Set(k, "postRun"), "Also shows the list inside the dungeon after the key is done.")
+    S:Toggle("Click icon to teleport", Get(k, "teleport"), Set(k, "teleport"))
+    S:Toggle("Title", Get(k, "header"), Set(k, "header"))
+    S:Toggle("Background", Get(k, "background"), Set(k, "background"))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(k, "bgAlpha"), Set(k, "bgAlpha"), nil, "%.2f")
+    S:Slider("Scale", 0.5, 2, 0.01, Get(k, "scale"), Set(k, "scale"))
+    S:Slider("Width", 160, 400, 1, Get(k, "width"), Set(k, "width"))
+    S:Slider("Row height", 24, 60, 1, Get(k, "rowHeight"), Set(k, "rowHeight"))
+    S:Slider("Row spacing", 0, 12, 1, Get(k, "spacing"), Set(k, "spacing"))
+    S:Toggle("Color key levels", Get(k, "levelColors"), Set(k, "levelColors"), "+4 green, +7 blue, +10 purple, +12 orange.")
+    S:Toggle("Show rating", Get(k, "rating"), Set(k, "rating"), "M+ rating of players whose addon shares it.")
+    S:Skip()
+    Fonts(S, Ref("keys", "title"), 8, 24, "Title")
+    Fonts(S, Ref("keys", "dungeon"), 8, 24, "Dungeon")
+    Fonts(S, Ref("keys", "player"), 8, 24, "Player")
+    Fonts(S, Ref("keys", "level"), 8, 24, "Key level")
+    S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
+
+    S = L:Section("Sharing & Chat")
+    S:Toggle("Share my keystone", Get(k, "share"), Set(k, "share"),
+        "Answers keystone requests of your party (LibKeystone protocol) and tells GravityUI users about your key.")
+    S:Toggle("Answer !key / !keys / !score", Get(k, "chat"), Set(k, "chat"),
+        "Party, raid, instance and whisper: !key / !keys posts your keystone link, !score your M+ rating.")
+    Note(S, "Nothing is sent while Blizzard locks chat for addons (running keys, boss encounters, restricted maps); "
+        .. "requests are sent once it ends. Group Finder (instance) groups can't use party addon messages.")
+end
+
+function B.Reminder(L)
+    local r = Ref("reminder")
+    local S = L:Section("Teleport Reminder")
+    S:Toggle("Show teleport reminder", Get(r, "enabled"), Set(r, "enabled"),
+        "Joining a Group Finder group for a dungeon shows a popup with a one-click teleport.")
+    S:Toggle("Preview", function() return MP.previewReminder end, function(v) MP:SetPreview("reminder", v) end)
+    S:Toggle("Also for my own listing", Get(r, "onListing"), Set(r, "onListing"), "When you list a dungeon group yourself.")
+    S:Toggle("\"Turn off\" link", Get(r, "offLink"), Set(r, "offLink"))
+    S:Slider("Scale", 0.5, 2, 0.01, Get(r, "scale"), Set(r, "scale"))
+    S:Slider("Width", 160, 360, 1, Get(r, "width"), Set(r, "width"))
+    S:Slider("Button height", 28, 72, 1, Get(r, "buttonHeight"), Set(r, "buttonHeight"))
+    S:Skip()
+    Fonts(S, Ref("reminder", "title"), 8, 24, "Title")
+    Fonts(S, Ref("reminder", "name"), 8, 24, "Dungeon")
+    Fonts(S, Ref("reminder", "button"), 8, 24, "Button")
+    Note(S, "It closes when you enter the dungeon, leave the group, cast the teleport or close it; combat hides it until the fight ends.")
+end
+
+-------------------------------------------------------------------------------
 -- Edit Mode panels ("Position" is added by the panel)
 -------------------------------------------------------------------------------
+function MP:KeysEditTabs()
+    return { { key = "list", label = "Group Keys", build = Tab(B.GroupList) } }
+end
+
+function MP:ReminderEditTabs()
+    return { { key = "reminder", label = "Reminder", build = Tab(B.Reminder) } }
+end
+
 function MP:TimerEditTabs()
     return {
         { key = "general", label = "General", build = Tab(B.TimerGeneral, B.Title, B.Deaths) },
@@ -386,8 +480,8 @@ end
 GUI.Options:RegisterPage({
     key = "mythicplus", label = "Mythic+", order = 45, group = "Modules",
     module = "MythicPlus",
-    desc = "Mythic+ timer (chests, deaths, bosses, enemy forces) and the party kick tracker.",
-    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker",
+    desc = "Mythic+ timer, party kick tracker, dungeon teleports, group keys and the Group Finder teleport reminder.",
+    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker teleport port portal group keys !keys score great vault reminder lfg group finder",
     tabs = {
         { key = "timer", label = "Timer", subtabs = {
             { key = "general", label = "General", build = Tab(B.TimerGeneral, B.Title, B.Deaths) },
@@ -400,6 +494,11 @@ GUI.Options:RegisterPage({
             { key = "general", label = "General", build = Tab(B.KickGeneral) },
             { key = "bars", label = "Bars", build = Tab(B.KickBars) },
             { key = "plates", label = "Nameplates", build = Tab(B.KickPlates) },
+        } },
+        { key = "teleports", label = "Teleports", subtabs = {
+            { key = "teleporter", label = "Teleporter", build = Tab(B.Teleporter) },
+            { key = "keys", label = "Group List", build = Tab(B.GroupList) },
+            { key = "reminder", label = "Reminder", build = Tab(B.Reminder) },
         } },
     },
 })

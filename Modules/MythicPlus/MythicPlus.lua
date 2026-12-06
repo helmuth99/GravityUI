@@ -1,10 +1,14 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Mythic+
--- Two features in one live-toggle module:
+-- Features of this live-toggle module:
 --   * Timer        (Timer.lua)      keystone clock, chest thresholds, deaths,
 --                                   bosses with splits, enemy forces + pull
 --   * Kick Tracker (Kick*.lua)      party interrupt cooldowns as bars and as
 --                                   icons on the kicked enemy's nameplate
+--   * Teleports    (Dungeons.lua, Teleports.lua, Keys.lua, Reminder.lua)
+--                                   clickable dungeon icons in the Mythic+ tab,
+--                                   group key list + !keys responder, Group
+--                                   Finder teleport reminder
 -- This file: module, defaults, shared helpers (secret values, content
 -- buckets, time formatting), Blizzard objective tracker fading, preview state.
 -------------------------------------------------------------------------------
@@ -17,7 +21,7 @@ local function Text(size) return { size = size, font = "", outline = "global" } 
 
 local MP = GUI:NewModule("MythicPlus", {
     label = "Mythic+",
-    desc  = "Mythic+ timer and party kick tracker.",
+    desc  = "Mythic+ timer, kick tracker, dungeon teleports and group keys.",
     key   = "mythicplus",
     order = 45,
     enabledByDefault = true,
@@ -97,6 +101,28 @@ local MP = GUI:NewModule("MythicPlus", {
                 swipe = true, classBorder = true, desaturate = false, onTop = true,
             },
         },
+        teleports = {
+            enabled = true,                -- clickable dungeon icons in the Mythic+ tab
+            labels = true, label = Text(12),
+            highlight = true,
+            vault = true,
+        },
+        keys = {
+            enabled = true,                -- group key list
+            postRun = true,
+            header = true, title = Text(13),
+            background = true, bgAlpha = 0.8,
+            scale = 1, width = 240, rowHeight = 40, spacing = 4,
+            teleport = true, levelColors = true, rating = false,
+            dungeon = Text(13), player = Text(12), level = Text(15),
+            chat = true,                   -- !key / !keys / !score
+            share = true,                  -- send your keystone to the group
+        },
+        reminder = {
+            enabled = true, onListing = true, offLink = true,
+            scale = 1, width = 220, buttonHeight = 52,
+            title = Text(11), name = Text(13), button = Text(12),
+        },
     },
 })
 
@@ -105,6 +131,8 @@ GUI:RegisterCharDefaults("mythicplus", {})
 
 MP.TIMER_MOVER = "MP_Timer"
 MP.KICK_MOVER  = "MP_KickBars"
+MP.KEYS_MOVER  = "MP_GroupKeys"
+MP.REMINDER_MOVER = "MP_TeleportReminder"
 
 function MP:DB() return GUI.db.profile.mythicplus end
 function MP:TimerDB() return GUI.db.profile.mythicplus.timer end
@@ -188,16 +216,28 @@ end
 -------------------------------------------------------------------------------
 MP.previewTimer = false
 MP.previewKick = false
+MP.previewKeys = false
+MP.previewReminder = false
+
+local PREVIEW_FLAG = { timer = "previewTimer", kick = "previewKick", keys = "previewKeys", reminder = "previewReminder" }
 
 function MP:PreviewTimer() return self.previewTimer or GUI:IsUnlocked() end
 function MP:PreviewKick() return self.previewKick or GUI:IsUnlocked() end
 
 function MP:SetPreview(kind, on)
     self:HookOptionsWindow()
-    if kind == "timer" then self.previewTimer = on and true or false
-    else self.previewKick = on and true or false end
+    local flag = PREVIEW_FLAG[kind]
+    if flag then self[flag] = on and true or false end
     self:Refresh()
     GUI:NotifySettingsChanged()
+end
+
+local function AnyPreview()
+    return MP.previewTimer or MP.previewKick or MP.previewKeys or MP.previewReminder
+end
+
+local function ClearPreviews()
+    MP.previewTimer, MP.previewKick, MP.previewKeys, MP.previewReminder = false, false, false, false
 end
 
 -- the options window closing ends the preview
@@ -208,8 +248,8 @@ function MP:HookOptionsWindow()
     if not f then return end
     optionsHooked = true
     f:HookScript("OnHide", function()
-        if MP.previewTimer or MP.previewKick then
-            MP.previewTimer, MP.previewKick = false, false
+        if AnyPreview() then
+            ClearPreviews()
             if MP:IsEnabled() then MP:Refresh() end
         end
     end)
@@ -258,7 +298,7 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
-local parts = { "Timer", "KE", "KB", "KP" }
+local parts = { "Timer", "KE", "KB", "KP", "Teleporter", "Keys", "Reminder" }
 
 local function Each(method, ...)
     for _, k in ipairs(parts) do
@@ -286,7 +326,7 @@ end
 
 function MP:OnDisable()
     Each("Disable")
-    self.previewTimer, self.previewKick = false, false
+    ClearPreviews()
     self:UpdateTracker()
 end
 

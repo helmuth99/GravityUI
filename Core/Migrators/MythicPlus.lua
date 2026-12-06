@@ -1,9 +1,11 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Mythic+ timer + kick tracker
--- (profile key mythicplus, movers MP_Timer / MP_KickBars,
---  account-wide split records global.mythicplus)
+-- GravityUI v2 - Migration: Mythic+ timer + kick tracker (external suite)
+-- and the teleport features (GravityUI v1, see FromV1 at the end)
+-- (profile key mythicplus, movers MP_Timer / MP_KickBars / MP_GroupKeys /
+--  MP_TeleportReminder, account-wide split records global.mythicplus)
 --
--- Source: the external suite's Mythic+ module ("legacy_eui"); v1 had none.
+-- Timer / kick tracker: the external suite's Mythic+ module ("legacy_eui");
+-- v1 had none. Teleporter / group keys / reminder: v1 only.
 -- The source stores only values that differ from its defaults, flat in its
 -- module table (kick tracker in .kickTracker). Our defaults equal the
 -- source defaults, so only stored keys are converted; keys whose source
@@ -380,6 +382,59 @@ local function GlobalFromEUI(eui, g, ctx)
     if n > 0 then ctx:Mapped("mythicplus", "bestObjectiveSplits / fastestRunSplits", "global.mythicplus (" .. n .. " records)") end
 end
 
+-------------------------------------------------------------------------------
+-- GravityUI v1: M+ Teleport (profile.uiimprovements) - teleporter, group key
+-- list, chat responder, Group Finder teleport reminder. v1 stored only values
+-- that differ from its defaults (every switch defaults to on).
+-------------------------------------------------------------------------------
+local function FromV1(v1, out, ctx)
+    local s = type(v1.uiimprovements) == "table" and v1.uiimprovements or nil
+    if not s then return end
+    local mp = H.Section(out, "mythicplus")
+    local R = "mythicplus"
+    local function On(key) if s[key] == nil then return true end return s[key] ~= false end
+    H.Set(mp, "teleports.enabled", On("mplusTeleportEnabled"))
+    H.Set(mp, "keys.enabled", On("groupKeyListEnabled"))
+    H.Set(mp, "keys.chat", On("groupChatCommands"))
+    H.Set(mp, "reminder.enabled", On("lfgTeleportReminder"))
+    ctx:Mapped(R, "v1 mplusTeleportEnabled / groupKeyListEnabled / groupChatCommands / lfgTeleportReminder",
+        "teleports.enabled / keys.enabled / keys.chat / reminder.enabled")
+
+    -- group key list: v1 look (300 wide, 42 px rows, 14 / 12 / 16 pt texts)
+    H.Set(mp, "keys.width", 300)
+    H.Set(mp, "keys.rowHeight", 42)
+    H.Set(mp, "keys.title.size", 14)
+    H.Set(mp, "keys.dungeon.size", 14)
+    H.Set(mp, "keys.level.size", 16)
+    if s.groupkeysHideBackground ~= nil then H.Set(mp, "keys.background", not s.groupkeysHideBackground) end
+    if s.groupkeysHideTitleBar ~= nil then H.Set(mp, "keys.header", not s.groupkeysHideTitleBar) end
+    local scale = H.Clamp(H.Num(s.groupkeysLibraryScale) or H.Num(s.libraryScale) or 1, 0.5, 2)
+    H.Set(mp, "keys.scale", U.Round(scale, 2))
+    ctx:Mapped(R, "v1 groupkeysHideBackground / groupkeysHideTitleBar / groupkeysLibraryScale", "keys.background / header / scale")
+    -- offsets of the scaled v1 window are in its own (scaled) units
+    local p = s.groupkeysLibraryPos
+    if type(p) == "table" and p.point then
+        ctx:SetMover(out, "MP_GroupKeys", ctx:Pos("v1", p.point, "UIParent", p.relativePoint or p.point,
+            H.Num(p.x, 0) * scale, H.Num(p.y, 0) * scale))
+        ctx:Mapped(R, "v1 groupkeysLibraryPos", "movers.MP_GroupKeys")
+    else
+        ctx:SetMover(out, "MP_GroupKeys", ctx:Pos("v1", "TOPLEFT", "UIParent", "TOPLEFT", 100 * scale, -200 * scale))
+        ctx:Mapped(R, "v1 group key list default position", "movers.MP_GroupKeys")
+    end
+    if s.groupkeysLibraryLocked ~= nil then ctx:Unmapped(R, "v1 groupkeysLibraryLocked", "frames move in Edit Mode only") end
+
+    local r = s.lfgTeleportPos
+    if type(r) == "table" and (r.p or r.point) then
+        local point = r.p or r.point
+        ctx:SetMover(out, "MP_TeleportReminder", ctx:Pos("v1", point, "UIParent", r.rp or r.relativePoint or point,
+            H.Num(r.x, 0), H.Num(r.y, 0)))
+        ctx:Mapped(R, "v1 lfgTeleportPos", "movers.MP_TeleportReminder")
+    end
+    for _, k in ipairs({ "dungeonLibraryPos", "raidLibraryPos", "dungeonLibraryEnabled", "raidLibraryEnabled" }) do
+        if s[k] ~= nil then ctx:Unmapped(R, "v1 " .. k, "removed in v1 already") end
+    end
+end
+
 GUI:RegisterMigrator("mythicplus", {
     label = "Mythic+",
     order = 60,
@@ -387,4 +442,5 @@ GUI:RegisterMigrator("mythicplus", {
     replacesAddons = { "EllesmereUIMythicTimer" },
     fromEUI = FromEUI,
     globalFromEUI = GlobalFromEUI,
+    fromV1 = FromV1,
 })
