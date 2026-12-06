@@ -29,6 +29,23 @@ local issecretvalue = issecretvalue or function() return false end
 local Usable = US.Usable
 local WHITE = GUI.Media.tex.white
 
+-- Menu element regions are handed out by Blizzard's compositor, which replaces
+-- the methods it forbids (SetFont, ...) with stubs that raise an error through
+-- the error handler (pcall does not catch it). Only call a method when it is
+-- still the engine's own one.
+local probe = CreateFrame("Frame")
+local BASE = {
+    FontString = getmetatable(probe:CreateFontString()).__index,
+    Texture    = getmetatable(probe:CreateTexture()).__index,
+    Frame      = getmetatable(probe).__index,
+}
+local function Call(obj, kind, method, ...)
+    local base = BASE[kind]
+    local fn = obj and obj[method]
+    if not (base and fn) or fn ~= base[method] then return false end
+    return pcall(fn, obj, ...)
+end
+
 local skin
 local seenMenus = U.WeakTable()       -- menu frame -> true (ReinitializeAll hooked)
 local enterHooked = U.WeakTable()     -- element frame -> true
@@ -73,8 +90,8 @@ local function HoverColor(el)
     local hl = el.highlight
     if not (skin:DB().hover and Usable(hl)) then return end
     local r, g, b = T:Accent()
-    pcall(hl.SetTexture, hl, WHITE)
-    pcall(hl.SetVertexColor, hl, r, g, b, skin:DB().hoverAlpha or 0.25)
+    Call(hl, "Texture", "SetTexture", WHITE)
+    Call(hl, "Texture", "SetVertexColor", r, g, b, skin:DB().hoverAlpha or 0.25)
 end
 
 local function SkinElement(el)
@@ -83,26 +100,26 @@ local function SkinElement(el)
     if el.highlight then HoverColor(el) end
     if not enterHooked[el] then
         enterHooked[el] = true
-        el:HookScript("OnEnter", function(e) if skin:IsActive() then HoverColor(e) end end)
+        Call(el, "Frame", "HookScript", "OnEnter", function(e) if skin:IsActive() then HoverColor(e) end end)
     end
     local div = el.divider
     if db.dividers and Usable(div) then
-        pcall(div.SetTexture, div, WHITE)
-        pcall(div.SetVertexColor, div, 1, 1, 1, 0.09)
+        Call(div, "Texture", "SetTexture", WHITE)
+        Call(div, "Texture", "SetVertexColor", 1, 1, 1, 0.09)
     end
     local fs = el.fontString
     if Usable(fs) then
         if db.font and US:DB().fonts.enabled then
-            local ok, path, size, flags = pcall(fs.GetFont, fs)
+            local ok, path, size, flags = Call(fs, "FontString", "GetFont")
             if ok and type(path) == "string" and not issecretvalue(size) then
                 local p = US:FontPath(size or 12, flags or "")
-                pcall(fs.SetFont, fs, p, size or 12, flags or "")
+                Call(fs, "FontString", "SetFont", p, size or 12, flags or "")
             end
         end
         -- titles: plain frames (no highlight) with a font string
         if db.titles and not el.highlight and not el.divider then
             local r, g, b = T:Accent()
-            pcall(fs.SetTextColor, fs, r, g, b)
+            Call(fs, "FontString", "SetTextColor", r, g, b)
         end
     end
 end
