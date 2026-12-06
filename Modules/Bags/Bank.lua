@@ -155,6 +155,7 @@ local function TypeButton(win, kind)
     local b = CreateFrame("Button", nil, win.bar)
     b:SetHeight(TAB_SIZE)
     local fs = b:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(GameFontNormalSmall)
     fs:SetPoint("CENTER", 0, 1)
     fs:SetText(TYPE_LABEL[kind])
     local line = b:CreateTexture(nil, "ARTWORK")
@@ -207,6 +208,7 @@ local function TabButton(win)
             icon:SetVertexColor(T:Color("panelLight"))
             if not self.allText then
                 self.allText = b:CreateFontString(nil, "OVERLAY")
+                self.allText:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
                 self.allText:SetPoint("CENTER")
             end
             T:ApplyFont(self.allText, 10, "OUTLINE", "text")
@@ -547,6 +549,7 @@ function B:CreateBank()
     function win:SetMessage(text)
         if not self.message then
             self.message = self.content:CreateFontString(nil, "OVERLAY")
+            self.message:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
             self.message:SetPoint("TOPLEFT", 4, -8)
             self.message:SetPoint("RIGHT", -4, 0)
             self.message:SetJustifyH("CENTER")

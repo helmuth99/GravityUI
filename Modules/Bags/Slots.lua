@@ -44,6 +44,7 @@ end
 -------------------------------------------------------------------------------
 local function Text(parent, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+    fs:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
     return fs
@@ -253,6 +254,7 @@ end
 function S:SetFreeCount(w, n)
     if not w.freeText then
         w.freeText = w.ov:CreateFontString(nil, "OVERLAY")
+        w.freeText:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
         w.freeText:SetPoint("CENTER")
     end
     B.ApplyFont(w.freeText, B.DB().countFont, "OUTLINE")

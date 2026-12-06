@@ -286,6 +286,7 @@ local function BagButton(win, bag)
     hl:SetTexture(GUI.Media.tex.white)
     hl:SetVertexColor(1, 1, 1, 0.15)
     local count = b:CreateFontString(nil, "OVERLAY")
+    count:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
     count:SetPoint("BOTTOMRIGHT", -1, 1)
     local btn = { frame = b, icon = icon, count = count, bag = bag }
 

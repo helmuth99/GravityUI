@@ -120,6 +120,7 @@ function B:NewWindow(def)
     header:SetScript("OnDragStop", function() win:StopDrag() end)
     win.header = header
     local title = header:CreateFontString(nil, "OVERLAY")
+    title:SetFontObject(GameFontNormal)   -- a font before any SetText (restyled later)
     title:SetPoint("LEFT", 10, 0)
     title:SetJustifyH("LEFT")
     title:SetWordWrap(false)
@@ -152,6 +153,7 @@ function B:NewWindow(def)
     mag:SetPoint("LEFT", 5, 0)
     mag:SetAlpha(0.7)
     local ph = sb:CreateFontString(nil, "OVERLAY")
+    ph:SetFontObject(GameFontDisableSmall)
     ph:SetPoint("LEFT", 20, 0)
     ph:SetText(SEARCH or "Search")
     win.search, win.searchHint = sb, ph
@@ -188,11 +190,13 @@ function B:NewWindow(def)
     money:SetHeight(FOOTER_H)
     money:SetPoint("LEFT", 8, 0)
     local mtext = money:CreateFontString(nil, "OVERLAY")
+    mtext:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
     mtext:SetPoint("LEFT")
     win.money, win.moneyText = money, mtext
     money:SetScript("OnEnter", function(self) win:MoneyTooltip(self) end)
     money:SetScript("OnLeave", GameTooltip_Hide)
     local free = footer:CreateFontString(nil, "OVERLAY")
+    free:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
     free:SetPoint("RIGHT", -8, 0)
     win.freeText = free
     win.currencies = {}
@@ -372,6 +376,7 @@ function Win:TitleString(i)
     local fs = self.titles[i]
     if not fs then
         fs = self.content:CreateFontString(nil, "OVERLAY")
+        fs:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
         fs:SetJustifyH("LEFT")
         fs:SetWordWrap(false)
         self:StyleTitle(fs)
@@ -401,6 +406,7 @@ function Win:Layout(sections, s)
     local titleIdx = 0
     if not self.probe then
         self.probe = self.content:CreateFontString(nil, "OVERLAY")
+        self.probe:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
         self.probe:Hide()
     end
     local probe = self.probe
@@ -523,6 +529,7 @@ local function CurrencyWidget(win, i)
     icon:SetPoint("LEFT")
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     local text = b:CreateFontString(nil, "OVERLAY")
+    text:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
     text:SetPoint("LEFT", icon, "RIGHT", 3, 0)
     T:ApplyFont(text, 11, nil, "text")
     c = { frame = b, icon = icon, text = text }
