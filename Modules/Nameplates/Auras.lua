@@ -421,8 +421,13 @@ local function SetSuspended(el, off, unit)
         el.guiOff = true
     else
         local real = el.guiReal
-        el.SetEnabled, el.SetUnit = nil, nil          -- back to the container's own methods
-        el.ForceUpdate = real and real.ForceUpdate or el.ForceUpdate
+        -- restore exactly what was there: oUF mixes some of these methods
+        -- into the instance (Mixin), so clearing the field would leave nil
+        if real then
+            el.SetEnabled, el.SetUnit, el.ForceUpdate = real.SetEnabled, real.SetUnit, real.ForceUpdate
+        else
+            el.SetEnabled, el.SetUnit, el.ForceUpdate = nil, nil, nil
+        end
         el.guiOff = nil
         pcall(el.SetEnabled, el, true)
         if unit and el:GetUnit() ~= unit then pcall(el.SetUnit, el, unit) end
