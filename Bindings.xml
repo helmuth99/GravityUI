@@ -25,4 +25,19 @@
 	<Binding name="GRAVITYUIV2_BAR10_BUTTON12" category="ADDONS" />
 	<Binding name="GRAVITYUIV2_DM_TOGGLE" header="GRAVITYUIV2_DM" category="ADDONS">GravityUIv2_DMToggle()</Binding>
 	<Binding name="GRAVITYUIV2_DM_RESET" category="ADDONS">GravityUIv2_DMReset()</Binding>
+	<Binding name="CLICK GravityUIv2_WMKey1:LeftButton" header="GRAVITYUIV2_WM" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey2:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey3:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey4:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey5:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey6:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey7:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKey8:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKeyClear:LeftButton" category="ADDONS" />
+	<Binding name="CLICK GravityUIv2_WMKeyIcons:LeftButton" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_WM_PULL" category="ADDONS">GravityUIv2_WMPull()</Binding>
+	<Binding name="GRAVITYUIV2_WM_READYCHECK" category="ADDONS">GravityUIv2_WMReadyCheck()</Binding>
+	<Binding name="GRAVITYUIV2_WM_ROLECHECK" category="ADDONS">GravityUIv2_WMRoleCheck()</Binding>
+	<Binding name="GRAVITYUIV2_WM_BREAK" category="ADDONS">GravityUIv2_WMBreak()</Binding>
+	<Binding name="GRAVITYUIV2_WM_TOOLS" category="ADDONS">GravityUIv2_WMTools()</Binding>
 </Bindings>

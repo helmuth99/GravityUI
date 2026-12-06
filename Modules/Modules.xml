@@ -123,6 +123,26 @@
     <Script file="GuildTools\Invite.lua"/>
     <Script file="GuildTools\Assist.lua"/>
     <Script file="GuildTools\Options.lua"/>
+    <!-- World Marks (marker bar, pull / break timers, raid tools, raid & dungeon marks) -->
+    <Script file="WorldMarks\WorldMarks.lua"/>
+    <Script file="WorldMarks\Widgets.lua"/>
+    <Script file="WorldMarks\Bar.lua"/>
+    <Script file="WorldMarks\Timers.lua"/>
+    <Script file="WorldMarks\Tools.lua"/>
+    <Script file="WorldMarks\Setup.lua"/>
+    <Script file="WorldMarks\PlayerMarks.lua"/>
+    <Script file="WorldMarks\Options.lua"/>
+    <!-- Alt Manager (account-wide character dashboard, /guialt) -->
+    <Script file="AltManager\AltManager.lua"/>
+    <Script file="AltManager\Season.lua"/>
+    <Script file="AltManager\Collect.lua"/>
+    <Script file="AltManager\Columns.lua"/>
+    <Script file="AltManager\Window.lua"/>
+    <Script file="AltManager\Options.lua"/>
+    <!-- Skyriding (charges, Second Wind, speed, ability cooldowns) -->
+    <Script file="Skyriding\Skyriding.lua"/>
+    <Script file="Skyriding\Bar.lua"/>
+    <Script file="Skyriding\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

@@ -46,6 +46,7 @@ Core\Migrators\ActionBars.lua
 Core\Migrators\CooldownManager.lua
 Core\Migrators\Resources.lua
 Core\Migrators\Nameplates.lua
+Core\Migrators\PartyRaid.lua
 Core\Migrators\DamageMeter.lua
 Core\Migrators\MythicPlus.lua
 Core\Migrators\BuffReminder.lua
@@ -55,6 +56,9 @@ Core\Migrators\Minimap.lua
 Core\Migrators\QuestTracker.lua
 Core\Migrators\GuildTools.lua
 Core\Migrators\ColorPicker.lua
+Core\Migrators\WorldMarks.lua
+Core\Migrators\AltManager.lua
+Core\Migrators\Skyriding.lua
 
 # Widgets
 Widgets\Base.lua
