@@ -27,6 +27,9 @@ local PORTRAIT_MODES = Items({ { "none", "None" }, { "2d", "2D portrait" }, { "3
 local COMBAT_STYLES = Items({ { "blizzard", "Blizzard icon" }, { "dot", "Glowing dot" } })
 local RESTING_STYLES = Items({ { "text", "Modern \"zzz\" text" }, { "blizzard", "Blizzard icon" } })
 local CP_COLORS = Items({ { "power", "Resource colors" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
+local STANCE_COLORS = Items({ { "class", "Class color" }, { "accent", "Theme accent color" }, { "custom", "Custom" } })
+local STRATAS = Items({ { "BACKGROUND", "Background" }, { "LOW", "Low" }, { "MEDIUM", "Medium" }, { "HIGH", "High" },
+                        { "DIALOG", "Dialog" }, { "TOOLTIP", "Tooltip (top layer)" } })
 local CHANNELS = Items({ { "Master", "Master" }, { "SFX", "Sound effects" }, { "Dialog", "Dialog" }, { "Music", "Music" }, { "Ambience", "Ambience" } })
 local OUTLINES = GUI.Theme.OUTLINE_OVERRIDE_ITEMS
 local function FontItems() return GUI.Theme:FontOverrideItems() end
@@ -423,6 +426,60 @@ function B.Auras(L, unit)
     AuraSection(L, "Buffs", udb.buffs, R, RB)
 end
 
+-- Stance Text (player only). Changes apply directly (no secure frames involved).
+function B.StanceText(L)
+    local st = UF:UnitDB("player").stanceText
+    if not st then return end
+    local function R() UF:RefreshStanceText() end
+
+    if not UF:StanceSupported() then
+        L:Text("|cffffaa33This character has no stances, forms or auras|r - the stance text stays hidden. " ..
+            "Supported: Druid forms, Warrior stances, Paladin auras, Rogue stealth, Shadowform, Metamorphosis.")
+    end
+    if not UF:UnitDB("player").enabled then
+        L:Text("|cffff5555The Player frame is disabled.|r The stance text is part of it and only shows while the Player frame is enabled.")
+    end
+
+    local S = L:Section("Stance Text")
+    S:Toggle("Enable stance text", Get(st, "enabled"), Set(st, "enabled", R),
+        "Shows your current stance, shapeshift form, stealth or aura as text. Names come from the game (your client language).")
+    S:Toggle("Only in combat", Get(st, "onlyCombat"), Set(st, "onlyCombat", R))
+    S:Toggle("Hide in normal / caster form", Get(st, "hideNormal"), Set(st, "hideNormal", R),
+        "When off, the text below is shown while no stance or form is active.")
+    S:Edit("Normal form text", Get(st, "normalText"), Set(st, "normalText", R), false,
+        "Shown without a stance / form when \"Hide in normal / caster form\" is off.")
+    S:Dropdown("Bracket style", UF.STANCE_BRACKETS, Get(st, "bracketStyle"), Set(st, "bracketStyle", R))
+    S:Toggle("Uppercase", Get(st, "upper"), Set(st, "upper", R))
+    S:Toggle("Short names", Get(st, "shortNames"), Set(st, "shortNames", R),
+        "Drops \"Form\", \"Stance\" and \"Aura\" from the name (English client only; other languages keep the full name).")
+    S:Toggle("Preview", function() return UF.stancePreview or false end, function(v) UF:SetStancePreview(v) end,
+        "Shows a sample text until you turn it off again. Edit Mode always shows the sample.")
+
+    S = L:Section("Stance Text Look")
+    S:Dropdown("Color", STANCE_COLORS, Get(st, "colorMode"), Set(st, "colorMode", R))
+    S:Color("Custom color", CGet(st, "customColor"), CSet(st, "customColor", R), false, "Used when Color is set to Custom.")
+    S:Slider("Font size", 6, 48, 1, Get(st, "size"), Set(st, "size", R))
+    S:Dropdown("Font", FontItems, Get(st, "font"), Set(st, "font", R), "Override the global font for this text only.")
+    S:Dropdown("Outline", OUTLINES, Get(st, "outline"), Set(st, "outline", R))
+
+    S = L:Section("Stance Text Position")
+    S:Toggle("Detach from frame", Get(st, "detached"), function(v) UF:SetStanceDetached(v) end,
+        "Detached, the text gets its own element in Edit Mode (\"Player Stance Text\") and can be placed anywhere.")
+    local strata = S:Dropdown("Frame strata", STRATAS, Get(st, "strata"), Set(st, "strata", R), "Only while detached.")
+    local anchor = S:Dropdown("Anchor", PointItems, Get(st, "point"), Set(st, "point", R), "Point of the text (only while attached).")
+    local relPoint = S:Dropdown("Relative point", PointItems, Get(st, "relPoint"), Set(st, "relPoint", R),
+        "Point of the Player frame the text is attached to.")
+    local ox = S:Slider("Offset X", -300, 300, 1, Get(st, "x"), Set(st, "x", R))
+    local oy = S:Slider("Offset Y", -200, 200, 1, Get(st, "y"), Set(st, "y", R))
+    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end)
+
+    AddRefresh(L, function()
+        local d = st.detached and true or false
+        W:SetEnabled(strata, d)
+        for _, w in ipairs({ anchor, relPoint, ox, oy }) do W:SetEnabled(w, not d) end
+    end)
+end
+
 function B.Aliases(L, unit, content, width)
     local udb = UF:UnitDB(unit)
     local S = L:Section("Alias Names (for other addons)")
@@ -467,6 +524,9 @@ local function UnitSubtabs(unit)
         { key = "texts", label = "Texts", build = Tab(unit, B.Texts) },
         { key = "icons", label = "Icons", build = Tab(unit, B.Icons) },
     }
+    if unit == "player" then
+        list[#list + 1] = { key = "stance", label = "Stance Text", build = Tab(unit, B.StanceText) }
+    end
     if GUI.defaults.profile.unitframes.units[unit].castbar then   -- (runs at load: use defaults)
         list[#list + 1] = { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) }
     end
@@ -477,12 +537,23 @@ end
 
 -- Edit Mode panel tabs (registered by the module when the movers exist)
 function UF:EditTabs(unit)
-    return {
+    local tabs = {
         { key = "frame", label = "Frame", build = Tab(unit, B.Frame) },
         { key = "texts", label = "Texts", build = Tab(unit, B.Texts) },
         { key = "icons", label = "Icons", build = Tab(unit, B.Icons) },
         { key = "auras", label = "Auras", build = Tab(unit, B.Auras) },
         { key = "copy",  label = "Copy",  build = Tab(unit, B.Copy) },
+    }
+    if unit == "player" then
+        table.insert(tabs, 4, { key = "stance", label = "Stance", build = Tab(unit, B.StanceText) })
+    end
+    return tabs
+end
+
+-- Edit Mode panel of the detached stance text (same builder)
+function UF:StanceEditTabs()
+    return {
+        { key = "stance", label = "Stance Text", build = Tab("player", B.StanceText) },
     }
 end
 
@@ -496,7 +567,7 @@ GUI.Options:RegisterPage({
     key = "unitframes", label = "Unit Frames", order = 10, group = "Modules",
     module = "UnitFrames",
     desc = "Player, Target, Target of Target and Focus frames with castbars.",
-    keywords = "player target focus castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover",
+    keywords = "player target focus castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura",
     tabs = {
         { key = "general",      label = "General",          build = BuildGeneral },
         { key = "player",       label = "Player",           subtabs = UnitSubtabs("player") },

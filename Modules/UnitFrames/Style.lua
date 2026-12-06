@@ -410,6 +410,7 @@ function UF:Layout(frame, unit)
     if frame.Range then frame.Range.outsideAlpha = udb.rangeAlpha end
 
     self:LayoutIndicators(frame, unit)
+    if frame.GUIStance then self:LayoutStanceText(frame) end
     if frame.guiStyled then self:RebuildPortrait(frame, unit) end
     self:LayoutPortrait(frame, unit)
     if frame.GUIClassPower then self:LayoutClassPower(frame) end

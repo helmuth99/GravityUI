@@ -63,6 +63,9 @@ function UF:CreateIndicators(frame, unit)
         frame.GUIRestingTex = tex
         frame.GUIResting = (rcfg.style == "text") and holder or tex
         if rcfg.enabled then frame.RestingIndicator = frame.GUIResting end
+
+        -- stance / form text (StanceText.lua)
+        if self.CreateStanceText then self:CreateStanceText(frame) end
     end
 end
 

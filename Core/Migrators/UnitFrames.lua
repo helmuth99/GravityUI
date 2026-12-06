@@ -2,7 +2,9 @@
 -- GravityUI v2 - Migration: Unit Frames
 --
 -- v1 had no unit frames: everything comes from the external suite
--- ("legacy_eui"). Its saved data only holds values that differ from its
+-- ("legacy_eui"), except v1's free-floating "Stance Text", which becomes an
+-- element of the Player frame (see StanceFromV1). The suite's saved data only
+-- holds values that differ from its
 -- defaults, so the defaults that matter for the conversion are listed below
 -- (numbers only).
 -------------------------------------------------------------------------------
@@ -325,11 +327,65 @@ local function ConvertPositions(src, eui, out, ctx)
     return L
 end
 
+-------------------------------------------------------------------------------
+-- v1: "Stance Text" (screenindicators.stanceText). v1 placed it freely on the
+-- screen, so it becomes a detached Player frame element with its own mover.
+-- The table only exists once the v1 options page was opened; missing keys
+-- are the v1 defaults below.
+-------------------------------------------------------------------------------
+local V1_STANCE = {
+    enabled = false, fontSize = 18, fontOutline = "OUTLINE", colorMode = "class", customColor = { 1, 1, 1, 1 },
+    bracketStyle = "brackets", onlyInCombat = false, hideInCasterForm = true,
+    point = "CENTER", relativePoint = "CENTER", x = 0, y = -180, strata = "HIGH",
+}
+local STANCE_OUTLINE = { OUTLINE = "OUTLINE", THICKOUTLINE = "THICKOUTLINE", NONE = "" }
+local STANCE_COLOR = { class = "class", theme = "accent", custom = "custom" }
+local STANCE_BRACKETS = { brackets = true, none = true, hyphens = true, arrows = true, colon = true }
+local STRATAS = { BACKGROUND = true, LOW = true, MEDIUM = true, HIGH = true, DIALOG = true, FULLSCREEN = true,
+                  FULLSCREEN_DIALOG = true, TOOLTIP = true }
+local POINTS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+                 BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+
+local function StanceFromV1(v1, out, ctx)
+    local si = type(v1.screenindicators) == "table" and v1.screenindicators or nil
+    if not si or type(si.stanceText) ~= "table" then return end
+    local s = H.V1(si.stanceText, V1_STANCE)
+    local uf = H.Section(out, "unitframes")
+    uf.units = uf.units or {}
+    local player = type(uf.units.player) == "table" and uf.units.player or {}
+    uf.units.player = player
+
+    local strata = STRATAS[s.strata] and s.strata or "HIGH"
+    if strata == "FULLSCREEN" or strata == "FULLSCREEN_DIALOG" then strata = "DIALOG" end
+    player.stanceText = {
+        enabled = s.enabled and true or false,
+        onlyCombat = s.onlyInCombat and true or false,
+        hideNormal = s.hideInCasterForm ~= false,
+        bracketStyle = STANCE_BRACKETS[s.bracketStyle] and s.bracketStyle or "brackets",
+        upper = true, shortNames = true,          -- v1 always showed short upper-case names
+        colorMode = STANCE_COLOR[s.colorMode] or "class",
+        customColor = H.Color(s.customColor) or { 1, 1, 1 },
+        size = U.Round(H.Clamp(s.fontSize, 6, 48) or 18),
+        outline = STANCE_OUTLINE[s.fontOutline] or "OUTLINE",
+        detached = true,
+        strata = strata,
+    }
+    local point = POINTS[s.point] and s.point or "CENTER"
+    local relPoint = POINTS[s.relativePoint] and s.relativePoint or point
+    ctx:SetMover(out, "UF_StanceText", ctx:Pos("v1", point, "UIParent", relPoint, H.Num(s.x, 0), H.Num(s.y, -180)))
+    ctx:Mapped("unitframes", "screenindicators.stanceText (enabled, combat, caster form, font size / outline, brackets, colors, strata, position)",
+        "unitframes.units.player.stanceText (detached) + movers.UF_StanceText")
+    if s.enabled and player.enabled == false then
+        ctx:Unmapped("unitframes", "screenindicators.stanceText", "part of the Player frame in v2 - shows once the Player frame is enabled")
+    end
+end
+
 GUI:RegisterMigrator("unitframes", {
     label = "Unit Frames",
     order = 10,
     available = function() return GUI.defaults.profile.unitframes ~= nil end,
     replacesAddons = { "EllesmereUIUnitFrames" },
+    fromV1 = StanceFromV1,
     fromEUI = function(eui, out, ctx)
         local src = eui:Module("EllesmereUIUnitFrames")
         if type(src) ~= "table" then return end

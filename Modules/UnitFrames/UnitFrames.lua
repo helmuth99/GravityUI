@@ -106,6 +106,15 @@ local playerDefaults = UnitDefaults(260, 44, {
     combat = { enabled = true, style = "blizzard", size = 18, point = "TOPRIGHT", x = -8, y = 1, color = { 1, 0.25, 0.25 } },
     resting = { enabled = true, style = "text", size = 13, point = "TOPLEFT", x = 26, y = 2, color = { 0.0, 0.643, 1.0 }, pulse = true },
     classPower = { enabled = true, height = 7, spacing = 2, position = "TOP", offset = 3, colorMode = "power", customColor = { 1, 0.8, 0.2 } },
+    -- stance / form / stealth / aura as text (StanceText.lua)
+    stanceText = {
+        enabled = false, onlyCombat = false, hideNormal = true, normalText = "Normal",
+        bracketStyle = "brackets", upper = true, shortNames = true,
+        colorMode = "class", customColor = { 1, 1, 1 },  -- class | accent | custom
+        size = 14, font = "", outline = "OUTLINE",       -- font "" / outline "global" = Global Settings
+        point = "TOP", relPoint = "BOTTOM", x = 0, y = -4, -- anchored to the Player frame
+        detached = false, strata = "MEDIUM",              -- detached: own Edit Mode mover
+    },
 })
 
 local targetDefaults = UnitDefaults(260, 44, {
@@ -350,6 +359,7 @@ function UF:SetTestMode(on)
     for unit, cb in pairs(self.castbars) do
         if on then self:ShowTestCast(cb, unit) else cb:Hide() end
     end
+    if self.UpdateStanceText then self:UpdateStanceText() end
     self:UpdateOOCFade()
 end
 
