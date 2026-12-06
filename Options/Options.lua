@@ -29,9 +29,10 @@ local CATEGORY = {
     unitframes = "Frames & Bars", partyraid = "Frames & Bars", actionbars = "Frames & Bars",
     nameplates = "Frames & Bars",
     cooldownmanager = "Combat & Cooldowns", damagemeter = "Combat & Cooldowns",
-    buffreminder = "Combat & Cooldowns", cursor = "Combat & Cooldowns",
+    buffreminder = "Combat & Cooldowns", cursor = "Combat & Cooldowns", combatalerts = "Combat & Cooldowns",
+    soundalerts = "Combat & Cooldowns",
     mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
-    combatlogging = "Group & Mythic+",
+    combatlogging = "Group & Mythic+", grouptrackers = "Group & Mythic+",
     minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
 }

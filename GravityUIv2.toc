@@ -61,6 +61,7 @@ Core\Migrators\AltManager.lua
 Core\Migrators\Skyriding.lua
 Core\Migrators\FrameMover.lua
 Core\Migrators\Cursor.lua
+Core\Migrators\SoundAlerts.lua
 Core\Migrators\Mail.lua
 
 # Widgets

@@ -82,6 +82,7 @@
     <Script file="MythicPlus\Keys.lua"/>
     <Script file="MythicPlus\Reminder.lua"/>
     <Script file="MythicPlus\Options.lua"/>
+    <!-- Group Trackers (healer mana, battle res, bloodlust) -->
     <!-- Buff Reminder (reminders, ready check consumables, raid status) -->
     <Script file="BuffReminder\BuffReminder.lua"/>
     <Script file="BuffReminder\Data.lua"/>
@@ -157,6 +158,9 @@
     <Script file="Cursor\Trail.lua"/>
     <Script file="Cursor\Crosshair.lua"/>
     <Script file="Cursor\Options.lua"/>
+    <!-- Sound Alerts (own sounds in Blizzard's Cooldown Manager alerts) -->
+    <Script file="SoundAlerts\SoundAlerts.lua"/>
+    <Script file="SoundAlerts\Options.lua"/>
     <!-- Mail (Open All, address book, gold report, expiry warning) -->
     <Script file="Mail\Mail.lua"/>
     <Script file="Mail\OpenAll.lua"/>
