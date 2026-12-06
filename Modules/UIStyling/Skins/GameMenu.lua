@@ -1,12 +1,14 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - UI Styling: Game Menu (ESC menu, GameMenuFrame)
 --
---   * Blizzard border / header art faded, flat window box with an own title
---     strip ABOVE the menu (nothing inside Blizzard's layout is touched)
+--   * Blizzard border / header art faded; own flat box measured from
+--     Blizzard's laid out buttons (same padding on every side, own title
+--     strip on top) - nothing inside Blizzard's layout is touched
 --   * menu buttons (GameMenuFrame.buttonPool) skinned after every
 --     InitButtons (the pool is rebuilt on every show)
---   * own "GravityUI" button: own frame, parented to the menu but anchored
---     outside of it (above / below), never part of Blizzard's layout
+--   * own "GravityUI" button: own frame, parented to the menu, continuing
+--     the button column one group gap below (or above) Blizzard's buttons;
+--     the box grows over it (GameMenuFrame's size is never changed)
 --   * optional menu scale (out of combat)
 --
 -- Taint notes
@@ -26,8 +28,8 @@ local T = GUI.Theme
 local type, ipairs, pairs, pcall = type, ipairs, pairs, pcall
 local issecretvalue = issecretvalue or function() return false end
 
-local TITLE_H = 24        -- own title strip above the menu
-local GAP = 6             -- distance of the GravityUI button to the menu box
+local TITLE_H = 24        -- own title strip on top of the box
+local GROUP_GAP = 16      -- gap between the GravityUI button and Blizzard's buttons
 
 -- own objects (module locals, never fields on Blizzard frames)
 local titleText, gravityButton
@@ -89,7 +91,7 @@ end
 -------------------------------------------------------------------------------
 -- Title (own font string in the title strip above the menu)
 -------------------------------------------------------------------------------
-local function UpdateTitle(skin, menu)
+local function UpdateTitle(skin, menu, topInset)
     local db = skin:DB()
     if db.showTitle == false then
         if titleText then titleText:Hide() end
@@ -116,7 +118,7 @@ local function UpdateTitle(skin, menu)
         fs:SetTextColor(tr, tg, tb, 1)
     end
     fs:ClearAllPoints()
-    fs:SetPoint("CENTER", menu, "TOP", 0, TITLE_H / 2)
+    fs:SetPoint("CENTER", menu, "TOP", 0, -((topInset or -TITLE_H) + TITLE_H / 2))
     fs:Show()
 end
 
@@ -136,9 +138,14 @@ local function OnGravityClick()
     if O and O.Open then O:Open() end
 end
 
+local function ButtonWanted(db)
+    return db.showButton ~= false and db.buttonPosition ~= "off"
+end
+
+-- own button (no position here: Relayout places it inside the box)
 local function UpdateGravityButton(skin, menu)
     local db = skin:DB()
-    if not db.showButton then
+    if not ButtonWanted(db) then
         if gravityButton then gravityButton:Hide() end
         return
     end
@@ -155,15 +162,85 @@ local function UpdateGravityButton(skin, menu)
         gravityButton = b
     end
     b:SetSize(btnW or 200, btnH or 30)
-    b:ClearAllPoints()
-    if db.buttonPosition == "top" then
-        local up = (db.showTitle ~= false) and TITLE_H or 0
-        b:SetPoint("BOTTOM", menu, "TOP", 0, up + GAP)
-    else
-        b:SetPoint("TOP", menu, "BOTTOM", 0, -GAP)
-    end
     skin:Button(b, { size = Num(db.buttonFontSize, 14) })
+    Highlight(b)
     b:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Layout of our own parts, measured from Blizzard's laid out buttons (read
+-- only): the box hugs the buttons with the same padding on every side, the
+-- GravityUI button continues the column one group gap below (or above) and
+-- the box grows over it. GameMenuFrame's own size is never changed, so other
+-- addons adding buttons simply make the measured column longer.
+-------------------------------------------------------------------------------
+local function Relayout(skin, menu)
+    if not skin:IsActive() then return end
+    local db = skin:DB()
+    local mTop, mBottom, mLeft = Num(menu:GetTop(), nil), Num(menu:GetBottom(), nil), Num(menu:GetLeft(), nil)
+    local top, bottom, left, cx
+    for _, btn in ipairs(ActiveButtons(menu)) do
+        if US.Usable(btn) and btn:IsShown() then
+            local t, bo, l = Num(btn:GetTop(), nil), Num(btn:GetBottom(), nil), Num(btn:GetLeft(), nil)
+            if t and bo and l then
+                top = math.max(top or t, t)
+                bottom = math.min(bottom or bo, bo)
+                if not left or l < left then
+                    left = l
+                    cx = l + (Num(btn:GetWidth(), 0) / 2)
+                end
+            end
+        end
+    end
+    local title = db.showTitle ~= false
+    local titleH = title and TITLE_H or 0
+    local tIns, bIns
+    if mTop and mBottom and mLeft and top and bottom and left then
+        local pad = math.max(8, left - mLeft)
+        local x = cx - (mLeft + Num(menu:GetWidth(), 0) / 2)
+        local b = gravityButton
+        if b and b:IsShown() and ButtonWanted(db) then
+            local bh = Num(b:GetHeight(), btnH or 30)
+            local bTop
+            if db.buttonPosition == "top" then
+                bTop = top + GROUP_GAP + bh
+                top = bTop
+            else
+                bTop = bottom - GROUP_GAP
+                bottom = bTop - bh
+            end
+            b:ClearAllPoints()
+            b:SetPoint("TOP", menu, "TOP", x, bTop - mTop)
+        end
+        tIns = (mTop - top) - pad - titleH
+        bIns = (bottom - mBottom) - pad
+    else
+        -- not laid out yet: around the menu, button below
+        tIns, bIns = -titleH, 0
+        local b = gravityButton
+        if b and b:IsShown() then
+            b:ClearAllPoints()
+            if db.buttonPosition == "top" then
+                b:SetPoint("BOTTOM", menu, "TOP", 0, titleH + GROUP_GAP)
+            else
+                b:SetPoint("TOP", menu, "BOTTOM", 0, -GROUP_GAP)
+            end
+        end
+    end
+    skin:Box(menu, { kind = "window", inset = { 0, tIns, 0, bIns }, title = title, titleHeight = TITLE_H })
+    UpdateTitle(skin, menu, tIns)
+end
+
+local pendingLayout = false
+local function QueueRelayout(skin, menu)
+    Relayout(skin, menu)
+    if pendingLayout then return end
+    pendingLayout = true
+    -- Blizzard lays the buttons out on the next frame (MarkDirty / OnShow)
+    C_Timer.After(0, function()
+        pendingLayout = false
+        Relayout(skin, menu)
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -185,6 +262,7 @@ local function SkinButtons(skin, menu)
     end
     if w and w > 1 and h and h > 1 then btnW, btnH = w, h end
     UpdateGravityButton(skin, menu)
+    QueueRelayout(skin, menu)
 end
 
 -------------------------------------------------------------------------------
@@ -218,31 +296,30 @@ US:RegisterSkin({
         showTitle      = true,       -- own title strip above the buttons
         menuScale      = 1,          -- scale of the whole menu (out of combat)
         showButton     = true,       -- own "GravityUI" button
-        buttonPosition = "bottom",   -- top | bottom (outside of the menu box)
+        buttonPosition = "bottom",   -- bottom | top | off (inside the box, below / above the buttons)
     },
     v1 = "styling.gamemenu.enabled", v1Default = true,
-    note = "Button font size needs the theme font (Global Settings). The GravityUI button sits outside the menu "
-        .. "(above or below) so Blizzard's button layout stays untouched.",
+    note = "Button font size needs the theme font (Global Settings). The GravityUI button continues the button "
+        .. "column inside the box; Blizzard's own button layout stays untouched.",
 
     setup = function(skin)
         local menu = Menu()
         if not menu then return end
         -- InitButtons runs on every show (and on store / trial events while shown)
         skin:SecureHook(menu, "InitButtons", function(m) SkinButtons(skin, m) end)
+        -- Blizzard's layout pass (also when other addons add buttons) / size changes
+        skin:SecureHook(menu, "Layout", function(m) Relayout(skin, m) end, "gm-layout")
+        skin:HookScript(menu, "OnSizeChanged", function(m) QueueRelayout(skin, m) end, "gm-size")
+        skin:HookScript(menu, "OnShow", function(m) QueueRelayout(skin, m) end, "gm-show")
     end,
 
     apply = function(skin)
         local menu = Menu()
         if not menu then return end
-        local db = skin:DB()
         skin:FadeNineSlice(menu)
         if menu.Border then skin:Fade(menu.Border) end
         if menu.Header then skin:Fade(menu.Header) end
         skin:FadeRegions(menu)
-        local title = db.showTitle ~= false
-        skin:Box(menu, { kind = "window", inset = { 0, title and -TITLE_H or 0, 0, 0 },
-                         title = title, titleHeight = TITLE_H })
-        UpdateTitle(skin, menu)
         SkinButtons(skin, menu)
         ApplyScale(skin, menu)
     end,
@@ -266,9 +343,15 @@ US:RegisterSkin({
         S:Slider("Menu scale", 0.5, 1.5, 0.05, H.Get(ref, "menuScale"), H.Set(ref, "menuScale"),
             "Scale of the whole menu. Applied out of combat.", "%.2f")
         S = L:Section("GravityUI Button")
-        S:Toggle("Show GravityUI button", H.Get(ref, "showButton"), H.Set(ref, "showButton"),
-            "Opens the GravityUI options and closes the menu (the options open after combat when used in combat).")
-        S:Dropdown("Button position", H.Items({ { "top", "Above the menu" }, { "bottom", "Below the menu" } }),
-            H.Get(ref, "buttonPosition"), H.Set(ref, "buttonPosition"))
+        S:Dropdown("GravityUI button", H.Items({ { "bottom", "Below the buttons" }, { "top", "Above the buttons" },
+                                                  { "off", "Off" } }),
+            function() local d = ref() return d.showButton == false and "off" or (d.buttonPosition or "bottom") end,
+            function(v)
+                local d = ref()
+                d.buttonPosition = v
+                d.showButton = v ~= "off"
+                H.Refresh()
+            end,
+            "Opens the GravityUI options and closes the menu (in combat the options open after combat).")
     end,
 })
