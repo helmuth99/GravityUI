@@ -91,6 +91,8 @@ function MM:SkinCaught(f, e)
     local cfg = CDB()
     local fd = self:FD(f)
     local own = (e.source == "own" or e.source == "compartment")
+    -- Blizzard buttons keep their own look (their textures are never touched)
+    if e.source == "blizzard" then return end
     if cfg.masque and not own then
         local g = Masque()
         if g and not fd.masqued then
@@ -358,8 +360,8 @@ end
 
 local function Place(f, container, point, x, y, size)
     local fd = MM:FD(f)
-    local o = fd.orig
-    local w, h = (o and o.w) or f:GetWidth(), (o and o.h) or f:GetHeight()
+    -- current size (Blizzard buttons resize themselves with their atlas)
+    local w, h = f:GetWidth(), f:GetHeight()
     local base = math.max(w or 0, h or 0, 1)
     local scale = size / base
     fd.busy = true

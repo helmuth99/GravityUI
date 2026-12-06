@@ -32,8 +32,8 @@ MM.ELEMENTS = {
       get = function() local c = Cluster() return c and c.Tracking end },
     { key = "difficulty", label = "Instance Difficulty", icon = [[Interface\Icons\INV_Misc_Bone_Skull_02]], conditional = true,
       get = function() local c = Cluster() return (c and c.InstanceDifficulty) or _G.MiniMapInstanceDifficulty end },
-    { key = "missions", label = "Expansion Button", icon = [[Interface\Icons\INV_Misc_Map02]], conditional = true,
-      get = function() return _G.ExpansionLandingPageMinimapButton end },
+    { key = "missions", label = "Expansion Button (Omnium Folio)", icon = [[Interface\Icons\INV_Misc_Map02]], conditional = true,
+      catchable = true, get = function() return _G.ExpansionLandingPageMinimapButton end },
     { key = "compartment", label = "Addon Compartment", icon = [[Interface\Icons\INV_Crate_03]],
       get = function() return _G.AddonCompartmentFrame end },
     { key = "zoom", label = "Zoom Buttons", icon = [[Interface\Icons\INV_Misc_Monocle_01]],
@@ -108,6 +108,16 @@ function MM:PlaceElement(key)
     local cfg = self.db.elements[key]
     local fd = MM:FD(f)
     if fd.placing then return end
+    -- Blizzard button handed to the Icon Catcher drawer (base methods, never hidden)
+    if def.catchable and self.WantBlizzardCaught and self:WantBlizzardCaught(key) then
+        self:HandToCatcher(key, f)
+        return
+    end
+    if self.catcherCaught and self.catcherCaught[f] then
+        -- catch switched off: the catcher releases it, then it is placed again
+        if self.ApplyCatches then self:ApplyCatches() end
+        if self.catcherCaught[f] then return end
+    end
     -- handed back to Blizzard: leave it alone until it is switched on again
     if def.release and not cfg.show and fd.released then return end
     if cfg.show or def.release then Remember(f) end
@@ -150,7 +160,7 @@ local function HookElement(key, f)
     if fd.hooked then return end
     fd.hooked = true
     local function Recapture()
-        if fd.placing then return end
+        if fd.placing or (MM.catcherCaught and MM.catcherCaught[f]) then return end
         MM.Later("el-" .. key, function() MM:PlaceElement(key) end)
     end
     hooksecurefunc(f, "SetPoint", Recapture)
@@ -219,24 +229,31 @@ end
 
 function MM:InHousing()
     local H = _G.C_Housing
-    if H and H.IsInsideHouseOrPlot then
-        local ok, v = pcall(H.IsInsideHouseOrPlot)
-        if ok and v == true then return true end
+    if not H then return false end
+    for _, fn in ipairs({ "IsInsideHouseOrPlot", "IsInsideHouse" }) do
+        if H[fn] then
+            local ok, v = pcall(H[fn])
+            if ok and v == true then return true end
+        end
     end
     return false
 end
 
+-- Blizzard shows MinimapBackdrop.StaticOverlayTexture (atlas
+-- "ui-hud-minimap-housing-indoor-static-bg") inside houses. Left alone by
+-- default; optionally faded on the square map.
 function MM:UpdateHousing()
     local regions = HousingRegions()
     local square = self:GetShape() == "SQUARE"
+    local fade = square and self.db.hideHousingArt
     local active = false
     for _, r in ipairs(regions) do
         if r:IsShown() then active = true end
-        r:SetAlpha(square and 0 or 1)
+        r:SetAlpha(fade and 0 or 1)
     end
     -- dark fill behind the square map while the housing art is suppressed
     if self.box then
-        if active and square then
+        if active and fade then
             local r, g, b = T:Color("bg")
             GUI:SetBackdropColor(self.box, r, g, b, 1)
         else
@@ -356,7 +373,8 @@ function MM:UpdatePlaceholders()
         local mScale = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
         for _, def in ipairs(self.ELEMENTS) do
             local cfg = self.db.elements[def.key]
-            if cfg.show then
+            local f0 = def.get()
+            if cfg.show and not (f0 and self.catcherCaught and self.catcherCaught[f0]) then
                 local ph = Placeholder(def.key, def.label, def.icon, function() return MM.db.elements[def.key] end)
                 local f = def.get()
                 local w, h = 24, 24

@@ -168,6 +168,7 @@ local function FromV1(v1, prof, ctx)
         return
     end
     local mm = H.Section(prof, MOD)
+    mm._blizzButtonsVisible = true
     mm.size = U.Clamp(Round(H.Num(m.size, 260)), 80, 600)
     local scale = H.Clamp(H.Num(m.scale, 1), 0.3, 3) or 1
     mm.scale = scale
@@ -199,8 +200,13 @@ local function FromV1(v1, prof, ctx)
     El("crafting", m.showCraftingOrder, "craftingConfig")
     El("tracking", m.showTracking, "trackingConfig")
     El("difficulty", m.showDifficulty, "difficultyConfig")
-    El("missions", m.showMissions, "missionsConfig")
-    El("compartment", m.showAddonCompartment, "addonCompartmentConfig")
+    -- the expansion button is Midnight's "Omnium Folio" (a whole game feature):
+    -- v1's old default (hidden) predates it, so it is always shown; v1's
+    -- position / scale are kept
+    El("missions", true, "missionsConfig")
+    if not m.showMissions then ctx:Mapped(MOD, "showMissions = false", "elements.missions.show = true (Omnium Folio stays usable)") end
+    -- v1 hid the compartment by default (never stored) - v2 shows it so compartment-only addons stay usable
+    El("compartment", raw.showAddonCompartment ~= false, "addonCompartmentConfig")
     El("zoom", m.showZoomButtons, "zoomConfig")
     local eye = m.dungeonEye or {}
     mm.elements.queue = Element(eye.enabled ~= false,
@@ -330,6 +336,7 @@ local function FromEUI(eui, prof, ctx)
     end
     local d = Source(raw)
     local mm = H.Section(prof, MOD)
+    mm._blizzButtonsVisible = true
 
     -- map
     local shape = tostring(d.shape or "square")
@@ -382,7 +389,7 @@ local function FromEUI(eui, prof, ctx)
     if CORNERS[d.mailPosition] then
         els.mail.point, els.mail.x, els.mail.y = d.mailPosition, Half(H.Num(d.mailOffsetX, 0)), Half(H.Num(d.mailOffsetY, 0))
     end
-    els.compartment = { show = not d.hideAddonCompartment, point = CORNERS[d.addonCompartmentCorner] and d.addonCompartmentCorner or "TOPRIGHT",
+    els.compartment = { show = raw.hideAddonCompartment ~= true, point = CORNERS[d.addonCompartmentCorner] and d.addonCompartmentCorner or "TOPRIGHT",
                         x = Half(H.Num(d.addonCompartmentX, 0)), y = Half(H.Num(d.addonCompartmentY, 0)),
                         scale = H.Clamp(H.Num(d.addonCompartmentScale, 0.9), 0.5, 2) }
     local folio = d.omniumFolioMode

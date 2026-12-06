@@ -67,6 +67,7 @@ local DEFAULTS = {
     -- visibility
     visibility      = "always",          -- always | mouseover | nocombat
     hideInHousing   = false,
+    hideHousingArt  = false,             -- fade Blizzard's round housing art on the square map
     fadeAlpha       = 0,
     fadeIn          = 0.15,
     fadeOut         = 0.3,
@@ -81,8 +82,8 @@ local DEFAULTS = {
         crafting    = Element(true,  "LEFT", 0, 90),
         tracking    = Element(true,  "TOPLEFT", 0, 0),
         difficulty  = Element(true,  "TOPRIGHT", 0, -0.5),
-        missions    = Element(false, "TOPRIGHT", -114, -235),
-        compartment = Element(false, "TOPRIGHT", -1, -113),
+        missions    = Element(true,  "BOTTOMRIGHT", 4, -4, 0.8, { catch = false }),   -- expansion button (Midnight: Omnium Folio)
+        compartment = Element(true,  "TOPRIGHT", -1, -113),
         zoom        = Element(false, "TOPRIGHT", -30.5, -233),
         queue       = Element(true,  "BOTTOMLEFT", 1, 0, 0.8),
     },
@@ -319,6 +320,14 @@ function MM:Validate()
     d.scale = U.Clamp(tonumber(d.scale) or 1, 0.3, 3)
     if type(d.catcher.ignore) ~= "table" then d.catcher.ignore = {} end
     if type(d.catcher.pinned) ~= "table" then d.catcher.pinned = {} end
+    -- the expansion button (Midnight: "Omnium Folio") and the Addon
+    -- Compartment were parked by early defaults; both hold features other
+    -- frames don't offer, so they are switched on once
+    if not d._blizzButtonsVisible then
+        d._blizzButtonsVisible = true
+        d.elements.missions.show = true
+        d.elements.compartment.show = true
+    end
     if type(d.catcher.include) ~= "string" then d.catcher.include = "" end
 end
 

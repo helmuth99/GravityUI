@@ -90,10 +90,13 @@ local function IsBlizzardElement(f)
     local c = _G.MinimapCluster
     if c then
         for _, k in ipairs({ "MinimapContainer", "BorderTop", "ZoneTextButton", "Tracking", "IndicatorFrame",
-                             "InstanceDifficulty", "Selection" }) do
+                             "InstanceDifficulty", "Selection", "PlayerCoords", "GamepadButtons", "GamepadHudBackground" }) do
             if c[k] == f then return true end
         end
     end
+    -- 12.x: event link button on the backdrop (Blizzard positions it itself)
+    local bd = _G.MinimapBackdrop
+    if bd and bd.ExternalEventURLButton == f then return true end
     if f == Minimap.ZoomHitArea then return true end
     return false
 end
@@ -282,6 +285,7 @@ end
 function MM:WantCaught(f, e)
     local cfg = CDB()
     if not cfg.enabled then return false end
+    if e.source == "blizzard" then return self:WantBlizzardCaught(e.element) end
     if cfg.ignore[e.id] then return false end
     if e.source == "own" then return cfg.ownButton and true or false end
     if e.source == "compartment" then return cfg.compartment and true or false end
@@ -294,6 +298,26 @@ function MM:WantCaught(f, e)
         if not still and e.source == "include" then return false end
     end
     return true
+end
+
+-------------------------------------------------------------------------------
+-- Blizzard buttons that may live in the drawer (only the expansion button /
+-- Omnium Folio): moved with base methods like every element, never hidden;
+-- Blizzard keeps showing / hiding it. Off -> it goes back onto the map.
+-------------------------------------------------------------------------------
+function MM:WantBlizzardCaught(key)
+    local el = self.db.elements[key]
+    return (self.isSetup and CDB().enabled and el and el.show and el.catch) and true or false
+end
+
+function MM:HandToCatcher(key, f)
+    local e = self:Consider(f, "blizzard")
+    if not e then return end
+    e.element, e.id = key, f:GetName() or key
+    local def = self.ELEMENT_LOOKUP and self.ELEMENT_LOOKUP[key]
+    e.label = def and def.label or key
+    self:Catch(f, e)
+    self:QueueLayout()
 end
 
 -------------------------------------------------------------------------------
@@ -369,6 +393,7 @@ function MM:Catch(f, e)
         return
     end
     local fd = self:FD(f)
+    local blizzard = (e.source == "blizzard")
     if e.source ~= "own" and e.source ~= "compartment" and not fd.orig then
         local w, h = f:GetSize()
         fd.orig = {
@@ -387,7 +412,7 @@ function MM:Catch(f, e)
     fd.busy = true
     local B = self:Base()
     B.SetAlpha(f, 1)
-    if f.RegisterForDrag then f:RegisterForDrag() end
+    if f.RegisterForDrag and not blizzard then f:RegisterForDrag() end
     fd.busy = false
     if self.SkinCaught then self:SkinCaught(f, e) end
     -- straight into the (closed) drawer; the layout assigns the slot
@@ -424,10 +449,15 @@ function MM:Release(f, e)
         if o.level then B.SetFrameLevel(f, o.level) end
         if f.SetFixedFrameStrata then f:SetFixedFrameStrata(o.fixedStrata and true or false) end
         if f.SetFixedFrameLevel then f:SetFixedFrameLevel(o.fixedLevel and true or false) end
-        if f.RegisterForDrag then f:RegisterForDrag("LeftButton") end
+        if f.RegisterForDrag and e and e.source ~= "blizzard" then f:RegisterForDrag("LeftButton") end
         fd.orig = nil
     end
     fd.busy = false
+    -- Blizzard element: back onto the map at its own spot
+    if e and e.source == "blizzard" and e.element then
+        local key = e.element
+        MM.Later("el-" .. key, function() MM:PlaceElement(key) end)
+    end
     -- LibDBIcon puts its button back on the map edge (position, show / hide, drag)
     local lib = e and e.ldb and LDB()
     if lib and lib.Refresh then pcall(lib.Refresh, lib, e.ldb) end
@@ -456,7 +486,7 @@ end
 -- Options support
 -------------------------------------------------------------------------------
 local SOURCE_TEXT = { ldb = "LibDBIcon", child = "Minimap button", include = "Include list",
-                      compartment = "Addon Compartment", own = "GravityUI" }
+                      compartment = "Addon Compartment", own = "GravityUI", blizzard = "Blizzard" }
 MM.CATCHER_SOURCE_TEXT = SOURCE_TEXT
 
 -- sorted list of every detected button (caught or not)
@@ -464,7 +494,7 @@ function MM:CatcherEntries()
     local list = {}
     for f, e in pairs(known) do
         list[#list + 1] = {
-            frame = f, id = e.id, label = e.label, source = e.source,
+            frame = f, id = e.id, label = e.label, source = e.source, element = e.element,
             caught = caught[f] and true or false, ignored = CDB().ignore[e.id] and true or false,
             hidden = not f:IsShown(),
         }

@@ -130,6 +130,9 @@ function B.Visibility(L)
     S:Dropdown("Show minimap", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", R))
     S:Toggle("Hide inside houses", Get(ref, "hideInHousing"), Set(ref, "hideInHousing", R),
         "Hides the minimap while you are inside a house or on your plot.")
+    S:Toggle("Hide housing art (square map)", Get(ref, "hideHousingArt"), Set(ref, "hideHousingArt", function()
+        if MM.isSetup then MM:UpdateHousing() end
+    end), "Inside houses Blizzard replaces the map with a round illustration. On: a plain dark square instead.")
     local rows = {
         S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "fadeAlpha"), Set(ref, "fadeAlpha", R),
             "0 hides the map completely (map icons cannot be faded partially)."),
@@ -162,6 +165,8 @@ local function ElementSection(L, def)
     local tip
     if def.key == "queue" then
         tip = "Off: Blizzard places the queue eye again (it is never hidden while you are queued)."
+    elseif def.key == "missions" then
+        tip = "Midnight: the Omnium Folio (expansion features and powers). Blizzard shows it once the feature is unlocked."
     elseif def.conditional then
         tip = "Only visible while Blizzard shows it (e.g. new mail, a pending order, inside an instance)."
     end
@@ -170,6 +175,11 @@ local function ElementSection(L, def)
     S:Slider("Offset X", -300, 300, 0.5, Get(ref, "x"), Set(ref, "x", R))
     S:Slider("Offset Y", -300, 300, 0.5, Get(ref, "y"), Set(ref, "y", R))
     S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R))
+    if def.catchable then
+        S:Toggle("Put into the Icon Catcher drawer", Get(ref, "catch"), Set(ref, "catch", function()
+            if MM.isSetup then MM:PlaceElement(def.key); MM:ApplyCatches() end
+        end), "Shows this Blizzard button inside the Icon Catcher drawer instead of on the map (needs the Icon Catcher). It is never hidden - Blizzard still decides when it is available.")
+    end
 end
 
 function B.Elements(L)
@@ -332,8 +342,20 @@ local function ButtonList(parent, width)
         r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
         r.info = W:Text(r, 10, "textDim")
         r.info:SetPoint("LEFT", r.name, "RIGHT", 8, 0)
-        r.catch = W:Toggle(r, nil, function() return r.entry and not r.entry.ignored end, function(v)
-            if r.entry then MM:SetCatcherIgnored(r.entry.id, not v) end
+        r.catch = W:Toggle(r, nil, function()
+            local e = r.entry
+            if not e then return false end
+            if e.source == "blizzard" then return MM.db.elements[e.element].catch and true or false end
+            return not e.ignored
+        end, function(v)
+            local e = r.entry
+            if e and e.source == "blizzard" then
+                MM.db.elements[e.element].catch = v and true or false
+                MM:PlaceElement(e.element)
+                MM:ApplyCatches()
+            elseif e then
+                MM:SetCatcherIgnored(e.id, not v)
+            end
             GUI:NotifySettingsChanged()
         end)
         r.catch:SetPoint("RIGHT", -56, 0)
