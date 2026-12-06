@@ -3,7 +3,8 @@
 --
 -- v1 had no unit frames: everything comes from the external suite
 -- ("legacy_eui"), except v1's free-floating "Stance Text", which becomes an
--- element of the Player frame (see StanceFromV1). The suite's saved data only
+-- element of the Player frame (see StanceFromV1), and v1's "Focus Castbar
+-- Sound" (see FocusSoundFromV1). The suite's saved data only
 -- holds values that differ from its
 -- defaults, so the defaults that matter for the conversion are listed below
 -- (numbers only).
@@ -386,12 +387,56 @@ local function StanceFromV1(v1, out, ctx)
     end
 end
 
+-------------------------------------------------------------------------------
+-- v1 "Focus Castbar Sound" (Features > Stuff, uiimprovements.focusCastSound
+-- { enabled, soundFile, soundChannel }) -> unitframes.focusSound. v1 played
+-- on every focus cast / channel start (no interruptible filter) and was off
+-- by default, so a profile without the table keeps it off as well (the v2
+-- default would switch it on). v1 registered its own sounds without a prefix
+-- ("Focus"), v2 registers the same files as "Gravity: Focus"; other
+-- LibSharedMedia names are kept.
+-------------------------------------------------------------------------------
+local V1_FOCUS_SOUND = { enabled = false, soundFile = "Focus", soundChannel = "Master" }
+local SOUND_CHANNELS = { Master = true, SFX = true, Dialog = true, Music = true, Ambience = true }
+local OWN_SOUND_PREFIX = "Gravity: "
+
+local function FocusSoundName(name)
+    name = H.Media(name)
+    if not name or name == "None" then return OWN_SOUND_PREFIX .. "Focus" end
+    if name:find("^" .. OWN_SOUND_PREFIX) then return name end
+    local own = OWN_SOUND_PREFIX .. name
+    local LSM = GUI.LSM
+    if not LSM or LSM:Fetch("sound", own, true) then return own end
+    return name
+end
+
+local function FocusSoundFromV1(v1, out, ctx)
+    local ui = type(v1.uiimprovements) == "table" and v1.uiimprovements or {}
+    local raw = type(ui.focusCastSound) == "table" and ui.focusCastSound or nil
+    local s = H.V1(raw, V1_FOCUS_SOUND)
+    local uf = H.Section(out, "unitframes")
+    uf.focusSound = {
+        enabled = s.enabled == true,
+        sound = FocusSoundName(s.soundFile),
+        channel = SOUND_CHANNELS[s.soundChannel] and s.soundChannel or "Master",
+        onlyInterruptible = false,
+    }
+    ctx:Mapped("unitframes", "uiimprovements.focusCastSound (enabled, soundFile, soundChannel)"
+        .. (raw and "" or " (v1 defaults)"),
+        "unitframes.focusSound (sound -> " .. uf.focusSound.sound .. ", every cast like v1)")
+end
+
+local function FromV1(v1, out, ctx)
+    StanceFromV1(v1, out, ctx)
+    FocusSoundFromV1(v1, out, ctx)
+end
+
 GUI:RegisterMigrator("unitframes", {
     label = "Unit Frames",
     order = 10,
     available = function() return GUI.defaults.profile.unitframes ~= nil end,
     replacesAddons = { "EllesmereUIUnitFrames" },
-    fromV1 = StanceFromV1,
+    fromV1 = FromV1,
     fromEUI = function(eui, out, ctx)
         local src = eui:Module("EllesmereUIUnitFrames")
         if type(src) ~= "table" then return end
