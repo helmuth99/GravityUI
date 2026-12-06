@@ -661,3 +661,11 @@ US:RegisterSkin({
     end,
     note = "Size and position stay with Blizzard (the window can be dragged and resized in height).",
 })
+
+-- Edit Mode "Elements" list: loot rolls "Own position" can be switched there
+if US.OptionalElement then
+    US:OptionalElement("lootroll", { key = "LootRolls", label = "Loot Rolls",
+        desc = "Group loot roll frames at an own position (Loot Rolls > Own position).",
+        get = function(db) return db.ownPosition end,
+        set = function(db, on) db.ownPosition = on end })
+end

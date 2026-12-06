@@ -558,3 +558,21 @@ else
 end
 
 CDM.broken = nil
+
+-- Edit Mode "Elements" list: "Own position" per bar can be switched there
+if GUI.RegisterOptionalMover then
+    for _, k in ipairs(RES.BAR_KEYS) do
+        local ref = BarRef(k)
+        GUI:RegisterOptionalMover({
+            key = RES:MoverKey(k), label = "Resources: " .. RES.BAR_LABEL[k], page = "cooldownmanager", tab = "resources",
+            desc = "The bar leaves the bar stack and gets its own position, width and orientation (Resources > Own position).",
+            isEnabled = function() return ref().ownPosition and true or false end,
+            setEnabled = function(on) ref().ownPosition = on and true or false; RR() end,
+            isAvailable = function()
+                if not CDM:IsEnabled() then return false, "Module Cooldown Manager is off" end
+                if not ref().enabled then return false, "Bar is off" end
+                return true
+            end,
+        })
+    end
+end

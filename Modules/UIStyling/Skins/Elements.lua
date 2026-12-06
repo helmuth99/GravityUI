@@ -228,3 +228,13 @@ SKIN = US:RegisterSkin({
             .. table.concat(EDIT_MODE, ", ") .. ".")
     end,
 })
+
+-- Edit Mode "Elements" list: "move with GravityUI" per element can be switched there
+if US.OptionalElement then
+    for _, el in ipairs(ELEMENTS) do
+        US:OptionalElement("blizzelements", { key = el.mover, label = el.label,
+            desc = el.desc .. " (Blizzard Elements > move with GravityUI)",
+            get = function(db) return db[el.id .. "Move"] end,
+            set = function(db, on) db[el.id .. "Move"] = on end })
+    end
+end

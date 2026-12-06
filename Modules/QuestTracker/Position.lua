@@ -304,3 +304,18 @@ end
 GUI:On("MOVER_MOVED", QT, function(_, _, key)
     if key == QT.MOVER then QueueReposition() end
 end)
+
+-- Edit Mode "Elements" list: "Move with GravityUI Edit Mode" can be switched there
+if GUI.RegisterOptionalMover then
+    GUI:RegisterOptionalMover({
+        key = QT.MOVER, label = "Quest Tracker", page = "questtracker",
+        desc = "The objective tracker follows the Quest Tracker element instead of Blizzard's Edit Mode (Quest Tracker > Move with GravityUI Edit Mode).",
+        isEnabled = function() return DB().move and true or false end,
+        setEnabled = function(on) QT:SetMoveEnabled(on) end,
+        isAvailable = function()
+            if not QT:IsEnabled() then return false, "Module Quest Tracker is off" end
+            if QT:IsManaged() then return false, "In Blizzard's right column (see options)" end
+            return true
+        end,
+    })
+end

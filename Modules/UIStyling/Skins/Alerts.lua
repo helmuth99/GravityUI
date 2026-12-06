@@ -421,3 +421,13 @@ US:RegisterSkin({
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
     end,
 })
+
+-- Edit Mode "Elements" list: both elements follow "Custom position"
+if US.OptionalElement then
+    local function GetCustom(db) return db.customPosition end
+    local function SetCustom(db, on) db.customPosition = on end
+    US:OptionalElement("alerts", { key = ALERT_MOVER, label = "Alerts", get = GetCustom, set = SetCustom,
+        desc = "Achievement / loot alerts at an own position (Alerts & Toasts > Custom position; switches the Toasts too)." })
+    US:OptionalElement("alerts", { key = TOAST_MOVER, label = "Toasts", get = GetCustom, set = SetCustom,
+        desc = "Level up / zone / scenario toasts at an own position (Alerts & Toasts > Custom position; switches the Alerts too)." })
+end

@@ -586,3 +586,20 @@ end)
 GUI:On("PROFILE_SECTION_RESET", A, function(_, _, key)
     if key == "auras" and A:IsEnabled() then A:Refresh() end
 end)
+
+-- Edit Mode "Elements" list: "Move with GravityUI" per kind can be switched there
+if GUI.RegisterOptionalMover then
+    for _, kind in ipairs(A.ORDER) do
+        local info = KINDS[kind]
+        GUI:RegisterOptionalMover({
+            key = info.mover, label = info.label, page = "auras",
+            desc = "Blizzard's " .. info.label:lower() .. " follow this element instead of Blizzard's Edit Mode.",
+            isEnabled = function() return DB().move[kind] and true or false end,
+            setEnabled = function(on) A:SetMoveEnabled(kind, on) end,
+            isAvailable = function()
+                if not A:IsEnabled() then return false, "Module Buffs & Debuffs is off" end
+                return true
+            end,
+        })
+    end
+end

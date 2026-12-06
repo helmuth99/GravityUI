@@ -395,3 +395,24 @@ US:RegisterSkin({
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
     end,
 })
+
+-- Edit Mode "Elements" list: own bar position + widget areas can be switched there
+if US.OptionalElement then
+    US:OptionalElement("powerbar", { key = BAR_MOVER, label = "Encounter Power Bar",
+        desc = "Own encounter power bar at an own position (replaces Blizzard's bar; off: Blizzard's Encounter Bar position).",
+        get = function(db) return db.replaceBar and db.barPosition == "own" end,
+        set = function(db, on)
+            if on then
+                db.replaceBar = true
+                db.barPosition = "own"
+            else
+                db.barPosition = "blizzard"
+            end
+        end })
+    for _, w in ipairs(WIDGETS) do
+        US:OptionalElement("powerbar", { key = w.mover, label = w.label,
+            desc = "Blizzard's UI widget area at an own position (Encounter Power Bar > move).",
+            get = function(db) return db[w.id .. "Move"] end,
+            set = function(db, on) db[w.id .. "Move"] = on end })
+    end
+end

@@ -320,16 +320,37 @@ local EDIT_PRESETS = {
     { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "Bags", "AFK Screen", "UI Styling", "Other" } },
 }
 
+-- global.editFilter (account-wide):
+--   hidden   = { [group] = true }     categories switched off
+--   elements = { [moverKey] = true }  single elements hidden ("Hide in Edit Mode")
+--   preset   = key of the last preset / "custom"
 local function FilterDB()
     local g = GUI.db and GUI.db.global
-    if not g then return { hidden = {} } end
+    if not g then return { hidden = {}, elements = {} } end
     g.editFilter = g.editFilter or { hidden = {} }
     g.editFilter.hidden = g.editFilter.hidden or {}
+    g.editFilter.elements = g.editFilter.elements or {}
     return g.editFilter
 end
 
+local function IsElementHidden(m)
+    return m and FilterDB().elements[m.key] and true or false
+end
+
+-- shown in Edit Mode only if its category is on AND the element is not hidden
 local function IsFiltered(m)
-    return m and m.group and FilterDB().hidden[m.group] and true or false
+    if not m then return false end
+    local db = FilterDB()
+    return ((m.group and db.hidden[m.group]) or db.elements[m.key]) and true or false
+end
+
+-- registered, active elements hidden one by one
+local function HiddenElementCount()
+    local n = 0
+    for _, m in ipairs(moverOrder) do
+        if not m.disabled and IsElementHidden(m) then n = n + 1 end
+    end
+    return n
 end
 
 local function AnyFiltered()
@@ -539,11 +560,14 @@ end)
 -- overlays of filtered elements are hidden, their content faded out (see
 -- above); modules with own preview logic react to EDITMODE_FILTER_CHANGED.
 -- Everything returns on Done.
+local hiddenHintRefresh  -- set by the Edit Mode bar ("N hidden")
+
 local function ApplyFilter()
     for _, m in ipairs(moverOrder) do
         if m.overlay then m.overlay:SetShown(unlocked and not m.disabled and not IsFiltered(m)) end
     end
     if selected and IsFiltered(selected) then Select(nil) end
+    if hiddenHintRefresh then hiddenHintRefresh() end
     GUI:Fire("EDITMODE_FILTER_CHANGED")
     RefreshContent()
     -- previews built in reaction to the filter change: one re-check
@@ -573,6 +597,119 @@ end
 
 function GUI:IsMoverFiltered(key)
     return unlocked and IsFiltered(movers[key]) or false
+end
+
+-- Hide / show ONE element in Edit Mode (overlay + preview / content, like the
+-- category filter). Saved account-wide, nothing changes outside Edit Mode.
+function GUI:SetMoverHidden(key, hidden)
+    if type(key) ~= "string" then return end
+    local db = FilterDB()
+    hidden = hidden and true or nil
+    if db.elements[key] == hidden then return end
+    db.elements[key] = hidden
+    ApplyFilter()
+end
+
+function GUI:IsMoverHidden(key)
+    return FilterDB().elements[key] and true or false
+end
+
+function GUI:GetHiddenMoverCount()
+    return HiddenElementCount()
+end
+
+-------------------------------------------------------------------------------
+-- Optional elements: movers that only exist while a module setting is on
+-- ("Custom position", "Move with GravityUI", "Own position", ...). Modules
+-- register them, so the Edit Mode lists them and switches them on / off
+-- directly (no searching through option pages):
+--   GUI:RegisterOptionalMover({
+--       key = "Alerts",                 -- mover key
+--       label = "Alerts", desc = "...", -- list text / tooltip
+--       category = "UI Styling",        -- optional, default: module folder
+--       isEnabled = function() return db.customPosition end,
+--       setEnabled = function(on) ... end,   -- the module's own setter (applies live)
+--       isAvailable = function() return ok, "Module X is off" end,  -- optional
+--       page = "uistyling", tab = nil,  -- options page behind the "Options" button
+--   })
+-- Callbacks run protected; a failing getter counts as "not available".
+-------------------------------------------------------------------------------
+local optional, optionalOrder = {}, {}
+
+local function OptCall(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b = pcall(fn, ...)
+    if not ok then return nil end
+    return a, b
+end
+
+-- available, enabled, reason
+local function OptionalState(o)
+    local avail, reason = true, nil
+    if o.isAvailable then
+        local a, r = OptCall(o.isAvailable)
+        avail = a and true or false
+        if type(r) == "string" then reason = r end
+    end
+    local on = OptCall(o.isEnabled) and true or false
+    return avail, on, reason
+end
+
+function GUI:RegisterOptionalMover(def)
+    if type(def) ~= "table" or type(def.key) ~= "string" then return end
+    local o = optional[def.key]
+    if not o then
+        o = {}
+        optional[def.key] = o
+        optionalOrder[#optionalOrder + 1] = o
+    end
+    for k, v in pairs(def) do o[k] = v end
+    o.label = o.label or def.key
+    o.category = o.category or DetectGroup(o.label)
+    if hiddenHintRefresh then hiddenHintRefresh() end
+end
+
+function GUI:GetOptionalMover(key)
+    return optional[key]
+end
+
+-- switch an optional element on (it appears right away and gets selected) or
+-- off (the module puts the frame back to its default position)
+function GUI:SetOptionalMoverEnabled(key, on)
+    local o = optional[key]
+    if not o or InCombatLockdown() then return end
+    on = on and true or false
+    if on and not (OptionalState(o)) then return end
+    OptCall(o.setEnabled, on)
+    GUI:NotifySettingsChanged()
+    if on then
+        -- make sure it is not filtered away
+        local db = FilterDB()
+        db.elements[key] = nil
+        local m = movers[key]
+        local g = (m and m.group) or o.category
+        if g and db.hidden[g] then
+            db.hidden[g] = nil
+            db.preset = "custom"
+        end
+        ApplyFilter()
+        -- the module may create / enable the mover a moment later
+        local tries = 0
+        local function Pick()
+            local mm = movers[key]
+            if unlocked and mm and not mm.disabled and not IsFiltered(mm) then
+                Select(mm)
+                if hiddenHintRefresh then hiddenHintRefresh() end
+                return
+            end
+            tries = tries + 1
+            if tries < 6 and unlocked then C_Timer.After(0.15, Pick) end
+        end
+        Pick()
+    else
+        if selected and selected.key == key then Select(nil) end
+        ApplyFilter()
+    end
 end
 
 function GUI:CreateMover(key, label, width, height, default)
@@ -623,6 +760,7 @@ function GUI:SetMoverEnabled(key, enabled)
     m.disabled = not enabled
     if m.overlay then m.overlay:SetShown(unlocked and enabled and not IsFiltered(m)) end
     if not enabled and selected == m then Select(nil) end
+    if unlocked and hiddenHintRefresh and IsElementHidden(m) then hiddenHintRefresh() end
 end
 
 -- Rename an element (e.g. a user-named bar); updates the overlay and the panel
@@ -873,9 +1011,24 @@ local function BuildPanel(bar)
         p:Refresh()
     end)
     collapse:SetPoint("TOPRIGHT", -10, -11)
+    -- hide this one element while editing (category filter, per element)
+    local hideBtn = W:Button(p, "Hide", 64, 22, function()
+        if selected then GUI:SetMoverHidden(selected.key, true) end
+    end)
+    hideBtn:SetPoint("RIGHT", collapse, "LEFT", -6, 0)
+    W:SetTooltip(hideBtn, "Hide in Edit Mode",
+        "Hides this element (frame and preview) while editing. The element itself stays unchanged in the game. Show it again under \"Show\" > Elements.")
+    -- optional elements ("Custom position" etc.): switch moving off again
+    local offBtn = W:Button(p, "Disable moving", 110, 22, function()
+        if selected then GUI:SetOptionalMoverEnabled(selected.key, false) end
+    end, "danger")
+    offBtn:SetPoint("RIGHT", hideBtn, "LEFT", -6, 0)
+    W:SetTooltip(offBtn, "Disable moving",
+        "Turns the element's own position off: the frame goes back to its default (Blizzard) position. Enable it again under \"Show\" > Elements.")
+    offBtn:Hide()
     local info = W:Text(p, 11, "textDim")
     info:SetPoint("LEFT", picker, "RIGHT", 12, 0)
-    info:SetPoint("RIGHT", collapse, "LEFT", -10, 0)
+    info:SetPoint("RIGHT", offBtn, "LEFT", -10, 0)
     info:SetJustifyH("RIGHT")
 
     local empty = W:Text(p, 12, "textDim")
@@ -990,6 +1143,8 @@ local function BuildPanel(bar)
             tabBar:Hide()
             info:Hide()
             collapse:Hide()
+            hideBtn:Hide()
+            offBtn:Hide()
             empty:Show()
             self:SetHeight(PANEL_EMPTY_H)
             return
@@ -997,6 +1152,8 @@ local function BuildPanel(bar)
         empty:Hide()
         info:Show()
         collapse:Show()
+        hideBtn:Show()
+        offBtn:SetShown(optional[m.key] ~= nil)
         local collapsed = GUI.db.global.editPanelCollapsed
         collapse.text:SetText(collapsed and "Settings +" or "Settings -")
         if collapsed then
@@ -1193,6 +1350,265 @@ local function BuildBar()
         table.sort(out)
         return out, seen
     end
+
+    local TAB_H = 32
+    local ELEM_W, LIST_H, ROW_H, HEAD_H = 460, 340, 22, 22
+
+    -- "Elements" tab: every registered, active element with its own switch
+    -- (category AND element must be on for it to show in Edit Mode)
+    local function BuildElementsTab(fp)
+        local e = CreateFrame("Frame", nil, fp)
+        e:SetPoint("TOPLEFT", 0, -TAB_H)
+        e:SetSize(ELEM_W, 66 + LIST_H)
+        e.hiddenOnly = false
+        e.items = {}
+
+        local search = W:EditBox(e, nil, 170, nil, nil)
+        search:SetPoint("TOPLEFT", 12, -6)
+        local ph = W:Text(search.editBox, 11, "textDim")
+        ph:SetPoint("LEFT", 8, 0)
+        ph:SetText("Search…")
+        search.editBox:HookScript("OnTextChanged", function(self)
+            ph:SetShown((self:GetText() or "") == "")
+            e:RefreshList()
+        end)
+        e.search = search
+
+        local hiddenOnly = W:Toggle(e, "Hidden only", function() return e.hiddenOnly end,
+            function(v) e.hiddenOnly = v and true or false; e:RefreshList() end,
+            "List only the elements hidden one by one, to show them again quickly.")
+        hiddenOnly:SetPoint("LEFT", search, "RIGHT", 14, 0)
+        e.hiddenToggle = hiddenOnly
+
+        -- applies to the active elements of the current list (search / "Hidden only")
+        local function SetAll(hide)
+            local db = FilterDB()
+            for _, it in ipairs(e.items) do
+                if it.kind == "active" then db.elements[it.key] = hide and true or nil end
+            end
+            ApplyFilter()
+            e:RefreshList()
+        end
+        local showAll = W:Button(e, "Show all", 90, 22, function() SetAll(false) end)
+        showAll:SetPoint("TOPLEFT", 12, -38)
+        W:SetTooltip(showAll, "Show all", "Shows every element in the list below (search and \"Hidden only\" apply).")
+        local hideAll = W:Button(e, "Hide all", 90, 22, function() SetAll(true) end)
+        hideAll:SetPoint("LEFT", showAll, "RIGHT", 6, 0)
+        W:SetTooltip(hideAll, "Hide all", "Hides every element in the list below (search and \"Hidden only\" apply).")
+        local count = W:Text(e, 11, "textDim")
+        count:SetPoint("LEFT", hideAll, "RIGHT", 10, 0)
+        count:SetPoint("RIGHT", e, "RIGHT", -12, 0)
+        count:SetJustifyH("RIGHT")
+
+        local sf, child = W:ScrollArea(e)
+        sf:SetPoint("TOPLEFT", 6, -66)
+        sf:SetSize(ELEM_W - 12, LIST_H)
+        child:SetWidth(ELEM_W - 12)
+        local emptyText = W:Text(child, 12, "textDim")
+        emptyText:SetPoint("TOPLEFT", 10, -8)
+
+        -- pooled rows / headers: the list is rebuilt on every keystroke
+        local heads, rows = {}, {}
+        local function Head(i)
+            local h = heads[i]
+            if not h then
+                h = W:Text(child, 11, "textDim")
+                heads[i] = h
+            end
+            return h
+        end
+        -- one compact row: [visibility switch] label ........ note [button]
+        local function Row(i)
+            local r = rows[i]
+            if not r then
+                r = CreateFrame("Frame", nil, child)
+                r:SetSize(ELEM_W - 40, ROW_H)
+                r.toggle = W:Toggle(r, nil,
+                    function() return not (r and r.key and FilterDB().elements[r.key]) end,
+                    function(v) if r and r.key then GUI:SetMoverHidden(r.key, not v) end end)
+                r.toggle:SetPoint("LEFT", 0, 0)
+                r.btn = W:Button(r, "Enable", 70, 18, function() if r.onClick then r.onClick() end end)
+                r.btn:SetPoint("RIGHT", -2, 0)
+                r.btn:HookScript("OnEnter", function(self)
+                    if not r.tipTitle then return end
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:AddLine(r.tipTitle, 1, 1, 1)
+                    if r.tipText then GameTooltip:AddLine(r.tipText, 0.75, 0.77, 0.8, true) end
+                    GameTooltip:Show()
+                end)
+                r.btn:HookScript("OnLeave", GameTooltip_Hide)
+                r.note = W:Text(r, 10, "textDim")
+                r.note:SetPoint("RIGHT", r.btn, "LEFT", -6, 0)
+                r.note:SetJustifyH("RIGHT")
+                r.text = W:Text(r, 12)
+                r.text:SetPoint("LEFT", 42, 0)
+                r.text:SetPoint("RIGHT", r.note, "LEFT", -6, 0)
+                rows[i] = r
+            end
+            return r
+        end
+
+        local function OpenPage(o)
+            if o.page and GUI.Options and GUI.Options.Open then GUI.Options:Open(o.page, o.tab) end
+        end
+
+        -- fill a row for one list item
+        local function Fill(r, it)
+            local o = it.o
+            r.key, r.onClick, r.tipTitle, r.tipText = nil, nil, nil, nil
+            r.text:SetText(it.label)
+            r.note:SetText("")
+            if it.kind == "active" then
+                r.key = it.key
+                r.toggle:Show()
+                r.toggle:Refresh()
+                r.text:SetTextColor(T:Color("text"))
+                if o then
+                    r.btn.text:SetText("Off")
+                    r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
+                    r.tipTitle, r.tipText = "Disable moving", "Back to the default position. " .. (o.desc or "")
+                    r.btn:Show()
+                else
+                    r.btn:Hide()
+                end
+                return
+            end
+            -- optional element that is not active right now
+            r.toggle:Hide()
+            r.text:SetTextColor(T:Color("textDim"))
+            r.tipText = o.desc
+            if not it.avail then
+                r.note:SetText(it.reason or "Not available")
+                r.btn.text:SetText("Options")
+                r.tipTitle = o.page and "Open options" or nil
+                r.onClick = function() OpenPage(o) end
+                r.btn:SetShown(o.page ~= nil)
+            elseif it.on then
+                r.note:SetText("on, not shown now")
+                r.btn.text:SetText("Off")
+                r.tipTitle = "Disable moving"
+                r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
+                r.btn:Show()
+            else
+                r.btn.text:SetText("Enable")
+                r.tipTitle = "Move " .. it.label .. " with GravityUI"
+                r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, true) end
+                r.btn:Show()
+            end
+        end
+
+        function e:UpdateCount()
+            local n = HiddenElementCount()
+            count:SetText(n > 0 and ("%d hidden"):format(n) or "")
+        end
+
+        local function Matches(q, label, group)
+            return q == "" or tostring(label):lower():find(q, 1, true)
+                or tostring(group or ""):lower():find(q, 1, true)
+        end
+
+        -- items: active elements (visibility switch) + optional elements that
+        -- are not active right now (Enable / Options)
+        function e:RefreshList()
+            local db = FilterDB()
+            local q = (self.search.editBox:GetText() or ""):lower()
+            q = (q:gsub("^%s+", ""):gsub("%s+$", ""))
+            wipe(self.items)
+            local stats = {}   -- group -> { n, hidden, optional }
+            local function Stat(g)
+                local s = stats[g]
+                if not s then s = { 0, 0, 0 }; stats[g] = s end
+                return s
+            end
+            for _, m in ipairs(moverOrder) do
+                local g = m.group or "Other"
+                if not m.disabled and Matches(q, m.label, g) then
+                    local hid = db.elements[m.key] and true or false
+                    local s = Stat(g)
+                    s[1] = s[1] + 1
+                    if hid then s[2] = s[2] + 1 end
+                    if not self.hiddenOnly or hid then
+                        self.items[#self.items + 1] = { kind = "active", key = m.key, label = tostring(m.label),
+                                                        group = g, o = optional[m.key] }
+                    end
+                end
+            end
+            if not self.hiddenOnly then
+                for _, o in ipairs(optionalOrder) do
+                    local m = movers[o.key]
+                    local g = (m and m.group) or o.category or "Other"
+                    if not (m and not m.disabled) and Matches(q, o.label, g) then
+                        local avail, on, reason = OptionalState(o)
+                        Stat(g)[3] = Stat(g)[3] + 1
+                        self.items[#self.items + 1] = { kind = "optional", key = o.key, label = tostring(o.label),
+                                                        group = g, o = o, avail = avail, on = on, reason = reason }
+                    end
+                end
+            end
+            table.sort(self.items, function(a, b)
+                if a.group ~= b.group then return a.group < b.group end
+                if a.kind ~= b.kind then return a.kind == "active" end
+                return a.label < b.label
+            end)
+            for _, h in ipairs(heads) do h:Hide() end
+            for _, r in ipairs(rows) do r:Hide(); r.key = nil end
+            local y, nh, nr, lastGroup = -4, 0, 0, nil
+            for _, it in ipairs(self.items) do
+                local g = it.group
+                if g ~= lastGroup then
+                    lastGroup = g
+                    nh = nh + 1
+                    local h = Head(nh)
+                    local s = stats[g] or { 0, 0, 0 }
+                    local parts = { tostring(s[1]) }
+                    if s[2] > 0 then parts[#parts + 1] = s[2] .. " hidden" end
+                    if s[3] > 0 then parts[#parts + 1] = s[3] .. " optional" end
+                    if db.hidden[g] then parts[#parts + 1] = "category hidden" end
+                    h:ClearAllPoints()
+                    h:SetPoint("TOPLEFT", 8, y - 6)
+                    h:SetText(g .. "  |cFF808080" .. table.concat(parts, " \194\183 ") .. "|r")
+                    h:Show()
+                    y = y - HEAD_H
+                end
+                nr = nr + 1
+                local r = Row(nr)
+                Fill(r, it)
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 14, y)
+                r:Show()
+                y = y - ROW_H
+            end
+            emptyText:SetText(self.hiddenOnly and "No hidden elements." or "No elements match.")
+            emptyText:SetShown(#self.items == 0)
+            child:SetHeight(math.max(1, -y + 4))
+            if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll() or 0) end
+            self:UpdateCount()
+        end
+        -- module settings changed elsewhere (options window, Enable / Off): re-read
+        GUI:On("SETTINGS_CHANGED", e, function() if e:IsVisible() then e:RefreshList() end end)
+        e:Hide()
+        return e
+    end
+
+    local function TabButton(fp, label, key, x)
+        local b = CreateFrame("Button", nil, fp)
+        b:SetSize(100, 26)
+        b:SetPoint("TOPLEFT", x, -4)
+        b.text = W:Text(b, 12)
+        b.text:SetPoint("CENTER", 0, 1)
+        b.text:SetText(label)
+        b.line = W:Tex(b, "ARTWORK")
+        b.line:SetHeight(2)
+        b.line:SetPoint("BOTTOMLEFT", 6, 0)
+        b.line:SetPoint("BOTTOMRIGHT", -6, 0)
+        b.key = key
+        b:SetScript("OnClick", function()
+            PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+            fp.tab = key
+            fp:Rebuild()
+        end)
+        return b
+    end
     local function BuildFilterPanel()
         filterPanel = CreateFrame("Frame", nil, bar)
         filterPanel:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -1200,13 +1616,42 @@ local function BuildBar()
         filterPanel:EnableMouse(true)
         GUI:Style(filterPanel, "window")
         filterPanel.rows = {}
+        filterPanel.tab = "categories"
+        filterPanel.tabs = {
+            TabButton(filterPanel, "Categories", "categories", 8),
+            TabButton(filterPanel, "Elements", "elements", 110),
+        }
+        local tabLine = W:Tex(filterPanel, "BACKGROUND")
+        tabLine:SetPoint("TOPLEFT", 6, -TAB_H + 2)
+        tabLine:SetPoint("TOPRIGHT", -6, -TAB_H + 2)
+        tabLine:SetHeight(1)
+        tabLine:SetVertexColor(1, 1, 1, 0.07)
         function filterPanel:Rebuild()
             for _, r in ipairs(self.rows) do r:Hide() end
             wipe(self.rows)
+            local ar, ag, ab = T:Accent()
+            for _, tb in ipairs(self.tabs) do
+                local active = tb.key == self.tab
+                tb.line:SetVertexColor(ar, ag, ab, 1)
+                tb.line:SetShown(active)
+                if active then tb.text:SetTextColor(1, 1, 1) else tb.text:SetTextColor(T:Color("textDim")) end
+            end
+            if self.tab == "elements" then
+                if self.head then self.head:Hide() end
+                if self.sub then self.sub:Hide() end
+                self.elements = self.elements or BuildElementsTab(self)
+                self.elements:Show()
+                self.elements:RefreshList()
+                self:SetSize(ELEM_W, TAB_H + 66 + LIST_H + 8)
+                showBtn.text:SetText(FilterLabel())
+                return
+            end
+            if self.elements then self.elements:Hide() end
             local db = FilterDB()
-            local y = -10
+            local y = -10 - TAB_H
             local head = self.head or W:Text(self, 11, "textDim")
             self.head = head
+            head:Show()
             head:SetPoint("TOPLEFT", 12, y)
             head:SetText("Presets")
             y = y - 18
@@ -1232,6 +1677,7 @@ local function BuildBar()
             y = y - 32
             local sub = self.sub or W:Text(self, 11, "textDim")
             self.sub = sub
+            sub:Show()
             sub:SetPoint("TOPLEFT", 12, y)
             sub:SetText("Elements")
             y = y - 20
@@ -1257,17 +1703,44 @@ local function BuildBar()
         end
         filterPanel:Hide()
     end
-    showBtn = W:Button(bar, "Show: All", 132, 26, function()
+    local function OpenFilter(tab, hiddenOnly)
         if not filterPanel then BuildFilterPanel() end
-        if filterPanel:IsShown() then filterPanel:Hide() return end
+        if tab then filterPanel.tab = tab end
+        if tab == "elements" and hiddenOnly ~= nil then
+            filterPanel.elements = filterPanel.elements or BuildElementsTab(filterPanel)
+            filterPanel.elements.hiddenOnly = hiddenOnly and true or false
+            filterPanel.elements.hiddenToggle:Refresh()
+        end
         filterPanel:ClearAllPoints()
         filterPanel:SetPoint("TOPRIGHT", showBtn, "BOTTOMRIGHT", 0, -6)
         filterPanel:Rebuild()
         filterPanel:Show()
+    end
+    showBtn = W:Button(bar, "Show: All", 132, 26, function()
+        if filterPanel and filterPanel:IsShown() then filterPanel:Hide() return end
+        OpenFilter()
     end)
     showBtn:SetPoint("RIGHT", gridT, "LEFT", -16, 0)
-    W:SetTooltip(showBtn, "Show elements", "Hide groups of elements while editing (e.g. only the combat HUD). Nothing changes outside Edit Mode.")
-    bar:HookScript("OnShow", function() showBtn.text:SetText(FilterLabel()) end)
+    W:SetTooltip(showBtn, "Show elements", "Hide groups of elements or single elements while editing (e.g. only the combat HUD). Nothing changes outside Edit Mode.")
+
+    -- "N hidden": elements hidden one by one; click lists them to show them again
+    local hint = W:Button(bar, "Hidden", 76, 22, function() OpenFilter("elements", true) end)
+    hint:SetPoint("RIGHT", showBtn, "LEFT", -8, 0)
+    W:SetTooltip(hint, "Hidden elements", "Elements hidden one by one in Edit Mode. Click to list them and show them again.")
+    hint:Hide()
+    hiddenHintRefresh = function()
+        local n = HiddenElementCount()
+        hint.text:SetText(("%d hidden"):format(n))
+        hint:SetShown(n > 0)
+        showBtn.text:SetText(FilterLabel())
+        if filterPanel and filterPanel:IsShown() and filterPanel.tab == "elements" and filterPanel.elements then
+            filterPanel.elements:RefreshList()
+        end
+    end
+    bar:HookScript("OnShow", function()
+        showBtn.text:SetText(FilterLabel())
+        hiddenHintRefresh()
+    end)
     bar:HookScript("OnHide", function() if filterPanel then filterPanel:Hide() end end)
     W:SetTooltip(bar, "Edit Mode", "Drag the bar to move this window.")
     bar:Hide()

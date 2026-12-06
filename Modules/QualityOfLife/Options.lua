@@ -408,3 +408,19 @@ GUI.Options:RegisterPage({
         { key = "autohide", label = "Autohide", build = BuildAutohide },
     },
 })
+
+-- Edit Mode "Elements" list: Prey Hunt Bar "Own position" can be switched there
+if GUI.RegisterOptionalMover then
+    GUI:RegisterOptionalMover({
+        key = "QoL_PreyBar", label = "Prey Hunt Bar", page = "qol",
+        desc = "The prey hunt bar at an own position instead of below Blizzard's prey widget (Quality of Life > Prey Hunt Bar > Position).",
+        isEnabled = function() return PS().position == "own" end,
+        setEnabled = function(on) PS().position = on and "own" or "widget"; Q:RefreshPreyBar() end,
+        isAvailable = function()
+            if not Q:IsEnabled() then return false, "Module Quality of Life is off" end
+            if GUI.isForever then return false, "Not on this client" end
+            if not PreyOn() then return false, "Prey Hunt Bar is off" end
+            return true
+        end,
+    })
+end

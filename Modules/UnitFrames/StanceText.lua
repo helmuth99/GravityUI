@@ -363,3 +363,19 @@ function UF:SetStanceDetached(on)
     cfg.detached = on
     self:RefreshStanceText()
 end
+
+-- Edit Mode "Elements" list: "Detach from frame" can be switched there
+if GUI.RegisterOptionalMover then
+    GUI:RegisterOptionalMover({
+        key = MOVER_KEY, label = "Player Stance Text", page = "unitframes",
+        desc = "The stance text gets its own element instead of sitting on the Player frame (Unit Frames > Stance Text > Detach from frame).",
+        isEnabled = function() return Cfg().detached and true or false end,
+        setEnabled = function(on) UF:SetStanceDetached(on) end,
+        isAvailable = function()
+            if not UF:IsEnabled() then return false, "Module Unit Frames is off" end
+            if not Cfg().enabled then return false, "Stance text is off" end
+            if not UF:StanceSupported() then return false, "No stances on this character" end
+            return true
+        end,
+    })
+end

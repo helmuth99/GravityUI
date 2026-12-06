@@ -203,3 +203,17 @@ end
 GUI:On("MOVER_MOVED", CH, function(_, _, key)
     if key == CH.MOVER then QueueReposition() end
 end)
+
+-- Edit Mode "Elements" list: "Move with GravityUI Edit Mode" can be switched there
+if GUI.RegisterOptionalMover then
+    GUI:RegisterOptionalMover({
+        key = CH.MOVER, label = "Chat", page = "chat",
+        desc = "The main chat window follows the Chat element instead of Blizzard's Edit Mode (Chat > Move with GravityUI Edit Mode).",
+        isEnabled = function() return DB().move and true or false end,
+        setEnabled = function(on) CH:SetMoveEnabled(on) end,
+        isAvailable = function()
+            if not CH:IsEnabled() then return false, "Module Chat is off" end
+            return true
+        end,
+    })
+end

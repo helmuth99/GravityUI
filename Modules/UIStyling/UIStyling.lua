@@ -298,6 +298,38 @@ function Skin:IsActive()
     return self.applied == true and self:Wanted()
 end
 
+-- Edit Mode "Elements" list: an optional element (own position) of a skin.
+--   US:OptionalElement("alerts", { key = moverKey, label = ..., desc = ...,
+--       get = function(db) return db.customPosition end,
+--       set = function(db, on) db.customPosition = on end })
+-- Enabling writes the skin setting and re-applies the skin (same as its
+-- options toggle); available only while the skin itself is active.
+function US:OptionalElement(skinKey, def)
+    if not GUI.RegisterOptionalMover then return end
+    local function S() return US.skins[skinKey] end
+    GUI:RegisterOptionalMover({
+        key = def.key, label = def.label, desc = def.desc, page = "uistyling",
+        isEnabled = function()
+            local skin = S()
+            return skin and def.get(skin:DB()) and true or false
+        end,
+        setEnabled = function(on)
+            local skin = S()
+            if not skin then return end
+            def.set(skin:DB(), on and true or false)
+            US:UpdateSkin(skin)
+        end,
+        isAvailable = function()
+            local skin = S()
+            if not skin then return false, "Not available" end
+            if not US:IsEnabled() then return false, "Module UI Styling is off" end
+            if not skin:IsSupported() then return false, "Not on this client" end
+            if not skin:IsActive() then return false, "Skin \"" .. tostring(skin.label) .. "\" is off" end
+            return true
+        end,
+    })
+end
+
 local function AddonsLoaded(addon)
     if not addon then return true end
     local list = type(addon) == "table" and addon or { addon }
