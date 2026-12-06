@@ -152,10 +152,11 @@ local UF = GUI:NewModule("UnitFrames", {
     desc  = "Player, Target, Target of Target and Focus frames with castbars.",
     order = 10,
     defaults = {
-        healthColorMode    = "darkgrey",            -- class | dark | darkgrey | custom
-        customHealthColor  = { 0.20, 0.75, 0.35 },
-        darkHealthColor    = { 0.11, 0.115, 0.13 },
-        missingHealthColor = { 0.45, 0.45, 0.47 },
+        -- health color modes + colors are shared with Party & Raid (GUI.Colors)
+        healthColorMode    = GUI.Colors.HEALTH_DEFAULTS.mode,     -- class | dark | darkgrey | custom
+        customHealthColor  = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.custom),
+        darkHealthColor    = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.dark),
+        missingHealthColor = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.missing),
         smooth             = true,
         absorbs            = true,
         absorbColor        = { 1, 1, 1 },

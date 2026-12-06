@@ -246,7 +246,13 @@ local function ConvertShared(src, eui, out, ctx)
         uf.healthColorMode = "darkgrey"
         if type(dm) == "table" then
             if dm.fillR then uf.darkHealthColor = { dm.fillR, dm.fillG or dm.fillR, dm.fillB or dm.fillR } end
-            if dm.bgR then uf.missingHealthColor = { dm.bgR, dm.bgG or dm.bgR, dm.bgB or dm.bgR } end
+            -- background is drawn with its alpha over black: color * alpha is
+            -- the visible color (same rule as the Party & Raid migrator)
+            local ba = H.Clamp(H.Num(dm.bgA, 1), 0, 1) or 1
+            if dm.bgR then
+                local r = H.Num(dm.bgR, 0)
+                uf.missingHealthColor = { r * ba, H.Num(dm.bgG, r) * ba, H.Num(dm.bgB, r) * ba }
+            end
             local a = H.Num(dm.fillA)
             if a and a < 1 then
                 for _, unit in ipairs(UNITS) do

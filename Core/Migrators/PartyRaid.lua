@@ -454,7 +454,10 @@ local function ConvertHealth(S, l, rep, kind)
     h.bgMode = Bool(get("bgClassColored"), false) and "class" or "custom"
     h.opacity = Clamp(Alpha100(get("healthBarOpacity"), 1), 0.1, 1, 1)
     if mode == "dark" then
-        h.colorMode = "dark"
+        -- the suite's dark mode = dark fill + dark background = our shared
+        -- "Dark - grey missing health" mode; the background is drawn with its
+        -- alpha over black, so color * alpha is the exact visible color
+        h.colorMode = "darkgrey"
         local dm = DarkMode(S.eui)
         if dm then
             if dm.fillR then h.darkColor = { Num(dm.fillR, 0.14), Num(dm.fillG, Num(dm.fillR, 0.14)), Num(dm.fillB, Num(dm.fillR, 0.14)) } end
@@ -464,7 +467,9 @@ local function ConvertHealth(S, l, rep, kind)
             h.opacity = Clamp(fa, 0.1, 1, 1)
             if ba then h.bgAlpha = Clamp(ba, 0, 1, h.bgAlpha) end
         end
-        rep.Map("healthColorMode=dark (+ dark palette)", "health.colorMode = dark, darkColor / bgColor / opacity")
+        local a = Num(h.bgAlpha, 1)
+        h.missingColor = { h.bgColor[1] * a, h.bgColor[2] * a, h.bgColor[3] * a }
+        rep.Map("healthColorMode=dark (+ dark palette)", "health.colorMode = darkgrey, darkColor / missingColor / opacity")
     elseif mode == "custom" then
         h.colorMode = "custom"
         rep.Map("healthColorMode=custom", "health.colorMode = custom")
@@ -1465,6 +1470,7 @@ local function InheritLook(dst, raid)
     dst.highlight.target = U.DeepCopy(raid.highlight.target)
     local h, rh = dst.health, raid.health
     h.texture, h.opacity, h.darkColor = rh.texture, rh.opacity, U.DeepCopy(rh.darkColor)
+    h.missingColor = U.DeepCopy(rh.missingColor)
     h.bgMode, h.bgColor, h.bgAlpha, h.vertical = rh.bgMode, U.DeepCopy(rh.bgColor), rh.bgAlpha, rh.vertical
     dst.strata = raid.strata
     dst.tooltip = raid.tooltip
@@ -1474,7 +1480,7 @@ end
 -- fill color modes of pets / party targets
 local function ExtraColor(h, mode, custom, dyn, followDark)
     if mode == nil then mode = followDark and "dark" or "custom" end
-    if mode == "dark" then h.colorMode = "dark"
+    if mode == "dark" then h.colorMode = "darkgrey"     -- suite dark mode = our dark grey mode
     elseif mode == "class" then h.colorMode = "class"
     elseif mode == "classic" then
         h.colorMode = "gradient"
@@ -1584,7 +1590,7 @@ local function ConvertBoss(S, pr, out, ctx)
     B.width = Clamp(Round(pr.raid.width + Num(fb.extraWidth, 0)), 20, 400, B.width)
     B.height = Clamp(Round(pr.raid.height + Num(fb.extraHeight, 0)), 10, 200, B.height)
     B.health.customColor = Col(fb.healthColor, DEF_BOSS.healthColor)
-    B.health.colorMode = (fb.followDarkMode and S.R("healthColorMode") == "dark") and "dark" or "custom"
+    B.health.colorMode = (fb.followDarkMode and S.R("healthColorMode") == "dark") and "darkgrey" or "custom"
     B.growth = Bool(fb.freeHorizontal, false) and "RIGHT" or "DOWN"
     ctx:Mapped(KEY, "friendlyBoss (display " .. tostring(disp) .. " / size / color)", "boss.*")
     if fb.position == "free" then
@@ -2027,6 +2033,10 @@ local function ConvertGeneral(S, eui, g, ctx)
     ctx:Mapped(KEY, "healthBarTexture=" .. tostring(raw),
         "general.texture = '" .. g.texture .. "'" .. ((g.texture == "") and " (theme statusbar; not a v2 texture)" or ""))
     g.smooth = Bool(R("smoothBars"), true)
+    -- health colors were converted explicitly per group: keep them (no live
+    -- Unit Frame colors) and mark the profile as already on health model 2
+    g.useUnitFrameColors = false
+    g.healthModel = 2
     g.offlineColor = Col(R("statusColorOffline"), DEF.statusColorOffline)
     g.deadColor = Col(R("statusColorDead"), DEF.statusColorDead)
     g.dispelColors = g.dispelColors or {}

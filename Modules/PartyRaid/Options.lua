@@ -35,9 +35,16 @@ local SORT_MODES = Items({ { "INDEX", "Group order" }, { "ROLE", "Role" }, { "NA
 local ROLES = Items({ { "TANK", "Tank" }, { "HEALER", "Healer" }, { "DAMAGER", "Damage" } })
 local PLAYER_POS = Items({ { "default", "Sorted like everyone" }, { "first", "Always first" },
                            { "last", "Always last" }, { "hide", "Hide myself" } })
-local HEALTH_COLOR = Items({ { "class", "Class color" }, { "dark", "Dark" }, { "gradient", "Health gradient" },
-                             { "classGradient", "Gradient to class color" }, { "custom", "Custom color" } })
-local BG_MODES = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "fill", "Darkened bar color" } })
+-- the four Unit Frame modes (shared, same names + look) plus two own gradients
+local HEALTH_COLOR = (function()
+    local list = {}
+    for _, e in ipairs(GUI.Colors.HEALTH_MODES) do list[#list + 1] = e end
+    list[#list + 1] = { "gradient", "Health gradient (red - yellow - green)" }
+    list[#list + 1] = { "classGradient", "Gradient to class color" }
+    return Items(list)
+end)()
+local BG_MODES = Items({ { "auto", "Like Unit Frames" }, { "custom", "Custom color" }, { "class", "Class color" },
+                         { "fill", "Darkened bar color" } })
 local NAME_FORMATS = Items({ { "full", "Full name" }, { "first", "First word" }, { "last", "Last word" },
                              { "abbr", "Abbreviated (J. Doe)" } })
 local LEVEL_ATTACH = Items({ { "name", "Before the name (60 Name)" }, { "nameDiv", "Before the name (60 | Name)" },
@@ -371,11 +378,20 @@ end
 function B.Health(L, kind)
     local h = LRef(kind, "health")
     local gr = LRef(kind, "health", "gradient")
+    local gen = GRef()
+    local function UseUF() local g = gen() return g and g.useUnitFrameColors end
+    local function Mode() local t = h() return t and t.colorMode end
 
     local S = L:Section("Health Bar")
-    S:Dropdown("Health color", HEALTH_COLOR, Get(h, "colorMode"), Set(h, "colorMode", R))
-    S:Color("Custom color", CGet(h, "customColor"), CSet(h, "customColor", R), false, "Used by \"Custom color\".")
-    S:Color("Dark color", CGet(h, "darkColor"), CSet(h, "darkColor", R), false, "Fill color of the \"Dark\" mode.")
+    local ufToggle = S:Toggle("Use Unit Frames health colors", Get(gen, "useUnitFrameColors"), Set(gen, "useUnitFrameColors", R),
+        "Party, raid, pets, targets, boss and extra frames take the health color mode and colors of the Unit Frames " ..
+        "(Unit Frames > General) and follow every change there.")
+    local modeDD = S:Dropdown("Health color", HEALTH_COLOR, Get(h, "colorMode"), Set(h, "colorMode", R),
+        "The first four modes are the same as on the Unit Frames and look identical.")
+    local darkC = S:Color("Dark bar color", CGet(h, "darkColor"), CSet(h, "darkColor", R), false, "Fill color in the dark modes.")
+    local missC = S:Color("Missing health color", CGet(h, "missingColor"), CSet(h, "missingColor", R), false,
+        "Missing part in \"Dark - grey missing health\".")
+    local custC = S:Color("Custom color", CGet(h, "customColor"), CSet(h, "customColor", R), false, "Used by \"Custom color\".")
     S:Dropdown("Bar texture", StatusbarItems("Module texture"), Get(h, "texture"), Set(h, "texture", R),
         "\"Module texture\" uses the texture from General > Look & Colors.")
     S:Slider("Opacity", 0.1, 1, 0.05, Get(h, "opacity"), Set(h, "opacity", R))
@@ -384,16 +400,37 @@ function B.Health(L, kind)
     S:Toggle("Vertical bar", Get(h, "vertical"), Set(h, "vertical", R))
 
     S = L:Section("Health Gradient")
-    S:Color("Low health", CGet(gr, "low"), CSet(gr, "low", R), false,
+    local g1 = S:Color("Low health", CGet(gr, "low"), CSet(gr, "low", R), false,
         "Used by \"Health gradient\" and \"Gradient to class color\".")
-    S:Color("Half health", CGet(gr, "mid"), CSet(gr, "mid", R))
-    S:Color("Full health", CGet(gr, "high"), CSet(gr, "high", R), false,
+    local g2 = S:Color("Half health", CGet(gr, "mid"), CSet(gr, "mid", R))
+    local g3 = S:Color("Full health", CGet(gr, "high"), CSet(gr, "high", R), false,
         "\"Gradient to class color\" uses the class color instead.")
 
     S = L:Section("Health Background")
-    S:Dropdown("Background", BG_MODES, Get(h, "bgMode"), Set(h, "bgMode", R))
-    S:Color("Background color", CGet(h, "bgColor"), CSet(h, "bgColor", R), false, "Used by \"Custom color\".")
-    S:Slider("Background opacity", 0, 1, 0.05, Get(h, "bgAlpha"), Set(h, "bgAlpha", R))
+    local bgDD = S:Dropdown("Background", BG_MODES, Get(h, "bgMode"), Set(h, "bgMode", R),
+        "The dark modes bring their own background (like the Unit Frames). \"Like Unit Frames\" = the bar color darkened.")
+    local bgC = S:Color("Background color", CGet(h, "bgColor"), CSet(h, "bgColor", R), false, "Used by \"Custom color\".")
+    local bgA = S:Slider("Background opacity", 0, 1, 0.05, Get(h, "bgAlpha"), Set(h, "bgAlpha", R),
+        "Not used by \"Like Unit Frames\" and the dark modes.")
+
+    AddRefresh(L, function()
+        local uf = UseUF() and true or false
+        local mode = Mode()
+        local darkMode = mode == "darkgrey" or mode == "dark"
+        local grad = mode == "gradient" or mode == "classGradient"
+        W:SetEnabled(modeDD, not uf)
+        W:SetEnabled(darkC, not uf and darkMode)
+        W:SetEnabled(missC, not uf and mode == "darkgrey")
+        W:SetEnabled(custC, not uf and mode == "custom")
+        for _, c in ipairs({ g1, g2, g3 }) do W:SetEnabled(c, not uf and grad) end
+        local ownBg = not uf and not darkMode
+        W:SetEnabled(bgDD, ownBg)
+        local t = h()
+        local bgm = t and t.bgMode
+        W:SetEnabled(bgC, ownBg and bgm == "custom")
+        W:SetEnabled(bgA, ownBg and bgm ~= "auto")
+        if ufToggle then W:SetEnabled(ufToggle, true) end
+    end)
 end
 
 function B.Power(L, kind)

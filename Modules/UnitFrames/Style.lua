@@ -28,6 +28,13 @@ local function BgTexture(bar)
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetTexture(GUI.Media.tex.white)
+    -- black shade over the background: darkens secret class colors without
+    -- Lua math (see GUI.Colors:PaintHealth)
+    local shade = bar:CreateTexture(nil, "BACKGROUND", nil, 1)
+    shade:SetAllPoints()
+    shade:SetTexture(GUI.Media.tex.white)
+    shade:Hide()
+    bg.guiShade = shade
     return bg
 end
 
@@ -104,29 +111,17 @@ function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth)
 end
 
 -------------------------------------------------------------------------------
--- Health coloring (class / dark / darkgrey / custom) + border update
+-- Health coloring (shared modes, GUI.Colors:PaintHealth) + border update
 -------------------------------------------------------------------------------
-local function PostHealthColor(element, unit, color)
-    local db = UF.db
-    local mode = db.healthColorMode
-    local r, g, b = 0.5, 0.5, 0.5
-    if color then r, g, b = color:GetRGB() end
+function UF:HealthColors()
+    local db = self.db
+    return { dark = db.darkHealthColor, missing = db.missingHealthColor, custom = db.customHealthColor }
+end
 
-    if mode == "dark" then
-        local d = db.darkHealthColor
-        element:SetStatusBarColor(d[1], d[2], d[3])
-        element.bg:SetVertexColor(r * 0.75, g * 0.75, b * 0.75, 1)
-    elseif mode == "darkgrey" then
-        local d, m = db.darkHealthColor, db.missingHealthColor
-        element:SetStatusBarColor(d[1], d[2], d[3])
-        element.bg:SetVertexColor(m[1], m[2], m[3], 1)
-    elseif mode == "custom" then
-        local c = db.customHealthColor
-        element:SetStatusBarColor(c[1], c[2], c[3])
-        element.bg:SetVertexColor(c[1] * 0.2, c[2] * 0.2, c[3] * 0.2, 1)
-    else
-        element.bg:SetVertexColor(r * 0.18, g * 0.18, b * 0.18, 1)
-    end
+local function PostHealthColor(element, unit, color)
+    local r, g, b
+    if color then r, g, b = color:GetRGB() end
+    GUI.Colors:PaintHealth(element, element.bg, UF.db.healthColorMode, UF:HealthColors(), r, g, b, element.bg.guiShade)
 
     local frame = element.__owner
     if frame then UF:UpdateBorder(frame, frame.guiUnit, unit) end

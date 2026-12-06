@@ -12,10 +12,7 @@ local function Items(list)
     return out
 end
 
-local HEALTH_MODES = Items({
-    { "darkgrey", "Dark - grey missing health" }, { "dark", "Dark - class color missing health" },
-    { "class", "Class / reaction color" }, { "custom", "Custom color" },
-})
+local HEALTH_MODES = Items(GUI.Colors.HEALTH_MODES)   -- shared with Party & Raid
 local COLOR_MODES = Items({ { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
 local BORDER_COLORS = Items({ { "theme", "Theme border" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
 local TEXT_COLORS = Items({ { "white", "Theme text" }, { "class", "Class / reaction" }, { "power", "Power color" }, { "custom", "Custom" } })

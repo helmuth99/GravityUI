@@ -98,6 +98,13 @@ function PR:BuildButton(frame)
     local hbg = health:CreateTexture(nil, "BACKGROUND")
     hbg:SetAllPoints()
     hbg:SetTexture(GUI.Media.tex.white)
+    -- black shade over the background: darkens secret class colors without
+    -- Lua math (GUI.Colors:PaintHealth)
+    local hshade = health:CreateTexture(nil, "BACKGROUND", nil, 1)
+    hshade:SetAllPoints()
+    hshade:SetTexture(GUI.Media.tex.white)
+    hshade:Hide()
+    d.healthBgShade = hshade
     d.health, d.healthBg = health, hbg
 
     -- absorb family (oUF sub-widgets of Health)
@@ -289,8 +296,11 @@ local function PaintHealthBg(d, l, g, r, gg, b, state)
     if hc.bgMode == "class" and d.classColor then
         local c = d.classColor
         bg:SetVertexColor(c[1] * 0.3, c[2] * 0.3, c[3] * 0.3, hc.bgAlpha)
-    elseif hc.bgMode == "fill" and r then
-        bg:SetVertexColor(r * 0.25, gg * 0.25, b * 0.25, hc.bgAlpha)
+    elseif (hc.bgMode == "fill" or hc.bgMode == "auto") and r then
+        -- auto = like the Unit Frames (bar color darkened)
+        local f = (hc.bgMode == "auto") and GUI.Colors.HEALTH_BG_FACTOR.class or 0.25
+        local a = (hc.bgMode == "auto") and 1 or hc.bgAlpha
+        bg:SetVertexColor(r * f, gg * f, b * f, a)
     else
         local c = hc.bgColor
         bg:SetVertexColor(c[1], c[2], c[3], hc.bgAlpha)
@@ -305,21 +315,33 @@ local function UpdateHealthColor(frame, _, unit)
     local el = d.health
     local hc = l.health
     local fill = el:GetStatusBarTexture()
+    local shade = d.healthBgShade
     if not UnitIsConnected(unit) then
         local c = g.offlineColor
         el:SetStatusBarColor(c[1], c[2], c[3])
         PaintHealthBg(d, l, g, c[1], c[2], c[3], "offline")
+        if shade then shade:Hide() end
         if fill then fill:SetAlpha(g.dimDeadOffline and hc.opacity * 0.35 or hc.opacity) end
         return
     end
     local dead = UnitIsDeadOrGhost(unit)
     if fill then fill:SetAlpha((dead and g.dimDeadOffline) and hc.opacity * 0.5 or hc.opacity) end
-    local mode = hc.colorMode
+    local mode, colors, bgMode = PR:HealthSettings(d.kind)
+    -- the Unit Frame modes render exactly like the Unit Frames (shared helper)
+    if PR:HealthUsesSharedLook(mode, bgMode) then
+        local r, gg, b = GUI.Colors:UnitHealthRGB(unit)
+        GUI.Colors:PaintHealth(el, d.healthBg, mode, colors, r, gg, b, shade)
+        if dead then
+            PaintHealthBg(d, l, g, nil, nil, nil, "dead")
+            if shade then shade:Hide() end
+        end
+        return
+    end
+    if shade then shade:Hide() end
     local r, gg, b
-    if mode == "dark" then
-        r, gg, b = hc.darkColor[1], hc.darkColor[2], hc.darkColor[3]
-    elseif mode == "custom" then
-        r, gg, b = hc.customColor[1], hc.customColor[2], hc.customColor[3]
+    if mode == "custom" then
+        local c = colors.custom or hc.customColor
+        r, gg, b = c[1], c[2], c[3]
     elseif mode == "gradient" or mode == "classGradient" then
         local curve
         if mode == "classGradient" then
@@ -331,28 +353,30 @@ local function UpdateHealthColor(frame, _, unit)
             and el.values:EvaluateCurrentHealthPercent(curve)
         if color then
             el:SetStatusBarColor(color:GetRGB())
-            PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+            if bgMode == "auto" and not dead then
+                -- like the Unit Frame class mode: the bar color, darkened
+                local cr, cg, cb = color:GetRGB()
+                d.healthBg:SetVertexColor(cr, cg, cb, 1)
+                if issecretvalue(cr) or issecretvalue(cg) or issecretvalue(cb) then
+                    if shade then shade:SetVertexColor(0, 0, 0, 1 - GUI.Colors.HEALTH_BG_FACTOR.class) shade:Show() end
+                else
+                    local f = GUI.Colors.HEALTH_BG_FACTOR.class
+                    d.healthBg:SetVertexColor(cr * f, cg * f, cb * f, 1)
+                end
+            else
+                PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+            end
             return
         end
         r, gg, b = hc.gradient.high[1], hc.gradient.high[2], hc.gradient.high[3]
     else
-        local _, class = UnitClass(unit)
-        if class and (UnitIsPlayer(unit) or (UnitInPartyIsAI and UnitInPartyIsAI(unit))) then
-            if issecretvalue(class) then
-                local c = C_ClassColor.GetClassColor(class)
-                if c then
-                    el:SetStatusBarColor(c:GetRGB())
-                    PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
-                    return
-                end
-            else
-                r, gg, b = U.ClassColor(class)
-            end
+        local cr, cg, cb = GUI.Colors:UnitHealthRGB(unit)
+        if issecretvalue(cr) or issecretvalue(cg) or issecretvalue(cb) then
+            el:SetStatusBarColor(cr, cg, cb)
+            PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+            return
         end
-        if not r then
-            local c = GUI.oUF.colors.health
-            r, gg, b = c:GetRGB()
-        end
+        r, gg, b = cr, cg, cb
     end
     el:SetStatusBarColor(r, gg, b)
     PaintHealthBg(d, l, g, r, gg, b, dead and "dead" or nil)

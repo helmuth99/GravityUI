@@ -63,11 +63,16 @@ local function LayoutDefaults(kind)
             player = "default",          -- default | first | last | hide
         },
         health = {
-            colorMode   = "class",       -- class | dark | gradient | classGradient | custom
-            customColor = { 0.15, 0.75, 0.2 },
-            darkColor   = { 0.14, 0.145, 0.16 },
+            -- darkgrey | dark | class | custom (= the Unit Frame modes, GUI.Colors)
+            -- | gradient | classGradient (Party & Raid only)
+            colorMode   = GUI.Colors.HEALTH_DEFAULTS.mode,
+            customColor = U.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.custom),
+            darkColor   = U.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.dark),
+            missingColor = U.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.missing),
             gradient    = { low = { 0.9, 0.15, 0.15 }, mid = { 0.95, 0.85, 0.2 }, high = { 0.15, 0.8, 0.25 } },
-            bgMode      = "custom",      -- custom | class | fill (darkened fill color)
+            -- background of the class / custom / gradient modes (the dark modes
+            -- bring their own): auto (= like Unit Frames) | custom | class | fill
+            bgMode      = "auto",
             bgColor     = { 0.07, 0.07, 0.08 },
             bgAlpha     = 0.9,
             texture     = "",            -- "" = module / theme statusbar
@@ -191,6 +196,9 @@ local DEFAULTS = {
         offlineColor = { 0.4, 0.4, 0.4 },
         deadColor    = { 0.3, 0.12, 0.12 },
         dimDeadOffline = true,           -- fade the health fill of dead / offline members
+        -- health colors: mode + colors taken live from the Unit Frames
+        -- (fresh profiles: on, see the health model upgrade in Validate)
+        useUnitFrameColors = false,
         dispelColors = {
             Magic   = { 0.35, 0.48, 1.0 },
             Curse   = { 0.64, 0.0, 0.64 },
@@ -326,6 +334,28 @@ function PR:ClassColor(unit)
     return U.ClassColor(class)
 end
 
+-- effective health coloring of a group: mode, colors {dark, missing, custom},
+-- background mode. "Use Unit Frames health colors" reads the Unit Frame
+-- values live (they are global for all unit frames).
+function PR:HealthSettings(kind)
+    local hc = self:L(kind).health
+    if self:G().useUnitFrameColors then
+        local UF = GUI:GetModule("UnitFrames")
+        local udb = UF and UF.db
+        if udb and udb.healthColorMode then
+            return udb.healthColorMode,
+                { dark = udb.darkHealthColor, missing = udb.missingHealthColor, custom = udb.customHealthColor },
+                "auto"
+        end
+    end
+    return hc.colorMode, { dark = hc.darkColor, missing = hc.missingColor, custom = hc.customColor }, hc.bgMode
+end
+
+-- does the mode bring its own background (Unit Frame rendering)?
+function PR:HealthUsesSharedLook(mode, bgMode)
+    return GUI.Colors:IsHealthMode(mode) and (mode == "darkgrey" or mode == "dark" or bgMode == "auto")
+end
+
 -------------------------------------------------------------------------------
 -- Validation (also after profile switches / imports / section resets)
 -------------------------------------------------------------------------------
@@ -349,6 +379,39 @@ local function UpgradeLegacy(l)
     if type(sh) == "table" and sh.texture == nil and sh.style == "flat" then sh.texture = "flat" end
 end
 
+-- health model 2 (shared Unit Frame modes): once per profile. Fresh
+-- profiles (new defaults, mode "darkgrey") follow the Unit Frame colors;
+-- older profiles keep their look - the old "Dark" mode becomes the Unit
+-- Frame mode that renders the same (the background sits on the button's
+-- black backdrop, so color * alpha is the exact visible color).
+local function UpgradeHealth(db)
+    local g = db.general
+    if type(g) ~= "table" or g.healthModel then return end
+    local ph = type(db.party) == "table" and db.party.health
+    local fresh = type(ph) == "table" and ph.colorMode == GUI.Colors.HEALTH_DEFAULTS.mode
+    g.useUnitFrameColors = fresh and true or false
+    if not fresh then
+        for _, sec in pairs(db) do
+            local h = type(sec) == "table" and sec.health
+            if type(h) == "table" and h.colorMode == "dark" then
+                local a = tonumber(h.bgAlpha) or 1
+                local bg = type(h.bgColor) == "table" and h.bgColor or { 0.07, 0.07, 0.08 }
+                local dk = type(h.darkColor) == "table" and h.darkColor or GUI.Colors.HEALTH_DEFAULTS.dark
+                if h.bgMode == "class" then
+                    h.colorMode = "dark"            -- class colored missing health
+                elseif h.bgMode == "fill" then
+                    h.colorMode = "darkgrey"
+                    h.missingColor = { dk[1] * 0.25 * a, dk[2] * 0.25 * a, dk[3] * 0.25 * a }
+                else
+                    h.colorMode = "darkgrey"
+                    h.missingColor = { bg[1] * a, bg[2] * a, bg[3] * a }
+                end
+            end
+        end
+    end
+    g.healthModel = 2
+end
+
 function PR:Validate()
     local db = self.db
     if type(db) ~= "table" then return end
@@ -360,6 +423,7 @@ function PR:Validate()
             U.MergeDefaults(db[k], v)
         end
     end
+    UpgradeHealth(db)
     for _, kind in ipairs(self.KINDS) do
         local l = db[kind]
         l.width = U.Clamp(tonumber(l.width) or 100, 20, 400)
@@ -473,6 +537,14 @@ function PR:OnEnable()
     GUI:RunOOC(function() PR:Spawn() end, "pr-spawn")
 
     GUI:On("THEME_CHANGED", self, function() PR:Refresh() end)
+    -- "Use Unit Frames health colors": follow every Unit Frame health change
+    local UF = GUI:GetModule("UnitFrames")
+    if UF and UF.RefreshAll and not self.ufHooked then
+        self.ufHooked = true
+        hooksecurefunc(UF, "RefreshAll", function()
+            if PR:IsEnabled() and PR:G().useUnitFrameColors then PR:Refresh() end
+        end)
+    end
     GUI:On("COLORS_CHANGED", self, function() PR:Refresh() end)
     GUI:On("PIXEL_SCALE_CHANGED", self, function() PR:Refresh() end)
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked)

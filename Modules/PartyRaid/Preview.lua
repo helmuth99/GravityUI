@@ -177,23 +177,36 @@ end
 local function Lerp(a, b, t) return a + (b - a) * t end
 local function Mix(c1, c2, t) return Lerp(c1[1], c2[1], t), Lerp(c1[2], c2[2], t), Lerp(c1[3], c2[3], t) end
 
-local function FakeHealthColor(l, e)
+local function FakeHealthColor(l, e, mode, colors, cr, cg, cb)
     local hc = l.health
-    local mode = hc.colorMode
     local p = e.hp / 100
-    if mode == "dark" then return hc.darkColor[1], hc.darkColor[2], hc.darkColor[3] end
-    if mode == "custom" then return hc.customColor[1], hc.customColor[2], hc.customColor[3] end
+    if mode == "dark" or mode == "darkgrey" then
+        local c = colors.dark or hc.darkColor
+        return c[1], c[2], c[3]
+    end
+    if mode == "custom" then
+        local c = colors.custom or hc.customColor
+        return c[1], c[2], c[3]
+    end
     local gr = hc.gradient
     if mode == "gradient" then
         if p < 0.5 then return Mix(gr.low, gr.mid, p * 2) end
         return Mix(gr.mid, gr.high, (p - 0.5) * 2)
     end
-    local cr, cg, cb = U.ClassColor(e.class)
     if mode == "classGradient" then
         if p < 0.4 then return Mix(gr.low, gr.mid, p / 0.4) end
         return Mix(gr.mid, { cr, cg, cb }, (p - 0.4) / 0.6)
     end
     return cr, cg, cb
+end
+
+-- class color of a fake player / reaction color of a fake NPC
+local function FakeUnitRGB(e)
+    if e.reaction then
+        local c = GUI.oUF.colors.reaction and GUI.oUF.colors.reaction[e.reaction]
+        if c and c.GetRGB then return c:GetRGB() end
+    end
+    return U.ClassColor(e.class)
 end
 
 -- "[prefix$>tag<$suffix(args)]" -> prefix, tag, suffix, args (oUF syntax)
@@ -255,6 +268,16 @@ function PR:PaintPreview(f)
     local fill = h:GetStatusBarTexture()
     local hc = l.health
     local dim = g.dimDeadOffline
+    local mode, colors, bgMode = self:HealthSettings(d.kind)
+    local shared = self:HealthUsesSharedLook(mode, bgMode)
+    local ur, ug, ub = FakeUnitRGB(e)
+    local fr, fg, fb, br, bgg, bb
+    if shared then
+        fr, fg, fb, br, bgg, bb = GUI.Colors:HealthPreviewRGB(mode, colors, ur, ug, ub)
+    else
+        fr, fg, fb = FakeHealthColor(l, e, mode, colors, ur, ug, ub)
+    end
+    if d.healthBgShade then d.healthBgShade:Hide() end
     h:SetMinMaxValues(0, 100)
     if e.offline then
         h:SetValue(100)
@@ -262,17 +285,20 @@ function PR:PaintPreview(f)
         fill:SetAlpha(dim and hc.opacity * 0.35 or hc.opacity)
     else
         h:SetValue(e.hp)
-        h:SetStatusBarColor(FakeHealthColor(l, e))
+        h:SetStatusBarColor(fr, fg, fb)
         fill:SetAlpha((e.dead and dim) and hc.opacity * 0.5 or hc.opacity)
     end
     if e.dead then
         d.healthBg:SetVertexColor(g.deadColor[1], g.deadColor[2], g.deadColor[3], 1)
-    elseif hc.bgMode == "class" then
-        local r, gg, b = U.ClassColor(e.class)
-        d.healthBg:SetVertexColor(r * 0.3, gg * 0.3, b * 0.3, hc.bgAlpha)
-    elseif hc.bgMode == "fill" then
-        local r, gg, b = FakeHealthColor(l, e)
-        d.healthBg:SetVertexColor(r * 0.25, gg * 0.25, b * 0.25, hc.bgAlpha)
+    elseif shared then
+        d.healthBg:SetVertexColor(br, bgg, bb, 1)
+    elseif bgMode == "class" then
+        d.healthBg:SetVertexColor(ur * 0.3, ug * 0.3, ub * 0.3, hc.bgAlpha)
+    elseif bgMode == "fill" then
+        d.healthBg:SetVertexColor(fr * 0.25, fg * 0.25, fb * 0.25, hc.bgAlpha)
+    elseif bgMode == "auto" then
+        local f = GUI.Colors.HEALTH_BG_FACTOR.class
+        d.healthBg:SetVertexColor(fr * f, fg * f, fb * f, 1)
     else
         d.healthBg:SetVertexColor(hc.bgColor[1], hc.bgColor[2], hc.bgColor[3], hc.bgAlpha)
     end

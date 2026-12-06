@@ -588,41 +588,20 @@ function X.SetAttrs(hdr, attrs)
 end
 
 -------------------------------------------------------------------------------
--- NPC colors (party targets / boss): players keep the class color, NPCs get
--- their reaction color; secret reaction / tap state = no override
+-- NPC colors (party targets / boss): the shared health coloring
+-- (GUI.Colors:UnitHealthRGB) already gives players their class color and
+-- NPCs their reaction / tapped color, exactly like the Unit Frames.
 -------------------------------------------------------------------------------
 function X.ReactionRGB(reaction)
-    if not reaction then return nil end
-    if reaction <= 3 then return 0.85, 0.2, 0.2 end
-    if reaction == 4 then return 0.9, 0.8, 0.2 end
-    return 0.2, 0.75, 0.3
+    local c = reaction and GUI.oUF.colors.reaction and GUI.oUF.colors.reaction[reaction]
+    if c and c.GetRGB then return c:GetRGB() end
 end
 
 function X.NPCHealthColor(frame, event, unit)
     PR.UpdateHealthColor(frame, event, unit)
-    if not unit or frame.__unit ~= unit then return end
-    local d = PR:FD(frame)
-    if PR:L(d.kind).health.colorMode ~= "class" then return end
-    if Plain(UnitIsPlayer(unit)) ~= false then return end
-    if UnitIsDeadOrGhost(unit) then return end
-    local r, g, b
-    if UnitIsTapDenied and Plain(UnitIsTapDenied(unit)) then
-        r, g, b = 0.55, 0.55, 0.55
-    elseif UnitReaction then
-        r, g, b = X.ReactionRGB(Plain(UnitReaction(unit, "player")))
-    end
-    if r then d.health:SetStatusBarColor(r, g, b) end
 end
 
--- preview: fake NPCs get the reaction color as well
-PR:AddHook("preview", function(frame)
-    local d = PR:FD(frame)
-    local e = d.fake
-    if not (e and e.reaction) then return end
-    if PR:L(d.kind).health.colorMode ~= "class" or e.dead then return end
-    local r, g, b = X.ReactionRGB(e.reaction)
-    if r then d.health:SetStatusBarColor(r, g, b) end
-end)
+-- (preview: fake NPCs get their reaction color in PR:PaintPreview)
 
 -------------------------------------------------------------------------------
 -- Preview frames of the extra groups (plain frames, same build + layout

@@ -245,3 +245,123 @@ end
 
 GUI:On("PROFILE_CHANGED", C, function() C:Apply() end)
 GUI:On("PROFILE_SECTION_RESET", C, function(_, _, key) if key == "colors" then C:Apply() end end)
+
+-------------------------------------------------------------------------------
+-- Health bar color modes shared by Unit Frames and Party & Raid, so both
+-- always look the same:
+--   C.HEALTH_MODES / C.HEALTH_DEFAULTS
+--   C:UnitHealthRGB(unit)                    -> r, g, b (class / reaction; may be secret)
+--   C:PaintHealth(bar, bg, mode, colors, r, g, b, shade)
+-- colors = { dark = {r,g,b}, missing = {r,g,b}, custom = {r,g,b} }
+-- r, g, b = class / reaction color of the unit. They may be secret: secret
+-- numbers are never multiplied in Lua - the darkened background is then the
+-- plain color under a black `shade` texture (black at alpha 1 - f over a
+-- color = that color * f, the same result).
+-------------------------------------------------------------------------------
+C.HEALTH_MODES = {
+    { "darkgrey", "Dark - grey missing health" },
+    { "dark",     "Dark - class color missing health" },
+    { "class",    "Class / reaction color" },
+    { "custom",   "Custom color" },
+}
+C.HEALTH_DEFAULTS = {
+    mode    = "darkgrey",
+    dark    = { 0.11, 0.115, 0.13 },
+    missing = { 0.45, 0.45, 0.47 },
+    custom  = { 0.20, 0.75, 0.35 },
+}
+-- darkening factors of the missing-health background per mode
+C.HEALTH_BG_FACTOR = { dark = 0.75, class = 0.18, custom = 0.2 }
+
+local function IsSecret(v) return issecretvalue and issecretvalue(v) end
+
+function C:IsHealthMode(mode)
+    return mode == "darkgrey" or mode == "dark" or mode == "class" or mode == "custom"
+end
+
+-- class color (players, AI party members) or reaction / tapped color (NPCs)
+function C:UnitHealthRGB(unit)
+    if not unit then return end
+    local isPlayer = UnitIsPlayer(unit)
+    if not IsSecret(isPlayer) and (isPlayer or (UnitInPartyIsAI and UnitInPartyIsAI(unit))) then
+        local _, class = UnitClass(unit)
+        if class then
+            if IsSecret(class) then
+                local cc = C_ClassColor and C_ClassColor.GetClassColor(class)
+                if cc then return cc:GetRGB() end
+            else
+                local r, g, b = GUI.Utils.ClassColor(class)
+                if r then return r, g, b end
+            end
+        end
+    elseif not IsSecret(isPlayer) then
+        if UnitIsTapDenied then
+            local tapped = UnitIsTapDenied(unit)
+            if tapped and not IsSecret(tapped) and oUF.colors.tapped then return oUF.colors.tapped:GetRGB() end
+        end
+        local reaction = UnitReaction and UnitReaction(unit, "player")
+        if reaction and not IsSecret(reaction) and oUF.colors.reaction[reaction] then
+            return oUF.colors.reaction[reaction]:GetRGB()
+        end
+    end
+    local h = oUF.colors.health
+    if h and h.GetRGB then return h:GetRGB() end
+    return 0.2, 0.75, 0.3
+end
+
+local function Shaded(bg, shade, r, g, b, f)
+    if IsSecret(r) or IsSecret(g) or IsSecret(b) then
+        bg:SetVertexColor(r, g, b, 1)
+        if shade then
+            shade:SetVertexColor(0, 0, 0, 1 - f)
+            shade:Show()
+        end
+        return
+    end
+    bg:SetVertexColor(r * f, g * f, b * f, 1)
+    if shade then shade:Hide() end
+end
+
+function C:PaintHealth(bar, bg, mode, colors, r, g, b, shade)
+    colors = colors or {}
+    local D = self.HEALTH_DEFAULTS
+    if mode == "darkgrey" or mode == "dark" then
+        local d = colors.dark or D.dark
+        bar:SetStatusBarColor(d[1], d[2], d[3])
+        if mode == "darkgrey" then
+            local m = colors.missing or D.missing
+            bg:SetVertexColor(m[1], m[2], m[3], 1)
+            if shade then shade:Hide() end
+        else
+            if r == nil then r, g, b = 0.5, 0.5, 0.5 end
+            Shaded(bg, shade, r, g, b, self.HEALTH_BG_FACTOR.dark)
+        end
+    elseif mode == "custom" then
+        local c = colors.custom or D.custom
+        bar:SetStatusBarColor(c[1], c[2], c[3])
+        Shaded(bg, shade, c[1], c[2], c[3], self.HEALTH_BG_FACTOR.custom)
+    else
+        if r == nil then r, g, b = 0.5, 0.5, 0.5 end
+        bar:SetStatusBarColor(r, g, b)
+        Shaded(bg, shade, r, g, b, self.HEALTH_BG_FACTOR.class)
+    end
+end
+
+-- plain colors only (previews): fill + background color of a mode
+function C:HealthPreviewRGB(mode, colors, r, g, b)
+    colors = colors or {}
+    local D = self.HEALTH_DEFAULTS
+    if mode == "darkgrey" or mode == "dark" then
+        local d, f = colors.dark or D.dark, self.HEALTH_BG_FACTOR.dark
+        if mode == "darkgrey" then
+            local m = colors.missing or D.missing
+            return d[1], d[2], d[3], m[1], m[2], m[3]
+        end
+        return d[1], d[2], d[3], r * f, g * f, b * f
+    elseif mode == "custom" then
+        local c, f = colors.custom or D.custom, self.HEALTH_BG_FACTOR.custom
+        return c[1], c[2], c[3], c[1] * f, c[2] * f, c[3] * f
+    end
+    local f = self.HEALTH_BG_FACTOR.class
+    return r, g, b, r * f, g * f, b * f
+end
