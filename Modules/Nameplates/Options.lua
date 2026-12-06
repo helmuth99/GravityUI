@@ -889,7 +889,8 @@ local function BuildAdvanced(L)
     S:Slider("Vertical spacing", 0.3, 2.5, 0.05, Get(cv, "overlapV"), Set(cv, "overlapV", RC))
     S:Slider("Horizontal spacing", 0.3, 2.5, 0.05, Get(cv, "overlapH"), Set(cv, "overlapH", RC))
     S:Slider("Max distance (yards)", 20, 100, 1, Get(cv, "maxDistance"), Set(cv, "maxDistance", RC))
-    S:Slider("Opacity behind walls", 0, 1, 0.05, Get(cv, "occludedAlpha"), Set(cv, "occludedAlpha", RC))
+    S:Slider("Opacity behind walls", 0, 1, 0.05, Get(cv, "occludedAlpha"), Set(cv, "occludedAlpha", RC),
+        "Plates of units out of line of sight. The game also counts units below ledges or behind small props as hidden, so values below 1 can fade many plates without a target. 1 = off.")
     S:Toggle("Keep the target plate on screen", Get(cv, "clampTarget"), Set(cv, "clampTarget", RC))
     S:Toggle("Always show plates (not only in combat)", Get(cv, "showAll"), Set(cv, "showAll", RC))
 

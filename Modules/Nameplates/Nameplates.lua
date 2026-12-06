@@ -228,7 +228,7 @@ local DEFAULTS = {
         overlapV      = 1.1,
         overlapH      = 0.8,
         maxDistance   = 60,
-        occludedAlpha = 0.4,
+        occludedAlpha = 1,      -- 1 = off (the game also counts plates below ledges / behind props as hidden)
         clampTarget   = true,
         showAll       = true,
         enemyVisibility    = "always",         -- always | combat
