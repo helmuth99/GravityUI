@@ -182,6 +182,13 @@
     <Script file="AFKScreen\Screen.lua"/>
     <Script file="AFKScreen\Notify.lua"/>
     <Script file="AFKScreen\Options.lua"/>
+    <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
+    <Script file="Tooltip\Tooltip.lua"/>
+    <Script file="Tooltip\Style.lua"/>
+    <Script file="Tooltip\Units.lua"/>
+    <Script file="Tooltip\IDs.lua"/>
+    <Script file="Tooltip\Preview.lua"/>
+    <Script file="Tooltip\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

@@ -33,7 +33,8 @@ local CATEGORY = {
     soundalerts = "Combat & Cooldowns",
     mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
     combatlogging = "Group & Mythic+", grouptrackers = "Group & Mythic+",
-    minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface",
+    minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface", chat = "Interface",
+    tooltip = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
     afkscreen = "Utilities",
 }
@@ -316,20 +317,32 @@ end
 local function LayoutBar(bar, list, small, onClick)
     bar.buttons = bar.buttons or {}
     for _, b in ipairs(bar.buttons) do b:Hide() end
-    if not list then bar:Hide() return end
+    if not list then bar:Hide() return 1 end
     bar:Show()
-    local x = 0
+    -- sub-tabs wrap into further rows when they don't fit the width
+    local avail = bar:GetWidth()
+    if not avail or avail < 100 then avail = WIDTH - SIDEBAR_W - 38 end
+    local x, row = 0, 0
     for i, tab in ipairs(list) do
         local b = bar.buttons[i] or TabButton(bar, small, onClick)
         bar.buttons[i] = b
         b.tabKey = tab.key
         b.text:SetText(tab.label)
         b:SetWidth(math.max(small and 56 or 70, b.text:GetUnboundedStringWidth() + (small and 26 or 28)))
+        if small and x > 0 and x + b:GetWidth() > avail then
+            x, row = 0, row + 1
+        end
         b:ClearAllPoints()
-        b:SetPoint("BOTTOMLEFT", x, small and 2 or 0)
+        if small then
+            b:SetPoint("TOPLEFT", x, -2 - row * 28)
+        else
+            b:SetPoint("BOTTOMLEFT", x, 0)
+        end
         b:Show()
         x = x + b:GetWidth() + (small and 6 or 2)
     end
+    if small then bar:SetHeight(32 + row * 28) end
+    return row + 1
 end
 
 local function BarState(bar, activeKey)
@@ -447,8 +460,8 @@ function O:Select(key, tabKey, subKey)
     GUI.db.global.lastOptionsPage = key
 end
 
-function O:PlaceContent(hasTabs, hasSubs)
-    local y = hasSubs and -136 or (hasTabs and -102 or -70)
+function O:PlaceContent(hasTabs, hasSubs, subRows)
+    local y = hasSubs and (-136 - ((subRows or 1) - 1) * 28) or (hasTabs and -102 or -70)
     self.content:ClearAllPoints()
     self.content:SetPoint("TOPLEFT", self.side, "TOPRIGHT", 22, y)
     self.content:SetPoint("BOTTOMRIGHT", -14, FOOTER_H + 6)
@@ -460,8 +473,8 @@ function O:SelectTab(tabKey, subKey)
     local tab = FindTab(page, tabKey)
     page.currentTab = tab.key
     if tab.subtabs then
-        LayoutBar(self.subBar, tab.subtabs, true, function(k) O:SelectSub(k) end)
-        self:PlaceContent(true, true)
+        local rows = LayoutBar(self.subBar, tab.subtabs, true, function(k) O:SelectSub(k) end)
+        self:PlaceContent(true, true, rows)
         self:SelectSub(subKey or page.currentSub[tab.key] or tab.subtabs[1].key)
     else
         self.subBar:Hide()
