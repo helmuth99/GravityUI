@@ -44,12 +44,14 @@ function Layout.New(eui, ctx)
     if type(anchors) ~= "table" or next(anchors) == nil then
         anchors = type(eui.root.unlockAnchors) == "table" and eui.root.unlockAnchors or {}
     end
-    self.anchors = anchors
+    -- read-only overlays: converters may add virtual entries without writing
+    -- into the source addon's SavedVariables
+    self.anchors = setmetatable({}, { __index = anchors })
     local widthMatch = eui.layout and eui.layout.widthMatch
     if type(widthMatch) ~= "table" or next(widthMatch) == nil then
         widthMatch = type(eui.root.unlockWidthMatch) == "table" and eui.root.unlockWidthMatch or {}
     end
-    self.widthMatch = widthMatch
+    self.widthMatch = setmetatable({}, { __index = widthMatch })
     -- UIParent size in their units (their scale)
     local scale = (ctx.scales and ctx.scales.eui) or ctx.targetScale or 1
     local physW = ctx.physW or (ctx.physH * 16 / 9)
@@ -70,8 +72,6 @@ end
 function Layout:Add(id, w, h, pos, ours)
     self.el[id] = { w = w or 100, h = h or 30, pos = pos, ours = ours }
 end
-
-function Layout:Get(id) return self.el[id] end
 
 -- width an element takes from its width-match target (nil = own width)
 function Layout:MatchedWidth(id, depth)
@@ -193,15 +193,4 @@ function Layout:ToMover(id, opts)
     local point = opts.point or "CENTER"
     local ox, oy = PointOffset(point, w, h)
     return ctx:Pos("eui", point, "UIParent", "CENTER", cx + ox, cy + oy), "screen"
-end
-
--- absolute rect (left, bottom, right, top; UIParent-center relative, target units)
-function Layout:ScreenRect(id)
-    local cx, cy = self:Center(id)
-    if not cx then return nil end
-    local w, h = self:Size(id)
-    local ctx = self.ctx
-    local l, r = ctx:Scale(cx - w / 2, "eui"), ctx:Scale(cx + w / 2, "eui")
-    local b, t = ctx:Scale(cy - h / 2, "eui"), ctx:Scale(cy + h / 2, "eui")
-    return l, b, r, t
 end

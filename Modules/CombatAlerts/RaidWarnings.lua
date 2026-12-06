@@ -404,6 +404,7 @@ A.watchers = {}
 A.classOf = {}
 
 function A:Unwatch()
+    self.watchSig = nil
     for _, f in ipairs(self.watchers) do f:UnregisterAllEvents() end
 end
 
@@ -419,6 +420,10 @@ function A:Scan()
         self:Unwatch()
         return
     end
+    -- same units as last time: the frames already listen
+    local sig = table.concat(units, ",")
+    if sig == self.watchSig then return end
+    self.watchSig = sig
     local n = 0
     for i = 1, #units, 2 do
         n = n + 1
@@ -438,7 +443,19 @@ function A:Scan()
     for i = n + 1, #self.watchers do self.watchers[i]:UnregisterAllEvents() end
 end
 
-local function OnRoster(self) self:Scan() end
+-- roster updates come in bursts: one scan for all of them
+local rosterQueued = false
+local function RosterScan()
+    rosterQueued = false
+    if A.running then A:Scan() end
+end
+
+local function OnRoster(self, event)
+    if event ~= "GROUP_ROSTER_UPDATE" then self:Scan() return end
+    if rosterQueued then return end
+    rosterQueued = true
+    C_Timer.After(0.2, RosterScan)
+end
 
 function A:Start()
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix and not self.prefixed then

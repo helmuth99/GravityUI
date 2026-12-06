@@ -102,7 +102,6 @@ QT.DB = DB
 -- Shared helpers
 -------------------------------------------------------------------------------
 local issecretvalue = issecretvalue or function() return false end
-function QT.Secret(v) return v ~= nil and issecretvalue(v) end
 
 -- plain number or nil (never compares a secret value)
 function QT.Num(v)

@@ -451,7 +451,16 @@ end
 
 local function LayoutRaid(root, n)
     local l = PR:L("raid")
-    local w, h = PR:TierSize(PR:TierFor(n))
+    -- size tier like Headers (CountMembers): hidden groups may not count
+    local tn = n
+    if l.tiersHiddenGroups then
+        local c = 0
+        for i = 1, n do
+            if l.groups[math.floor((i - 1) / 5) + 1] then c = c + 1 end
+        end
+        if c > 0 then tn = c end
+    end
+    local w, h = PR:TierSize(PR:TierFor(tn))
     local _, _, corner = PR.Directions(l.unitGrowth, l.groupGrowth)
     local spacing = PR:SpacingOf("raid")
     local dx, dy = UnitStep(l.unitGrowth, w, h, spacing)
@@ -470,11 +479,26 @@ local function LayoutRaid(root, n)
         end
     else
         local bw, bh = PR:GroupBox(w, h, l.unitGrowth, spacing)
+        -- centering along the group axis inside the 4-group area (as Headers)
+        local nslots = 0
+        for _, g in ipairs(l.groupOrder) do
+            local members = sorted[g]
+            if l.groups[g] and ((members and #members > 0) or not l.collapseEmpty) then nslots = nslots + 1 end
+        end
+        local ox, oy = 0, 0
+        if l.centered and nslots > 0 and nslots < 4 then
+            local fw, fh = PR:RaidFootprint(4, w, h)
+            local uw, uh = PR:RaidFootprint(nslots, w, h)
+            local hdir, vdir = PR.Directions(l.unitGrowth, l.groupGrowth)
+            if l.groupGrowth == "UP" or l.groupGrowth == "DOWN" then oy = ((vdir == "UP") and 1 or -1) * (fh - uh) / 2
+            else ox = ((hdir == "LEFT") and -1 or 1) * (fw - uw) / 2 end
+        end
         local slot = 0
         for _, g in ipairs(l.groupOrder) do
             local members = sorted[g]
             if l.groups[g] and members and #members > 0 then
                 local gx, gy = PR:GroupSlot(slot, l, bw, bh)
+                gx, gy = gx + ox, gy + oy
                 slot = slot + 1
                 for i, e in ipairs(members) do
                     used = used + 1
@@ -500,6 +524,9 @@ function PR:IsPreviewShown(kind)
 end
 
 function PR:LayoutPreview()
+    -- disabled module: no preview frames, no movers (previewLayout hooks)
+    if not self:IsEnabled() then return end
+    self.previewGen = self.gen      -- RefreshAll skips a second pass of the same generation
     for _, kind in ipairs(self.KINDS) do
         local want = self:IsPreviewShown(kind) and self:L(kind).enabled and not InCombatLockdown()
         local pool = self.preview[kind]
@@ -539,6 +566,7 @@ function PR:RefreshPreview()
 end
 
 function PR:TogglePreview(kind, on)
+    if not self:IsEnabled() then return end
     if on == nil then on = not self.previewShown[kind] end
     if on and InCombatLockdown() then
         self:Print("The preview is not available in combat.")

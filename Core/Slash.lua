@@ -68,17 +68,10 @@ local function QuickKeybind()
         AB:ToggleQuickKeybind()
         return
     end
-    -- Action Bars off: Blizzard's own Quick Keybind frame
-    if C_AddOns and C_AddOns.IsAddOnLoaded and not C_AddOns.IsAddOnLoaded("Blizzard_QuickKeybind") then
-        pcall(C_AddOns.LoadAddOn, "Blizzard_QuickKeybind")
-    end
-    local qkb = _G.QuickKeybindFrame
-    if not qkb then
-        GUI:Print("Quick Keybind Mode is not available.")
-        return
-    end
-    if GUI.Options and GUI.Options.frame and GUI.Options.frame:IsShown() then GUI.Options.frame:Hide() end
-    if qkb:IsShown() then HideUIPanel(qkb) else ShowUIPanel(qkb) end
+    -- Action Bars off: opening Blizzard's Quick Keybind frame from addon code
+    -- would taint it (keybind callbacks on the action buttons) - point to the
+    -- untainted way instead
+    GUI:Print("Open Blizzard's Quick Keybind Mode via Esc > Options > Keybindings > Quick Keybind Mode.")
 end
 
 local function ResetWindow()
@@ -195,11 +188,11 @@ local STANDALONE = {
     { "/rl", nil, "reload the UI" },
     { "/kb", nil, "Quick Keybind Mode" },
     { "/cdm", nil, "Blizzard's Cooldown Manager settings" },
-    { "/guialt", "/alt", "Alt Manager" },
+    { "/guialt", "/alt", "Alt Manager (also /galt)" },
     { "/gbr", "/guic", "Buff Reminder (raid | test | reset)" },
     { "/gcl", "/glog", "combat logging status (toggle = start / stop)" },
     { "/guiinv", nil, "Guild Tools: rank invite" },
-    { "/guiroles", nil, "Guild Tools: role check" },
+    { "/guiroles", nil, "Guild Tools: promote the assistants now" },
     { "/gravitymarks", nil, "World Marks: show the Set Marks button" },
     { "/gravityreset", nil, "reset the options window" },
 }
@@ -291,8 +284,8 @@ local function Main(msg)
         -- alias of /guiinv (Modules/GuildTools/Invite.lua)
         local GT = GUI:GetModule("GuildTools")
         if GT and GT.SlashInvite then GT.SlashInvite(rest) end
-    elseif cmd == "test" then
-        -- Dev helper (M0): a themed demo frame registered with the mover system
+    elseif cmd == "test" and GUI.db.global.debug then
+        -- Dev helper (M0, debug only): a themed demo frame registered with the mover system
         if not GUI._demo then
             local holder = GUI:CreateMover("Demo", "Demo Frame", 220, 60, { "CENTER", "CENTER", 0, -120 })
             local f = CreateFrame("Frame", nil, holder)

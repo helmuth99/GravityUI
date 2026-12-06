@@ -232,10 +232,7 @@ end
 
 local function Num(v, fallback) return H.Num(v, fallback) end
 
-local function Bool(v, fallback)
-    if v == nil then return fallback end
-    return v and true or false
-end
+local Bool = H.Bool
 
 local function Round(v) return U.Round(v) end
 
@@ -797,7 +794,6 @@ local function ConvertIcons(S, l, rep)
     local role = ic.role
     local style = get("roleIconStyle")
     local rp = PlaceIcon(role, get, "roleIcon", get("roleIconSize"), rep)
-    role.enabled = style ~= "none" and rp ~= nil and not Bool(get("roleText"), false)
     if ROLE_STYLE[style] then role.style = ROLE_STYLE[style] end
     if style ~= "none" and not ROLE_EXACT[style] then
         rep.Note("roleIconStyle=" .. tostring(style), "own artwork of the suite - closest GravityUI style '" .. role.style .. "'", "roleIconStyle")

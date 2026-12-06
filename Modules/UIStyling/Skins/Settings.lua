@@ -120,6 +120,7 @@ local function CategoryRow(skin, row)
     TextIf(skin, row.Label)
     if type(row.UpdateStateInternal) == "function" then
         skin:SecureHook(row, "UpdateStateInternal", function(self, selected)
+            TextIf(skin, self.Label)     -- Blizzard sets the label's font object on every state change
             CategoryState(skin, self, selected and true or false)
         end, "settings-cat")
     end

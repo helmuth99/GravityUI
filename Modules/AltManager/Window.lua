@@ -311,14 +311,17 @@ local function Teleporter()
     end)
     tp:SetScript("OnMouseWheel", function(_, d)
         Win:HideTeleport()
-        Win:ScrollX(-d * 60)
+        if Mode() == "columns" and not IsShiftKeyDown() then Win:ScrollRows(-d) else Win:ScrollX(-d * 60) end
     end)
     tp:Hide()
-    -- last moment before the lockdown: protected frames can still be hidden
-    GUI:RegisterEvent("PLAYER_REGEN_DISABLED", tp, function()
-        if tp:IsShown() then tp:Hide() end
-    end)
     return tp
+end
+
+-- last moment before the lockdown: protected frames can still be hidden
+-- (registered only while the overlay is up)
+local function TeleportRegen()
+    if tp:IsShown() then tp:Hide() end
+    GUI:UnregisterEvent("PLAYER_REGEN_DISABLED", tp)
 end
 
 function Win:ShowTeleport(header)
@@ -338,6 +341,7 @@ function Win:ShowTeleport(header)
     t:SetAttribute("spell2", col.teleport)
     t.colKey, t.col, t.header = col.key, col, header
     t:Show()
+    GUI:RegisterEvent("PLAYER_REGEN_DISABLED", t, TeleportRegen)
     return true
 end
 
@@ -345,6 +349,7 @@ function Win:HideTeleport()
     if tp and tp:IsShown() and not InCombatLockdown() then
         tp:Hide()
         tp.header, tp.col, tp.colKey = nil, nil, nil
+        GUI:UnregisterEvent("PLAYER_REGEN_DISABLED", tp)
     end
 end
 

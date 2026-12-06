@@ -643,10 +643,10 @@ local STATIC = {
 
 -- fill the generated parts of the static columns
 for _, col in ipairs(STATIC.vault) do
-    local track = function() return S.VAULT[col.track] end
-    col.text = function(c, ctx) return VaultText(track())(c, ctx) end
-    col.sort = function(c, ctx) return VaultSort(track())(c, ctx) end
-    col.tip = function(c, ctx, tt) return VaultTip(track())(c, ctx, tt) end
+    local track = S.VAULT[col.track]   -- static (Season.lua loads first)
+    col.text = VaultText(track)
+    col.sort = VaultSort(track)
+    col.tip = VaultTip(track)
     col.headerTip = Tip("Great Vault - " .. col.label .. ": unlocked slots (green), progress of the next slot.")
 end
 for _, col in ipairs(STATIC.prey) do
@@ -766,10 +766,6 @@ function Cols:Build(ctx)
     byKey.lastSeen = byKey.lastSeen or LAST_COL
     for _, col in ipairs(STATIC.character) do byKey[col.key] = byKey[col.key] or col end
     return cols
-end
-
-function Cols:Get(key)
-    return byKey[key]
 end
 
 Cols.NAME = NAME_COL

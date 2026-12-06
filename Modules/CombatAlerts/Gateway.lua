@@ -109,10 +109,24 @@ function A:StopTicker()
     if self.showing == "real" then self:HideText() end
 end
 
+-- gateways come from warlocks of the own group (or yourself)
+local function WarlockAround()
+    if CA.class == "WARLOCK" then return true end
+    local raid = IsInRaid()
+    local n = raid and GetNumGroupMembers() or (GetNumSubgroupMembers and GetNumSubgroupMembers() or 0)
+    for i = 1, n do
+        local _, class = UnitClass((raid and "raid" or "party") .. i)
+        if Plain(class) == "WARLOCK" then return true end
+    end
+    return false
+end
+
 -- the ticker only runs while it can find anything
 function A:Evaluate()
+    if self.warlock == nil then self.warlock = WarlockAround() end
     local want = self.running and not GUI:IsUnlocked()
         and (not self:DB().onlyGroup or IsInGroup())
+        and self.warlock
         and HasShard()
     if want and not self.ticker then
         self.ticker = C_Timer.NewTicker(TICK, function() A:Check() end)
@@ -122,7 +136,10 @@ function A:Evaluate()
     end
 end
 
-local function OnEvent(self) self:Evaluate() end
+local function OnEvent(self, event)
+    if event ~= "BAG_UPDATE_DELAYED" then self.warlock = nil end   -- roster / zone: ask again
+    self:Evaluate()
+end
 
 function A:Start()
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_DELAYED" }) do

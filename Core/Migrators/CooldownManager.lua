@@ -348,11 +348,13 @@ local function FromEUI(eui, out, ctx)
                 cdm.customOrder[#cdm.customOrder + 1] = ours
                 keyMap[key] = ours
                 srcBars[ours] = d
+            else
+                ctx:Unmapped("cooldownmanager", tostring(key), "more than 12 custom groups - not taken over")
             end
             if d.iconShape == "cropped" then
-                ctx:Unmapped("cooldownmanager", key .. ".iconShape=cropped", "GravityUI icons are square (size = width)")
+                ctx:Unmapped("cooldownmanager", tostring(key) .. ".iconShape=cropped", "GravityUI icons are square (size = width)")
             elseif d.iconShape and d.iconShape ~= "none" and d.iconShape ~= "square" then
-                ctx:Unmapped("cooldownmanager", key .. ".iconShape=" .. tostring(d.iconShape), "icon shapes are not supported")
+                ctx:Unmapped("cooldownmanager", tostring(key) .. ".iconShape=" .. tostring(d.iconShape), "icon shapes are not supported")
             end
         end
     end

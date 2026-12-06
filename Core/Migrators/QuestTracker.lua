@@ -66,7 +66,8 @@ local function FromV1(v1, out, ctx)
         return
     end
     qt.skin = true
-    qt.move = false
+    -- v1 never moved the tracker: keep a mover position taken over from the suite
+    if qt.move == nil then qt.move = false end
     ctx:Mapped(R, "styling.objectives.objectiveTrackerSkinning", "questtracker.skin (position stays with Blizzard's Edit Mode, like v1)")
 
     local modern = s.modernSkinning ~= false

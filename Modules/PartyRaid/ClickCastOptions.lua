@@ -23,7 +23,7 @@ local U = GUI.Utils
 local function C() return PR.ClickCast end
 
 local ui = { spec = nil }      -- selected binding list (0 = all specs)
-local pages = {}               -- dynamic tabs (rebuilt on structure changes)
+local pages = setmetatable({}, { __mode = "k" })   -- [content] = dynamic tab (rebuilt on structure changes)
 
 local function Icon(tex)
     if not tex then return "" end
@@ -42,6 +42,7 @@ local function Dynamic(build)
     return function(content, width)
         local D = {}
         function D:Rebuild()
+            self.stale = nil
             if self.page then self.page:Hide() end
             local page = CreateFrame("Frame", nil, content)
             page:SetPoint("TOPLEFT")
@@ -56,6 +57,7 @@ local function Dynamic(build)
             if self.onRefresh then self.onRefresh() end
         end
         function D:Refresh()
+            if self.stale then self:Rebuild() return end
             if self.L then self.L:Refresh() end
             if self.onRefresh then self.onRefresh() end
         end
@@ -63,14 +65,18 @@ local function Dynamic(build)
             C_Timer.After(0, function() D:Rebuild() end)
         end
         D:Rebuild()
-        pages[#pages + 1] = D
+        pages[content] = D
         return D
     end
 end
 
+-- visible pages now, hidden ones on their next Refresh (pages dropped by
+-- the options window are never rebuilt)
 local function RebuildAll()
     C_Timer.After(0, function()
-        for _, D in ipairs(pages) do D:Rebuild() end
+        for _, D in pairs(pages) do
+            if D.page and D.page:IsVisible() then D:Rebuild() else D.stale = true end
+        end
     end)
 end
 
@@ -496,8 +502,8 @@ local function Row(L, D, idx, isDup)
         if plain then W:SetEnabled(dd, false) end
     end
     if cc.REACT_TYPES[t] then
-        S:Toggle("Friendly units", Get("friendly", true), Set("friendly"), "Turning off both disables the binding.")
-        S:Toggle("Enemy units", Get("enemy", true), Set("enemy"))
+        S:Toggle("Friendly units", Get("friendly", true), Set("friendly", true), "Turning off both disables the binding.")
+        S:Toggle("Enemy units", Get("enemy", true), Set("enemy", true))
     end
     if t ~= "none" then
         S:Toggle("Only out of combat", Get("oocOnly", false), Set("oocOnly"))

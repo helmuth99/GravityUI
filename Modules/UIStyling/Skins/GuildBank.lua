@@ -141,7 +141,6 @@ local function Popup(skin)
 end
 
 local function Apply(skin)
-    GuildBankSkin = skin
     local conflict = Conflict()
     if conflict then
         Notice(conflict)
@@ -210,7 +209,7 @@ local function Apply(skin)
     skin:Safe(Popup, skin)
 end
 
-US:RegisterSkin({
+GuildBankSkin = US:RegisterSkin({
     key = "guildbank", label = "Guild Bank", order = 63,
     desc = "Guild bank: item slots, bank tabs, logs, tab info and the tab settings popup.",
     group = "windows",
@@ -228,5 +227,3 @@ US:RegisterSkin({
     note = "The tabard emblem above the window stays. The icon grid of the tab settings popup keeps Blizzard's look. "
         .. "Inactive while Baganator, ArkInventory or Bagnon_GuildBank is loaded.",
 })
-
-GuildBankSkin = US:GetSkin("guildbank")

@@ -283,12 +283,6 @@ function AB:ResolveColor(mode, custom, fallbackKey)
     return r, g, b
 end
 
-function AB:FontPath()
-    local g = self:Global()
-    if g.font and g.font ~= "" then return GUI.Media:Font(g.font) end
-    return (T:Font())
-end
-
 -- Font hierarchy: theme (Global Settings) -> module font / outline ("" =
 -- theme) -> per-text override in cfg (font "" / outline "global" = inherit).
 function AB:ApplyFont(fs, size, cfg)
@@ -389,6 +383,7 @@ end
 function AB:SetCastOnKeyDown(v)
     if InCombatLockdown() then return end
     SetCVar("ActionButtonUseKeyDown", v and "1" or "0")
+    -- coalesced with the CVAR_UPDATE path (ApplyKeyDown runs once per frame)
     if self.isSetup then self:ApplyKeyDown() end
 end
 
@@ -481,6 +476,11 @@ end
 function AB:OnProfileChanged()
     self:OnInitialize()
     self:RefreshAll()
+    if self.isSetup then
+        -- lockModifier lives in the profile: re-sync PICKUPACTION + button lock
+        self:ApplyPickupModifier(self:GetLockMode())
+        self:ApplyPickupLock()
+    end
 end
 
 -------------------------------------------------------------------------------

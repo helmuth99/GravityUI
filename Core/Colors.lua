@@ -176,7 +176,7 @@ function C:IsCustom(group, key)
 end
 
 function C:Class(token)
-    if not token or (issecretvalue and issecretvalue(token)) then return end
+    if (issecretvalue and issecretvalue(token)) or not token then return end
     return self:Get("class", token)
 end
 
@@ -295,22 +295,20 @@ function C:UnitHealthRGB(unit)
     local isPlayer = UnitIsPlayer(unit)
     if not IsSecret(isPlayer) and (isPlayer or (UnitInPartyIsAI and UnitInPartyIsAI(unit))) then
         local _, class = UnitClass(unit)
-        if class then
-            if IsSecret(class) then
-                local cc = C_ClassColor and C_ClassColor.GetClassColor(class)
-                if cc then return cc:GetRGB() end
-            else
-                local r, g, b = GUI.Utils.ClassColor(class)
-                if r then return r, g, b end
-            end
+        if IsSecret(class) then
+            local cc = C_ClassColor and C_ClassColor.GetClassColor(class)
+            if cc then return cc:GetRGB() end
+        elseif class then
+            local r, g, b = GUI.Utils.ClassColor(class)
+            if r then return r, g, b end
         end
     elseif not IsSecret(isPlayer) then
         if UnitIsTapDenied then
             local tapped = UnitIsTapDenied(unit)
-            if tapped and not IsSecret(tapped) and oUF.colors.tapped then return oUF.colors.tapped:GetRGB() end
+            if not IsSecret(tapped) and tapped and oUF.colors.tapped then return oUF.colors.tapped:GetRGB() end
         end
         local reaction = UnitReaction and UnitReaction(unit, "player")
-        if reaction and not IsSecret(reaction) and oUF.colors.reaction[reaction] then
+        if not IsSecret(reaction) and reaction and oUF.colors.reaction[reaction] then
             return oUF.colors.reaction[reaction]:GetRGB()
         end
     end

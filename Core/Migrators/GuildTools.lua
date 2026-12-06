@@ -17,9 +17,7 @@ local H = M.H
 
 local MAX_RANKS = 10
 
-local function Trim(s)
-    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+local Trim = GUI.Utils.Trim
 
 -- "A, B - Realm; c" -> { "A", "B-Realm", "C" } (no duplicates)
 local function ParseNames(text)

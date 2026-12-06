@@ -95,7 +95,6 @@ local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g
 local function R() NP:Refresh() end
 local function RA() NP:QueueAuraRebuild(); NP:Refresh() end
 local function RC() NP:ApplyCVars() end
-local function RS() NP:ApplySize() end
 local function RColors() NP:RefreshStates(true) end
 local function RExec() NP:RebuildExecuteCurve(); NP:Refresh() end
 
@@ -167,7 +166,8 @@ function G.Look(L)
     S:Color("Background color", CGet(db, "bgColor"), CSet(db, "bgColor", R))
     S:Slider("Background opacity", 0, 1, 0.05, Get(db, "bgAlpha"), Set(db, "bgAlpha", R))
     S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", R))
-    S:Color("Border color", CGet(br, "color"), CSet(br, "color", R))
+    -- aura icons take border color / fonts only when they are created: rebuild
+    S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
     S:Dropdown("Border style", BORDER_STYLE, Get(br, "style"), Set(br, "style", R),
         "Pixel lines stay pixel-perfect at any scale. A border texture draws a LibSharedMedia border around the bars.")
     S:Dropdown("Border texture", function() return BorderItems() end, Get(br, "texture"), Set(br, "texture", R))
@@ -182,9 +182,9 @@ function G.Look(L)
     S:Slider("Absorb opacity", 0.05, 1, 0.05, Get(ab, "alpha"), Set(ab, "alpha", R))
 
     S = L:Section("Font")
-    S:Dropdown("Nameplate font", FontItems, Get(db, "font"), Set(db, "font", R),
+    S:Dropdown("Nameplate font", FontItems, Get(db, "font"), Set(db, "font", RA),
         "Used by every nameplate text unless a text picks its own font.")
-    S:Dropdown("Font outline", OUTLINE_ITEMS, Get(db, "fontOutline"), Set(db, "fontOutline", R))
+    S:Dropdown("Font outline", OUTLINE_ITEMS, Get(db, "fontOutline"), Set(db, "fontOutline", RA))
 
     local a = DBRef("alpha")
     S = L:Section("Transparency")
@@ -291,8 +291,8 @@ local function TypePage(ptype)
         else
             S:Skip()
         end
-        S:Slider("Bar width", 40, 300, 1, Get(ref, "width"), Set(ref, "width", function() R(); RS() end))
-        S:Slider("Bar height", 2, 40, 1, Get(ref, "height"), Set(ref, "height", function() R(); RS() end))
+        S:Slider("Bar width", 40, 300, 1, Get(ref, "width"), Set(ref, "width", R))
+        S:Slider("Bar height", 2, 40, 1, Get(ref, "height"), Set(ref, "height", R))
         S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R))
         if ptype == "enemyNPC" then
             S:Slider("Scale of minor enemies", 0.4, 1.2, 0.05, Get(ref, "minorScale"), Set(ref, "minorScale", R),
@@ -431,8 +431,9 @@ local function RowSection(L, title, key, extra)
     S:Dropdown("Growth", ROW_GROWTH, Get(ref, "growth"), Set(ref, "growth", RA),
         "Rows above / below the plate: where new icons appear.")
     S:Skip()
-    S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", RA))
-    S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", RA))
+    -- offsets only move the rows (LayoutAuras): no rebuild
+    S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R))
+    S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R))
     return S
 end
 
@@ -626,8 +627,8 @@ function A.Tracking(L, D)
         S:Skip()
         S:Slider("Icon size", 10, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
         S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
-        S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", RA))
-        S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", RA))
+        S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R))
+        S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R))
 
         local ty = function() return ref().types end
         S = L:Section("Show on")
@@ -665,10 +666,13 @@ local function BuildTrackingTab(content, width)
     trackTab.D = D
     return D
 end
-GUI:On("PROFILE_CHANGED", trackTab, function()
+local function OnTrackReset()
     track.sel = nil
     if trackTab.D then C_Timer.After(0, function() trackTab.D:Rebuild() end) end
-end)
+end
+GUI:On("PROFILE_CHANGED", trackTab, OnTrackReset)
+-- "Reset nameplate settings" replaces NP.db as well
+GUI:On("PROFILE_SECTION_RESET", trackTab, function(_, _, key) if key == NP.key then OnTrackReset() end end)
 
 -- per-row lists: "always show" (spell + any caster) and "never show"
 RowLists = function(L, D, key)
@@ -730,11 +734,13 @@ local function RowTab(build)
         return D
     end
 end
-GUI:On("PROFILE_CHANGED", rowTabs, function()
+local function OnRowsReset()
     C_Timer.After(0, function()
         for _, D in ipairs(rowTabs) do D:Rebuild() end
     end)
-end)
+end
+GUI:On("PROFILE_CHANGED", rowTabs, OnRowsReset)
+GUI:On("PROFILE_SECTION_RESET", rowTabs, function(_, _, key) if key == NP.key then OnRowsReset() end end)
 
 -------------------------------------------------------------------------------
 -- Colors & Threat

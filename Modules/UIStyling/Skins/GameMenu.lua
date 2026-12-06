@@ -379,6 +379,7 @@ US:RegisterSkin({
             function(v)
                 local d = ref()
                 d.buttonPosition = v
+                d.topMoved = true           -- an explicit choice: the one-time move must not touch it
                 d.showButton = v ~= "off"
                 H.Refresh()
             end,

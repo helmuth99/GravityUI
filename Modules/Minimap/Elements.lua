@@ -78,18 +78,19 @@ local function SavePoints(f)
 end
 
 -- original parent / points / scale (for elements handed back to Blizzard).
--- Taken each time the element comes under our control.
+-- Taken each time the element comes under our control. (Own FD keys: the
+-- Icon Catcher keeps its own "orig" / "hooked" on the same frame.)
 local function Remember(f)
     local fd = MM:FD(f)
-    if not fd.orig or fd.released then
-        fd.orig = { parent = f:GetParent(), points = SavePoints(f), scale = f:GetScale() }
+    if not fd.elOrig or fd.released then
+        fd.elOrig = { parent = f:GetParent(), points = SavePoints(f), scale = f:GetScale() }
     end
     return fd
 end
 
 local function Restore(f)
     local fd = MM:FD(f)
-    local o = fd.orig
+    local o = fd.elOrig
     if not o then return end
     local B = MM:Base()
     if o.parent and f:GetParent() ~= o.parent then B.SetParent(f, o.parent) end
@@ -108,6 +109,11 @@ function MM:PlaceElement(key)
     local cfg = self.db.elements[key]
     local fd = MM:FD(f)
     if fd.placing then return end
+    -- protected (e.g. via its anchor family): only out of combat
+    if f.IsProtected and f:IsProtected() and InCombatLockdown() then
+        GUI:RunOOC(function() MM:PlaceElement(key) end, "mm-el-" .. key)
+        return
+    end
     -- Blizzard button handed to the Icon Catcher drawer (base methods, never hidden)
     if def.catchable and self.WantBlizzardCaught and self:WantBlizzardCaught(key) then
         self:HandToCatcher(key, f)
@@ -157,8 +163,8 @@ end
 -- Re-capture after Blizzard moves / re-parents the element (deferred, keyed)
 local function HookElement(key, f)
     local fd = MM:FD(f)
-    if fd.hooked then return end
-    fd.hooked = true
+    if fd.elHooked then return end
+    fd.elHooked = true
     local function Recapture()
         if fd.placing or (MM.catcherCaught and MM.catcherCaught[f]) then return end
         MM.Later("el-" .. key, function() MM:PlaceElement(key) end)

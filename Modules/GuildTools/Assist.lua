@@ -33,7 +33,10 @@ local function UnitKey(unit)
 end
 
 -- guild rank of group members: by GUID (when readable) or by name key
+-- (built once per guild roster update, not on every group roster scan)
+local rankLookup
 local function RankLookup()
+    if rankLookup then return rankLookup end
     local byGUID, byKey = {}, {}
     for _, m in ipairs(GT:Roster()) do
         if m.rank then
@@ -41,11 +44,16 @@ local function RankLookup()
             byKey[m.key] = m.rank
         end
     end
-    return function(unit, key)
+    rankLookup = function(unit, key)
         local guid = UnitGUID(unit)
         if guid and not Secret(guid) and byGUID[guid] then return byGUID[guid] end
         return key and byKey[key]
     end
+    return rankLookup
+end
+
+function GT:InvalidateRankLookup()
+    rankLookup = nil
 end
 
 local function Promote(unit, name, why)
@@ -160,6 +168,7 @@ function GT:ApplyAssist()
         QueueScan()
     else
         wipe(promoted)
+        rankLookup = nil
     end
 end
 

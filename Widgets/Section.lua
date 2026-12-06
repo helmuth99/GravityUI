@@ -191,7 +191,9 @@ function W:Section(parent, title, width)
     s.count, s.lines = 0, 0
     s.colW = math.floor(width / 2)
 
-    local head = W:Text(s, 11)
+    -- accent heading: font and color in ONE binding (two bindings would run
+    -- in undefined order on theme changes)
+    local head = W:AccentText(s, 11)
     head:SetPoint("TOPLEFT", 2, -10)
     head:SetText((title or ""):upper())
     local line = W:Tex(s, "ARTWORK")
@@ -210,7 +212,6 @@ function W:Section(parent, title, width)
 
     T:Bind(s, function(_, th)
         local r, g, b = th:Accent()
-        head:SetTextColor(r, g, b)
         line:SetVertexColor(r, g, b, 0.22)
         local pr, pg, pb = th:Color("panel")
         GUI:SetBackdropColor(body, pr, pg, pb, 0.7)

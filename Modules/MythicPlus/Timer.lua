@@ -373,22 +373,42 @@ function TM:Start(mapID)
     MP:UpdateTracker()
 end
 
+-- the exact end time; before CHALLENGE_MODE_COMPLETED the API still describes the previous key
+local function CompletionTime(r)
+    if not C_ChallengeMode.GetChallengeCompletionInfo then return nil end
+    local ok, info = pcall(C_ChallengeMode.GetChallengeCompletionInfo)
+    if not ok or type(info) ~= "table" then return nil end
+    if PlainNumber(info.mapChallengeModeID) ~= r.mapID or PlainNumber(info.level) ~= r.level then return nil end
+    local ms = PlainNumber(info.time)
+    if ms and ms > 0 then return ms / 1000 end
+    return nil
+end
+
 function TM:Complete()
-    if not run or run.completed then return end
-    local final
-    if C_ChallengeMode.GetChallengeCompletionInfo then
-        local ok, info = pcall(C_ChallengeMode.GetChallengeCompletionInfo)
-        local ms = ok and type(info) == "table" and PlainNumber(info.time)
-        if ms and ms > 0 then final = ms / 1000 end
+    if not run then return end
+    if run.completed then
+        -- completed early (all criteria done): the end time follows with CHALLENGE_MODE_COMPLETED
+        if run.finalPending then
+            local final = CompletionTime(run)
+            if final then
+                run.finalPending = nil
+                run.final, run.elapsed = final, final
+                RecordFastest(run, final)
+                self:Render()
+            end
+        end
+        return
     end
+    local final = CompletionTime(run)
     run.final = final or run.elapsed or 0
+    run.finalPending = (not final) or nil
     run.completed = true
     run.elapsed = run.final
     self:ReadCriteria(run)
     for _, c in ipairs(run.crit) do c.done = true end
     if run.forces then run.forces.done, run.forces.pct, run.forces.raw = true, 100, run.forces.total end
     run.pull = {}
-    RecordFastest(run, run.final)
+    if not run.finalPending then RecordFastest(run, run.final) end
     Char().activeRun = nil
     self:StopTicker()
     self:Render()
@@ -396,6 +416,8 @@ function TM:Complete()
 end
 
 function TM:Reset()
+    -- no exact end time arrived: the timer's own one is recorded
+    if run and run.finalPending then RecordFastest(run, run.final) end
     run = nil
     lastSec = nil
     self:StopTicker()
@@ -438,8 +460,9 @@ end
 -------------------------------------------------------------------------------
 -- Ticker (only while a key runs)
 -------------------------------------------------------------------------------
-local RUN_EVENTS = { "SCENARIO_CRITERIA_UPDATE", "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "PLAYER_REGEN_DISABLED",
-                     "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }
+local RUN_EVENTS = { "SCENARIO_CRITERIA_UPDATE", "CHALLENGE_MODE_DEATH_COUNT_UPDATED" }
+-- only for the "current pull" overlay
+local PULL_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }
 local ticker
 local pullQueued = false
 
@@ -460,29 +483,54 @@ end
 function TM:StartTicker()
     if ticker then return end
     ticker = C_Timer.NewTicker(0.1, function() TM:Tick() end)
-    -- run-only events (nameplates / combat for the pull count): registered
-    -- while a key runs, not all the time (cities: dozens of plate events)
-    if self.eventsOn then
-        for _, e in ipairs(RUN_EVENTS) do GUI:RegisterEvent(e, TM, "OnEvent") end
+    self:SyncRunEvents()
+end
+
+-- run-only events (nameplates / combat for the pull count): registered
+-- while a key runs, not all the time (cities: dozens of plate events)
+-- only changes are (un)registered (Refresh may run inside one of these events)
+local runEvOn, pullEvOn = false, false
+local function SetEventList(list, on)
+    for _, e in ipairs(list) do
+        if on then GUI:RegisterEvent(e, TM, "OnEvent") else GUI:UnregisterEvent(e, TM) end
     end
+end
+
+function TM:SyncRunEvents()
+    local on = (ticker ~= nil and self.eventsOn) and true or false
+    local pullOn = (on and DB().forces.pull.show) and true or false
+    if on ~= runEvOn then runEvOn = on; SetEventList(RUN_EVENTS, on) end
+    if pullOn ~= pullEvOn then pullEvOn = pullOn; SetEventList(PULL_EVENTS, pullOn) end
 end
 
 function TM:StopTicker()
     if ticker then ticker:Cancel() end
     ticker = nil
-    for _, e in ipairs(RUN_EVENTS) do GUI:UnregisterEvent(e, TM) end
+    self:SyncRunEvents()
+end
+
+local function PullChanged(a, b)
+    if #a ~= #b then return true end
+    for i = 1, #a do
+        local x, y = a[i], b[i]
+        if Plain(x) == nil or Plain(y) == nil or x ~= y then return true end
+    end
+    return false
+end
+
+local function FlushPull()
+    pullQueued = false
+    if run and not run.completed then
+        local old = run.pull or {}
+        TM:ReadPull(run)
+        if PullChanged(old, run.pull) then TM:Render() end
+    end
 end
 
 function TM:QueuePull()
-    if pullQueued or not run or run.completed then return end
+    if pullQueued or not run or run.completed or not DB().forces.pull.show then return end
     pullQueued = true
-    C_Timer.After(0.05, function()
-        pullQueued = false
-        if run and not run.completed then
-            TM:ReadPull(run)
-            TM:Render()
-        end
-    end)
+    C_Timer.After(0.05, FlushPull)
 end
 
 -------------------------------------------------------------------------------
@@ -1345,7 +1393,7 @@ function TM:OnEvent(event, ...)
     self:Check(event)
     if event == "PLAYER_ENTERING_WORLD" then
         -- a /reload inside a key: the challenge data may arrive late
-        C_Timer.After(10, function() if TM.enabled then TM:Check("RECHECK") end end)
+        C_Timer.After(10, function() if TM.enabled and TM.eventsOn then TM:Check("RECHECK") end end)
     end
 end
 
@@ -1366,6 +1414,7 @@ end
 function TM:Disable()
     self.enabled = false
     GUI:UnregisterAllEvents(TM)
+    runEvOn, pullEvOn = false, false
     self.eventsOn = false
     self:StopTicker()
     run = nil
@@ -1381,12 +1430,11 @@ function TM:Refresh()
         self:Enable()
     elseif not on and self.eventsOn then
         GUI:UnregisterAllEvents(TM)
+        runEvOn, pullEvOn = false, false
         self.eventsOn = false
         self:StopTicker()
         run = nil
     end
+    self:SyncRunEvents()
     self:Render()
 end
-
--- for the options page (debug / tests)
-function TM:GetRun() return run end

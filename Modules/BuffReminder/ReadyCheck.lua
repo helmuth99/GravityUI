@@ -341,6 +341,9 @@ function BR:UpdateReadyCheckFrame(quick)
         end)
         return
     end
+    -- the click layer (secure buttons) still hangs on the frame: no layout in
+    -- combat (ReadyCheckLeaveCombat catches up)
+    if RC.clicksAnchored and InCombatLockdown() then return end
     local db = DB()
     local states = GUI:IsUnlocked() and PreviewStates() or Evaluate()
     local x, shown = 4, {}
@@ -355,6 +358,7 @@ function BR:UpdateReadyCheckFrame(quick)
             o.frame:SetSize(db.size, db.size)
             o.frame:ClearAllPoints()
             o.frame:SetPoint("BOTTOMLEFT", RC.frame, "BOTTOMLEFT", x, 4)
+            o.x = x
             x = x + db.size + db.spacing + (TIMED[key] and side or 0)
             o.tex:SetTexture(st.icon or 134400)
             o.tex:SetDesaturated(st.ready == false)
@@ -416,8 +420,10 @@ function BR:UpdateReadyCheckFrame(quick)
             local b = a and ClickFor(key) or RC.clicks[key]
             if b then
                 if a then
+                    -- on the click layer, not on the slot (slots stay free to move)
                     b:ClearAllPoints()
-                    b:SetAllPoints(o.frame)
+                    b:SetPoint("BOTTOMLEFT", RC.clickLayer, "BOTTOMLEFT", o.x or 4, 4)
+                    b:SetSize(db.size, db.size)
                     SetClick(b, a)
                     b:Show()
                 else
@@ -426,6 +432,9 @@ function BR:UpdateReadyCheckFrame(quick)
                 end
             end
         end
+        RC.clickLayer:ClearAllPoints()
+        RC.clickLayer:SetAllPoints(RC.frame)
+        RC.clicksAnchored = true
         RC.clickLayer:SetShown(allowed and true or false)
     end
 end
@@ -536,12 +545,20 @@ function BR:OnReadyCheckFinished(...)
     if self.RaidStatusFinished then self:RaidStatusFinished(...) end
 end
 
+-- the click layer lets go of the frame before the lockdown starts (an anchor
+-- target of a secure frame cannot be moved / resized in combat)
 function BR:ReadyCheckEnterCombat()
-    if RC.clickLayer and not InCombatLockdown() then RC.clickLayer:Hide() end
+    if RC.clickLayer and not InCombatLockdown() then
+        RC.clickLayer:Hide()
+        RC.clickLayer:ClearAllPoints()
+        RC.clicksAnchored = false
+    end
     if RC.active then self:HideReadyCheck() end
 end
 
-function BR:ReadyCheckLeaveCombat() end
+function BR:ReadyCheckLeaveCombat()
+    if RC.active then self:UpdateReadyCheckFrame() end
+end
 
 -------------------------------------------------------------------------------
 -- Setup
@@ -560,6 +577,7 @@ function BR:SetupReadyCheck()
     RC.clickLayer:SetFrameStrata("DIALOG")
     RC.clickLayer:SetFrameLevel(80)
     RC.clickLayer:SetAllPoints(f)
+    RC.clicksAnchored = true
     RC.clickLayer:Hide()
     -- follow Blizzard's window; stay where we are once it closes
     local acc = 0

@@ -147,11 +147,6 @@ local function Create(l)
     CreateController()
 end
 
-PR:AddHook("style", function(frame)
-    local d = PR:FD(frame)
-    if d.kind == KIND then d.health.UpdateColor = X.NPCHealthColor end
-end)
-
 -------------------------------------------------------------------------------
 -- Layout (out of combat)
 -------------------------------------------------------------------------------

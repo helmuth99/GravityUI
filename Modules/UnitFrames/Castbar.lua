@@ -183,6 +183,8 @@ end
 
 local function PostCastStart(element, unit, _, notInterruptible)
     if element.TimeText then element.TimeText:SetAlpha(1) end
+    -- class color follows the current caster (target / focus change)
+    if UF:UnitDB(element.guiUnit).castbar.colorMode == "class" then UpdateColors(element, element.guiUnit) end
     ColorCastbar(element, unit, notInterruptible)
 end
 
@@ -359,7 +361,15 @@ function UF:LayoutCastbar(cb, unit, frame)
     cb.TimeText:ClearAllPoints()
     cb.TimeText:SetPoint("RIGHT", cb.TextLayer, "RIGHT", t.x, t.y)
     cb.TimeText:SetJustifyH("RIGHT")
-    cb.Time = t.show and cb.TimeText or nil
+    local wantTime = t.show and cb.TimeText or nil
+    if cb.Time ~= wantTime then
+        -- oUF creates / enables the duration text binding only in its Enable:
+        -- re-enable the element so the switch applies live
+        local live = frame and frame.guiStyled and frame:IsElementEnabled("Castbar")
+        if live then frame:DisableElement("Castbar") end
+        cb.Time = wantTime
+        if live then frame:EnableElement("Castbar") end
+    end
     cb.TimeText:SetShown(t.show)
 
     UpdateColors(cb, unit)
@@ -389,12 +399,24 @@ function UF:ShowTestCast(cb, unit)
     cb.TimeText:SetText("1.4")
     cb.Icon:SetTexture(136243)   -- generic spell icon
     if unit == "player" then LayoutTicks(cb, PREVIEW_TICKS) end
+    -- oUF's OnUpdate hides a bar without a real cast: park it while previewing
+    local onUpdate = cb:GetScript("OnUpdate")
+    if onUpdate then
+        cb.guiParkedOnUpdate = onUpdate
+        cb:SetScript("OnUpdate", nil)
+    end
     cb:Show()
 end
 
-GUI:On("THEME_CHANGED", UF.castbars, function()
-    for unit, cb in pairs(UF.castbars) do UpdateColors(cb, unit) end
-end)
+-- end of the preview: hand the bar back to oUF
+function UF:HideTestCast(cb, unit)
+    if cb.guiParkedOnUpdate then
+        local frame = self.frames[unit]
+        if frame and frame:IsElementEnabled("Castbar") then cb:SetScript("OnUpdate", cb.guiParkedOnUpdate) end
+        cb.guiParkedOnUpdate = nil
+    end
+    cb:Hide()
+end
 
 -------------------------------------------------------------------------------
 -- Focus cast sound (independent of the focus castbar)
@@ -406,7 +428,7 @@ local function OnFocusCast(_, event, unit)
     if not cfg.enabled or unit ~= "focus" then return end
     if cfg.onlyInterruptible then
         local notInterruptible
-        if event == "UNIT_SPELLCAST_CHANNEL_START" then
+        if event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_EMPOWER_START" then
             notInterruptible = select(7, UnitChannelInfo("focus"))
         else
             notInterruptible = select(8, UnitCastingInfo("focus"))

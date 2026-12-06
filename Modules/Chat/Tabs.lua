@@ -150,13 +150,26 @@ local function ClearTexture(tex)
     tex:SetTexture(nil)
 end
 
-local function HideTabArt(tab)
-    for _, r in ipairs({ tab:GetRegions() }) do
+-- region lists walked as varargs (no table per tab and poll tick)
+local function HideRegions(...)
+    for i = 1, select("#", ...) do
+        local r = select(i, ...)
         if r.SetAlpha and r:GetAlpha() > 0 then
             regionsHidden[r] = true
             r:SetAlpha(0)
         end
     end
+end
+
+local function ClearTextures(...)
+    for i = 1, select("#", ...) do
+        local r = select(i, ...)
+        if r.GetObjectType and r:GetObjectType() == "Texture" then ClearTexture(r) end
+    end
+end
+
+local function HideTabArt(tab)
+    HideRegions(tab:GetRegions())
     local fs = tab.Text
     if fs and fs:GetAlpha() > 0 then
         regionsHidden[fs] = true
@@ -165,11 +178,7 @@ local function HideTabArt(tab)
     -- alpha animations would show these again
     ClearTexture(tab.glow)
     local flash = _G[(tab:GetName() or "") .. "Flash"]
-    if flash and flash.GetRegions then
-        for _, r in ipairs({ flash:GetRegions() }) do
-            if r.GetObjectType and r:GetObjectType() == "Texture" then ClearTexture(r) end
-        end
-    end
+    if flash and flash.GetRegions then ClearTextures(flash:GetRegions()) end
 end
 
 local function ShowTabArt()
@@ -408,9 +417,12 @@ function CH:SetTabsAlpha(a)
     ApplyRootAlpha()
 end
 
+local updateNow          -- EachFrame callback argument (no closure per poll tick)
+local function UpdateEach(cf) UpdateTab(cf, updateNow) end
+
 local function UpdateAll()
-    local now = GetTime()
-    CH.EachFrame(function(cf) UpdateTab(cf, now) end)
+    updateNow = GetTime()
+    CH.EachFrame(UpdateEach)
     LayoutDocked()
 end
 

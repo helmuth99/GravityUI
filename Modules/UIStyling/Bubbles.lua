@@ -79,8 +79,9 @@ end
 -- the bubble's text (a font string region of the holder)
 local function TextOf(holder)
     if Usable(holder.String) then return holder.String end
-    for i = 1, select("#", holder:GetRegions()) do
-        local r = select(i, holder:GetRegions())
+    local objs = { holder:GetRegions() }
+    for i = 1, #objs do
+        local r = objs[i]
         if r and r.GetObjectType and r:GetObjectType() == "FontString" then return r end
     end
     return nil
@@ -113,8 +114,9 @@ local function Style(holder)
         skins[holder] = s
     end
     -- Blizzard's bubble art (every texture of the holder; the text is a font string)
-    for i = 1, select("#", holder:GetRegions()) do
-        local r = select(i, holder:GetRegions())
+    local objs = { holder:GetRegions() }
+    for i = 1, #objs do
+        local r = objs[i]
         if r and r.GetObjectType and r:GetObjectType() == "Texture" and not US.own[r] then
             if s.faded[r] == nil then
                 local a = r:GetAlpha()

@@ -80,12 +80,12 @@ local function HasItem(i, slot)
     return GetInboxItem(i, slot) ~= nil
 end
 
--- sender, subject, money, cod, itemCount, canReply, isGM, ready
+-- sender, subject, money, cod, itemCount, canReply, isGM, ready, wasRead
 local function Header(i)
-    local _, _, sender, subject, money, cod, _, itemCount, _, _, _, canReply, isGM = GetInboxHeaderInfo(i)
+    local _, _, sender, subject, money, cod, _, itemCount, wasRead, _, _, canReply, isGM = GetInboxHeaderInfo(i)
     local ready = sender ~= nil or subject ~= nil or money ~= nil
     return sender, subject, tonumber(money) or 0, tonumber(cod) or 0, tonumber(itemCount) or 0,
-        canReply and true or false, isGM and true or false, ready
+        canReply and true or false, isGM and true or false, ready, wasRead and true or false
 end
 
 -- totals of the visible inbox (verification does not depend on indices)
@@ -175,14 +175,16 @@ end
 -- Scan
 -------------------------------------------------------------------------------
 -- empty mail that may be deleted (never one with money, items or COD)
-local function Deletable(r, i, key, canReply)
+local function Deletable(r, i, key, canReply, wasRead)
     local f = rawget(_G, "InboxItemCanDelete")
     if f and not f(i) then return false end      -- would be returned to the sender
     for slot = 1, MaxAttachments() do
         if HasItem(i, slot) then return false end
     end
     if canReply and not DB().deletePlayerText then
-        -- letter from a player: only without text
+        -- letter from a player: only without text; unread letters are left
+        -- alone (GetInboxText would mark them as read)
+        if not wasRead then return false end
         local cached = r.textCache[key]
         if cached == nil then
             local get = rawget(_G, "GetInboxText")
@@ -205,7 +207,7 @@ local function Scan(r)
     local keep = tonumber(DB().keepFree) or 0
     local maxSlot = MaxAttachments()
     for i = 1, n do
-        local sender, subject, money, cod, itemCount, canReply, isGM, ready = Header(i)
+        local sender, subject, money, cod, itemCount, canReply, isGM, ready, wasRead = Header(i)
         if not ready then
             v.notReady = v.notReady + 1
         else
@@ -254,7 +256,7 @@ local function Scan(r)
                     v.itemsLeft = v.itemsLeft + 1   -- gold only / failed items
                 else
                     v.letters = v.letters + 1
-                    if r.delete and not action and Deletable(r, i, key, canReply) then
+                    if r.delete and not action and Deletable(r, i, key, canReply, wasRead) then
                         action = { i = i, id = id, key = key, sender = sender, subject = subject, kind = "delete" }
                     end
                 end
@@ -389,7 +391,12 @@ local function Step(r, now)
         SetStatus("Reading the inbox …")
         return
     end
-    if v.total > v.n and Refresh(r, now) then return end
+    if v.total > v.n and Refresh(r, now) then
+        -- waiting for the server: no full rescan every frame
+        -- (MAIL_INBOX_UPDATE ends the pause early)
+        r.pauseUntil = now + 0.5
+        return
+    end
     OA:Finish()
 end
 
@@ -433,7 +440,10 @@ local function OnEvent(_, event, a1, a2)
     local w = r.wait
     if event == "MAIL_INBOX_UPDATE" then
         if w then w.signal = true end
-        if r.refresh and r.refresh.sentAt then r.refresh.got = true end
+        if r.refresh and r.refresh.sentAt then
+            r.refresh.got = true
+            if not w then r.pauseUntil = nil end
+        end
     elseif event == "MAIL_SUCCESS" then
         if w then
             w.signal = true

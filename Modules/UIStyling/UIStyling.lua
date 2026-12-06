@@ -66,7 +66,7 @@ local US = GUI:NewModule("UIStyling", {
         bar        = { style = "flat", texture = "", color = "accent", custom = { 0, 0.64, 1, 1 }, alpha = 0.95 },
         -- accent line on top of windows + underline of the active tab
         accentBar  = { enabled = true, color = "accent", custom = { 0, 0.64, 1, 1 }, size = 2, tabs = true },
-        linkColor  = { enabled = true, color = "accent", custom = { 0, 0.64, 1, 1 } },
+        linkColor  = { enabled = true, color = "accent", custom = { 0, 0.64, 1, 1 } },  -- no option (yet); kept for migrated profiles
         radius     = 0,
         fonts      = { enabled = true, font = "", outline = "global" },              -- theme font on titles, buttons, tabs
         windows    = {},                 -- [skinKey] = { style = ..., override = {...}, ...skin defaults }
@@ -190,12 +190,6 @@ function US:Bar()
     local r, g, b = ColorMode(bar.color, bar.custom)
     if bar.color == "accent" then r, g, b = r * 0.8, g * 0.8, b * 0.8 end
     return tex, r, g, b, bar.alpha or 0.95
-end
-
-function US:LinkColor()
-    local lc = self:DB().linkColor
-    if not lc.enabled then return nil end
-    return ColorMode(lc.color, lc.custom)
 end
 
 function US:FontPath(size, outline)
@@ -415,13 +409,21 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
--- every settings change lands here
-function US:Refresh()
-    if not GUI.db or not self.ready then return end
-    if self.RefreshFontObjects then self:RefreshFontObjects() end
-    self:UpdateAll()
-    if self.Bubbles then self.Bubbles:Apply() end
+-- every settings change lands here (debounced: slider drags re-apply once per frame)
+local refreshPending = false
+local function RefreshNow()
+    refreshPending = false
+    if not GUI.db or not US.ready then return end
+    if US.RefreshFontObjects then US:RefreshFontObjects() end
+    US:UpdateAll()
+    if US.Bubbles then US.Bubbles:Apply() end
     GUI:Fire("UISTYLING_REFRESH")
+end
+
+function US:Refresh()
+    if not GUI.db or not self.ready or refreshPending then return end
+    refreshPending = true
+    C_Timer.After(0, RefreshNow)
 end
 
 function US:OnInitialize()

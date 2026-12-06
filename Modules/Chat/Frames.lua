@@ -402,40 +402,46 @@ end
 -------------------------------------------------------------------------------
 local scrolledSince = U.WeakTable()
 
+-- EachFrame callback of the poll (upvalues instead of a closure per tick)
+local pd, pOver, pNow
+local function PollFrame(cf)
+    local d, over, now = pd, pOver, pNow
+    if not skinned[cf] or not cf:IsVisible() then return end
+    -- copy button on hover
+    local copy = copyButtons[cf]
+    if copy and d.buttons.copy == "hover" then
+        local a = (over or copy:IsMouseOver()) and 0.6 or 0
+        if copy:IsMouseOver() then a = 1 end
+        if math.abs(copy:GetAlpha() - a) > 0.01 then copy:SetAlpha(a) end
+    end
+    local offset = ScrollOffset(cf)
+    -- scroll button
+    if d.buttons.scroll then
+        local b = ScrollButton(cf)
+        local want = offset > 0
+        if b:IsShown() ~= want then b:SetShown(want) end
+    end
+    -- jump to the newest message after a while
+    if d.jump.enabled and offset > 0 then
+        local since = scrolledSince[cf]
+        if not since then
+            scrolledSince[cf] = now
+        elseif now - since >= (d.jump.delay or 10) and not cf:IsMouseOver() then
+            Call(cf, "ScrollToBottom")
+            scrolledSince[cf] = nil
+        end
+    else
+        scrolledSince[cf] = nil
+    end
+end
+
 CH:OnPoll("frames", function(self)
     local d = DB()
     if d.buttons.hide then KeepConcealed() end
-    local over = (d.buttons.copy == "hover") and self:MouseOverChat()
-    local now = GetTime()
-    self.EachFrame(function(cf)
-        if not skinned[cf] or not cf:IsVisible() then return end
-        -- copy button on hover
-        local copy = copyButtons[cf]
-        if copy and d.buttons.copy == "hover" then
-            local a = (over or copy:IsMouseOver()) and 0.6 or 0
-            if copy:IsMouseOver() then a = 1 end
-            if math.abs(copy:GetAlpha() - a) > 0.01 then copy:SetAlpha(a) end
-        end
-        local offset = ScrollOffset(cf)
-        -- scroll button
-        if d.buttons.scroll then
-            local b = ScrollButton(cf)
-            local want = offset > 0
-            if b:IsShown() ~= want then b:SetShown(want) end
-        end
-        -- jump to the newest message after a while
-        if d.jump.enabled and offset > 0 then
-            local since = scrolledSince[cf]
-            if not since then
-                scrolledSince[cf] = now
-            elseif now - since >= (d.jump.delay or 10) and not cf:IsMouseOver() then
-                Call(cf, "ScrollToBottom")
-                scrolledSince[cf] = nil
-            end
-        else
-            scrolledSince[cf] = nil
-        end
-    end)
+    pd = d
+    pOver = (d.buttons.copy == "hover") and self:MouseOverChat()
+    pNow = GetTime()
+    self.EachFrame(PollFrame)
 end)
 
 local quickShown = U.WeakTable()
@@ -575,6 +581,24 @@ CH:OnPoll("bar", function(self)
     end
 end)
 
-CH:OnScan("bar", function(self)
-    if bar and bar:IsShown() then self:UpdateBarCounts() end
-end)
+-- online counts follow the friend / guild events (coalesced), no polling
+local countsQueued = false
+local function FlushCounts()
+    countsQueued = false
+    if CH:IsEnabled() and bar and bar:IsShown() and DB().bar.counts then CH:UpdateBarCounts() end
+end
+
+local function OnSocialEvent()
+    if countsQueued or not (bar and bar:IsShown() and DB().bar.counts) then return end
+    countsQueued = true
+    C_Timer.After(0.5, FlushCounts)
+end
+
+local SOCIAL_EVENTS = {
+    "FRIENDLIST_UPDATE", "BN_FRIEND_INFO_CHANGED", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE",
+    "GUILD_ROSTER_UPDATE", "PLAYER_GUILD_UPDATE",
+}
+
+function CH:EnableBarCounts()
+    for _, ev in ipairs(SOCIAL_EVENTS) do self:RegisterEvent(ev, OnSocialEvent) end
+end

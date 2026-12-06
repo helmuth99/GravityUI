@@ -172,8 +172,19 @@ function KB:Build()
     f:SetFrameStrata("MEDIUM")
     f:SetAllPoints(holder)
     f:Hide()
-    f:SetScript("OnUpdate", function(_, elapsed) KB:OnUpdate(elapsed) end)
     self.frame = f
+end
+
+local function OnFrameUpdate(_, elapsed) KB:OnUpdate(elapsed) end
+
+-- the OnUpdate only exists while a cooldown / overlay runs
+function KB:SetRunning(on)
+    on = on and true or false
+    self.running = on
+    if self.frame and self.frameTicking ~= on then
+        self.frameTicking = on
+        self.frame:SetScript("OnUpdate", on and OnFrameUpdate or nil)
+    end
 end
 
 function KB:Row(i)
@@ -225,7 +236,8 @@ function KB:Layout()
     if not self.frame then return end
     local db = BDB()
     local w, h, sp = db.width, db.height, db.spacing
-    local holderH = h * 4 + sp * 3
+    local rows = db.includeSelf and #KE.GROUP or (#KE.GROUP - 1)
+    local holderH = h * rows + sp * (rows - 1)
     if w ~= self.hw or holderH ~= self.hh then
         self.hw, self.hh = w, holderH
         GUI:SetMoverSize(MP.KICK_MOVER, w, holderH)
@@ -276,7 +288,9 @@ function KB:Update()
                 local on = UpdateVisual(r, start, dur, now)
                 running = running or on
                 local mk = e.guid and self.markers[e.guid]
-                SetMarker(r, (on and mk and mk.start == start) and mk.index or nil)
+                local idx
+                if on and mk and mk.start == start then idx = mk.index end   -- index may be secret: never tested
+                SetMarker(r, idx)
             end
             for j = #r.layers, 1, -1 do
                 local L = r.layers[j]
@@ -288,7 +302,7 @@ function KB:Update()
             end
         end
     end
-    self.running = running
+    self:SetRunning(running)
 end
 
 local acc = 0
@@ -368,7 +382,7 @@ function handlers.cooldown(unit, start)
         for j = #r.layers, 1, -1 do KB:ReleaseLayer(r, j) end
     end
     KB:Update()
-    KB.running = true
+    KB:SetRunning(true)
 end
 
 function handlers.kick(plate, kicker, raid, _, t)
@@ -398,7 +412,7 @@ function handlers.gate(t, units, before, after)
         end
     end
     KB:Update()
-    KB.running = true
+    KB:SetRunning(true)
 end
 
 -------------------------------------------------------------------------------
@@ -430,7 +444,9 @@ function KB:Refresh()
         self:ReleaseAllLayers()
         self.frame:Hide()
     end
-    self:WatchZone(wanted)
+    -- the zone / key gate also drives the nameplate icons (KP)
+    local k = DB()
+    self:WatchZone(MP:IsEnabled() and k.enabled and (k.bars.show or k.plates.show))
 end
 
 -- the content filter is re-checked on zone changes
@@ -452,6 +468,7 @@ function KB:Disable()
     KE:Unsubscribe(KB)
     self:WatchZone(false)
     self:ReleaseAllLayers()
+    self:SetRunning(false)
     if self.frame then self.frame:Hide() end
     GUI:SetMoverEnabled(MP.KICK_MOVER, false)
 end

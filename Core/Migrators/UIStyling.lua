@@ -44,8 +44,6 @@ end
 -- v1
 -------------------------------------------------------------------------------
 -- v1 defaults (core/defaults.lua, styling.*)
-local V1_COLORS = { disableThemeColorBackground = false, customBackgroundColor = { 0.1, 0.1, 0.1, 0.95 },
-                    disableThemeColorFont = false, customFontColor = { 1, 1, 1, 1 } }
 local V1_POPUPS = { enabled = true, disableThemeColorBackground = false, customBackgroundColor = { 0.07, 0.07, 0.07, 0.97 },
                     disableThemeColorFont = false, customFontColor = { 1, 1, 1, 1 }, hideBorder = false,
                     disableThemeColorBorder = false, customBorderColor = { 1, 1, 1, 1 } }
@@ -569,6 +567,3 @@ GUI:RegisterMigrator("uistyling", {
     replacesAddons = { SRC },
 })
 
--- window skins add their v1 converters here: fn(v1, styling, us, ctx)
-M.UIStylingV1 = V1_WINDOWS
-M.UIStylingHelpers = { Win = Win, Override = V1Override, Colors = V1_COLORS, WithDefaults = WithDefaults, Color4 = Color4 }

@@ -23,7 +23,6 @@ function QT:BumpStyle() gen = gen + 1 end
 local function On()
     return QT:IsEnabled() and DB().skin and true or false
 end
-QT.SkinOn = On
 
 -------------------------------------------------------------------------------
 -- Fonts: original font object remembered for the way back
@@ -54,7 +53,6 @@ local function StyleFont(fs, kind)
         end
     end
 end
-QT.StyleFont = StyleFont
 
 -------------------------------------------------------------------------------
 -- Blanked textures (SetTexture(""), atlas restored on the way back)
@@ -650,5 +648,5 @@ function QT:Sweep()
         -- module off: POI buttons that went back to Blizzard's pool
         for pb in pairs(poiState) do RestorePOI(pb) end
     end
-    if self.UpdateClickThrough then self:UpdateClickThrough() end
+    -- click-through: both callers run UpdateVisibility right after the sweep
 end

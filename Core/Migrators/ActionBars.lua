@@ -139,7 +139,7 @@ local function ConvertEUIBar(key, d, ab, ctx)
     local cc = H.Color(d.cooldownTextColor)
     if cc then b.cooldown.color = cc end
     if key == "MainBar" then
-        if type(d.paging) == "table" then b.paging = d.paging end
+        if type(d.paging) == "table" then b.paging = U.DeepCopy(d.paging) end
         if d.disableFormPaging ~= nil then b.disableFormPaging = d.disableFormPaging and true or false end
         if d.disableSkyridingPaging ~= nil then b.disableSkyridingPaging = d.disableSkyridingPaging and true or false end
     end
@@ -148,7 +148,7 @@ local function ConvertEUIBar(key, d, ab, ctx)
     if d.buttonShape and d.buttonShape ~= "none" then
         ctx:Unmapped("actionbars", "bars." .. key .. ".buttonShape", "button shapes are not supported")
     end
-    if d.advancedFadeConditions and next(d.advancedFadeConditions) then
+    if type(d.advancedFadeConditions) == "table" and next(d.advancedFadeConditions) then
         ctx:Unmapped("actionbars", "bars." .. key .. ".advancedFadeConditions", "no equivalent")
     end
     return d.outOfRangeColoring and H.Color(d.outOfRangeColor) or nil
@@ -160,10 +160,12 @@ local function FromEUI(eui, out, ctx)
     local ab = H.Section(out, "actionbars")
     ab.bars = ab.bars or {}
     local bars = type(d.bars) == "table" and d.bars or {}
+    local barPos = type(d.barPositions) == "table" and d.barPositions or {}
     local range
     for _, key in ipairs(BAR_KEYS) do
-        if bars[key] or (d.barPositions and d.barPositions[key]) then
-            range = ConvertEUIBar(key, bars[key] or {}, ab, ctx) or range
+        local src = type(bars[key]) == "table" and bars[key] or nil
+        if src or barPos[key] then
+            range = ConvertEUIBar(key, src or {}, ab, ctx) or range
         end
     end
     if range then
@@ -181,7 +183,7 @@ local function FromEUI(eui, out, ctx)
         end
     end
     for _, k in ipairs({ "EncounterBar", "QueueStatus", "XPBar", "RepBar", "FavorBar" }) do
-        if bars[k] or (d.barPositions and d.barPositions[k]) then ctx:Unmapped("actionbars", k, "no equivalent element") end
+        if bars[k] or barPos[k] then ctx:Unmapped("actionbars", k, "no equivalent element") end
     end
     -- global font / outline come from the theme migrator; text outline stays OUTLINE
     ab.global = ab.global or {}

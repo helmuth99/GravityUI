@@ -53,6 +53,12 @@ local function FadeNames(skin, names)
     end
 end
 
+-- background pictures: faded, or back to Blizzard's alpha when kept (option applies live)
+local function Art(skin, keepArt, r)
+    if type(r) ~= "table" or not r.SetAlpha then return end
+    if keepArt then skin:Unfade(r) else skin:Fade(r) end
+end
+
 local function TextIf(skin, fs, opts)
     if fs then skin:Text(fs, opts) end
 end
@@ -170,7 +176,10 @@ local function InitialSelection(buttons, owner)
     local sel = Usable(owner) and owner.selection
     if not sel then return nil end
     for i, b in ipairs(buttons) do
-        if b == sel then return i end
+        -- selection is the shown panel; the buttons name theirs in .frame (frame or global name)
+        local pf = b.frame
+        if type(pf) == "string" then pf = _G[pf] end
+        if b == sel or (pf ~= nil and pf == sel) then return i end
     end
     return nil
 end
@@ -261,7 +270,7 @@ end
 local function SkinDungeonFinder(skin, keepArt)
     Inset(skin, G("LFDParentFrameInset"))
     FadeNames(skin, { "LFDParentFrameRoleBackground" })
-    if not keepArt then FadeNames(skin, { "LFDQueueFrameBackground" }) end
+    Art(skin, keepArt, _G.LFDQueueFrameBackground)
     for _, r in ipairs(ROLES) do RoleButton(skin, G("LFDQueueFrameRoleButton" .. r)) end
     DD(skin, G("LFDQueueFrameTypeDropdown"))
     TextIf(skin, _G.LFDQueueFrameTypeDropdownName)
@@ -285,7 +294,7 @@ local function SkinRaidFinder(skin, keepArt)
     Inset(skin, G("RaidFinderFrameRoleInset"))
     Inset(skin, G("RaidFinderFrameBottomInset"))
     FadeNames(skin, { "RaidFinderFrameRoleBackground" })
-    if not keepArt then FadeNames(skin, { "RaidFinderQueueFrameBackground" }) end
+    Art(skin, keepArt, _G.RaidFinderQueueFrameBackground)
     for _, r in ipairs(ROLES) do RoleButton(skin, G("RaidFinderQueueFrameRoleButton" .. r)) end
     DD(skin, G("RaidFinderQueueFrameSelectionDropdown"))
     Btn(skin, G("RaidFinderFrameFindRaidButton"))
@@ -464,7 +473,7 @@ local function SkinChallenges(skin, keepArt)
     local f = ChallengesFrame
     if not Usable(f) then return end
     Inset(skin, G("ChallengesFrameInset"))
-    if not keepArt then FadeKeys(skin, f, { "Background" }) end
+    Art(skin, keepArt, f.Background)
     DungeonIcons(skin, f)
     if type(f.Update) == "function" then
         skin:SecureHook(f, "Update", function(self) if Guard(skin) then DungeonIcons(skin, self) end end, "lfg-mplus")

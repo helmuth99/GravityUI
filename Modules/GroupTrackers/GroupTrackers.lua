@@ -285,19 +285,39 @@ end
 function GT:Refresh()
     if not GUI.db or not self:IsEnabled() then return end
     self:UpdateState()
+    self:SyncEvents()
     Each("Refresh")
+end
+
+-- the shared events only while at least one tracker is on
+local function AnyTracker()
+    local db = GT:DB()
+    for _, key in ipairs({ "healerMana", "battleRes", "bloodlust" }) do
+        if type(db[key]) == "table" and db[key].enabled then return true end
+    end
+    return false
+end
+
+function GT:SyncEvents()
+    local want = (self:IsEnabled() and AnyTracker()) and true or false
+    if want == (self.eventsOn or false) then return end
+    self.eventsOn = want
+    for _, e in ipairs(EVENTS) do
+        if want then GUI:RegisterEvent(e, self, "OnEvent") else GUI:UnregisterEvent(e, self) end
+    end
 end
 
 function GT:OnEnable()
     self:HookOptionsWindow()
     self:UpdateState()
-    for _, e in ipairs(EVENTS) do GUI:RegisterEvent(e, self, "OnEvent") end
     Each("Enable")
     self:Refresh()
 end
 
 function GT:OnDisable()
     self.preview = false
+    for _, e in ipairs(EVENTS) do GUI:UnregisterEvent(e, self) end
+    self.eventsOn = false
     GUI.Tick:Remove(self.TICK_HM)
     GUI.Tick:Remove(self.TICK_ICONS)
     Each("Disable")

@@ -268,19 +268,24 @@ local itemHooked = U.WeakTable()
 local function Collect()
     local items = TB.items
     wipe(items)
+    TB.activeCount = 0
     local v = CDM:Viewer(CDM.BUFFBAR_VIEWER)
     local pool = v and v.itemFramePool
     if not pool or not pool.EnumerateActive then return items end
     local showInactive = DB().showInactive
+    local nActive = 0
     for item in pool:EnumerateActive() do
         if not itemHooked[item] and item.OnActiveStateChanged then
             itemHooked[item] = true
             hooksecurefunc(item, "OnActiveStateChanged", function() CDM:WakeTracking() end)
         end
-        if showInactive or IsActive(item) then
+        local active = IsActive(item)
+        if active then nActive = nActive + 1 end
+        if showInactive or active then
             items[#items + 1] = item
         end
     end
+    TB.activeCount = nActive
     table.sort(items, function(a, b) return LayoutIndexOf(a) < LayoutIndexOf(b) end)
     return items
 end
@@ -313,7 +318,9 @@ local function Tick(_, elapsed)
         TB.layoutDirty = nil
         TB:Layout(n)
     end
-    if n == 0 then
+    -- only inactive bars left ("show inactive"): mirrored once, then sleep;
+    -- UNIT_AURA / OnActiveStateChanged / Acquire wake the driver again
+    if n == 0 or (TB.activeCount or 0) == 0 then
         idle = idle + elapsed
         if idle > 0.5 then driver:Hide() end
     else

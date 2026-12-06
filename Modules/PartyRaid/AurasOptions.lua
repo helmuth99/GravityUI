@@ -381,10 +381,12 @@ local function IndicatorItems()
 end
 
 local dynTabs = setmetatable({}, { __mode = "k" })
+local profileGen = 0         -- bumped per profile change; stale pages rebuild lazily
 local function DynamicTab(build)
     return function(content, width)
         local D = {}
         function D:Rebuild()
+            self.gen = profileGen
             if self.page then self.page:Hide() end
             local page = CreateFrame("Frame", nil, content)
             page:SetPoint("TOPLEFT")
@@ -400,6 +402,7 @@ local function DynamicTab(build)
             self.page, self.L = page, L
         end
         function D:Refresh()
+            if self.gen ~= profileGen then self:Rebuild() return end
             if self.L then self.L:Refresh() end
         end
         D:Rebuild()
@@ -862,23 +865,28 @@ local function TilesPage(kind)
         end
 
         S = L:Section("Tile Layout")
-        S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RA))
-        S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RA))
+        local placed = typ ~= "healthcolor"     -- health color tints the bar: color only
+        if placed then
+            S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RA))
+            S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RA))
+        end
         if typ == "bar" then
             S:Slider("Bar length", 4, 120, 1, Get(ref, "barWidth"), Set(ref, "barWidth", RA))
             S:Slider("Bar thickness", 2, 30, 1, Get(ref, "barHeight"), Set(ref, "barHeight", RA))
             S:Dropdown("Orientation", ORIENTATION, Get(ref, "orientation"), Set(ref, "orientation", RA))
-        elseif typ ~= "healthcolor" then
+        elseif placed then
             S:Slider("Icon size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
             S:Slider("Max icons", 1, 10, 1, Get(ref, "max"), Set(ref, "max", RA), "Per category.")
         end
         if typ ~= "icons" then
             S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true)
         end
-        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
-        S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line.")
-        S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP))
-        S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP))
+        if placed then
+            S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
+            S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line.")
+            S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP))
+            S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP))
+        end
 
         if typ == "icons" then
             LookRowsOf(L, ref, "Tile", true)
@@ -934,8 +942,13 @@ end
 GUI:On("PROFILE_CHANGED", indTab, function()
     sel, fsel = nil, nil
     tileSel.party, tileSel.raid = nil, nil
+    profileGen = profileGen + 1
+    -- only visible pages now; hidden ones on their next Refresh, pages
+    -- dropped by the options window never again
     C_Timer.After(0, function()
-        for D in pairs(dynTabs) do D:Rebuild() end
+        for D in pairs(dynTabs) do
+            if D.gen ~= profileGen and D.page and D.page:IsVisible() then D:Rebuild() end
+        end
     end)
 end)
 

@@ -388,6 +388,7 @@ function A:MoveEnabled(kind)
 end
 
 local moveGuard = {}
+local moved = {}   -- kind -> true while the frame sits at our position
 
 function A:ApplyPosition(kind)
     if not self:MoveEnabled(kind) then return end
@@ -405,6 +406,7 @@ function A:ApplyPosition(kind)
         f:ClearAllPoints()
         f:SetPoint(point, UIParent, "BOTTOMLEFT", hx / s, hy / s)
         moveGuard[kind] = false
+        moved[kind] = true
     end, "auras:pos:" .. kind)
 end
 
@@ -452,6 +454,7 @@ end
 function A:RestoreBlizzardPosition(kind)
     local f = Frame(kind)
     if not f then return end
+    moved[kind] = nil
     GUI:RunOOC(function()
         local info = f.systemInfo
         local a = type(info) == "table" and info.anchorInfo
@@ -536,7 +539,11 @@ end
 function A:Refresh()
     if not GUI.db then return end
     self:StyleAll()
-    for _, kind in ipairs(self.ORDER) do self:SetupMover(kind) end
+    for _, kind in ipairs(self.ORDER) do
+        self:SetupMover(kind)
+        -- profile switch / section reset turned moving off: back to Blizzard's position
+        if moved[kind] and not self:MoveEnabled(kind) then self:RestoreBlizzardPosition(kind) end
+    end
 end
 
 function A:OnEnable()

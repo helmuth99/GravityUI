@@ -32,6 +32,8 @@ local FEATURES = {
 local state = { profile = nil }
 local win
 local pages = {}
+local WIN_NAME = "GravityUIv2_Welcome"
+local imported = false   -- import finished: hiding the window must not mark "skipped"
 
 -------------------------------------------------------------------------------
 -- Building blocks
@@ -243,6 +245,11 @@ local function DoImport()
         return
     end
     win.close:Hide()   -- the only way on is the reload
+    imported = true
+    -- no Esc either on the summary
+    for i = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[i] == WIN_NAME then table.remove(UISpecialFrames, i) end
+    end
     BuildSummary(result)
     ShowPage("summary")
 end
@@ -294,12 +301,12 @@ end
 -- Window (title bar like the options window)
 -------------------------------------------------------------------------------
 local function Build()
-    win = W:Window("GravityUIv2_Welcome", WIDTH, 560)
-    -- closing with X counts as "Start fresh": nothing is changed and the
-    -- popup does not come back (the X is hidden on the post-import summary)
-    if win.close then
-        win.close:HookScript("OnClick", function() M:MarkDone(false) end)
-    end
+    win = W:Window(WIN_NAME, WIDTH, 560)
+    -- closing with X / Esc counts as "Start fresh": nothing is changed and
+    -- the popup does not come back (no X / Esc on the post-import summary)
+    win:HookScript("OnHide", function()
+        if not imported then M:MarkDone(false) end
+    end)
     win:SetFrameStrata("DIALOG")
     win.titleBar:SetHeight(TITLE_H)
     local logo = win.titleBar:CreateTexture(nil, "ARTWORK")
@@ -324,6 +331,8 @@ function Welcome:Show(force)
         pages[k] = nil
     end
     win.close:Show()
+    imported = false
+    if not tContains(UISpecialFrames, WIN_NAME) then tinsert(UISpecialFrames, WIN_NAME) end
     pages.welcome = BuildWelcome(M:HasV1())
     ShowPage("welcome")
     win:Show()

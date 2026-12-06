@@ -104,20 +104,40 @@ local function TokenFilter(_, _, src, _, token)
 end
 
 -- color of a power-type bar incl. the threshold curve (game evaluates secret %)
+-- threshold curve per widget: rebuilt only when its inputs change (no per-event key strings)
+local function CardCurve(w, card, r, g, b)
+    local t = (tonumber(card.value) or 0) / 100
+    local c = card.color
+    local below = card.below and true or false
+    local k = w.curveKey
+    if k and k[1] == t and k[2] == below and k[3] == r and k[4] == g and k[5] == b
+            and k[6] == c[1] and k[7] == c[2] and k[8] == c[3] then
+        return w.curve
+    end
+    k = k or {}
+    k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8] = t, below, r, g, b, c[1], c[2], c[3]
+    w.curveKey = k
+    w.curve = RES:ThresholdCurve(t, card.below, r, g, b, c[1], c[2], c[3])
+    return w.curve
+end
+
+-- the game evaluates the (secret) percent and returns a color object
+local function PowerCurveColor(w, ptype, curve)
+    local col = UnitPowerPercent("player", ptype, false, curve)
+    RES:FillColor(w, col:GetRGB())
+end
+
+local function HealthCurveColor(w, curve)
+    local col = UnitHealthPercent("player", true, curve)
+    RES:FillColor(w, col:GetRGB())
+end
+
 local function PowerColorUpdate(w, src)
     local r, g, b = RES:BaseColor(w.key)
     local card = RES:Card(w.key)
     if card.enabled and UnitPowerPercent then
-        local curve = RES:ThresholdCurve((tonumber(card.value) or 0) / 100, card.below, r, g, b,
-            card.color[1], card.color[2], card.color[3])
-        if curve then
-            -- the game evaluates the (secret) percent and returns a color object
-            local ok = pcall(function()
-                local col = UnitPowerPercent("player", src.ptype, false, curve)
-                RES:FillColor(w, col:GetRGB())
-            end)
-            if ok then return end
-        end
+        local curve = CardCurve(w, card, r, g, b)
+        if curve and pcall(PowerCurveColor, w, src.ptype, curve) then return end
     end
     RES:FillColor(w, r, g, b)
 end
@@ -365,14 +385,8 @@ local function UpdateHealth(_, w, _, event)
     local card = RES:Card("health")
     local done = false
     if card.enabled and UnitHealthPercent then
-        local curve = RES:ThresholdCurve((tonumber(card.value) or 0) / 100, card.below, r, g, b,
-            card.color[1], card.color[2], card.color[3])
-        if curve then
-            done = pcall(function()
-                local col = UnitHealthPercent("player", true, curve)
-                RES:FillColor(w, col:GetRGB())
-            end)
-        end
+        local curve = CardCurve(w, card, r, g, b)
+        if curve then done = pcall(HealthCurveColor, w, curve) end
     end
     if not done then RES:FillColor(w, r, g, b) end
 
@@ -578,7 +592,19 @@ local function ShardSource()
             s.acc = (s.acc or 0) + 1
             if s.acc % 2 == 0 then s.update(RES, w, s) end
             local c = s.lastCur
-            return Plain(c) and c < s.n
+            if not (Plain(c) and c < s.n) then return false end
+            if RES.inCombat then
+                s.still = 0
+                return true
+            end
+            -- out of combat: sleep once the value rests (~3 s unchanged);
+            -- any value event re-arms the ticker
+            if c ~= s.stillCur then
+                s.stillCur, s.still = c, 0
+                return true
+            end
+            s.still = (s.still or 0) + 1
+            return s.still < 60
         end
     end
     return src

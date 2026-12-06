@@ -125,9 +125,32 @@ local function UpdatePrey()
     b:Show()
 end
 
+-- one delayed update per burst of events; while a hunt runs the ticker
+-- covers progress, so the frequent quest log / widget events are skipped
+local preyPending = false
+local function PreyPendingUpdate()
+    preyPending = false
+    UpdatePrey()
+end
+
+local function OnPreyEvent(_, event, widgetInfo)
+    if event == "QUEST_LOG_UPDATE" or event == "UPDATE_UI_WIDGET" then
+        if preyTicker then return end
+        if event == "UPDATE_UI_WIDGET" then
+            if type(widgetInfo) ~= "table" or Q.Secret(widgetInfo) then return end
+            local wt = widgetInfo.widgetType
+            local want = (Enum and Enum.UIWidgetVisualizationType and Enum.UIWidgetVisualizationType.PreyHuntProgress) or PREY_WIDGET_TYPE
+            if wt == nil or Q.Secret(wt) or wt ~= want then return end
+        end
+    end
+    if preyPending then return end
+    preyPending = true
+    C_Timer.After(0.1, PreyPendingUpdate)
+end
+
 function Prey:Update(active)
     local on = On(active, "preyBar")
-    Q.Events(self, on, function() C_Timer.After(0.1, UpdatePrey) end,
+    Q.Events(self, on, OnPreyEvent,
         "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UPDATE_UI_WIDGET", "PLAYER_ENTERING_WORLD")
     UpdatePrey()
 end

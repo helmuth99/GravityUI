@@ -265,6 +265,7 @@ end
 
 -- cheap poll: rescan only when something new was parented to the map frames
 local function ChildCountsChanged()
+    if not CDB().scanChildren then return false end   -- counts are only taken while scanning children
     for i, parent in ipairs(ScanParents()) do
         if parent and parent.GetNumChildren and parent:GetNumChildren() ~= childCounts[i] then return true end
     end
@@ -525,9 +526,10 @@ function MM:SetupCatcher()
     end)
     self:Listen("PLAYER_LOGIN", function() MM:QueueScan(1) end)
     -- late / lazily created buttons: rescan when the map frames gain children
+    -- (unresolved include names wait for ADDON_LOADED / a rescan, not the poll)
     self:Tick("catcher-poll", function()
         if not CDB().enabled then return end
-        if ChildCountsChanged() or MM.unresolved then MM:QueueScan(0) end
+        if ChildCountsChanged() then MM:QueueScan(0) end
     end, 3)
 end
 

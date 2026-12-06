@@ -35,7 +35,7 @@ local issecretvalue = issecretvalue or function() return false end
 local ALERT_MOVER, TOAST_MOVER = "Alerts", "Toasts"
 
 local function Plain(v)
-    return v ~= nil and not issecretvalue(v)
+    return not issecretvalue(v) and v ~= nil
 end
 
 local function Num(v, fallback)
@@ -150,8 +150,9 @@ local function SkinAlert(skin, frame)
         local fs = frame[k]
         if IsFontString(fs) then titles[fs] = true end
     end
-    for i = 1, select("#", frame:GetRegions()) do
-        local r = select(i, frame:GetRegions())
+    local objs = { frame:GetRegions() }
+    for i = 1, #objs do
+        local r = objs[i]
         if IsFontString(r) then
             if titles[r] then
                 skin:Text(r, { color = color })

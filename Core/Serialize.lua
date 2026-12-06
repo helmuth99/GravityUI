@@ -9,7 +9,8 @@
 --   GUI:ExportProfile()                  -> string (whole active profile, defaults stripped)
 --   GUI:ExportSection(key)               -> string (one module section)
 --   GUI:DecodeString(str)                -> payload | nil, err
---   GUI:ImportPayload(payload, asName)   -> true | false, err
+--   GUI:ImportPayload(payload)           -> true[, "queued"] | false, err (module strings;
+--                                          full profiles: GUI.Profiles:ImportProfileString)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local U = GUI.Utils
@@ -80,25 +81,21 @@ function GUI:GetModuleByKey(key)
     end
 end
 
--- profile import: asName creates a new profile (or overwrites when it exists)
--- module import: merges into the active profile
-function GUI:ImportPayload(payload, asName)
+-- module import: merges into the active profile (queued in combat, the
+-- PROFILE_CHANGED rebuild touches secure frames). Full profiles go through
+-- GUI.Profiles:ImportProfileString (backup + profileMeta).
+function GUI:ImportPayload(payload)
+    if type(payload) ~= "table" then return false, "Unknown string type" end
     if payload.kind == "profile" then
-        local name = asName and asName ~= "" and asName or payload.name or "Imported"
-        local prof = U.DeepCopy(payload.data)
-        U.MergeDefaults(prof, self.defaults.profile)
-        if name == self.db.profileName then
-            -- re-activate to refresh references (queued in combat)
-            self:ReplaceProfile(name, prof, "import")
-        else
-            self.sv.profiles[name] = prof
-            self:SetProfile(name, "import")
-        end
-        return true
+        return false, "Use the profile import for complete profiles"
     elseif payload.kind == "module" then
         local key = payload.key
         if type(key) ~= "string" or not self.defaults.profile[key] then
             return false, "This module does not exist in your GravityUI version"
+        end
+        if InCombatLockdown() then
+            self:RunOOC(function() self:ImportPayload(payload) end, "profile-import-module:" .. key)
+            return true, "queued"
         end
         local section = U.DeepCopy(payload.data)
         U.MergeDefaults(section, self.defaults.profile[key])

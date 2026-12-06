@@ -493,6 +493,7 @@ function PR:AuraIndicators()
     if not t.seeded then
         t.nextId = tonumber(t.nextId) or 1
         Seed(t)
+        validated[t] = nil      -- (re)seeded entries get their defaults too
     end
     if not validated[t] or not validated[F] then
         ValidateFilters(F)
@@ -1788,12 +1789,13 @@ end
 
 function AU:QueueLength() return #queue end
 
-GUI:RegisterEvent("PLAYER_REGEN_ENABLED", AU, function()
+-- registered in Init (style hook of the active module)
+function AU.OnRegenEnabled()
     for frame in pairs(combatPending) do
         combatPending[frame] = nil
         AU:Enqueue(frame)
     end
-end)
+end
 
 function AU:RebuildAll(force)
     local sigs = {}
@@ -1947,12 +1949,17 @@ local function PaintMissing(d, cfg, spells)
     m.holder:Show()
 end
 
-function AU:UpdateMissing(frame, wanted)
+local missingShow = {}       -- reused per frame (PaintMissing only reads it)
+local missingDirty = {}      -- [unit] = true: UNIT_AURA units since the last flush
+local missingFull = false    -- next flush scans every frame
+
+function AU:UpdateMissing(frame, wanted, secret)
     local d = PR:FD(frame)
     if not d.missing then return end
     local cfg = MissingCfg()
-    local show = {}
-    if cfg.enabled and PR:IsEnabled() and not (cfg.outOfCombatOnly and InCombatLockdown()) and not AurasSecret() then
+    local show = wipe(missingShow)
+    if secret == nil then secret = AurasSecret() end
+    if cfg.enabled and PR:IsEnabled() and not (cfg.outOfCombatOnly and InCombatLockdown()) and not secret then
         local unit = frame.__unit
         if frame:IsVisible() and UnitReady(unit) then
             for _, b in ipairs(wanted or {}) do
@@ -1965,12 +1972,23 @@ end
 
 function AU:FlushMissing()
     missingTimer = nil
+    local full = missingFull
+    missingFull = false
     local cfg = MissingCfg()
-    local wanted = (cfg.enabled and not AurasSecret()) and WantedBuffs(cfg) or {}
-    for frame in pairs(PR.frames) do PR:Step(self.UpdateMissing, self, frame, wanted) end
+    local secret = AurasSecret()
+    local wanted = (cfg.enabled and not secret) and WantedBuffs(cfg) or {}
+    for frame in pairs(PR.frames) do
+        local unit = frame.__unit
+        if full or (unit and (missingDirty[unit] or (missingDirty.player and Plain(UnitIsUnit(unit, "player"))))) then
+            PR:Step(self.UpdateMissing, self, frame, wanted, secret)
+        end
+    end
+    wipe(missingDirty)
 end
 
-function AU:QueueMissing(delay)
+-- unit: only that unit's frames (UNIT_AURA); nil = full scan
+function AU:QueueMissing(delay, unit)
+    if unit then missingDirty[unit] = true else missingFull = true end
     if missingTimer then return end
     missingTimer = true
     C_Timer.After(delay or 0.5, function() AU:FlushMissing() end)
@@ -1993,7 +2011,7 @@ local MISSING_EVENTS = {
     UNIT_AURA = function(_, _, unit)
         local cfg = MissingCfg()
         if cfg.outOfCombatOnly and InCombatLockdown() then return end
-        if GroupUnit(unit) then AU:QueueMissing() end
+        if GroupUnit(unit) then AU:QueueMissing(nil, unit) end
     end,
     GROUP_ROSTER_UPDATE = function() AU:QueueMissing() end,
     PLAYER_ENTERING_WORLD = function() AU:QueueMissing(1) end,
@@ -2362,6 +2380,7 @@ end
 local function Init()
     if AU.inited then return end
     AU.inited = true
+    GUI:RegisterEvent("PLAYER_REGEN_ENABLED", AU, AU.OnRegenEnabled)
     GUI:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", AU, function(_, _, unit)
         if unit == "player" then PR:QueueAuraRebuild() end
     end)
@@ -2400,7 +2419,7 @@ end)
 PR:AddHook("unit", function(frame)
     local d = PR:FD(frame)
     if d.aura and not d.auraBuilt and HasUnit(frame) then AU:Enqueue(frame) end
-    if MissingCfg().enabled then AU:QueueMissing() end
+    if MissingCfg().enabled then AU:QueueMissing(nil, frame.__unit) end
 end)
 
 PR:AddHook("preview", function(frame)

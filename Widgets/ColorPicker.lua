@@ -947,8 +947,14 @@ function CP:Apply()
         Close(true)
         return
     end
-    dirty = true
-    Flush()
+    -- own mode: the final swatchFunc / opacityFunc below deliver the value
+    -- (a Flush first would fire them twice)
+    if s.mode == "blizzard" then
+        dirty = true
+        Flush()
+    else
+        dirty = false
+    end
     local r, g, b = self:GetColorRGB()
     local a = state.a
     AddRecent(r, g, b, s.hasOpacity and a or 1)

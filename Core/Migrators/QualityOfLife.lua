@@ -283,14 +283,21 @@ local function FromV1(v1, out, ctx)
         ctx:Unmapped("qol", "screenindicators.difficulty (selection bar, autoMythic)", "the difficulty selection bar is not part of GravityUI")
     end
 
-    -- Dungeon & Raid auto logging -> Combat Logging
-    local cl = H.Section(out, "combatlogging")
-    cl.mplus = Bool(ui.autoCombatLog)
-    cl.raidNormal = Bool(ui.autoCombatLogRaidNormal)
-    cl.raidHeroic = Bool(ui.autoCombatLogRaidHeroic)
-    cl.raidMythic = Bool(ui.autoCombatLogRaidMythic)
-    ctx:Mapped("combatlogging", "uiimprovements.autoCombatLog", "combatlogging.mplus")
-    ctx:Mapped("combatlogging", "uiimprovements.autoCombatLogRaidNormal/Heroic/Mythic", "combatlogging.raidNormal/raidHeroic/raidMythic")
+    -- Dungeon & Raid auto logging -> Combat Logging. Only keys v1 stored
+    -- (AceDB keeps changed values only), so untouched v1 defaults do not
+    -- switch off auto logging taken over from the suite.
+    local rawUI = type(v1.uiimprovements) == "table" and v1.uiimprovements or {}
+    local logged = false
+    for src, dst in pairs({ autoCombatLog = "mplus", autoCombatLogRaidNormal = "raidNormal",
+                            autoCombatLogRaidHeroic = "raidHeroic", autoCombatLogRaidMythic = "raidMythic" }) do
+        if rawUI[src] ~= nil then
+            H.Section(out, "combatlogging")[dst] = Bool(rawUI[src])
+            logged = true
+        end
+    end
+    if logged then
+        ctx:Mapped("combatlogging", "uiimprovements.autoCombatLog(RaidNormal/Heroic/Mythic)", "combatlogging.mplus/raidNormal/raidHeroic/raidMythic")
+    end
 
     -- Raid Warnings > Text Infos (durability text) -> low durability warning.
     -- Only when v1 stored that block (AceDB keeps changed values only), so an

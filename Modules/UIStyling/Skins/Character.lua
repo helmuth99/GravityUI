@@ -244,7 +244,8 @@ end
 local function ReadItem(unit, slot, link)
     local hit = cache[link]
     if hit then return hit, true end
-    local info = ScanTooltip(unit, slot) or { sockets = 0 }
+    local scanned = ScanTooltip(unit, slot)
+    local info = scanned or { sockets = 0 }
     local fromTooltip = info.ilvl ~= nil
     info.name = link:match("|h%[(.-)%]|h")
     if C_Item then
@@ -268,7 +269,8 @@ local function ReadItem(unit, slot, link)
     if not info.ilvl and C_Item then
         info.ilvl = PlainNumber(Call(C_Item.GetDetailedItemLevelInfo, link))
     end
-    local complete = fromTooltip or ItemCached(link)
+    -- no tooltip data yet: not cached, read again on the next slot update
+    local complete = scanned ~= nil and (fromTooltip or ItemCached(link))
     if complete and info.enchanted and not info.enchant and not ItemCached(link) then complete = false end
     if complete then Store(link, info) end
     return info, complete
@@ -1233,9 +1235,10 @@ local function OnSetLevel()
 end
 
 local function OnUpdateStats()
-    StyleStats()
+    if not wideOn then StyleStats() end      -- Blizzard's pane is invisible in the wide layout
     RefreshStatsPanel()
     UpdateHeader()
+    if wideOn and US.CharLayout and US.CharLayout.MarkRefreshed then US.CharLayout.MarkRefreshed() end
 end
 
 -- live stat updates (also in combat, secret-safe) while the window is shown
@@ -1246,7 +1249,8 @@ local function LiveRefresh()
 end
 
 local function OnFrameShow()
-    if US.CharLayout and SKIN:DB().wideLayout ~= false then US.CharLayout.StartLive(LiveRefresh) end
+    if not US.CharLayout then return end
+    if SKIN:DB().wideLayout ~= false then US.CharLayout.StartLive(LiveRefresh) else US.CharLayout.StopLive() end
 end
 
 local function OnFrameHide()

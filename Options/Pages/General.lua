@@ -36,7 +36,8 @@ local function ColorSetter(key)
         local c = db()[key]
         c[1], c[2], c[3] = r, g, b
         if a then c[4] = a end
-        T:Changed()
+        -- picker preview fires continuously: coalesce the theme rebuild
+        T:QueueChanged()
     end
 end
 
@@ -95,6 +96,13 @@ local function ColorGrid(S, group, sectionTitle)
             local r, g, b = Colors:Get(group.key, e.key)
             self.text:SetTextColor(r or 1, g or 1, b or 1)
         end
+        -- label font + own color in ONE binding (the plain text binding would
+        -- reset it to the theme text color on theme changes)
+        T:Bind(sw.text, function(fs, th)
+            th:ApplyFont(fs, 12)
+            local r, g, b = Colors:Get(group.key, e.key)
+            fs:SetTextColor(r or 1, g or 1, b or 1)
+        end, "font")
         sw:Refresh()
 
         local baseClick = sw:GetScript("OnClick")
@@ -227,7 +235,7 @@ local function BuildTheme(content, width)
     S:Dropdown("Font", function() return W:MediaItems("font") end,
         function() return db().font end, function(v) db().font = v; T:Changed() end)
     S:Slider("Font size", 8, 20, 1, function() return db().fontSize end,
-        function(v) db().fontSize = v; T:Changed() end)
+        function(v) db().fontSize = v; T:QueueChanged() end)
     S:Dropdown("Font outline", OUTLINES,
         function() return db().fontOutline end, function(v) db().fontOutline = v; T:Changed() end)
     S:Toggle("Font shadow", function() return db().fontShadow end,

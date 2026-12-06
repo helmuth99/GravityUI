@@ -75,6 +75,21 @@ local function Apply(skin)
     if Usable(cf) then
         TextIf(skin, cf.RewardsFrame and cf.RewardsFrame.Text)
     end
+    -- current layout: ConcessionsFrame with HeaderText and Rewards.ConcessionFrame1/2
+    local cs = f.ConcessionsFrame
+    if Usable(cs) then
+        TextIf(skin, cs.HeaderText)
+        local rw = cs.Rewards
+        if Usable(rw) then
+            for i = 1, 2 do
+                local c = rw["ConcessionFrame" .. i]
+                if Usable(c) then
+                    TextIf(skin, c.Label)
+                    TextIf(skin, c.Text)
+                end
+            end
+        end
+    end
     -- slots are refreshed (and items set) on every show / selection change
     local function Again(self) Activities(skin, self) end
     if type(f.Refresh) == "function" then skin:SecureHook(f, "Refresh", Again, "gv-refresh") end

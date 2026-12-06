@@ -70,7 +70,8 @@ local function TextColor(cfg, category)
     end
     if mode == "pvp" then
         local ok, pvpType = pcall(C_PvP.GetZonePVPInfo)
-        local c = ok and Safe(pvpType) and cfg.pvp and cfg.pvp[pvpType]
+        pvpType = ok and Safe(pvpType) or nil
+        local c = pvpType and cfg.pvp and cfg.pvp[pvpType]
         if not c and (pvpType == "combat") then c = cfg.pvp and cfg.pvp.hostile end
         if c then return c[1], c[2], c[3] end
     end
@@ -388,8 +389,9 @@ local function Build(key)
         f:SetScript("OnEnter", DifficultyTooltip)
         f:SetScript("OnLeave", GameTooltip_Hide)
     end
-    -- the zone text never takes the mouse (pings on the top edge keep working)
-    f:EnableMouse(key ~= "zone")
+    -- only texts with a tooltip / click take the mouse (zone and coordinates
+    -- let clicks and pings through to the map)
+    f:EnableMouse(key == "clock" or key == "fps" or key == "difficulty")
     frames[key] = MM:Own(f)
     return f
 end

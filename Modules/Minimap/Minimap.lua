@@ -377,6 +377,11 @@ function MM:CaptureMap()
     if not box then return end
     local fd = self:FD(Minimap)
     if fd.capturing then return end
+    -- protected (e.g. via its anchor family): only out of combat
+    if Minimap:IsProtected() and InCombatLockdown() then
+        GUI:RunOOC(function() MM:CaptureMap() end, "mm-capture-map")
+        return
+    end
     fd.capturing = true
     local B = self:Base()
     if Minimap:GetParent() ~= box then B.SetParent(Minimap, box) end

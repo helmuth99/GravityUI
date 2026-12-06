@@ -26,6 +26,7 @@ local lift = CreateFrame("Frame", "GravityUIv2_KickPlateIcons", UIParent)
 lift:SetFrameStrata("HIGH")
 lift:SetSize(1, 1)
 lift:SetPoint("CENTER")
+lift:Hide()                -- shown by KP:Refresh only while live / preview
 
 -------------------------------------------------------------------------------
 -- Plate host for a nameplate token
@@ -228,13 +229,14 @@ function KP:RelayoutAll()
 end
 
 local acc = 0
+local changed = {}
 lift:SetScript("OnUpdate", function(_, elapsed)
     if not KP.running then return end
     acc = acc + elapsed
     if acc < 0.1 then return end
     acc = 0
     local now, any = GetTime(), false
-    local changed = {}
+    wipe(changed)
     for _, f in pairs(KP.icons) do
         if f.plate and f:IsShown() then
             local was = f.cdStart ~= nil

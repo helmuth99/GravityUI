@@ -37,12 +37,12 @@ PR.DEFAULTS.playerGroup = {
 
 -- class color of a unit; a secret class still colors through the engine
 local function ClassRGB(unit, class)
-    if not class then return nil end
     if issecretvalue(class) then
         local c = C_ClassColor and C_ClassColor.GetClassColor(class)
         if c then return c:GetRGB() end
         return nil
     end
+    if not class then return nil end
     return U.ClassColor(class)
 end
 
@@ -104,7 +104,7 @@ function PR:UpdatePlayerGroup()
             sub = s
         end
     end
-    if sub == nil then
+    if not issecretvalue(sub) and sub == nil then
         f:Hide()
     else
         f.text:SetFormattedText(fmt, sub)

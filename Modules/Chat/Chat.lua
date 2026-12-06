@@ -280,6 +280,14 @@ end
 -- mouse over any part of the chat (windows, tabs, dock, own bar)?
 -- (cached for one poll tick: several pollers ask)
 local overCache, overStamp
+local overFound          -- EachFrame callback result (no closure per poll tick)
+local function OverFrame(cf)
+    if overFound or not cf:IsVisible() then return end
+    if cf:IsMouseOver(30, -10, -10, 10) then overFound = true return end
+    local tab = CH.TabOf(cf)
+    if tab and tab:IsVisible() and tab:IsMouseOver() then overFound = true end
+end
+
 function CH:MouseOverChat()
     local now = GetTime()
     if overStamp == now and overCache ~= nil then return overCache end
@@ -291,13 +299,9 @@ end
 function CH:ComputeMouseOver()
     local dock = self.Dock()
     if dock and dock:IsVisible() and dock:IsMouseOver() then return true end
-    local over = false
-    self.EachFrame(function(cf)
-        if over or not cf:IsVisible() then return end
-        if cf:IsMouseOver(30, -10, -10, 10) then over = true return end
-        local tab = self.TabOf(cf)
-        if tab and tab:IsVisible() and tab:IsMouseOver() then over = true end
-    end)
+    overFound = false
+    self.EachFrame(OverFrame)
+    local over = overFound
     if not over and self.BarMouseOver and self:BarMouseOver() then over = true end
     return over
 end
@@ -376,27 +380,37 @@ local function SetFrameAlpha(f, a)
     end
 end
 
+local alphaNow           -- EachFrame callback argument (no closure per call)
+local lastAlpha          -- alpha of the last ApplyAlpha pass
+local function AlphaFrame(cf)
+    local a = alphaNow
+    if a < 1 or applied[cf] then
+        SetFrameAlpha(cf, a)
+        if a >= 1 then applied[cf] = nil end
+    end
+end
+
 function CH:ApplyAlpha()
     local a = self:ChatAlpha()
-    self.EachFrame(function(cf)
-        if a < 1 or applied[cf] then
-            SetFrameAlpha(cf, a)
-            if a >= 1 then applied[cf] = nil end
-        end
-    end)
+    alphaNow, lastAlpha = a, a
+    self.EachFrame(AlphaFrame)
     if self.SetTabsAlpha then self:SetTabsAlpha(a) end
     if self.SetBarAlpha then self:SetBarAlpha(a) end
+end
+
+local editing = false
+local function CheckFocus(cf)
+    if editing then return end
+    local eb = cf.editBox
+    if eb and eb.HasFocus and eb:HasFocus() then editing = true end
 end
 
 local function IdlePoll(self, dt)
     local d = DB().idle
     local target = 1
     if d.enabled then
-        local editing = false
-        self.EachFrame(function(cf)
-            local eb = cf.editBox
-            if not editing and eb and eb.HasFocus and eb:HasFocus() then editing = true end
-        end)
+        editing = false
+        self.EachFrame(CheckFocus)
         if editing or self:MouseOverChat() then
             self:Wake()
         elseif GetTime() - lastActivity > (d.delay or 15) then
@@ -412,7 +426,9 @@ local function IdlePoll(self, dt)
             idleAlpha = math.max(target, idleAlpha - speed)
         end
     end
-    self:ApplyAlpha()
+    -- only when the alpha (idle fade or Edit Mode filter) changed; new
+    -- windows get it from the skin pass (Apply)
+    if self:ChatAlpha() ~= lastAlpha then self:ApplyAlpha() end
 end
 
 -------------------------------------------------------------------------------
@@ -491,6 +507,7 @@ function CH:OnEnable()
         if CH.OnEnterWorld then CH:OnEnterWorld(isLogin, isReload) end
     end)
     if self.EnableMessages then self:EnableMessages() end
+    if self.EnableBarCounts then self:EnableBarCounts() end
     -- first pass out of the login dock pass (anchors planted while Blizzard
     -- builds the dock would end up in its chains)
     C_Timer.After(1, function()

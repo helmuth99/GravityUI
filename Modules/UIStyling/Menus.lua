@@ -161,8 +161,9 @@ local function SkinElement(el)
 end
 
 local function EachChild(frame, fn)
-    for i = 1, select("#", frame:GetChildren()) do
-        local c = select(i, frame:GetChildren())
+    local objs = { frame:GetChildren() }
+    for i = 1, #objs do
+        local c = objs[i]
         if c then fn(c) end
     end
 end
@@ -171,8 +172,9 @@ end
 -- tracking (the pool resets them when the menu is released)
 local function FadeMenuArt(menu)
     local SafeCall = US.SafeCall
-    for i = 1, select("#", menu:GetRegions()) do
-        local r = select(i, menu:GetRegions())
+    local objs = { menu:GetRegions() }
+    for i = 1, #objs do
+        local r = objs[i]
         if r and not US.own[r] then
             local ok, kind = SafeCall(r, "GetObjectType")
             if ok and kind == "Texture" then SafeCall(r, "SetAlpha", 0) end

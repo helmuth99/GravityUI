@@ -21,7 +21,6 @@ local issecretvalue = CDM.issecretvalue
 local ID, SafeCall = CDM.ID, CDM.SafeCall
 
 CDM.claimed      = {}    -- frame -> FD of every icon placed by the last pass
-CDM.viewerCounts = {}    -- viewer name -> active frames seen
 CDM.passGen      = 0
 CDM.resGen       = 0
 
@@ -218,6 +217,19 @@ CDM.BAR_CATS = BAR_CATS
 CDM.blizzDirty = true
 local blizzCache = {}
 
+-- blizzDirty: every list is stale; blizzBuffDirty: only a pool-read buff list
+local function SyncBlizzCache()
+    if CDM.blizzDirty then
+        wipe(blizzCache)
+        CDM.blizzDirty = false
+    end
+    if CDM.blizzBuffDirty then
+        CDM.blizzBuffDirty = false
+        local c = blizzCache.buffs
+        if c and c.src ~= "settings" then blizzCache.buffs = nil end
+    end
+end
+
 local function DisplayData()
     local s = _G.CooldownViewerSettings
     if not s or type(s.GetDataProvider) ~= "function" then return nil end
@@ -269,8 +281,9 @@ end
 function CDM:BlizzardList(key)
     local cats = BAR_CATS[key]
     if not cats then return {}, "none" end
+    SyncBlizzCache()
     local c = blizzCache[key]
-    if c and not self.blizzDirty and c.spec == self.specID then return c.list, c.src end
+    if c and c.spec == self.specID then return c.list, c.src end
     local list, src = {}, nil
     local seen = {}
 
@@ -332,23 +345,27 @@ function CDM:BlizzardList(key)
         src = "catalog"
     end
 
-    -- only the settings read is stable enough to cache (pools churn)
-    if src == "settings" then
+    -- cached until the lists are marked dirty (an empty read is never cached)
+    if #list > 0 then
         blizzCache[key] = { list = list, src = src, spec = self.specID }
     else
         blizzCache[key] = nil
     end
+    if key == "buffs" then self.blizzBuffsSrc = src end
     return list, src or "none"
 end
 
--- after a full refresh of the Blizzard lists (all built-ins read once)
+-- order lookup of Blizzard's list (cached with the list)
 local function BlizzardOrder(key)
     local list = CDM:BlizzardList(key)
+    local c = blizzCache[key]
+    if c and c.list == list and c.byCD then return c.byCD, c.byID end
     local byCD, byID = {}, {}
     for i, e in ipairs(list) do
         if e.cdID then byCD[e.cdID] = byCD[e.cdID] or i end
         for _, id in ipairs(e.ids) do byID[id] = byID[id] or i end
     end
+    if c and c.list == list then c.byCD, c.byID = byCD, byID end
     return byCD, byID
 end
 
@@ -403,16 +420,13 @@ function CDM:Reanchor()
             blizzOrder[key] = { byCD = byCD, byID = byID }
         end
     end
-    self.blizzDirty = false
 
     -- 1. collect Blizzard frames ------------------------------------------------
     for _, info in ipairs(self.VIEWERS) do
         local v = self:Viewer(info.name)
         local pool = v and v.itemFramePool
         if pool and pool.EnumerateActive then
-            local count = 0
             for f in pool:EnumerateActive() do
-                count = count + 1
                 local d = self:FD(f)
                 d.blizz, d.viewer, d.isBuff = true, info.name, info.family == "buff"
                 self:HookItem(f, info.family)
@@ -472,10 +486,9 @@ function CDM:Reanchor()
                     self:ParkFrame(f)
                 end
             end
-            self.viewerCounts[info.name] = count
         end
     end
-    self.nativeIDs, self.nativeSlots, self.nativeItems = native, nativeSlots, {}
+    self.nativeIDs, self.nativeSlots = native, nativeSlots
 
     -- 2. inject own frames -------------------------------------------------------
     local used = {}

@@ -219,16 +219,26 @@ end
 function HM:NextInspect()
     if self.inspecting or InCombatLockdown() then return end   -- resumes on PLAYER_REGEN_ENABLED
     if InspectFrame and InspectFrame:IsShown() then return end -- never disturb a manual inspect
+    -- shared with the Mythic+ kick tracker: one NotifyInspect at a time
+    if GUI.inspectOwner ~= nil and GUI.inspectOwner ~= "HealerMana" and GetTime() < (GUI.inspectUntil or 0) then
+        if #self.queue > 0 and not self.inspectRetry then
+            self.inspectRetry = true
+            C_Timer.After(1, function() HM.inspectRetry = false; HM:NextInspect() end)
+        end
+        return
+    end
     while #self.queue > 0 do
         local q = table.remove(self.queue, 1)
         local unit = q.unit
         if Bool(UnitExists(unit)) and Plain(SafeCall(UnitGUID, unit)) == q.guid and Bool(SafeCall(CanInspect, unit)) then
             self.inspecting = q.guid
             self.tried[q.guid] = GetTime()
+            GUI.inspectOwner, GUI.inspectUntil = "HealerMana", GetTime() + 2
             SafeCall(NotifyInspect, unit)
             C_Timer.After(2, function()
                 if HM.inspecting == q.guid then
                     HM.inspecting = nil
+                    if GUI.inspectOwner == "HealerMana" then GUI.inspectOwner = nil end
                     HM:NextInspect()
                 end
             end)
@@ -241,6 +251,7 @@ function HM:OnInspectReady(guid)
     guid = Plain(guid)
     if not guid or guid ~= self.inspecting then return end
     self.inspecting = nil
+    if GUI.inspectOwner == "HealerMana" then GUI.inspectOwner = nil end
     for _, r in ipairs(self.rows) do
         local st = r.st
         if r:IsShown() and st.guid == guid and st.unit then
@@ -650,6 +661,7 @@ local REBUILD = {
 }
 
 function HM:OnEvent(event, arg1)
+    if not C().enabled then return end
     if REBUILD[event] then
         self:Queue()
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
@@ -674,6 +686,7 @@ function HM:Disable()
     self.live = false
     wipe(self.queue)
     self.inspecting = nil
+    if GUI.inspectOwner == "HealerMana" then GUI.inspectOwner = nil end
     for _, r in ipairs(self.rows) do
         r:UnregisterAllEvents()
         wipe(r.st)

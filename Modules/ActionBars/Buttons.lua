@@ -212,6 +212,8 @@ function AB:CreateActionButton(info, index, parent)
     btn:RegisterForClicks("AnyDown", "AnyUp")        -- empower needs key down
     btn:SetAttribute("gui-keydown", self:GetCastOnKeyDown())
     btn:SetAttribute("useOnKeyDown", self:GetCastOnKeyDown())
+    -- bars built after Setup (enabled live) need the lock state too
+    btn:SetAttribute("gravFullyLocked", (self:GetLockMode() == "none") or nil)
     self:InitQuickKeybind(btn)
     self.slotButtons[slot] = btn
     return btn

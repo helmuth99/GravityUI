@@ -141,6 +141,14 @@ function GUI:UnregisterUnitEvent(event, owner)
     end
 end
 
+function GUI:UnregisterAllUnitEvents(owner)
+    local f = unitFrames[owner]
+    if f then
+        f:UnregisterAllEvents()
+        wipe(f.handlers)
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Internal messages
 -------------------------------------------------------------------------------

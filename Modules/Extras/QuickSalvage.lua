@@ -154,20 +154,30 @@ end
 
 local function AddReagents(slots, spellID, action)
     if type(slots) ~= "table" then return 0 end
-    local n = 0
+    local changed = 0
     for _, slot in ipairs(slots) do
         local qty = tonumber(slot.quantityRequired)
         if type(slot.reagents) == "table" then
             for _, r in ipairs(slot.reagents) do
                 local id = tonumber(r.itemID)
                 if id then
-                    lookup[id] = { spellID = spellID, required = qty, action = action }
-                    n = n + 1
+                    local e = lookup[id]
+                    if not e or e.spellID ~= spellID or e.required ~= qty or e.action ~= action then
+                        lookup[id] = { spellID = spellID, required = qty, action = action }
+                        changed = changed + 1
+                    end
                 end
             end
         end
     end
-    return n
+    return changed
+end
+
+-- base profession of the open window (rebuilt once per profession / show)
+local builtProfession
+local function OpenProfession()
+    local info = Call(C_TradeSkillUI.GetBaseProfessionInfo)
+    return type(info) == "table" and Plain(info.professionID) or nil
 end
 
 -- reads the open profession of this character (merged into the cache, so
@@ -178,17 +188,19 @@ function QS:Rebuild()
     if TS.IsTradeSkillReady and not Call(TS.IsTradeSkillReady) then return end
     if Call(TS.IsTradeSkillLinked) or Call(TS.IsTradeSkillGuild) or Call(TS.IsNPCCrafting) then return end
     self:LoadCache()
-    local found = 0
-    for _, recipeID in ipairs(Call(TS.GetAllRecipeIDs) or {}) do
-        local schematic = Call(TS.GetRecipeSchematic, recipeID, false)
-        local info = schematic and Call(TS.GetRecipeInfo, recipeID)
+    local recipes = Call(TS.GetAllRecipeIDs) or {}
+    if #recipes > 0 then builtProfession = OpenProfession() or false end
+    local changed = 0
+    for _, recipeID in ipairs(recipes) do
+        local info = Call(TS.GetRecipeInfo, recipeID)
         local spellID = info and info.learned and Plain(info.recipeSpellID)
-        if spellID then
+        local schematic = spellID and Call(TS.GetRecipeSchematic, recipeID, false)
+        if schematic then
             local action = RecipeAction(recipeID, info, schematic)
-            if action then found = found + AddReagents(schematic.reagentSlotSchematics, spellID, action) end
+            if action then changed = changed + AddReagents(schematic.reagentSlotSchematics, spellID, action) end
         end
     end
-    if found > 0 then self:SaveCache() end
+    if changed > 0 then self:SaveCache() end
 end
 
 local rebuildToken = 0
@@ -407,13 +419,19 @@ function QS:OnEvent(event)
     elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_DISABLED" then
         -- PLAYER_REGEN_DISABLED fires before the lockdown: still allowed
         self:HideButton()
-    elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
+    elseif event == "TRADE_SKILL_SHOW" then
+        builtProfession = nil
         self:QueueRebuild()
+    elseif event == "NEW_RECIPE_LEARNED" then
+        builtProfession = nil       -- read again with the next list update / show
+    elseif event == "TRADE_SKILL_LIST_UPDATE" then
+        -- fires after every craft / filter change: only a not yet read profession
+        if builtProfession == nil or builtProfession ~= (OpenProfession() or false) then self:QueueRebuild() end
     end
 end
 
 local EVENTS = { "MODIFIER_STATE_CHANGED", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_DISABLED", "TRADE_SKILL_SHOW",
-                 "TRADE_SKILL_LIST_UPDATE" }
+                 "TRADE_SKILL_LIST_UPDATE", "NEW_RECIPE_LEARNED" }
 
 -------------------------------------------------------------------------------
 -- Extra lifecycle (Modules/Extras/Extras.lua)

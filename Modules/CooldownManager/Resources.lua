@@ -46,7 +46,6 @@ RES.BAR_KEYS, RES.BAR_LABEL = BAR_KEYS, BAR_LABEL
 RES.STACK_MOVER = "RES_Stack"
 
 function RES:MoverKey(key) return "RES_" .. key end
-function RES.IsSecret(v) return issecretvalue(v) end
 local function Plain(v) return v ~= nil and not issecretvalue(v) end
 RES.Plain = Plain
 
@@ -71,14 +70,12 @@ end
 local function Text(size, point, x, y)
     return { show = true, size = size, point = point, x = x, y = y, color = { 1, 1, 1 }, font = "", outline = "global" }
 end
-RES.TextDefaults = Text
 
 -- threshold color + marks, one card per specialization ([0] = every spec)
 local function Card(value)
     return { enabled = false, value = value, color = { 1, 0.3, 0.3 }, below = false, partial = false,
              marks = "", marksMode = "percent", marksColor = { 1, 1, 1, 0.6 }, marksWidth = 1 }
 end
-RES.CardDefaults = Card
 
 local function Bar(o)
     local t = {
@@ -845,7 +842,6 @@ function RES:Resolve()
     else
         self:UpdateAll()
     end
-    self:RefreshEvents()
     self:ArmTicker()
 end
 
@@ -1231,8 +1227,6 @@ function RES:Listen(event, fn)
     self.listeners[event] = self.listeners[event] or {}
     table.insert(self.listeners[event], fn)
 end
-
-function RES:RefreshEvents() end   -- events are registered once (cheap, filtered above)
 
 function RES:RegisterEvents()
     if self.eventsOn then return end

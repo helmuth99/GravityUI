@@ -1262,6 +1262,7 @@ DP:RegisterText("friends", {
     desc = "Online friends (WoW + Battle.net in this game). Hover for the list: left click whispers, right click invites.",
     events = { "FRIENDLIST_UPDATE", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_ACCOUNT_OFFLINE", "BN_FRIEND_INFO_CHANGED",
                "BN_CONNECTED", "BN_DISCONNECTED", "PLAYER_ENTERING_WORLD" },
+    throttle = 1,   -- BN_FRIEND_INFO_CHANGED bursts: one BNet rescan per second
     defaults = { others = false, notes = true },
     value = function(st)
         local wow, bnet, other = Friends(st)

@@ -137,7 +137,8 @@ local function V1Catcher(c, mm, out, ctx, prof)
         ctx:Mapped(MOD, "catcher.offsetX/offsetY (bar)", "movers." .. CATCHER_MOVER)
     else
         -- icon on the map edge at an angle (square: on the square ring)
-        local size = H.Num(mm.size, 260)
+        -- the map is scaled: the edge sits size * scale / 2 from its center
+        local size = H.Num(mm.size, 260) * H.Num(mm.scale, 1)
         local a = math.rad(H.Num(c.minimapPos, 200))
         local x, y
         if (mm.shape or "SQUARE") == "SQUARE" then
@@ -208,7 +209,7 @@ local function FromV1(v1, prof, ctx)
     -- v1 hid the compartment by default (never stored) - v2 shows it so compartment-only addons stay usable
     El("compartment", raw.showAddonCompartment ~= false, "addonCompartmentConfig")
     El("zoom", m.showZoomButtons, "zoomConfig")
-    local eye = m.dungeonEye or {}
+    local eye = type(m.dungeonEye) == "table" and m.dungeonEye or {}
     mm.elements.queue = Element(eye.enabled ~= false,
         { point = eye.corner or "BOTTOMLEFT", offsetX = eye.offsetX, offsetY = eye.offsetY, scale = eye.scale },
         D.queue or { point = "BOTTOMLEFT", x = 1, y = 0 })
@@ -216,7 +217,7 @@ local function FromV1(v1, prof, ctx)
 
     -- texts (v1 drew all of them with the global font + outline)
     local texts = H.Section(mm, "texts")
-    local z = m.zoneTextConfig or {}
+    local z = type(m.zoneTextConfig) == "table" and m.zoneTextConfig or {}
     local zoneMode = (z.useThemeColor and "accent") or (z.useBlizzardZoneColors and "pvp") or "custom"
     texts.zone = {
         show = m.showZoneText ~= false, point = "TOP", x = Half(H.Num(z.offsetX, 0)), y = Half(H.Num(z.offsetY, -1)),
@@ -230,7 +231,7 @@ local function FromV1(v1, prof, ctx)
         },
     }
     local function Txt(show, c, extra)
-        c = c or {}
+        c = type(c) == "table" and c or {}
         local s = H.Num(c.scale, 1)
         local t = {
             show = show and true or false, point = c.point or "TOPRIGHT",
@@ -242,18 +243,18 @@ local function FromV1(v1, prof, ctx)
         for k, v in pairs(extra or {}) do t[k] = v end
         return t
     end
-    local clock = m.clockConfig or {}
+    local clock = type(m.clockConfig) == "table" and m.clockConfig or {}
     texts.clock = Txt(m.showClock, clock, { source = (clock.timeFormat == "local" or clock.timeFormat == nil) and "local" or "realm",
                                              format = "auto", ampm = false })
     texts.coords = Txt(m.showCoords, m.coordsConfig, { precision = 1 })
     ctx:Mapped(MOD, "showZoneText/zoneTextConfig, showClock/clockConfig, showCoords/coordsConfig", "minimap.texts")
 
     -- own launcher button (v1: LibDBIcon button) -> GravityUI button in the drawer
-    local btn = m.button or {}
+    local btn = type(m.button) == "table" and m.button or {}
     H.Section(mm, "catcher").ownButton = not btn.hide
     ctx:Mapped(MOD, "button.hide", "minimap.catcher.ownButton")
 
-    V1Catcher(m.catcher or {}, mm, nil, ctx, prof)
+    V1Catcher(type(m.catcher) == "table" and m.catcher or {}, mm, nil, ctx, prof)
 
     if raw.datatext then ctx:Unmapped(MOD, "datatext", "converted by the Data Panels module") end
     for _, k in ipairs({ "showMRT", "mrtConfig", "showPing", "showAccuracy", "fadeElements", "hideAddonButtons" }) do

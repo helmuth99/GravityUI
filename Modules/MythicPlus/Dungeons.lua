@@ -227,8 +227,18 @@ function D.MapFromActivity(activityID)
     return nil
 end
 
--- the keystone in your bags: map, level, raw item link
+-- the keystone in your bags: map, level, raw item link. The API answers map
+-- and level cheaply; the bag scan for the link only runs when they changed
+-- (cached until the next change) or the API has no answer.
+local keyCache = { map = nil, level = nil, link = nil }
+
 function D.OwnedKey()
+    local apiMap = C_MythicPlus and C_MythicPlus.GetOwnedKeystoneChallengeMapID and PlainNumber(C_MythicPlus.GetOwnedKeystoneChallengeMapID())
+    local apiLevel = C_MythicPlus and C_MythicPlus.GetOwnedKeystoneLevel and PlainNumber(C_MythicPlus.GetOwnedKeystoneLevel())
+    if apiMap and apiMap ~= 0 and apiLevel and apiLevel ~= 0 and keyCache.link
+        and keyCache.map == apiMap and keyCache.level == apiLevel then
+        return apiMap, apiLevel, keyCache.link
+    end
     local link
     if C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemLink then
         for bag = 0, 4 do
@@ -239,13 +249,20 @@ function D.OwnedKey()
             if link then break end
         end
     end
-    local map = C_MythicPlus and C_MythicPlus.GetOwnedKeystoneChallengeMapID and PlainNumber(C_MythicPlus.GetOwnedKeystoneChallengeMapID())
-    local level = C_MythicPlus and C_MythicPlus.GetOwnedKeystoneLevel and PlainNumber(C_MythicPlus.GetOwnedKeystoneLevel())
+    local map, level = apiMap, apiLevel
     if (not map or map == 0) and link then
         local m, l = link:match("keystone:%d+:(%d+):(%d+)")
         map, level = tonumber(m), tonumber(l)
     end
-    if not map or map == 0 or not level or level == 0 then return nil end
+    if not map or map == 0 or not level or level == 0 then
+        keyCache.map, keyCache.level, keyCache.link = nil, nil, nil
+        return nil
+    end
+    if apiMap == map and apiLevel == level and link then
+        keyCache.map, keyCache.level, keyCache.link = map, level, link
+    else
+        keyCache.map, keyCache.level, keyCache.link = nil, nil, nil
+    end
     return map, level, link
 end
 

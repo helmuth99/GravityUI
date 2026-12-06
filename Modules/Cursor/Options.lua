@@ -186,7 +186,7 @@ local function BuildCursor(content, width)
     Dropdown(S, "Show", SHOW, Root, "show", "ring",
         "When the cursor elements (ring, reticle, GCD, cast progress, cooldown numbers) are shown.")
     Dropdown(S, "While mouselooking", MOUSELOOK, Root, "mouselook", "ring",
-        "While you hold a mouse button to turn the camera the cursor is hidden. Hide = v1's \"Hide on right click\"; "
+        "While you hold a mouse button to turn the camera the cursor is hidden. Hide = hidden while you turn the camera; "
         .. "Show only then marks where the hidden cursor sits.")
     Slider(S, "Opacity in combat", 0, 1, 0.05, Root, "alphaCombat", "ring", nil, "%.2f")
     Slider(S, "Opacity out of combat", 0, 1, 0.05, Root, "alphaIdle", "ring", nil, "%.2f")

@@ -169,7 +169,6 @@ function Timers:BeginBreak(seconds, by)
     breakTotal = seconds
     breakEnd = GetTime() + seconds
     self.breakBy = by
-    self.warned = {}
     SaveBreak(by)
     GUI.Tick:Add("worldmarks:break", function() Timers:BreakTick() end, 0.1, true)
     self:UpdateBreakBar()

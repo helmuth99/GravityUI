@@ -139,11 +139,13 @@ function AM.Bool(v)
 end
 
 -- pcall wrapper: results of fn(...) or nothing on error / missing function
+local function Ret(ok, ...)
+    if ok then return ... end
+    return nil
+end
 function AM.Call(fn, ...)
     if type(fn) ~= "function" then return nil end
-    local res = { pcall(fn, ...) }
-    if not res[1] then return nil end
-    return unpack(res, 2, table.maxn(res))
+    return Ret(pcall(fn, ...))
 end
 
 -------------------------------------------------------------------------------
@@ -375,7 +377,7 @@ end
 -- rest in the stored custom order
 local function OrderList(self)
     local list = self:SortedKeys(true)
-    local shown = self.Window and self.Window.list
+    local shown = self.Window and self.Window:IsShown() and self.Window.list
     if shown and #shown > 0 then
         local seen, seeded = {}, {}
         for _, c in ipairs(shown) do
@@ -446,6 +448,8 @@ end
 function AM:OnDisable()
     if self.Collect then self.Collect:Stop() end
     if self.Window then self.Window:Close() end
+    wipe(chatQueue)
+    GUI.Tick:Remove(CHAT_TICK)
 end
 
 function AM:OnProfileChanged()

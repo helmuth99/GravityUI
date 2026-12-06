@@ -54,7 +54,11 @@ local function FromV1(v1, out, ctx)
     end
 
     local n = 0
-    if type(fm.positions) == "table" then
+    -- v1 only applied saved positions while "remember" was on (AceDB drops the
+    -- key when it is back at its default false): stale positions stay behind
+    if type(fm.positions) == "table" and fm.rememberPositions ~= true and next(fm.positions) then
+        ctx:Unmapped("framemover", "frameMover.positions", "rememberPositions was off in v1")
+    elseif type(fm.positions) == "table" then
         for name, p in pairs(fm.positions) do
             if type(name) == "string" and type(p) == "table" then
                 local point = p.point
@@ -77,8 +81,6 @@ local function FromV1(v1, out, ctx)
     end
     if n > 0 then
         ctx:Mapped("framemover", "frameMover.positions", ("framemover.positions (%d windows)"):format(n))
-        -- v1 only kept positions while "remember" was on; keep them remembered
-        if o.remember == nil then o.remember = true end
     end
 
     -- Bonus Roll mover (v1: Features > Bonus Roll; always saved, default on)

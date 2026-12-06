@@ -249,8 +249,6 @@ local NP = GUI:NewModule("Nameplates", {
 
 NP.TYPES = TYPES
 NP.TYPE_LABEL = TYPE_LABEL
-NP.TypeDefaults = TypeDefaults
-NP.TextDefaults = Text
 NP.gen = 1                -- layout generation; bumped by every setting change
 NP.plates = {}            -- [oUF frame] = true
 NP.byUnit = {}            -- [nameplateN] = oUF frame
@@ -286,13 +284,17 @@ function NP.SafeCall(fn, ...)
     return v
 end
 
+-- the player knows this spell (plain answers only)
+function NP.KnownSpell(id)
+    if type(id) ~= "number" or id <= 0 then return false end
+    if IsPlayerSpell and NP.SafeCall(IsPlayerSpell, id) then return true end
+    if IsSpellKnown and NP.SafeCall(IsSpellKnown, id, true) then return true end
+    return false
+end
+
 -------------------------------------------------------------------------------
 -- DB access (lazy: option pages survive profile switches)
 -------------------------------------------------------------------------------
-function NP:DB()
-    return self.db
-end
-
 function NP:TypeDB(ptype)
     local t = self.db and self.db.types
     return t and t[ptype or "enemyNPC"] or DEFAULTS.types.enemyNPC
@@ -370,7 +372,6 @@ local function PlateOf(unit)
     if not UnitExists(unit) then return nil end
     return C_NamePlate.GetNamePlateForUnit(unit)
 end
-NP.PlateOf = PlateOf
 
 function NP:UpdateStates(frame, targetBase, focusBase, mouseBase)
     local d = self:FD(frame)
@@ -529,6 +530,8 @@ function NP:SetupPlate(frame, unit, force)
     self:Step(self.UpdateHighlight, self, frame)
     self:Step(self.UpdateAlphaScale, self, frame)
     if force then self:Step(self.UpdateHealthColor, self, frame) end
+    -- the out-of-range ticker stops while no enemy plate is around
+    if (ptype == "enemyNPC" or ptype == "enemyPlayer") and self.EnsureRangeTicker then self:EnsureRangeTicker() end
 end
 
 -- many plates arrive in the same frame (flying into a crowd): the target /
@@ -632,7 +635,10 @@ end
 
 function NP:ApplyCVars()
     local c = self.db.cvars
-    if not c.manage then return end
+    if not c.manage then
+        self:ApplyCombatVisibility()   -- only restores what we hid
+        return
+    end
     local CV = GUI.CVars
     -- our own target scale / alpha rules are the only authority
     for _, name in ipairs({ "nameplateMinScale", "nameplateMaxScale", "nameplateSelectedScale", "nameplateLargerScale" }) do
@@ -664,8 +670,20 @@ end
 -- PLAYER_REGEN_DISABLED still runs before the lockdown starts.
 function NP:ApplyCombatVisibility(inCombat)
     local c = self.db.cvars
-    if not c.manage then return end
     local CV = GUI.CVars
+    if not c.manage then
+        -- hand back plates we hid before "manage" was turned off
+        if self.hidEnemies then
+            self.hidEnemies = nil
+            if CV:Exists("nameplateShowEnemies") then CV:Set("nameplateShowEnemies", 1) end
+        end
+        if self.hidFriends then
+            self.hidFriends = nil
+            local fname = self:FriendlyCVar()
+            if fname then CV:Set(fname, 1) end
+        end
+        return
+    end
     if inCombat == nil then inCombat = InCombatLockdown() or (UnitAffectingCombat("player") == true) end
     if c.enemyVisibility == "combat" then
         if CV:Exists("nameplateShowEnemies") then CV:Set("nameplateShowEnemies", inCombat and 1 or 0) end

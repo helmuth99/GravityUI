@@ -597,8 +597,9 @@ local function SkinHistoryRow(skin, row)
         return
     end
     -- header rows ("Passed"): plain font strings
-    for i = 1, select("#", row:GetRegions()) do
-        local r = select(i, row:GetRegions())
+    local objs = { row:GetRegions() }
+    for i = 1, #objs do
+        local r = objs[i]
         if r and r.GetObjectType and r:GetObjectType() == "FontString" then skin:Text(r) end
     end
 end
@@ -645,9 +646,13 @@ US:RegisterSkin({
     default = "gravity",
     v1 = "styling.lootResults.enabled", v1Default = true,
     setup = function(skin)
-        -- defensive: if the window is created later (load-on-demand), skin it then
+        -- defensive: if the window is created later (load-on-demand), skin it once then
+        if Usable(GroupLootHistoryFrame) then return end
+        local done = false
         GUI:On("UISTYLING_ADDON_LOADED", historyWatcher, function()
-            if skin:IsActive() and Usable(GroupLootHistoryFrame) then skin:Safe(ApplyHistory, skin) end
+            if done or not (skin:IsActive() and Usable(GroupLootHistoryFrame)) then return end
+            done = true
+            skin:Safe(ApplyHistory, skin)
         end)
     end,
     apply = ApplyHistory,

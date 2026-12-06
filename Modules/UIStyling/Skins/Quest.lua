@@ -240,7 +240,7 @@ local function OnBlizzardTextScale()
             if path and abs(size - lastSet[name]) > 0.01 then base[name] = { path, size, flags } end
         end
     end
-    scaled = false
+    -- scaled stays true: SetScale keeps the base sizes (only changed ones were renewed)
     UpdateTextScale()
 end
 

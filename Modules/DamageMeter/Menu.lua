@@ -250,5 +250,3 @@ function Menu:OpenSub(row)
     end
     sub:Show()
 end
-
-GUI:RegisterEvent("PLAYER_REGEN_DISABLED", Menu, function() Menu:Close() end)

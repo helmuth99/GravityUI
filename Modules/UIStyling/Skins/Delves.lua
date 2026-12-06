@@ -38,8 +38,9 @@ end
 -- a key on the frame or on one of its direct children
 local function FindKey(f, key)
     if f[key] then return f[key] end
-    for i = 1, select("#", f:GetChildren()) do
-        local c = select(i, f:GetChildren())
+    local objs = { f:GetChildren() }
+    for i = 1, #objs do
+        local c = objs[i]
         if type(c) == "table" and c[key] then return c[key] end
     end
     return nil

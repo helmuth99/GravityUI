@@ -79,7 +79,6 @@ local function ShowTooltip(owner, e)
     end
     GameTooltip:Show()
 end
-BR.ShowEntryTooltip = ShowTooltip
 
 local lastHint = 0
 local function HandleClick(e, button, fromSecure)
@@ -355,7 +354,7 @@ function BR:StyleReminders()
     for _, o in ipairs(R.cursorIcons) do StopGlow(o.glow); o.glowStyle = nil end
 end
 
-local function Place(o, i, n, d, w, textH, holderW)
+local function Offset(i, n, d, w, textH, holderW)
     local sp = d.spacing or 0
     local total = n * w + (n - 1) * sp
     local x0
@@ -363,8 +362,12 @@ local function Place(o, i, n, d, w, textH, holderW)
     elseif d.grow == "LEFT" then x0 = holderW - total
     else x0 = (holderW - total) / 2 end
     local top = (d.name.show and d.name.anchor == "TOP") and textH or 0
+    return x0 + (i - 1) * (w + sp), -top
+end
+
+local function Place(o, i, n, d, w, textH, holderW)
     o.frame:ClearAllPoints()
-    o.frame:SetPoint("TOPLEFT", R.bar, "TOPLEFT", x0 + (i - 1) * (w + sp), -top)
+    o.frame:SetPoint("TOPLEFT", R.bar, "TOPLEFT", Offset(i, n, d, w, textH, holderW))
 end
 
 function BR:RenderReminders(list)
@@ -417,14 +420,16 @@ function BR:RenderReminders(list)
     end
     R.cursor:SetShown(#curList > 0)
 
-    -- secure buttons (out of combat)
+    -- secure buttons (out of combat): anchored to the click layer, never to
+    -- the icons (an anchor target of a secure frame cannot move in combat)
     if not InCombatLockdown() then
         local n = (not unlocked) and #barList or 0
         for i = 1, n do
             local b = Click(i)
             if b then
                 b:ClearAllPoints()
-                b:SetAllPoints(R.icons[i].frame)
+                b:SetPoint("TOPLEFT", R.clickLayer, "TOPLEFT", Offset(i, n, d, w, textH, holderW))
+                b:SetSize(w, h)
                 SetAction(b, barList[i].action)
                 b:Show()
             end

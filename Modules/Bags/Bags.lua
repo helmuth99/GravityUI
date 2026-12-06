@@ -679,12 +679,9 @@ end
 -- Events
 -------------------------------------------------------------------------------
 local ev = {}
-B.dirty = {}             -- [bagID] = true since the last refresh
 
 local function OnEvent(_, event, a1, a2)
-    if event == "BAG_UPDATE" then
-        if a1 then B.dirty[a1] = true end
-    elseif event == "BAG_UPDATE_DELAYED" then
+    if event == "BAG_UPDATE_DELAYED" then
         B:Refresh("items")
     elseif event == "ITEM_LOCK_CHANGED" then
         if a1 and a2 then EachWindow("UpdateLock", a1, a2) end
@@ -700,8 +697,9 @@ local function OnEvent(_, event, a1, a2)
     elseif event == "EQUIPMENT_SETS_CHANGED" or event == "PLAYER_EQUIPMENT_CHANGED" then
         if B.Data then B.Data:InvalidateGear() end
         B:Refresh("items", 0.2)
-    elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "UNIT_QUEST_LOG_CHANGED"
-        or event == "BAG_NEW_ITEMS_UPDATED" then
+    elseif event == "UNIT_QUEST_LOG_CHANGED" then
+        if a1 == "player" then B:Refresh("items", 0.2) end
+    elseif event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" or event == "BAG_NEW_ITEMS_UPDATED" then
         B:Refresh("items", 0.2)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if B.Data and B.Data:Waiting(a1) then B:Refresh("items", 0.3) end
@@ -721,7 +719,7 @@ local function OnEvent(_, event, a1, a2)
 end
 
 local EVENTS = {
-    "BAG_UPDATE", "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "INVENTORY_SEARCH_UPDATE",
+    "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "INVENTORY_SEARCH_UPDATE",
     "PLAYER_MONEY", "ACCOUNT_MONEY", "CURRENCY_DISPLAY_UPDATE", "BAG_CONTAINER_UPDATE", "PLAYERBANKSLOTS_CHANGED",
     "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "UNIT_QUEST_LOG_CHANGED",
     "BAG_NEW_ITEMS_UPDATED", "GET_ITEM_INFO_RECEIVED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "MAIL_SHOW", "MAIL_CLOSED",

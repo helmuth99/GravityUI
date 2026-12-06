@@ -660,7 +660,6 @@ function MM:BuildDrawer()
     row:SetFrameLevel(10)
     self:Own(row)
 
-    self:Tick("catcher-fade", FadePoll, 0.25)
     GUI:On("UNLOCK_CHANGED", panel, function() MM:RefreshDrawer() end)
     GUI:On("MOVER_MOVED", panel, function(_, _, key)
         if key == MM.CATCHER_MOVER or key == MM.MOVER then MM:QueueLayout() end
@@ -673,6 +672,15 @@ function MM:RefreshDrawer()
     StyleToggle()
     emptyText:SetTextColor(T:Color("textDim"))
     toggle:SetShown(cfg.enabled and true or false)
+    -- idle fade poll only while the catcher is on and fading is wanted
+    if cfg.enabled and cfg.fade then
+        self:Tick("catcher-fade", FadePoll, 0.25)
+    else
+        self:Untick("catcher-fade")
+        idle = 0
+        toggle:SetAlpha(1)
+        row:SetAlpha(1)
+    end
     if not cfg.enabled then
         self:CloseDrawer()
         row:Hide()

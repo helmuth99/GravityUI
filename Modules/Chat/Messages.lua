@@ -339,18 +339,25 @@ local function Escape(s)
     return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
 end
 
+-- gsub callback (no closure per line): label of the line being shortened
+local curLabel
+local function ReplaceLabel(a, old, c)
+    if old == curLabel then return nil end
+    return a .. "[" .. curLabel .. "]" .. c
+end
+
+local rwPattern          -- escaped raid warning label (constant per session)
 local function Shorten(message, event, args)
     local label = ShortLabel(event, args)
     if not label then return nil end
-    local new = message:gsub("(|Hchannel:[^|]+|h)%[([^%]]*)%](|h)", function(a, old, c)
-        if old == label then return nil end
-        return a .. "[" .. label .. "]" .. c
-    end, 1)
+    curLabel = label
+    local new = message:gsub("(|Hchannel:[^|]+|h)%[([^%]]*)%](|h)", ReplaceLabel, 1)
     if new ~= message then return new end
     if event == "CHAT_MSG_RAID_WARNING" then
         local rw = RaidWarningLabel()
         if rw and rw ~= "" then
-            new = message:gsub("%[" .. Escape(rw) .. "%]", "[" .. label .. "]", 1)
+            rwPattern = rwPattern or ("%[" .. Escape(rw) .. "%]")
+            new = message:gsub(rwPattern, "[" .. label .. "]", 1)
             if new ~= message then return new end
         end
     end
@@ -366,27 +373,45 @@ local function Candidate(message, event, args)
     return Shorten(message, event, args)
 end
 
+-- the predicate's result is reused by the transform of the same line
+-- (Blizzard calls transform right after a true predicate), so every line is
+-- shortened once per pass instead of twice
+local lastMsg, lastNew
 local function Predicate(message, _, _, _, _, _, _, event, args)
-    return Candidate(message, event, args) ~= nil
+    local new = Candidate(message, event, args)
+    if new then
+        lastMsg, lastNew = message, new
+        return true
+    end
+    return false
 end
 
 local function Transform(message, r, g, b, infoID, accessID, typeID, event, args, ...)
-    local new = Candidate(message, event, args)
+    local new
+    if lastMsg ~= nil and type(message) == "string" and not issecretvalue(message) and message == lastMsg then
+        new = lastNew
+    else
+        new = Candidate(message, event, args)
+    end
+    lastMsg, lastNew = nil, nil
     return new or message, r, g, b, infoID, accessID, typeID, event, args, ...
 end
 
 local shortDirty, shortLast = false, 0
 
+local function ShortenFrame(cf)
+    if type(cf.TransformMessages) == "function" and cf.historyBuffer then
+        local ok, err = pcall(cf.TransformMessages, cf, Predicate, Transform)
+        if not ok and GUI.db.global.debug then geterrorhandler()(err) end
+    end
+end
+
 local function ShortenPass()
     shortDirty = false
     if not (CH:IsEnabled() and DB().channels.short) or CH.Lockdown() then return end
     maskingOn = GetCVarBool and GetCVarBool("groupMessageMasking") or false
-    CH.EachFrame(function(cf)
-        if type(cf.TransformMessages) == "function" and cf.historyBuffer then
-            local ok, err = pcall(cf.TransformMessages, cf, Predicate, Transform)
-            if not ok and GUI.db.global.debug then geterrorhandler()(err) end
-        end
-    end)
+    CH.EachFrame(ShortenFrame)
+    lastMsg, lastNew = nil, nil
 end
 
 CH:OnPoll("channels", function()
@@ -637,6 +662,8 @@ end
 
 function CH:DisableMessages()
     if evFrame then evFrame:UnregisterAllEvents() end
+    -- no save at logout while off: an old history must not come back later
+    if GUI.db then wipe(HistoryStore()) end
     ApplyTimestamps()
     ApplyClassColors()
     ApplyWhisperMute()

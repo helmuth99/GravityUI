@@ -179,13 +179,7 @@ local function V1Section(src, known, defaults)
     return H.V1(t, defaults)
 end
 
-local function PointOffset(point, w, h)
-    if M.Layout and M.Layout.PointOffset then return M.Layout.PointOffset(point, w, h) end
-    point = point or "CENTER"
-    local x = (point:find("LEFT") and -w / 2) or (point:find("RIGHT") and w / 2) or 0
-    local y = (point:find("TOP") and h / 2) or (point:find("BOTTOM") and -h / 2) or 0
-    return x, y
-end
+local PointOffset = M.Layout.PointOffset
 
 -------------------------------------------------------------------------------
 -- legacy_eui
@@ -243,8 +237,9 @@ local function EUIIcon(eui, ctx, out, src, dst, id, mover, label)
                          "countOffsetX", "countOffsetY", "textSize" }) do
         if src[k] ~= nil then ctx:Unmapped(R, label .. "." .. k, "kept at the GravityUI default") end
     end
+    -- the layout resolver works in source units (not the scaled dst.size)
     EUIPosition(eui, ctx, out, (id == "battleRes") and "EUI_BattleRes" or "EUI_Bloodlust", mover,
-        dst.size or 36, src)
+        H.Num(src.iconSize, 36), src)
 end
 
 local function FromEUI(eui, out, ctx)
@@ -355,32 +350,47 @@ local function FromV1(v1, out, ctx)
     gt.outline = "OUTLINE"
     ctx:Mapped(R, "tracker fonts (theme font, outlined)", "grouptrackers.font / outline = OUTLINE")
 
-    HealerMana(V1Section(si.healerMana, KNOWN_HM, V1_HM), gt, out, ctx)
+    -- merge rule: v1 only writes trackers it had switched on; trackers that
+    -- were off in v1 keep what legacy_eui wrote (or the GravityUI default)
+    local hmSrc = V1Section(si.healerMana, KNOWN_HM, V1_HM)
+    if hmSrc.enabled == true then
+        HealerMana(hmSrc, gt, out, ctx)
+    else
+        ctx:Unmapped(R, "healerMana", "off in v1 - not taken over")
+    end
 
     local br = V1Section(si.battleRes, KNOWN_BR, V1_BR)
-    local bd = H.Section(gt, "battleRes")
-    Icon(br, bd, ctx)
-    bd.timer = { show = true, font = "", outline = "global", size = Int(br.fontSize, 6, 32, 12),
-                 color = H.Color(br.timerColor, true) or { 1, 0.82, 0, 1 }, point = "CENTER", x = 0, y = 0 }
-    bd.count = { show = true, font = "", outline = "global", size = Int(br.countFontSize, 6, 32, 11),
-                 color = H.Color(br.countColor, true) or { 1, 1, 1, 1 }, emptyColor = { 1, 0.2, 0.2, 1 },
-                 point = "BOTTOMRIGHT", x = -2, y = 2 }
-    IconPos(ctx, out, "GT_BattleRes", br.position, -40, 140)
-    ctx:Mapped(R, "battleRes.enabled/visibility/iconSize/fontSize/countFontSize/timerColor/countColor/borderSize/borderColor/strata",
-        "grouptrackers.battleRes.* (timer / count texts)")
-    ctx:Mapped(R, "battleRes.position", "movers.GT_BattleRes")
+    if br.enabled == true then
+        local bd = H.Section(gt, "battleRes")
+        Icon(br, bd, ctx)
+        bd.timer = { show = true, font = "", outline = "global", size = Int(br.fontSize, 6, 32, 12),
+                     color = H.Color(br.timerColor, true) or { 1, 0.82, 0, 1 }, point = "CENTER", x = 0, y = 0 }
+        bd.count = { show = true, font = "", outline = "global", size = Int(br.countFontSize, 6, 32, 11),
+                     color = H.Color(br.countColor, true) or { 1, 1, 1, 1 }, emptyColor = { 1, 0.2, 0.2, 1 },
+                     point = "BOTTOMRIGHT", x = -2, y = 2 }
+        IconPos(ctx, out, "GT_BattleRes", br.position, -40, 140)
+        ctx:Mapped(R, "battleRes.enabled/visibility/iconSize/fontSize/countFontSize/timerColor/countColor/borderSize/borderColor/strata",
+            "grouptrackers.battleRes.* (timer / count texts)")
+        ctx:Mapped(R, "battleRes.position", "movers.GT_BattleRes")
+    else
+        ctx:Unmapped(R, "battleRes", "off in v1 - not taken over")
+    end
 
     local bl = V1Section(si.bloodlust, KNOWN_BL, V1_BL)
-    local ld = H.Section(gt, "bloodlust")
-    Icon(bl, ld, ctx)
-    ld.timer = { show = true, font = "", outline = "global", size = Int(bl.fontSize, 6, 32, 12),
-                 color = H.Color(bl.timerColor, true) or { 1, 0.2, 0.2, 1 }, point = "CENTER", x = 0, y = 0 }
-    ld.showBuff = true
-    ld.showReady = false
-    IconPos(ctx, out, "GT_Bloodlust", bl.position, 40, 140)
-    ctx:Mapped(R, "bloodlust.enabled/visibility/iconSize/fontSize/timerColor/borderSize/borderColor/strata",
-        "grouptrackers.bloodlust.* (40 s lust buff overlay like v1)")
-    ctx:Mapped(R, "bloodlust.position", "movers.GT_Bloodlust")
+    if bl.enabled == true then
+        local ld = H.Section(gt, "bloodlust")
+        Icon(bl, ld, ctx)
+        ld.timer = { show = true, font = "", outline = "global", size = Int(bl.fontSize, 6, 32, 12),
+                     color = H.Color(bl.timerColor, true) or { 1, 0.2, 0.2, 1 }, point = "CENTER", x = 0, y = 0 }
+        ld.showBuff = true
+        ld.showReady = false
+        IconPos(ctx, out, "GT_Bloodlust", bl.position, 40, 140)
+        ctx:Mapped(R, "bloodlust.enabled/visibility/iconSize/fontSize/timerColor/borderSize/borderColor/strata",
+            "grouptrackers.bloodlust.* (40 s lust buff overlay like v1)")
+        ctx:Mapped(R, "bloodlust.position", "movers.GT_Bloodlust")
+    else
+        ctx:Unmapped(R, "bloodlust", "off in v1 - not taken over")
+    end
     if type(si.bloodlust) == "table" then
         local junk = 0
         local known = {}

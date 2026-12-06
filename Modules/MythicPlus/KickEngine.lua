@@ -31,7 +31,7 @@ if not MP or not MP.KD then return end
 local KD = MP.KD
 local Secret, PlainNumber, PlainString, Bool = MP.Secret, MP.PlainNumber, MP.PlainString, MP.Bool
 
-local KE = { members = {}, subs = {}, pending = {}, cache = {}, fightGen = 0 }
+local KE = { members = {}, subs = {}, pending = {}, cache = {} }
 MP.KE = KE
 
 KE.GROUP = { "player", "party1", "party2", "party3", "party4" }
@@ -94,8 +94,6 @@ function KE:KickDuration(unit)
     local m = self.members[unit]
     return m and (m.landed or m.cd) or nil
 end
-
-function KE:FightGen() return self.fightGen end
 
 local function SpecIcon(specID)
     if not (specID and GetSpecializationInfoByID) then return nil end
@@ -229,10 +227,22 @@ local function ReadInspectTalents()
     return ok and res or nil
 end
 
+-- shared with GroupTrackers' healer inspect queue: one NotifyInspect at a time
+local function InspectBusy()
+    return GUI.inspectOwner ~= nil and GUI.inspectOwner ~= "KickEngine" and GetTime() < (GUI.inspectUntil or 0)
+end
+
 function KE:InspectNext()
     if self.inspecting or not self.running then return end
     if InCombatLockdown() or Restricted("ChallengeMode") or InspectWindowOpen() then return end
     if not (NotifyInspect and CanInspect) then return end
+    if InspectBusy() then
+        if not self.inspectRetry then
+            self.inspectRetry = true
+            C_Timer.After(1, function() KE.inspectRetry = false; KE:InspectNext() end)
+        end
+        return
+    end
     local now = GetTime()
     for _, unit in ipairs(GROUP) do
         local m = self.members[unit]
@@ -241,10 +251,12 @@ function KE:InspectNext()
             m.tries = (m.tries or 0) + 1
             local req = { unit = unit, guid = m.guid, at = now }
             self.inspecting = req
+            GUI.inspectOwner, GUI.inspectUntil = "KickEngine", now + 3
             NotifyInspect(unit)
             C_Timer.After(3, function()
                 if KE.inspecting == req then
                     KE.inspecting = nil
+                    if GUI.inspectOwner == "KickEngine" then GUI.inspectOwner = nil end
                     m.nextTry = GetTime() + 10
                     KE:InspectNext()
                 end
@@ -258,6 +270,7 @@ function KE:INSPECT_READY(guid)
     local req = self.inspecting
     if not req or PlainString(guid) ~= req.guid then return end
     self.inspecting = nil
+    if GUI.inspectOwner == "KickEngine" then GUI.inspectOwner = nil end
     local m = self.members[req.unit]
     if m and m.guid == req.guid then
         local getSpec = GetInspectSpecialization or (C_SpecializationInfo and C_SpecializationInfo.GetInspectSpecialization)
@@ -372,7 +385,9 @@ function KE:OwnCast(spellID)
     end
     if KD.SPELLS[id].extra then return end
     local plate = self:TargetPlate()
-    self:Dispatch("kick", plate, "player", plate and GetRaidTargetIndex(plate) or nil, "cast", now)
+    local raid
+    if plate then raid = GetRaidTargetIndex(plate) end    -- may be secret: never tested
+    self:Dispatch("kick", plate, "player", raid, "cast", now)
 end
 
 -- the meter confirmed your kick landed: talents that shorten a landed kick
@@ -497,7 +512,6 @@ function KE:Snapshot()
 end
 
 function KE:NewFight()
-    self.fightGen = self.fightGen + 1
     for _, m in pairs(self.members) do
         wipe(m.known)
         m.holes, m.lo, m.hi = 0, 0, 0
@@ -753,15 +767,19 @@ ev:SetScript("OnEvent", function(_, event, ...)
                 if m.guid then KE.cache[m.guid] = nil end
                 m.specID, m.talents, m.tries, m.nextTry = nil, nil, 0, nil
                 KE:UpdateKick(m)
+                KE:Dispatch("roster", GetTime(), false)
                 KE:InspectNext()
             end
         end
     elseif event == "TRAIT_CONFIG_UPDATED" or event == "SPELLS_CHANGED" then
         local m = KE.members.player
         if m then
+            local kick, cd, landed = m.kick, m.cd, m.landed
             KE:ReadSelf(m)
             KE:UpdateKick(m)
-            KE:Dispatch("roster", GetTime(), false)
+            if m.kick ~= kick or m.cd ~= cd or m.landed ~= landed then
+                KE:Dispatch("roster", GetTime(), false)
+            end
         end
     elseif event == "INSPECT_READY" then
         KE:INSPECT_READY(...)
@@ -807,6 +825,7 @@ function KE:Stop()
     ev:UnregisterAllEvents()
     own:UnregisterAllEvents()
     self.pending, self.lastAttr, self.inspecting = {}, nil, nil
+    if GUI.inspectOwner == "KickEngine" then GUI.inspectOwner = nil end
     wipe(self.members)
 end
 

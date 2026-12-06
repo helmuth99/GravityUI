@@ -95,6 +95,13 @@ function A:NeedsPet()
     return false
 end
 
+-- NeedsPet only changes with spells / spec / talents (and the Sacrifice buff):
+-- cached, dropped by those events and by settings changes
+function A:NeedsPetCached()
+    if self.needsCache == nil then self.needsCache = self:NeedsPet() and true or false end
+    return self.needsCache
+end
+
 function A:Busy()
     if Bool(UnitIsDeadOrGhost("player"), true) then return true end
     if Bool(Call(IsMounted), true) then return true end
@@ -130,7 +137,7 @@ end
 -- nil | "dead" | "attack"
 function A:Evaluate()
     local db = self:DB()
-    self.needs = self:NeedsPet()
+    self.needs = self:NeedsPetCached()
     if not self.needs or self:Busy() then
         self.idleSince = nil
         return nil
@@ -233,9 +240,16 @@ function A:Update()
 end
 
 -------------------------------------------------------------------------------
--- Ticker: only for pet classes, faster in combat (delay of "not attacking")
+-- Ticker: only in combat for the "not attacking" check (pet target / target
+-- death have no event here); everything else follows events, the end of a
+-- grace period gets a one-shot timer
 -------------------------------------------------------------------------------
 local function OnTick() A:Update() end
+
+local function GraceDone()
+    A.graceTimerAt = nil
+    if A.running then A:Update() end
+end
 
 function A:Wake()
     if not self.running or not self:DB().classes[CA.class] or not self.needs then
@@ -243,21 +257,33 @@ function A:Wake()
         self.tickRate = nil
         return
     end
-    local rate = (Bool(UnitAffectingCombat("player")) or self.idleSince) and 0.2 or 1
-    if self.tickRate ~= rate or not GUI.Tick:Has(TICK) then
-        self.tickRate = rate
-        GUI.Tick:Add(TICK, OnTick, rate)
+    local now, untilT = GetTime(), self.graceUntil or 0
+    if untilT > now and self.graceTimerAt ~= untilT then
+        self.graceTimerAt = untilT
+        C_Timer.After(untilT - now + 0.05, GraceDone)
+    end
+    local poll = self:DB().attack and (Bool(UnitAffectingCombat("player")) or self.idleSince)
+    if not poll then
+        GUI.Tick:Remove(TICK)
+        self.tickRate = nil
+        return
+    end
+    if self.tickRate ~= 0.2 or not GUI.Tick:Has(TICK) then
+        self.tickRate = 0.2
+        GUI.Tick:Add(TICK, OnTick, 0.2)
     end
 end
 
 local pending = false
+local function Flush()
+    pending = false
+    if A.running then A:Update() end
+end
+
 function A:Request()
     if pending then return end
     pending = true
-    C_Timer.After(0, function()
-        pending = false
-        if A.running then A:Update() end
-    end)
+    C_Timer.After(0, Flush)
 end
 
 -------------------------------------------------------------------------------
@@ -275,9 +301,13 @@ local GRACE_EVENTS = {
     PET_BATTLE_CLOSE = true, UNIT_EXITED_VEHICLE = true,
 }
 local UNIT_FILTER = { UNIT_PET = true, UNIT_ENTERED_VEHICLE = true, UNIT_EXITED_VEHICLE = true }
+local NEEDS_EVENTS = {
+    SPELLS_CHANGED = true, PLAYER_SPECIALIZATION_CHANGED = true, TRAIT_CONFIG_UPDATED = true, PLAYER_ENTERING_WORLD = true,
+}
 
 local function OnEvent(self, event, unit)
     if UNIT_FILTER[event] and unit ~= "player" then return end
+    if NEEDS_EVENTS[event] then self.needsCache = nil end
     if event == "PET_ATTACK_START" then
         self.attackFlag = true
     elseif event == "PET_ATTACK_STOP" or event == "UNIT_PET" then
@@ -293,11 +323,14 @@ local function OnEvent(self, event, unit)
 end
 
 local function OnPetUnit(self) self:Request() end
+-- warlock: Grimoire of Sacrifice buff decides whether a demon is needed
+local function OnPlayerAura(self) self.needsCache = nil; self:Request() end
 
 function A:Start()
+    self.needsCache = nil
     if not self:DB().classes[CA.class] then return end   -- other classes: Edit Mode sample only
     for _, e in ipairs(EVENTS) do GUI:RegisterEvent(e, self, OnEvent) end
-    if CA.class == "WARLOCK" then GUI:RegisterUnitEvent("UNIT_AURA", self, OnPetUnit, "player") end
+    if CA.class == "WARLOCK" then GUI:RegisterUnitEvent("UNIT_AURA", self, OnPlayerAura, "player") end
     GUI:RegisterUnitEvent("UNIT_HEALTH", self, OnPetUnit, "pet")
     GUI:RegisterUnitEvent("UNIT_FLAGS", self, OnPetUnit, "pet")
     self.attackFlag = Bool(Call(IsPetAttackActive))
@@ -319,6 +352,7 @@ end
 
 function A:Apply()
     if not self.frame then return end
+    self.needsCache = nil            -- class toggles may have changed
     -- class toggles may have changed: (re)subscribe
     local wantEvents = self:DB().classes[CA.class] and true or false
     if wantEvents ~= (self.unitEvents or false) then

@@ -75,10 +75,6 @@ function GUI:RegisterMigrator(key, def)
     return def
 end
 
-function M:GetMigrator(key)
-    return byKey[key]
-end
-
 local function IsAvailable(def)
     if not def.available then return true end
     local ok, res = pcall(def.available)
@@ -660,14 +656,7 @@ end
 -------------------------------------------------------------------------------
 function M:ShowWelcome(force)
     if not GUI.Welcome then return end
-    if InCombatLockdown() then
-        GUI:RegisterEvent("PLAYER_REGEN_ENABLED", M, function()
-            GUI:UnregisterEvent("PLAYER_REGEN_ENABLED", M)
-            M:ShowWelcome(force)
-        end)
-        return
-    end
-    GUI.Welcome:Show(force)
+    GUI:RunOOC(function() GUI.Welcome:Show(force) end, "migration-welcome")
 end
 
 GUI:On("GUI_READY", M, function()

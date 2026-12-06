@@ -48,8 +48,9 @@ end
 
 -- direct font strings of a frame (unnamed titles / labels)
 local function FrameTexts(skin, f)
-    for i = 1, select("#", f:GetRegions()) do
-        local r = select(i, f:GetRegions())
+    local objs = { f:GetRegions() }
+    for i = 1, #objs do
+        local r = objs[i]
         local ok, kind = pcall(r.GetObjectType, r)
         if ok and kind == "FontString" then skin:Text(r) end
     end

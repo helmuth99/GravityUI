@@ -250,18 +250,24 @@ local function ColorObj(c) return CreateColor(c[1], c[2], c[3], 1) end
 
 local function GradientSig(gr) return table.concat({ gr.low[1], gr.low[2], gr.low[3], gr.mid[1], gr.mid[2], gr.mid[3], gr.high[1], gr.high[2], gr.high[3] }, ",") end
 
+-- cached curve still valid? (same settings generation + table, no signature churn)
+local function CurveFresh(c, gr, r, g, b)
+    return c and c.gen == PR.gen and c.gr == gr and c.r == r and c.g == g and c.b == b
+end
+
 local function GradientCurve(kind, l)
     if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
     local gr = l.health.gradient
-    local sig = GradientSig(gr)
     local c = curves[kind]
-    if c and c.sig == sig then return c.curve end
+    if CurveFresh(c, gr) then return c.curve end
+    local sig = GradientSig(gr)
+    if c and c.sig == sig then c.gen, c.gr = PR.gen, gr return c.curve end
     local curve = C_CurveUtil.CreateColorCurve()
     if curve.SetType and Enum.LuaCurveType then curve:SetType(Enum.LuaCurveType.Linear) end
     curve:AddPoint(0, ColorObj(gr.low))
     curve:AddPoint(0.5, ColorObj(gr.mid))
     curve:AddPoint(1, ColorObj(gr.high))
-    curves[kind] = { sig = sig, curve = curve }
+    curves[kind] = { sig = sig, curve = curve, gen = PR.gen, gr = gr }
     return curve
 end
 
@@ -269,16 +275,17 @@ local function ClassGradientCurve(kind, l, class)
     if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
     local gr = l.health.gradient
     local r, g, b = U.ClassColor(class)
-    local sig = GradientSig(gr) .. ("|%.3f,%.3f,%.3f"):format(r, g, b)
     local key = kind .. class
     local c = classCurves[key]
-    if c and c.sig == sig then return c.curve end
+    if CurveFresh(c, gr, r, g, b) then return c.curve end
+    local sig = GradientSig(gr) .. ("|%.3f,%.3f,%.3f"):format(r, g, b)
+    if c and c.sig == sig then c.gen, c.gr, c.r, c.g, c.b = PR.gen, gr, r, g, b return c.curve end
     local curve = C_CurveUtil.CreateColorCurve()
     if curve.SetType and Enum.LuaCurveType then curve:SetType(Enum.LuaCurveType.Linear) end
     curve:AddPoint(0, ColorObj(gr.low))
     curve:AddPoint(0.4, ColorObj(gr.mid))
     curve:AddPoint(1, CreateColor(r, g, b, 1))
-    classCurves[key] = { sig = sig, curve = curve }
+    classCurves[key] = { sig = sig, curve = curve, gen = PR.gen, gr = gr, r = r, g = g, b = b }
     return curve
 end
 
@@ -344,7 +351,7 @@ local function UpdateHealthColor(frame, _, unit)
         local curve
         if mode == "classGradient" then
             local _, class = UnitClass(unit)
-            if class and not issecretvalue(class) and UnitIsPlayer(unit) then curve = ClassGradientCurve(d.kind, l, class) end
+            if not issecretvalue(class) and class and Plain(UnitIsPlayer(unit)) then curve = ClassGradientCurve(d.kind, l, class) end
         end
         curve = curve or GradientCurve(d.kind, l)
         local color = curve and el.values and el.values.EvaluateCurrentHealthPercent
@@ -381,10 +388,11 @@ local function UpdateHealthColor(frame, _, unit)
 end
 PR.UpdateHealthColor = UpdateHealthColor
 
-local function PostPowerColor(element, _, color)
+local function PostPowerColor(element, _, color, ar, ag, ab)
     local d = PR:FD(element.__owner)
     local r, g, b = 0.4, 0.4, 0.4
-    if color then r, g, b = color:GetRGB() end
+    if color then r, g, b = color:GetRGB()
+    elseif ab then r, g, b = ar, ag, ab end   -- non-standard power (oUF alt colors)
     d.powerBg:SetVertexColor(r * 0.25, g * 0.25, b * 0.25, PR:L(d.kind).power.bgAlpha)
 end
 
@@ -719,7 +727,6 @@ function PR:LayoutButton(frame)
     for key, region in pairs(d.icons) do
         local cfg = ic[key]
         if key == "assist" then cfg = ic.leader end
-        if key == "summon" or key == "resurrect" then cfg = ic[key] end
         if cfg then PlaceIcon(region, anchor, cfg) end
     end
     local atl = ROLE_ATLAS[ic.role.style] or ROLE_ATLAS.modern   -- (secret-role fallback path of oUF)
@@ -1130,7 +1137,15 @@ function PR:UpdateRangeSpells()
     local function Known(id) return id and IsPlayerSpell and IsPlayerSpell(id) and id or nil end
     rezSpell = Known(REZ_SPELL[class or ""])
     friendlySpell = Known(FRIENDLY_SPELL[class or ""])
-    if (rezSpell or friendlySpell) and not self.rangeTicker then
+    -- only while grouped with a usable spell (solo / without spell: no ticker)
+    if not ((rezSpell or friendlySpell) and IsInGroup()) then
+        if self.rangeTicker then
+            self.rangeTicker:Cancel()
+            self.rangeTicker = nil
+        end
+        return
+    end
+    if not self.rangeTicker then
         -- spell range has no event: refine twice a second
         self.rangeTicker = C_Timer.NewTicker(0.5, function()
             for frame in pairs(PR.frames) do
@@ -1145,7 +1160,7 @@ end
 local function SpellRange(id, unit)
     if not (id and C_Spell and C_Spell.IsSpellInRange) then return nil end
     local r = C_Spell.IsSpellInRange(id, unit)
-    if r == nil or issecretvalue(r) then return nil end
+    if issecretvalue(r) or r == nil then return nil end
     return r
 end
 
@@ -1393,7 +1408,11 @@ function PR:Style(frame)
     -- role is an Enum.LFGRole number (nil when secret / none)
     ic.role.PostUpdate = function(el, role)
         local rt = PR:FD(frame).roleText
-        if not role or issecretvalue(role) or not Enum.LFGRole then
+        -- newer oUF lets Blizzard paint the icon and passes no role: read it here
+        if role == nil and frame.__unit and UnitGroupRolesAssignedEnum then
+            role = UnitGroupRolesAssignedEnum(frame.__unit)
+        end
+        if issecretvalue(role) or not role or not Enum.LFGRole then
             rt:Hide()
             return
         end

@@ -67,8 +67,6 @@ local function Bool(v, secretFallback)
 end
 CA.Bool = Bool
 
-function CA.IsSecret(v) return v ~= nil and issecretvalue(v) end
-
 local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
     local ok, a, b, c, d = pcall(fn, ...)
@@ -250,8 +248,6 @@ function CA:RegisterAlert(def)
     return def
 end
 
-function CA:GetAlert(key) return self.byKey[key] end
-
 -- start / stop / apply one alert so it matches module + own toggle
 function CA:SyncAlert(a)
     if not GUI.db then return end
@@ -295,6 +291,11 @@ function CA:BuffReminderCoversPet()
     if br.pass and br.ShowCategory then
         local ok, show = pcall(br.ShowCategory, br, "pets")
         if ok and show == false then return false end
+    end
+    -- Buff Reminder hides everything (resting, vehicle, flying, pet battle): no icon there
+    if br.HardHidden then
+        local ok, hidden = pcall(br.HardHidden, br)
+        if ok and hidden then return false end
     end
     return true
 end

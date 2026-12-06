@@ -212,13 +212,27 @@ function CDM:RefreshRotation()
     local db = DB()
     GUI:SetMoverEnabled(MOVER, db.enabled and true or false)
     local active = db.enabled or db.highlight.enabled
-    ticker:SetShown(active and true or false)
     if not active then
+        ticker:Hide()
         R.frame:Hide()
         UpdateHighlight(nil)
     else
-        Update()
+        self:UpdateRotationVisibility()
     end
+end
+
+-- visibility edges (combat, vehicle, pet battle, target ...): no restyle, no
+-- glow restart. The ticker only runs while the icon or the highlight can show.
+function CDM:UpdateRotationVisibility()
+    if not R.frame then return end
+    local db = DB()
+    if not (db.enabled or db.highlight.enabled) then
+        ticker:Hide()
+        return
+    end
+    Update()
+    local need = WantShown() or (db.highlight.enabled and Available())
+    ticker:SetShown(need and true or false)
 end
 
 function CDM:SetupRotation()
@@ -229,7 +243,7 @@ function CDM:SetupRotation()
                               "AssistedCombatManager.RotationSpellsUpdated",
                               "AssistedCombatManager.OnSetUseAssistedHighlight" }) do
             pcall(EventRegistry.RegisterCallback, EventRegistry, ev, function()
-                if ticker:IsShown() then Update() end
+                CDM:UpdateRotationVisibility()
             end, R)
         end
     end

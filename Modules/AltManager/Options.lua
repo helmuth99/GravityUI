@@ -94,6 +94,7 @@ local function BuildGeneral(content, width)
     S_:Button("Dashboard", "Open Alt Manager", function() AM:Open() end, "primary",
         "Opens the account-wide character overview. Also: /guialt")
     S_:Button("This character", "Refresh data", function()
+        S:Invalidate(true)   -- also re-detects the season's crests
         if AM.Collect and AM:IsEnabled() then AM.Collect:QueueAll(0, true) end
     end, nil, "Reads item level, keystone, vault, lockouts and currencies of this character again.")
     S_:Button("Keystones", "Announce to group", function() if AM.Collect then AM.Collect:AnnounceAll() end end, nil,
@@ -323,6 +324,8 @@ end
 -------------------------------------------------------------------------------
 -- Characters
 -------------------------------------------------------------------------------
+-- one owner for the data hook: a rebuilt page replaces the old list's handler
+local charListOwner = {}
 local function CharacterList(parent, width, onResize)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 30)
@@ -391,7 +394,7 @@ local function CharacterList(parent, width, onResize)
         self.layoutHeight = h
         if onResize then onResize(h) end
     end
-    GUI:On("ALTMANAGER_DATA_CHANGED", f, function() if f:IsVisible() then f:Refresh() end end)
+    GUI:On("ALTMANAGER_DATA_CHANGED", charListOwner, function() if f:IsVisible() then f:Refresh() end end)
     return f
 end
 

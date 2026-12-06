@@ -117,11 +117,27 @@ function Mini:Apply()
     end
 end
 
+-- one delayed Apply per burst of events
+local miniPending = false
+local function MiniApplyPending()
+    miniPending = false
+    Mini:Apply()
+end
+local function MiniQueue()
+    if miniPending then return end
+    miniPending = true
+    C_Timer.After(0.3, MiniApplyPending)
+end
+
 function Mini:Update(active)
     local on = On(active, "minigame")
-    Q.Events(self, on, function() C_Timer.After(0.3, function() Mini:Apply() end) end,
-        "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_VEHICLE_ACTIONBAR", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE",
+    Q.Events(self, on, MiniQueue,
+        "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_VEHICLE_ACTIONBAR",
         "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE", "PLAYER_ENTERING_WORLD")
+    -- vehicle events only for the player (not every group member)
+    for _, ev in ipairs({ "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }) do
+        if on then GUI:RegisterUnitEvent(ev, self, MiniQueue, "player") else GUI:UnregisterUnitEvent(ev, self) end
+    end
     self:Apply()
 end
 

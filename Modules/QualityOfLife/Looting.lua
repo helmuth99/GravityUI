@@ -121,17 +121,44 @@ local function CurrencyCapped(id)
     return info and (info.maxQuantity or 0) > 0 and (info.quantity or 0) >= info.maxQuantity or false
 end
 
+-- slots already tried (bag * 1000 + slot -> itemID / stack count): a
+-- container that was not used up (bags full, level requirement ...) is not
+-- tried again until that slot changes or bag space was freed
+local triedID, triedCount = {}, {}
+local lastFree
+
+local function FreeSlots(lastBag)
+    if not C_Container.GetContainerNumFreeSlots then return 1 end
+    local free = 0
+    for bag = 0, lastBag do
+        free = free + (tonumber((C_Container.GetContainerNumFreeSlots(bag))) or 0)
+    end
+    return free
+end
+
 local function ScanAndOpen()
     scheduled = false
     local db = DB()
     if not (Q:IsEnabled() and db.openContainers) or opening or Blocked() then return end
     if not (C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerNumSlots) then return end
     local lastBag = NUM_BAG_SLOTS or 4
+    local free = FreeSlots(lastBag)
+    if lastFree and free > lastFree then
+        wipe(triedID)
+        wipe(triedCount)
+    end
+    lastFree = free
+    if free <= 0 then return end
     for bag = 0, lastBag do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             local id = info and info.itemID
-            if id and not info.isLocked and IsOpenable(id, bag, slot) then
+            local key = bag * 1000 + slot
+            local count = info and info.stackCount or 1
+            if triedID[key] and (triedID[key] ~= id or triedCount[key] ~= count) then
+                triedID[key], triedCount[key] = nil, nil
+            end
+            if id and not info.isLocked and not triedID[key] and IsOpenable(id, bag, slot) then
                 local skip = false
                 if db.openExcludeWarbound then
                     local wb = IsWarbound(bag, slot, id)
@@ -142,6 +169,7 @@ local function ScanAndOpen()
                 end
                 if not skip then
                     opening = true
+                    triedID[key], triedCount[key] = id, count
                     C_Container.UseContainerItem(bag, slot)
                     C_Timer.After(0.5, function()
                         opening = false

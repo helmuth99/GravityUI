@@ -258,12 +258,17 @@ end
 
 -------------------------------------------------------------------------------
 -- Blizzard objective tracker: faded out (alpha 0) while a key runs and while
--- the finished key's dungeon is still active. Only SetAlpha is used: no
--- Hide / Show / reparent and no hook on an Edit Mode managed frame, so no
--- taint can reach the managed frame containers. Blizzard keeps updating it
--- (and never changes its alpha); the fade is re-asserted on every render.
+-- the finished key's dungeon is still active. Goes through the shared fade of
+-- Quality of Life (reason "mplus"; it combines with the Quest Tracker and
+-- autohide reasons and re-asserts the alpha via a SetAlpha post-hook). Only
+-- SetAlpha is used: no Hide / Show / reparent. Own fallback without QoL.
 -------------------------------------------------------------------------------
 local trackerFaded = false
+
+local function SharedFade()
+    local Q = GUI:GetModule("QualityOfLife")
+    return Q and Q.Fade
+end
 
 function MP:ShouldFadeTracker()
     if not (self:IsEnabled() and self:DB().hideTracker and self:TimerDB().enabled) then return false end
@@ -274,8 +279,14 @@ end
 function MP:UpdateTracker()
     local f = _G.ObjectiveTrackerFrame
     if type(f) ~= "table" or not f.SetAlpha then return end
-    local want = self:ShouldFadeTracker()
-    if want then
+    local want = self:ShouldFadeTracker() and true or false
+    local Fade = SharedFade()
+    if Fade then
+        if want ~= trackerFaded then
+            trackerFaded = want
+            Fade:Set(f, "mplus", want)
+        end
+    elseif want then
         trackerFaded = true
         if f:GetAlpha() ~= 0 then f:SetAlpha(0) end
     elseif trackerFaded then
@@ -440,6 +451,11 @@ function MP:OnProfileChanged()
 end
 
 GUI:On("UNLOCK_CHANGED", MP, function()
+    -- previews switched on in an Edit Mode tab end with Edit Mode (unless the options stay open)
+    if not GUI:IsUnlocked() and AnyPreview() then
+        local of = GUI.Options and GUI.Options.frame
+        if not (of and of:IsShown()) then ClearPreviews() end
+    end
     if MP:IsEnabled() then MP:Refresh() end
 end)
 

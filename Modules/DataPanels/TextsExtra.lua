@@ -557,15 +557,21 @@ local function PlayedEntry()
     return DP:GlobalDB().played[U.PlayerKey()]
 end
 
-local function PlayedNow(e, field)
+-- stored values only grow while this character is online: entries of other
+-- characters stay as saved, the own one counts from its stamp or this UI load
+-- (whichever is later; PLAYER_LOGOUT - also on /reload - re-stamps it)
+local LOAD_TIME = time()
+local function PlayedNow(e, field, live)
     if not e or not tonumber(e[field]) then return nil end
-    return e[field] + max(0, time() - (tonumber(e.stamp) or time()))
+    if not live then return e[field] end
+    local from = max(tonumber(e.stamp) or LOAD_TIME, LOAD_TIME)
+    return e[field] + max(0, time() - from)
 end
 
 DP:RegisterText("played", {
     label = "Played", short = "TP", category = "Character",
     desc = "Time played on this character (total or this level). Click to update it (/played).",
-    events = { "TIME_PLAYED_MSG", "PLAYER_LEVEL_UP" },
+    events = { "TIME_PLAYED_MSG", "PLAYER_LEVEL_UP", "PLAYER_LOGOUT" },
     interval = 30,
     defaults = { level = false },
     onEvent = function(_, event, total, level)
@@ -576,19 +582,22 @@ DP:RegisterText("played", {
             local _, class = UnitClass("player")
             DP:GlobalDB().played[U.PlayerKey()] = { total = total, level = level or 0, stamp = time(), class = class }
         elseif event == "PLAYER_LEVEL_UP" and e then
-            e.level, e.stamp, e.total = 0, time(), PlayedNow(e, "total")
+            e.level, e.stamp, e.total = 0, time(), PlayedNow(e, "total", true)
+        elseif event == "PLAYER_LOGOUT" and e then
+            e.total, e.level, e.stamp = PlayedNow(e, "total", true), PlayedNow(e, "level", true) or e.level, time()
         end
     end,
     value = function(st)
         local e = PlayedEntry()
         if not e then return "click", unpack(H.GREY) end
-        local v = st.level and PlayedNow(e, "level") or PlayedNow(e, "total")
+        local v = st.level and PlayedNow(e, "level", true) or PlayedNow(e, "total", true)
         return H.Duration(v or 0)
     end,
     tooltip = function(tt)
         local list, total = {}, 0
+        local me = U.PlayerKey()
         for key, e in pairs(DP:GlobalDB().played) do
-            local v = type(e) == "table" and PlayedNow(e, "total")
+            local v = type(e) == "table" and PlayedNow(e, "total", key == me)
             if v then
                 list[#list + 1] = { key = key, v = v, class = e.class }
                 total = total + v
@@ -597,8 +606,8 @@ DP:RegisterText("played", {
         table.sort(list, function(a, b) return a.v > b.v end)
         local e = PlayedEntry()
         if e then
-            H.Tooltip2(tt, "This level", H.Duration(PlayedNow(e, "level") or 0))
-            H.Tooltip2(tt, "Total", H.Duration(PlayedNow(e, "total") or 0))
+            H.Tooltip2(tt, "This level", H.Duration(PlayedNow(e, "level", true) or 0))
+            H.Tooltip2(tt, "Total", H.Duration(PlayedNow(e, "total", true) or 0))
         else
             tt:AddLine("No data yet: click to request it.", unpack(H.GREY))
         end
@@ -806,11 +815,12 @@ DP:RegisterText("spacer", {
 })
 
 -------------------------------------------------------------------------------
--- LibDataBroker sources ("ldb:<name>"); the library comes with other addons
+-- LibDataBroker sources ("ldb:<name>"); the library comes with other addons,
+-- which may load after this one: looked up lazily until found
 -------------------------------------------------------------------------------
-local LDB = LibStub and LibStub("LibDataBroker-1.1", true)
-if LDB and not (LDB.DataObjectIterator and LDB.GetDataObjectByName) then LDB = nil end
+local LDB
 local ldbDefs = {}
+local HookLDB
 
 local function LDBText(obj, st, name)
     local text = obj.text
@@ -821,8 +831,17 @@ local function LDBText(obj, st, name)
     return text
 end
 
+local function GetLDB()
+    if LDB then return LDB end
+    local lib = LibStub and LibStub("LibDataBroker-1.1", true)
+    if not (lib and lib.DataObjectIterator and lib.GetDataObjectByName) then return nil end
+    LDB = lib
+    HookLDB(lib)
+    return LDB
+end
+
 function DP:ResolveDynamicText(key)
-    if not LDB or key:sub(1, 4) ~= "ldb:" then return nil end
+    if key:sub(1, 4) ~= "ldb:" or not GetLDB() then return nil end
     local name = key:sub(5)
     local obj = LDB:GetDataObjectByName(name)
     if not obj then return nil end
@@ -862,7 +881,7 @@ end
 -- names of all broker objects (options dropdown)
 function DP:LDBNames()
     local out = {}
-    if not LDB then return out end
+    if not GetLDB() then return out end
     local ok, iter, state, first = pcall(LDB.DataObjectIterator, LDB)
     if not ok or type(iter) ~= "function" then return out end
     for name in iter, state, first do
@@ -872,16 +891,23 @@ function DP:LDBNames()
     return out
 end
 
-if LDB and LDB.RegisterCallback then
-    LDB.RegisterCallback(DP, "LibDataBroker_AttributeChanged", function(_, name, attr)
+local function UsesKey(key)
+    local used = DP.usedTexts   -- cached by DP:Subscribe
+    return DP:IsEnabled() and used and used[key] and true or false
+end
+
+function HookLDB(lib)
+    if not lib.RegisterCallback then return end
+    lib.RegisterCallback(DP, "LibDataBroker_AttributeChanged", function(_, name, attr)
         if attr == "text" or attr == "value" or attr == "icon" or attr == "label" or attr == "suffix" then
             local key = "ldb:" .. tostring(name)
-            if DP:IsEnabled() and DP:UsedTexts()[key] then DP:MarkDirty(key) end
+            if UsesKey(key) then DP:MarkDirty(key) end
         end
     end)
-    LDB.RegisterCallback(DP, "LibDataBroker_DataObjectCreated", function(_, name)
+    lib.RegisterCallback(DP, "LibDataBroker_DataObjectCreated", function(_, name)
         local key = "ldb:" .. tostring(name)
         ldbDefs[key] = nil
-        if DP:IsEnabled() and DP:UsedTexts()[key] then DP:QueueSubscriptions() end
+        if UsesKey(key) then DP:QueueSubscriptions() end
     end)
 end
+GetLDB()

@@ -355,7 +355,8 @@ local function Roster()
     local me = UnitName("player")
     for i = 1, GetNumGroupMembers() do
         local name, _, sub, _, _, class, _, _, _, _, _, role = GetRaidRosterInfo(i)
-        if not name or PR.issecretvalue(name) or PR.issecretvalue(sub) then return nil end
+        if PR.issecretvalue(name) or PR.issecretvalue(sub) or not name then return nil end
+        if PR.issecretvalue(class) then class = nil end
         local unit = "raid" .. i
         local short = Ambiguate(name, "none")
         if PR.issecretvalue(role) then role = nil end
@@ -721,6 +722,8 @@ end
 
 -- roster changes: debounced to one pass per frame
 function PR:OnRosterChanged()
+    -- range ticker only runs while grouped (not protected: also in combat)
+    if self.UpdateRangeSpells then self:UpdateRangeSpells() end
     if InCombatLockdown() then self.layoutDirty = true return end
     if self.rosterTimer then self.rosterTimer:Cancel() end
     self.rosterTimer = C_Timer.NewTimer(0, function()

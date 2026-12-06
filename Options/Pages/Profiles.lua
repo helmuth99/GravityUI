@@ -56,8 +56,13 @@ local state = {
 }
 
 -- structural changes (character list, renamed profiles): rebuild the pages
+local invalidatePending = false
 local function Invalidate()
+    -- rename fires PROFILE_RENAMED + PROFILE_LIST_CHANGED: rebuild only once
+    if invalidatePending then return end
+    invalidatePending = true
     C_Timer.After(0, function()
+        invalidatePending = false
         local O = GUI.Options
         if O and O.InvalidatePages then O:InvalidatePages() end
     end)
@@ -216,7 +221,7 @@ end
 local function SectionTitle(parent, text, width)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 30)
-    local head = W:Text(f, 11)
+    local head = W:AccentText(f, 11)
     head:SetPoint("TOPLEFT", 2, -10)
     head:SetText(text:upper())
     local line = W:Tex(f, "ARTWORK")
@@ -225,7 +230,6 @@ local function SectionTitle(parent, text, width)
     line:SetPoint("RIGHT", f, "RIGHT")
     T:Bind(f, function(_, th)
         local r, g, b = th:Accent()
-        head:SetTextColor(r, g, b)
         line:SetVertexColor(r, g, b, 0.22)
     end, "style")
     return f
@@ -586,7 +590,8 @@ local function BuildSharing(content, width)
         if not payload then return GUI:Print("|cffff5555Import failed:|r", err) end
         if payload.kind == "profile" then
             local n = U.Trim(state.importName or "")
-            if n == "" then n = payload.name or "Imported" end
+            if n == "" then n = type(payload.name) == "string" and U.Trim(payload.name) or "" end
+            if n == "" then n = "Imported" end
             local what = ("the profile |cff30d1ff%s|r%s"):format(n,
                 GUI:ProfileExists(n) and " (|cffff5555overwrites existing|r, a backup is kept)" or "")
             Confirm("Import " .. what .. "?", function()
@@ -595,10 +600,10 @@ local function BuildSharing(content, width)
             end)
         else
             local mod = GUI:GetModuleByKey(payload.key)
-            local what = ("module settings |cff30d1ff%s|r into the current profile"):format(mod and mod.info.label or payload.key)
+            local what = ("module settings |cff30d1ff%s|r into the current profile"):format(mod and mod.info.label or tostring(payload.key))
             Confirm("Import " .. what .. "?", function()
                 local ok, e = GUI:ImportPayload(payload)
-                if ok then GUI:Print("Imported", what) else GUI:Print("|cffff5555Import failed:|r", e) end
+                if ok then GUI:Print(e == "queued" and "Will be imported after combat:" or "Imported", what) else GUI:Print("|cffff5555Import failed:|r", e) end
             end)
         end
     end, "primary")

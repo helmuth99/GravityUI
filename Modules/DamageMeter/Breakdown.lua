@@ -989,8 +989,8 @@ function DM:OpenBreakdownWindow(w, src)
     local f = EnsureFrame()
     f:Show()
     f:Raise()
-    self:LayoutBreakdownWindow()
-    self:RefreshBreakdownWindow()
+    -- restyle (fonts may have changed while hidden); lays out and refreshes
+    self:RestyleBreakdownWindow()
     if self.HideTooltip then self:HideTooltip() end
     return true
 end

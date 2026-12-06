@@ -98,6 +98,7 @@ end
 -- Position + height
 -------------------------------------------------------------------------------
 local moveGuard = false
+local anchoredByUs = false   -- the tracker sits on our coordinates (not Blizzard's)
 
 function QT:ApplyPosition()
     if not self:MoveEnabled() then return end
@@ -114,6 +115,7 @@ function QT:ApplyPosition()
         B.ClearAllPoints(f)
         B.SetPoint(f, POINT, UIParent, "BOTTOMLEFT", hx / s, hy / s + HeaderGap(f))
         moveGuard = false
+        anchoredByUs = true
     end, "qt:pos")
 end
 
@@ -137,6 +139,8 @@ function QT:SetupMover()
     local otf = Frame()
     if not otf then return end
     local on = self:MoveEnabled()
+    -- profile change / section reset to move = off: back to Blizzard's spot
+    if not on and anchoredByUs then self:RestoreBlizzardPosition() end
     if not GUI:GetMover(self.MOVER) then
         if not on then return end          -- created on first use only
         local w, h = MoverSize(otf)
@@ -158,7 +162,8 @@ end
 -- back to the position of Blizzard's Edit Mode layout
 function QT:RestoreBlizzardPosition()
     local otf = Frame()
-    if not otf or self:IsManaged() then return end
+    if not otf then return end
+    if self:IsManaged() then anchoredByUs = false return end
     GUI:RunOOC(function()
         local f = Frame()
         local info = f and f.systemInfo
@@ -173,6 +178,7 @@ function QT:RestoreBlizzardPosition()
             moveGuard = false
         end)
         moveGuard = false
+        if ok then anchoredByUs = false end
         if not ok then
             GUI:Print("Reload the UI to return the quest tracker to its Blizzard Edit Mode position.")
         end
@@ -181,13 +187,12 @@ end
 
 function QT:SetMoveEnabled(enabled)
     DB().move = enabled and true or false
-    self:SetupMover()
-    if not enabled then self:RestoreBlizzardPosition() end
+    self:SetupMover()   -- restores Blizzard's position when turned off
 end
 
 function QT:DisablePosition()
     if GUI:GetMover(self.MOVER) then GUI:SetMoverEnabled(self.MOVER, false) end
-    if DB().move then self:RestoreBlizzardPosition() end
+    if anchoredByUs then self:RestoreBlizzardPosition() end
     self:ApplyScale()
     self:ApplyClamp()
 end

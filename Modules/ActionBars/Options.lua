@@ -142,7 +142,8 @@ function B.Visibility(L, key)
     rows[#rows + 1] = S:Toggle("Hide while mounted", Get(ref, "hideMounted"), Set(ref, "hideMounted", R))
     rows[#rows + 1] = S:Toggle("Hide without a target", Get(ref, "hideNoTarget"), Set(ref, "hideNoTarget", R))
     rows[#rows + 1] = S:Toggle("Hide without an enemy target", Get(ref, "hideNoEnemy"), Set(ref, "hideNoEnemy", R))
-    rows[#rows + 1] = S:Toggle("Show while dragging", Get(ref, "dragShow"), Set(ref, "dragShow", R),
+    -- evaluated before the visibility mode (also for "hidden" / custom): always editable
+    S:Toggle("Show while dragging", Get(ref, "dragShow"), Set(ref, "dragShow", R),
         "Shows the bar (and empty slots) while a spell, item or macro is on the cursor.")
 
     S = L:Section("Mouseover Fade")

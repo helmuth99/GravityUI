@@ -93,12 +93,10 @@ local mirror
 local function MirrorAlpha()
     local any = false
     for model, holder in pairs(models) do
-        if model:IsShown() then
+        if model:IsVisible() then
             any = true
-            if model:IsVisible() then
-                local a = Plain(holder:GetEffectiveAlpha()) or 1
-                if model.SetModelAlpha then model:SetModelAlpha(a) else model:SetAlpha(a) end
-            end
+            local a = Plain(holder:GetEffectiveAlpha()) or 1
+            if model.SetModelAlpha then model:SetModelAlpha(a) else model:SetAlpha(a) end
         end
     end
     if not any and mirror then
@@ -115,6 +113,8 @@ local function Model(p)
     if p.model then return p.model end
     local m = CreateFrame("PlayerModel", nil, p.holder)
     m:Hide()
+    -- the mirror stops while no model is visible; becoming visible restarts it
+    m:SetScript("OnShow", EnsureMirror)
     p.model = m
     models[m] = p.holder
     return m
@@ -600,10 +600,6 @@ end
 function X.ReactionRGB(reaction)
     local c = reaction and GUI.oUF.colors.reaction and GUI.oUF.colors.reaction[reaction]
     if c and c.GetRGB then return c:GetRGB() end
-end
-
-function X.NPCHealthColor(frame, event, unit)
-    PR.UpdateHealthColor(frame, event, unit)
 end
 
 -- (preview: fake NPCs get their reaction color in PR:PaintPreview)

@@ -3,7 +3,7 @@
 -- Tabs: Window Skins | Popups | Chat Bubbles
 --
 -- Window Skins: one style for all windows (+ Apply to all, Disable), the
--- global look (border, background, bars, accent line, link color, font) and
+-- global look (border, background, bars, accent line, font) and
 -- one expandable row per window (style dropdown; expanded: per-window
 -- overrides + the window's own options).
 -- Skins add rows to their expanded panel with
@@ -94,7 +94,8 @@ local function BuildBody(row, skin, width)
     local L = W:Layout(body, width)
     local ref = function() return skin:DB() end
     local function RS()
-        if skin.applied and skin:Wanted() then US:Call(skin, "apply") else US:UpdateSkin(skin) end
+        -- UpdateSkin re-applies a wanted skin and keeps combat skins out of combat
+        US:UpdateSkin(skin)
     end
     local S = L:Section("Look")
     if skin.note then Note(S, skin.note) end
@@ -299,10 +300,6 @@ local function BuildWindows(content, width)
     S:Color("Custom accent color", CGet(ab, "custom"), CSet(ab, "custom"))
     S:Slider("Accent bar size", 1, 4, 1, Get(ab, "size"), Set(ab, "size"), "Physical pixels.")
     S:Toggle("Underline active tab", Get(ab, "tabs"), Set(ab, "tabs"), "The selected tab of a window gets the accent line.")
-    local lc = Ref("linkColor")
-    S:Toggle("Link color", Get(lc, "enabled"), Set(lc, "enabled"), "Colors links in styled texts (e.g. quest rewards).")
-    S:Dropdown("Link color mode", COLOR3, Get(lc, "color"), Set(lc, "color"))
-    S:Color("Custom link color", CGet(lc, "custom"), CSet(lc, "custom"))
     S:Slider("Corner radius", 0, 16, 2, Get(r, "radius"), Set(r, "radius"),
         "Rounded window corners (0 = square). Rounds the GravityUI background and border of windows, popups and "
         .. "menus; Blizzard's own art inside stays square.")
@@ -347,25 +344,26 @@ local function BuildBubbles(content, width)
     DisabledBanner(L)
     local ref = Ref("bubbles")
     local B = US.Bubbles
+    local function BA() if B and US:IsEnabled() then B:Apply() end end
     local S = L:Section("Chat Bubbles")
     Note(S, "Inside dungeons, raids and other instances the bubbles are protected by Blizzard: only the font applies "
         .. "there (it is the shared bubble font), the bubble frames themselves cannot be changed by addons.")
-    S:Toggle("Bubble font", Get(ref, "enabled"), Set(ref, "enabled"), "Font, outline and size of the speech bubbles.")
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
+    S:Toggle("Bubble font", Get(ref, "enabled"), Set(ref, "enabled", BA), "Font, outline and size of the speech bubbles.")
+    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", BA),
         "Global font = the theme font (Global Settings > Theme).")
-    S:Dropdown("Outline", OUTLINE, Get(ref, "outline"), Set(ref, "outline"))
-    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size"))
+    S:Dropdown("Outline", OUTLINE, Get(ref, "outline"), Set(ref, "outline", BA))
+    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", BA))
 
     S = L:Section("Bubble Skin")
     Note(S, "Flat background and pixel border instead of Blizzard's speech bubble (outside instances only).")
-    S:Toggle("Skin bubbles", Get(ref, "skin"), Set(ref, "skin"))
-    S:Color("Background", CGet(ref, "bgColor"), CSet(ref, "bgColor"), true)
+    S:Toggle("Skin bubbles", Get(ref, "skin"), Set(ref, "skin", BA))
+    S:Color("Background", CGet(ref, "bgColor"), CSet(ref, "bgColor", BA), true)
     S:Dropdown("Border", Items({ { "accent", "Theme accent" }, { "class", "Class color" }, { "custom", "Custom color" },
-                                 { "none", "No border" } }), Get(ref, "border"), Set(ref, "border"))
-    S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true)
-    S:Toggle("Hide the tail", Get(ref, "hideTail"), Set(ref, "hideTail"), "The little arrow below the bubble.")
-    S:Toggle("Compact box", Get(ref, "compact"), Set(ref, "compact"), "The box hugs the text instead of Blizzard's roomy bubble size.")
-    S:Slider("Padding", 0, 20, 1, Get(ref, "padding"), Set(ref, "padding"), "Space between the text and the box edge (Compact box).")
+                                 { "none", "No border" } }), Get(ref, "border"), Set(ref, "border", BA))
+    S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor", BA), true)
+    S:Toggle("Hide the tail", Get(ref, "hideTail"), Set(ref, "hideTail", BA), "The little arrow below the bubble.")
+    S:Toggle("Compact box", Get(ref, "compact"), Set(ref, "compact", BA), "The box hugs the text instead of Blizzard's roomy bubble size.")
+    S:Slider("Padding", 0, 20, 1, Get(ref, "padding"), Set(ref, "padding", BA), "Space between the text and the box edge (Compact box).")
 
     S = L:Section("Blizzard Settings")
     Note(S, "Account-wide game settings, not part of the profile.")
@@ -381,7 +379,7 @@ GUI.Options:RegisterPage({
     module = "UIStyling",
     desc = "Themed Blizzard windows, popups, menus and chat bubbles.",
     keywords = "ui styling skin skins blizzard windows window game menu esc ready check loot mail character popup "
-        .. "popups static dialog menu menus dropdown context chat bubbles bubble border background accent bar link",
+        .. "popups static dialog menu menus dropdown context chat bubbles bubble border background accent bar",
     tabs = {
         { key = "windows", label = "Window Skins", build = BuildWindows },
         { key = "menus", label = "Popups", build = BuildMenus },

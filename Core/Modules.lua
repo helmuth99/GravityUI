@@ -49,6 +49,7 @@ function Module:Disable()
     if not self.enabled then return end
     self.enabled = false
     GUI:UnregisterAllEvents(self)
+    GUI:UnregisterAllUnitEvents(self)
     if self.OnDisable then
         local ok, err = pcall(self.OnDisable, self)
         if not ok then geterrorhandler()(err) end

@@ -425,6 +425,13 @@ local function SegmentRow(parent, e)
     return f
 end
 
+-- collapsed sections: saved, or only for this opening of the panel
+local sessionCollapsed = {}
+local function CollapsedSet()
+    local db = DB()
+    return db.rememberCollapsed and db.collapsed or sessionCollapsed
+end
+
 local function SectionHeader(parent, s)
     local h = CreateFrame("Button", nil, parent)
     h:SetHeight(HEAD_H)
@@ -445,7 +452,7 @@ local function SectionHeader(parent, s)
     arrow:SetText("-")
     h.arrow = arrow
     h:SetScript("OnClick", function()
-        local c = DB().collapsed
+        local c = CollapsedSet()
         c[s.key] = not c[s.key] or nil
         WM.PlayClick()
         Tools:Layout()
@@ -502,6 +509,7 @@ function Tools:Build()
 
     p:SetScript("OnHide", function()
         GUI.Tick:Remove("worldmarks:tools")
+        wipe(sessionCollapsed)
         GameTooltip:Hide()
         if WM.Bar then WM.Bar.hovered = false; WM.Bar:UpdateFade() end
     end)
@@ -554,7 +562,7 @@ function Tools:Layout()
         for _, row in ipairs(sec.rows) do if EntryShown(row.entry.key) then any = true end end
         local show = db.sections[key] ~= false and any
         sec.header:SetShown(show)
-        local collapsed = db.collapsed[key] and true or false
+        local collapsed = CollapsedSet()[key] and true or false
         if show then
             sec.header:ClearAllPoints()
             sec.header:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, y)
@@ -597,9 +605,10 @@ local function SetRowEnabled(row, reason)
     end
 end
 
+local TIMER_KEYS = { "pull", "break" }
 function Tools:UpdateTimers()
     if not self:IsOpen() then return end
-    for _, key in ipairs({ "pull", "break" }) do
+    for _, key in ipairs(TIMER_KEYS) do
         local row = self.rows[key]
         if row and row:IsShown() then
             local running, rem, presets

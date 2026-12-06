@@ -108,7 +108,8 @@ end
 -------------------------------------------------------------------------------
 -- GCD swipe
 -------------------------------------------------------------------------------
-local gcdActive, gcdGen = false, 0
+local gcdActive = false
+local gcdCheckAt, gcdCheckQueued = 0, false   -- one pending fallback check, pushed by every arm
 
 local function RingFade(on)
     local db = DB()
@@ -141,6 +142,18 @@ local function ReadGCD()
     return active, info
 end
 
+-- fallback end of the GCD swipe, GCD_WINDOW after the last arm
+local function GCDCheck()
+    gcdCheckQueued = false
+    local left = gcdCheckAt - GetTime()
+    if left > 0.01 then
+        gcdCheckQueued = true
+        C_Timer.After(left, GCDCheck)
+        return
+    end
+    if gcdActive and ReadGCD() ~= true then GCDIdle() end
+end
+
 local function ArmGCD(hard)
     if not gcd or not DB().gcd.enabled then return end
     local active, info = ReadGCD()
@@ -165,11 +178,11 @@ local function ArmGCD(hard)
     if not armed then return end
     gcdActive = true
     RingFade(true)
-    gcdGen = gcdGen + 1
-    local gen = gcdGen
-    C_Timer.After(GCD_WINDOW, function()
-        if gen == gcdGen and gcdActive and ReadGCD() ~= true then GCDIdle() end
-    end)
+    gcdCheckAt = GetTime() + GCD_WINDOW
+    if not gcdCheckQueued then
+        gcdCheckQueued = true
+        C_Timer.After(GCD_WINDOW, GCDCheck)
+    end
 end
 
 local GCDEv = {}
@@ -427,11 +440,12 @@ local function TextEvents(on)
         end
         GUI:RegisterEvent("SPELLS_CHANGED", TextEv, Rescan)
         GUI:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", TextEv, Rescan)
-        GUI:RegisterEvent("UNIT_PET", TextEv, Rescan)
+        GUI:RegisterUnitEvent("UNIT_PET", TextEv, Rescan, "player")
     else
-        for _, ev in ipairs({ "SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "UNIT_PET" }) do
+        for _, ev in ipairs({ "SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED" }) do
             GUI:UnregisterEvent(ev, TextEv)
         end
+        GUI:UnregisterUnitEvent("UNIT_PET", TextEv)
     end
 end
 

@@ -22,7 +22,7 @@
 --   P:IsSpecEnabled() / P:SetSpecEnabled(on)
 --   P:GetSpecProfile(specID) / P:SetSpecProfile(specID, name|nil)
 --   P:CheckSpec(reason)
---   P:GetCharacters(includeSelf) / P:DescribeSpecMap(entry)
+--   P:GetCharacters(includeSelf)
 --   P:UseCharacterProfile(charKey, "share"|"copy", opts) -> ok, profileName|err
 --   P:GetMain() / P:SetMain(charKey|nil) / P:GetSuggestionSource()
 --   P:ForgetCharacter(charKey)
@@ -39,13 +39,6 @@ GUI.Profiles = P
 
 local MAX_BACKUPS = 10
 local ACCENT = "|cff30d1ff"
-
--- Character settings (char DB) that "use the profile of" may take along.
--- Everything else in the char DB is state (chat history, M+ timer, break
--- timers, CVar backups) and always stays with its own character.
-P.CHAR_SETTINGS = {
-    { key = "combat", label = "Auto spell queue window" },
-}
 
 GUI:RegisterGlobalDefaults("profilesys", {
     notify  = true,     -- chat notice when the spec switches the profile
@@ -90,7 +83,6 @@ local function Rec(key, create)
     if type(r.specMap) ~= "table" then r.specMap = {} end
     return r
 end
-P.GetRecord = function(_, key, create) return Rec(key, create) end
 
 local function MyRec()
     return Rec(GUI.charKey, true)
@@ -258,7 +250,6 @@ function P:CheckSpec(reason)
     elseif want == GUI:GetProfileName() then
         return
     end
-    self.lastSpecReason = reason
     GUI:SetProfile(want, "spec")
 end
 
@@ -336,26 +327,6 @@ function P:GetCharacter(key)
     end
 end
 
--- "Frost: Raid · Fire: Mythic+" (nil when per-spec profiles are off)
-function P:DescribeSpecMap(entry)
-    if not (entry and entry.specEnabled) then return nil end
-    local parts, seen = {}, {}
-    if type(entry.specs) == "table" then
-        for _, s in ipairs(entry.specs) do
-            local p = entry.specMap[s.id]
-            if p then
-                parts[#parts + 1] = (s.name or "?") .. ": " .. p
-                seen[s.id] = true
-            end
-        end
-    end
-    for id, p in pairs(entry.specMap) do
-        if not seen[id] then parts[#parts + 1] = SpecName(entry.specs, id) .. ": " .. p end
-    end
-    if #parts == 0 then return nil end
-    return table.concat(parts, "  ·  ")
-end
-
 function P:GetMain()
     local m = Opts().main
     if m and GUI.sv.profileKeys[m] then return m end
@@ -430,7 +401,6 @@ end
 --   mode "share": both characters use the very same profile (changes apply to both)
 --   mode "copy" : an independent copy becomes this character's profile
 -- opts.specs        take over the spec assignments too (same class only)
--- opts.charSettings copy the character settings in P.CHAR_SETTINGS
 -- opts.name         name of the copy (copy mode)
 function P:UseCharacterProfile(key, mode, opts)
     opts = opts or {}
@@ -460,23 +430,6 @@ function P:UseCharacterProfile(key, mode, opts)
         -- keep the per-spec setup, but the active spec now uses the new profile
         local spec = self:GetActiveSpecID()
         if spec then myRec.specMap[spec] = target end
-    end
-
-    if opts.charSettings then
-        local from, to = sv.char[key], sv.char[GUI.charKey]
-        if type(from) == "table" and type(to) == "table" then
-            for _, cs in ipairs(self.CHAR_SETTINGS) do
-                if type(from[cs.key]) == "table" then
-                    to[cs.key] = U.DeepCopy(from[cs.key])
-                    local defaults = GUI.defaults.char[cs.key]
-                    if defaults then U.MergeDefaults(to[cs.key], defaults) end
-                end
-            end
-            GUI.db.char = to
-            if GUI.Combat and GUI.Combat.ApplyAutoSQW then
-                GUI:RunOOC(function() GUI.Combat:ApplyAutoSQW() end, "profile-charsettings")
-            end
-        end
     end
 
     myRec.syncedFrom, myRec.syncMode = key, mode
@@ -698,7 +651,8 @@ function P:ImportProfileString(name, str, opts)
     if not payload then return false, err end
     if payload.kind ~= "profile" then return false, "Not a complete profile" end
     name = U.Trim(name or "")
-    if name == "" then name = payload.name or "Imported" end
+    if name == "" then name = type(payload.name) == "string" and U.Trim(payload.name) or "" end
+    if name == "" then name = "Imported" end
     local sv = GUI.sv
     if sv.profiles[name] and not opts.overwrite then name = self:UniqueName(name) end
     if sv.profiles[name] and opts.backup ~= false then self:Backup(name, opts.source or "import") end
@@ -870,6 +824,8 @@ function P:ShowSuggestion(key)
     local label = ("Use %s's profile"):format(e.name)
     popup.use.text:SetText(label)
     popup.use:SetWidth(math.max(150, math.ceil(popup.use.text:GetUnboundedStringWidth() + 28)))
+    -- 20 + use + 10 + copy 160 + 10 + no 120 + 20
+    popup:SetWidth(math.max(470, popup.use:GetWidth() + 340))
     popup:Show()
 end
 
@@ -902,9 +858,6 @@ local function EventValid(e)
 end
 
 GUI:On("GUI_READY", P, function()
-    local sv = GUI.sv
-    sv.profileBackups = type(sv.profileBackups) == "table" and sv.profileBackups or {}
-    sv.profileMeta = type(sv.profileMeta) == "table" and sv.profileMeta or {}
     P:RecordCharacter()
     P:ValidateReferences()
     P:CheckSpec("login")

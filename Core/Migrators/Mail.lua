@@ -23,9 +23,7 @@ local MOD = "mail"
 local V1_DEF = { enabled = true, openAll = true, addressBook = true, trackGold = true }
 local KNOWN = { enabled = true, openAll = true, addressBook = true, trackGold = true, contacts = true }
 
-local function Trim(s)
-    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
-end
+local Trim = GUI.Utils.Trim
 
 local function Str(v)
     return type(v) == "string" and v ~= "" and v or nil

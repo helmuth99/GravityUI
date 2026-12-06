@@ -45,7 +45,6 @@ local DIFF_KEY = {
 S.DIFF_ORDER = { "lfr", "normal", "heroic", "mythic" }
 S.DIFF_LABEL = { lfr = "LFR", normal = "Normal", heroic = "Heroic", mythic = "Mythic" }
 S.DIFF_SHORT = { lfr = "L", normal = "N", heroic = "H", mythic = "M" }
-S.DIFF_ID = { lfr = 17, normal = 14, heroic = 15, mythic = 16 }
 
 function S.DiffKey(difficultyID)
     difficultyID = Num(difficultyID)
@@ -64,12 +63,8 @@ end
 -------------------------------------------------------------------------------
 -- Mythic+ dungeons
 -------------------------------------------------------------------------------
--- fallback teleports for the current pool (the Mythic+ module's table wins)
-local TELEPORT = {
-    [249] = 1286831, [250] = 1286828, [399] = 393256, [584] = 1286801,
-    [585] = 1286804, [586] = 1286807, [587] = 1286809, [588] = 1286812,
-}
-
+-- teleports come from the Mythic+ module's dungeon table (MP.Dungeons is set
+-- at load time, also while that module is disabled)
 local function MPD()
     local mp = GUI:GetModule("MythicPlus")
     return mp and mp.Dungeons
@@ -137,7 +132,7 @@ function S.Teleport(mapID)
         local ok, sid = pcall(d.Spell, mapID)
         if ok and Num(sid) then return Num(sid) end
     end
-    return TELEPORT[mapID]
+    return nil
 end
 
 function S.KnowsSpell(spellID)
@@ -299,7 +294,6 @@ function S:Crests()
     end
     crestCache = ids or S.CREST_SEED
     crestSource = source
-    AM:Data().crests.current = { crestCache[1], crestCache[2], crestCache[3], crestCache[4], crestCache[5] }
     return crestCache, crestSource
 end
 

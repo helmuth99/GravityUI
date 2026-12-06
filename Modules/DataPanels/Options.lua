@@ -245,7 +245,10 @@ function B.Visibility(L, id)
     local ref = PanelRef(id)
     local function V() DP:UpdateVisibility(id) end
     local S = L:Section("Visibility")
-    S:Dropdown("Show panel", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", V))
+    S:Dropdown("Show panel", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", function()
+        V()
+        DP:QueueSubscriptions()   -- "hidden" panels drop their text events
+    end))
     S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", V))
     S:Toggle("Fade until hovered", Get(ref, "mouseover"), Set(ref, "mouseover", V),
         "The panel stays faded out until the mouse is over it.")

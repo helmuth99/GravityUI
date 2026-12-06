@@ -215,10 +215,13 @@ local function NavDivider(parent)
     return d
 end
 
--- Power icon (module on/off) - circle with accent fill when enabled
+-- Power icon (module on/off) - circle with accent fill when enabled.
+-- Nav buttons are reused by index, so the module is read from b.moduleName
+-- (updated by BuildNav), never captured.
 local function PowerToggle(parent, moduleName)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(16, 16)
+    b.moduleName = moduleName
     local ring = b:CreateTexture(nil, "ARTWORK")
     ring:SetTexture(GUI.Media.tex.circle)
     ring:SetAllPoints()
@@ -227,7 +230,7 @@ local function PowerToggle(parent, moduleName)
     core:SetSize(8, 8)
     core:SetPoint("CENTER")
     function b:Refresh()
-        local m = GUI:GetModule(moduleName)
+        local m = GUI:GetModule(self.moduleName)
         local on = m and m:IsEnabledInProfile()
         local r, g, bl = T:Accent()
         if on then
@@ -239,16 +242,16 @@ local function PowerToggle(parent, moduleName)
         end
     end
     b:SetScript("OnClick", function(self)
-        local m = GUI:GetModule(moduleName)
+        local m = GUI:GetModule(self.moduleName)
         if not m then return end
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-        GUI:SetModuleEnabled(moduleName, not m:IsEnabledInProfile())
+        GUI:SetModuleEnabled(self.moduleName, not m:IsEnabledInProfile())
         self:Refresh()
     end)
     b:SetScript("OnEnter", function(self)
-        local m = GUI:GetModule(moduleName)
+        local m = GUI:GetModule(self.moduleName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(m and m.info.label or moduleName, 1, 1, 1)
+        GameTooltip:AddLine(m and m.info.label or self.moduleName, 1, 1, 1)
         GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
         GameTooltip:Show()
     end)
@@ -643,9 +646,24 @@ function O:RefreshCurrent()
     self:UpdateNavState()
 end
 
+-- Frames can't be destroyed: drop the theme bindings of a discarded page so
+-- its closures are freed and no longer run on every theme change
+local function UnbindTree(f)
+    T:Unbind(f)
+    if f.GetRegions then
+        for _, r in ipairs({ f:GetRegions() }) do T:Unbind(r) end
+    end
+    if f.GetChildren then
+        for _, c in ipairs({ f:GetChildren() }) do UnbindTree(c) end
+    end
+end
+
 -- After a profile switch every built page is rebuilt (values/structure may differ)
 function O:InvalidatePages()
-    for _, h in pairs(self.holders) do h.scroll:Hide() end
+    for _, h in pairs(self.holders) do
+        h.scroll:Hide()
+        UnbindTree(h.scroll)
+    end
     wipe(self.holders)
     wipe(self.index)
     self.indexComplete = false
@@ -742,6 +760,7 @@ local function Flash(cell)
 end
 
 function O:Jump(entry)
+    if not (entry and entry.holder) then return end
     local h = entry.holder
     self:Select(h.page, h.tab, h.sub)
     -- scroll so the row sits near the top, then flash it
@@ -849,6 +868,7 @@ function O:Build()
         end)
         r:SetScript("OnLeave", function(self) self.hl:Hide() end)
         r:SetScript("OnClick", function(self)
+            if not self.entry then return end   -- "No settings found" row
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
             results:Hide()
             search.editBox:ClearFocus()

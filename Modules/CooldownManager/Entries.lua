@@ -149,12 +149,10 @@ function CDM:OwnPresent(entry, key)
     elseif t == "item" then
         local id = ID(entry.id)
         if not id then return false end
-        if self.nativeItems and self.nativeItems[id] then return false end
         return not bar.hideMissing or ItemCount(id) > 0
     elseif t == "preset" then
         local id = self:ResolvePreset(entry.key)
         if not id then return false end
-        if self.nativeItems and self.nativeItems[id] then return false end
         return not bar.hideMissing or ItemCount(id) > 0
     elseif t == "buff" then
         local tm = self.buffTimers[entry.id]

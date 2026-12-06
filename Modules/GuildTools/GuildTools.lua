@@ -263,6 +263,7 @@ end
 
 function GT:OnRosterUpdate()
     rankCache = nil
+    if self.InvalidateRankLookup then self:InvalidateRankLookup() end
     local fn = self.nextRoster
     if fn then
         self.nextRoster = nil

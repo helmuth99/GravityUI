@@ -147,8 +147,6 @@ function WM:CharDB() return GUI.db.char.worldmarks end
 -------------------------------------------------------------------------------
 -- Secret-value helpers (Midnight): never compare / do math on a secret
 -------------------------------------------------------------------------------
-function WM.Secret(v) return v ~= nil and issecretvalue(v) end
-
 function WM.Plain(v)
     if v == nil or issecretvalue(v) then return nil end
     return v
@@ -455,7 +453,6 @@ local function Each(method, ...)
         end
     end
 end
-WM.Each = Each
 
 -- every settings change (options / Edit Mode panel) lands here
 function WM:Refresh()

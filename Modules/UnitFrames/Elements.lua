@@ -108,7 +108,7 @@ function UF:UpdateRoleCombat(frame, unit)
     local tex = frame.GUIRole
     local cfg = tex and self:UnitDB(unit).role
     if not cfg then return end
-    tex:SetAlpha((cfg.hideInCombat and InCombatLockdown()) and 0 or 1)
+    tex:SetAlpha((cfg.hideInCombat and self.inCombat) and 0 or 1)
 end
 
 function UF:LayoutIndicators(frame, unit)
@@ -269,8 +269,8 @@ function UF:CreateClassPower(frame)
         if self:UnitDB("player").classPower.enabled then frame.Runes = bars end
         frame.GUIClassPowerElement = "Runes"
     else
-        bars.PostUpdate = function(element, cur, max, hasMaxChanged)
-            if hasMaxChanged then UF:LayoutClassPower(frame, max) end
+        bars.PostUpdate = function(element, cur, max, hasCurChanged, hasMaxChanged)
+            if hasMaxChanged and max and max > 0 then UF:LayoutClassPower(frame, max) end
         end
         if self:UnitDB("player").classPower.enabled then frame.ClassPower = bars end
         frame.GUIClassPowerElement = "ClassPower"
@@ -287,7 +287,7 @@ function UF:LayoutClassPower(frame, visibleMax)
     local n = visibleMax or bars.guiMax or (frame.GUIClassPowerElement == "Runes" and 6 or 5)
     if not issecretvalue or not issecretvalue(n) then bars.guiMax = n end
     n = bars.guiMax or 5
-
+    if n < 1 then n = 1 end
     container:ClearAllPoints()
     container:SetHeight(cfg.height)
     if cfg.position == "BOTTOM" then
@@ -427,10 +427,16 @@ function UF:RebuildAuras(unit)
             if u then pcall(a.SetUnit, a, u) end
         end
     end
+    -- oUF only activates the Auras element when a container existed at spawn
+    if (frame.GUIDebuffs or frame.GUIBuffs) and frame.guiStyled and not frame:IsElementEnabled("Auras") then
+        frame:EnableElement("Auras")
+    end
 end
 
-local function PlaceAuras(auras, frame, cfg)
+local function PlaceAuras(auras, frame, cfg, width)
     if not auras then return end
+    -- row wrap follows the frame width live
+    if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(width) end
     local top = cfg.anchor ~= "BOTTOM"
     auras:ClearAllPoints()
     if top then
@@ -445,6 +451,6 @@ end
 
 function UF:LayoutAuras(frame, unit)
     local udb = self:UnitDB(unit)
-    PlaceAuras(frame.GUIDebuffs, frame, udb.debuffs)
-    PlaceAuras(frame.GUIBuffs, frame, udb.buffs)
+    PlaceAuras(frame.GUIDebuffs, frame, udb.debuffs, udb.width)
+    PlaceAuras(frame.GUIBuffs, frame, udb.buffs, udb.width)
 end

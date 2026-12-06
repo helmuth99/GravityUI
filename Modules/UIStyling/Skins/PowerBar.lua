@@ -34,7 +34,7 @@ local ALT_POWER = (Enum and Enum.PowerType and Enum.PowerType.Alternate) or 10
 local BAR_MOVER = "EncounterPowerBar"
 
 local function Plain(v)
-    return v ~= nil and not issecretvalue(v)
+    return not issecretvalue(v) and v ~= nil
 end
 
 local function Num(v, fallback)
@@ -80,7 +80,8 @@ local function BarTexture(db)
 end
 
 local function ShowTooltip(self)
-    local name, tip = GetUnitPowerBarStrings and GetUnitPowerBarStrings("player")
+    if not GetUnitPowerBarStrings then return end
+    local name, tip = GetUnitPowerBarStrings("player")
     if not Plain(name) then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(name, 1, 1, 1)
@@ -106,7 +107,7 @@ end
 
 local function Holder(skin)
     local db = skin:DB()
-    if db.barPosition ~= "own" then return nil end
+    if not (db.replaceBar and db.barPosition == "own") then return nil end
     local h = GUI:GetMover(BAR_MOVER)
     if not h then
         h = GUI:CreateMover(BAR_MOVER, "Encounter Power Bar", Num(db.width, 250), Num(db.height, 20),
@@ -129,7 +130,9 @@ local function LayoutBar(skin)
     else
         bar:SetPoint("TOP", UIParent, "TOP", 0, -100)
     end
-    if GUI:GetMover(BAR_MOVER) then GUI:SetMoverEnabled(BAR_MOVER, db.barPosition == "own") end
+    if GUI:GetMover(BAR_MOVER) then
+        GUI:SetMoverEnabled(BAR_MOVER, (db.replaceBar and db.barPosition == "own") and true or false)
+    end
     bar:SetStatusBarTexture(BarTexture(db))
     local r, g, b = BarColor(db)
     bar:SetStatusBarColor(r, g, b, 1)
@@ -156,8 +159,10 @@ local function UpdateBar(skin)
         cur, mx, mn, name = 50, 100, 0, "Encounter Power"
     end
     -- the widget methods accept secret values; Lua math only on plain numbers
-    pcall(bar.SetMinMaxValues, bar, mn, mx or 1)
-    pcall(bar.SetValue, bar, cur or 0)
+    if not issecretvalue(mx) and mx == nil then mx = 1 end
+    if not issecretvalue(cur) and cur == nil then cur = 0 end
+    pcall(bar.SetMinMaxValues, bar, mn, mx)
+    pcall(bar.SetValue, bar, cur)
 
     local fmt = db.textFormat or "percent"
     local label = (db.showName ~= false and Plain(name) and name ~= "") and name or nil

@@ -20,6 +20,7 @@
 local _, GUI = ...
 local M = GUI.Migration
 local H = M.H
+local U = GUI.Utils
 
 local SRC = "EllesmereUIChat"
 local R = "chat"
@@ -59,10 +60,20 @@ local V1 = {
 }
 local COPY = { always = "always", hover = "hover", disabled = "disabled" }
 
+-- sub-sections of odd types (old / broken saves) fall back to the v1 default
+local function FixTables(t, defaults)
+    for k, v in pairs(defaults) do
+        if type(v) == "table" then
+            if type(t[k]) ~= "table" then t[k] = U.DeepCopy(v) else FixTables(t[k], v) end
+        end
+    end
+end
+
 local function FromV1(v1, out, ctx)
     local ui = type(v1.uiimprovements) == "table" and v1.uiimprovements or {}
     local raw = type(ui.chat) == "table" and ui.chat or {}
     local s = H.V1(raw, V1)
+    FixTables(s, V1)
     local ch = H.Section(out, R)
 
     if not s.enabled then
@@ -72,39 +83,36 @@ local function FromV1(v1, out, ctx)
         return
     end
 
-    -- chat box
+    -- chat box (single fields: values only the suite had, e.g. behindTabs, stay)
     local g = s.glass
-    ch.background = {
-        show = Bool(g.enabled), color = RGBA(g.bgColor, g.bgAlpha), border = 1, borderMode = "match",
-    }
+    local bg = H.Section(ch, "background")
+    bg.show, bg.color, bg.border, bg.borderMode = Bool(g.enabled), RGBA(g.bgColor, g.bgAlpha), 1, "match"
     ctx:Mapped(R, "glass.enabled/bgAlpha/bgColor", "chat.background (1 px edge in the background color, like v1)")
 
     -- tabs
     local t = s.tabs
-    local at, it = t.activeTab or {}, t.inactiveTab or {}
-    ch.tabs = {
-        style = t.modernDesign and "modern" or "button",
-        activeColor = at.useThemeColor ~= false and "accent" or "custom",
-        custom = RGB(at.customColor) or { 1, 0.8, 0 },
-        activeAlpha = H.Clamp(at.alpha, 0, 1) or 0.9,
-        inactiveAlpha = H.Clamp(it.alpha, 0, 1) or 0.7,
-        noBox = Bool(at.disableBox), noBackground = Bool(at.disableBackground),
-        autoHide = Bool(s.hideTabs), noFlash = Bool(s.disableTabBlink),
-    }
-    ctx:Mapped(R, "tabs.modernDesign", "chat.tabs.style (" .. ch.tabs.style .. ")")
+    local at, it = t.activeTab, t.inactiveTab
+    local tb = H.Section(ch, "tabs")
+    tb.style = t.modernDesign and "modern" or "button"
+    tb.activeColor = at.useThemeColor ~= false and "accent" or "custom"
+    tb.custom = RGB(at.customColor) or { 1, 0.8, 0 }
+    tb.activeAlpha = H.Clamp(at.alpha, 0, 1) or 0.9
+    tb.inactiveAlpha = H.Clamp(it.alpha, 0, 1) or 0.7
+    tb.noBox, tb.noBackground = Bool(at.disableBox), Bool(at.disableBackground)
+    tb.autoHide, tb.noFlash = Bool(s.hideTabs), Bool(s.disableTabBlink)
+    ctx:Mapped(R, "tabs.modernDesign", "chat.tabs.style (" .. tb.style .. ")")
     ctx:Mapped(R, "tabs.activeTab.* / inactiveTab.alpha", "chat.tabs.activeColor/custom/activeAlpha/inactiveAlpha/noBox/noBackground")
     ctx:Mapped(R, "hideTabs / disableTabBlink", "chat.tabs.autoHide / noFlash")
-    if raw.tabs and raw.tabs.style ~= nil then
+    if type(raw.tabs) == "table" and raw.tabs.style ~= nil then
         ctx:Unmapped(R, "tabs.style", "setting of an older v1 version, no longer read by v1")
     end
 
     -- input box
     local e = s.editBox
-    ch.editBox = {
-        skin = Bool(e.enabled), color = RGBA(e.bgColor, e.bgAlpha, { 0, 0, 0 }), border = 1, borderMode = "match",
-        top = Bool(e.positionTop), height = H.Clamp(e.height, 10, 60) or 24,
-        x = H.Clamp(e.offsetX, -100, 100) or 0, y = H.Clamp(e.offsetY, -100, 100) or -5,
-    }
+    local eb = H.Section(ch, "editBox")
+    eb.skin, eb.color, eb.border, eb.borderMode = Bool(e.enabled), RGBA(e.bgColor, e.bgAlpha, { 0, 0, 0 }), 1, "match"
+    eb.top, eb.height = Bool(e.positionTop), H.Clamp(e.height, 10, 60) or 24
+    eb.x, eb.y = H.Clamp(e.offsetX, -100, 100) or 0, H.Clamp(e.offsetY, -100, 100) or -5
     local rawEB = type(raw.editBox) == "table" and raw.editBox or {}
     if rawEB.width ~= nil then
         ch.editBox.width = H.Clamp(rawEB.width, 0, 1000) or 0
@@ -117,10 +125,11 @@ local function FromV1(v1, out, ctx)
 
     -- messages
     local ts = s.timestamps
-    ch.timestamps = {
-        enabled = Bool(ts.enabled), format = ts.format == "12h" and "%I:%M %p" or "%H:%M", style = "pipe",
-        color = RGB(ts.color) or { 0.761, 0.773, 0.737 },
-    }
+    local tsOut = H.Section(ch, "timestamps")
+    tsOut.enabled = Bool(ts.enabled)
+    tsOut.format = ts.format == "12h" and "%I:%M %p" or "%H:%M"
+    tsOut.style = "pipe"
+    tsOut.color = RGB(ts.color) or { 0.761, 0.773, 0.737 }
     ctx:Mapped(R, "timestamps.enabled/format/color", "chat.timestamps (\"08:23 | \" style kept)")
     ch.urls = { enabled = Bool(s.urls.enabled), color = RGB(s.urls.color) or { 0, 0.75, 1 } }
     ctx:Mapped(R, "urls.enabled/color", "chat.urls")

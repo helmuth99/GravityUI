@@ -304,11 +304,18 @@ local function RosterUpdate()
     end
 end
 
-local function RosterList(S)
-    if not WM.rosterHooked then
-        WM.rosterHooked = true
-        GUI:RegisterEvent("GROUP_ROSTER_UPDATE", WM.rosterLists, RosterUpdate)
+-- the roster event only while a list is on screen
+local function RosterSync()
+    for list in pairs(WM.rosterLists) do
+        if list:IsVisible() then
+            GUI:RegisterEvent("GROUP_ROSTER_UPDATE", WM.rosterLists, RosterUpdate)
+            return
+        end
     end
+    GUI:UnregisterEvent("GROUP_ROSTER_UPDATE", WM.rosterLists)
+end
+
+local function RosterList(S)
     local width = S:GetWidth() - 28
     local f = CreateFrame("Frame", nil, S)
     f:SetSize(width, 236)
@@ -378,8 +385,10 @@ local function RosterList(S)
         for i = #list + 1, #f.rows do f.rows[i].key = nil; f.rows[i]:Hide() end
         child:SetHeight(math.max(40, math.ceil(#list / 2) * 28 + 8))
     end
-    f:SetScript("OnShow", function(self) self:Refresh() end)
+    f:SetScript("OnShow", function(self) self:Refresh() RosterSync() end)
+    f:SetScript("OnHide", RosterSync)
     WM.rosterLists[f] = true
+    RosterSync()
     f.layoutHeight = 236
     return f
 end

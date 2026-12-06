@@ -783,6 +783,11 @@ function GB.Tools(L)
     S:Button(nil, "Reset party & raid settings", function()
         Confirm("Reset every Party & Raid setting of this profile to the defaults?", function()
             GUI:ResetSection(PR.key)
+            -- the reset listener only exists while the module is enabled
+            if not PR:IsEnabled() then
+                PR.db = GUI.db.profile[PR.key]
+                PR:Validate()
+            end
         end)
     end, "danger")
 end

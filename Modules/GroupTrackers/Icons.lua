@@ -152,11 +152,12 @@ GT:AddPart(BR)
 GT:AddPart(BL)
 
 local pollAcc = 0
+local PARTS = { BR, BL }
 local function OnTick(elapsed)
     pollAcc = pollAcc + (elapsed or 0)
     local poll = pollAcc >= 1
     if poll then pollAcc = 0 end
-    for _, p in ipairs({ BR, BL }) do
+    for _, p in ipairs(PARTS) do
         if p.shown then
             if poll and not p.previewing then p:Poll() else p:PaintTimers() end
         end
@@ -540,8 +541,14 @@ function BL:Update()
         self.data = self.fake
     else
         if self.fake then self.fake, self.buffUntil = nil, nil end
-        if enabled then self:Read() end
-        show = enabled and self:Wanted(db, self.data)
+        -- context first: no aura reads while the icon cannot show anyway
+        local ctx = enabled and GT:ContextAllows(db.visibility)
+        if ctx then
+            self:Read()
+        else
+            self.wasSated = nil      -- unknown: no "just cast" edge from a stale state
+        end
+        show = ctx and self:Wanted(db, self.data)
     end
     self.o.frame:SetShown(show and true or false)
     self.shown = show and true or false
@@ -550,13 +557,22 @@ function BL:Update()
 end
 
 local auraOwner = {}
+local auraQueued = false
+local function FlushAura()
+    auraQueued = false
+    if BL.events and not BL.previewing then BL:Update() end
+end
+
 function BL:SyncEvents()
     local want = BLDB().enabled and GT:IsEnabled() and true or false
     if want == self.events then return end
     self.events = want
     if want then
+        -- coalesced: bursts of player aura updates (combat) -> one read
         GUI:RegisterUnitEvent("UNIT_AURA", auraOwner, function()
-            if not BL.previewing then BL:Update() end
+            if BL.previewing or auraQueued then return end
+            auraQueued = true
+            C_Timer.After(0.1, FlushAura)
         end, "player")
     else
         GUI:UnregisterUnitEvent("UNIT_AURA", auraOwner)

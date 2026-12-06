@@ -60,13 +60,13 @@ function DM:TargetOf(w, src)
     local meter = w:DB().meter
     local t = { meter = meter, src = src, name = DM:SourceName(src), class = PlainString(src.classFilename),
                 isPlayer = src.isLocalPlayer == true, state = w:State() }
+    if DM.preview or w.editPreview then return nil, "Test bars have no details." end
     if meter == MT.Deaths then
         local rid = Plain(src.deathRecapID)
         if not rid or rid <= 0 then return nil, "No death recap available." end
         t.recapID = rid
         return t
     end
-    if DM.preview or w.editPreview then return nil, "Test bars have no details." end
     local guid = DM:ResolveGUID(src)
     local cid = Plain(src.sourceCreatureID)
     if not guid and not cid then return nil, SECRET_MSG end
@@ -446,8 +446,10 @@ function DM:PreviewValue(fs, w, t)
     end
     for _, src in ipairs(list) do
         if src.isLocalPlayer == true then
-            local info = TYPE_INFO[t] or {}
-            fs:SetFormattedText("%s", self:Abbrev(info.perSec and src.amountPerSecond or src.totalAmount))
+            local info = TYPE_INFO[t]
+            local v
+            if info and info.perSec then v = src.amountPerSecond else v = src.totalAmount end
+            fs:SetFormattedText("%s", self:Abbrev(v))
             return
         end
     end

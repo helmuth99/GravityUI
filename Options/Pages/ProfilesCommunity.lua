@@ -41,28 +41,46 @@ local function SpecName(id)
     return ok and name or nil
 end
 
--- pill with text (optionally colored / with an icon texture)
-local function Chip(parent, text, r, g, b, icon)
+-- pill with text (optionally colored / with an icon texture); useAccent =
+-- colored in the live accent color (r, g, b ignored)
+local function Chip(parent, text, r, g, b, icon, useAccent)
+    local colored = (r ~= nil) or useAccent
+    local function Col(th)
+        if useAccent then return th:Accent() end
+        return r, g, b
+    end
     local c = CreateFrame("Frame", nil, parent)
     c:SetHeight(18)
     GUI:CreateBackdrop(c)
     local x = 7
+    local t
     if icon then
-        local t = c:CreateTexture(nil, "ARTWORK")
+        t = c:CreateTexture(nil, "ARTWORK")
         t:SetTexture(icon)
         t:SetSize(12, 12)
         t:SetPoint("LEFT", 5, 0)
-        if r then t:SetVertexColor(r, g, b) end
         x = 20
     end
     local fs = W:Text(c, 10)
     fs:SetPoint("LEFT", x, 0)
     fs:SetText(text)
-    if r then fs:SetTextColor(r, g, b) end
+    -- font and color in one binding (replaces the plain text binding)
+    if colored then
+        T:Bind(fs, function(f, th)
+            th:ApplyFont(f, 10)
+            f:SetTextColor(Col(th))
+        end, "font")
+    end
     T:Bind(c, function(_, th)
         local pr, pg, pb = th:Color("panelLight")
         GUI:SetBackdropColor(c, pr, pg, pb, 1)
-        if r then GUI:SetBorderColor(c, r * 0.6, g * 0.6, b * 0.6, 1) else GUI:SetBorderColor(c, th:Color("border")) end
+        if colored then
+            local cr, cg, cb = Col(th)
+            if t then t:SetVertexColor(cr, cg, cb) end
+            GUI:SetBorderColor(c, cr * 0.6, cg * 0.6, cb * 0.6, 1)
+        else
+            GUI:SetBorderColor(c, th:Color("border"))
+        end
     end, "style")
     c:SetWidth(math.ceil(fs:GetUnboundedStringWidth() + x + 8))
     return c
@@ -84,8 +102,7 @@ local function TagChips(parent, def)
     for _, r in ipairs(ROLE_ORDER) do
         if roles[r] then
             local info = ROLE[r]
-            local ar, ag, ab = T:Accent()
-            chips[#chips + 1] = Chip(parent, info.label, ar, ag, ab, GUI.Media.tex[info.tex])
+            chips[#chips + 1] = Chip(parent, info.label, nil, nil, nil, GUI.Media.tex[info.tex], true)
         end
     end
     return chips

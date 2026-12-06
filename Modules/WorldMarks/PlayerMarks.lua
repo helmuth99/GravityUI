@@ -72,12 +72,6 @@ end
 -------------------------------------------------------------------------------
 -- Assignments + macro
 -------------------------------------------------------------------------------
-function PM:HasConfig()
-    local db = DB()
-    if next(db.raid.players) or #db.raid.targets > 0 then return true end
-    return (tonumber(db.dungeon.TANK) or 0) > 0 or (tonumber(db.dungeon.HEALER) or 0) > 0
-end
-
 -- { { unit = , name = , mark = , custom = } } for the current group
 function PM:Assignments()
     local db = DB()

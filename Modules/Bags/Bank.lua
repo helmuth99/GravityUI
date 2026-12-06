@@ -701,6 +701,8 @@ function B:OpenBank()
     if not self:IsActive() then return end
     local win = self:GetBank()
     if not win then return end
+    -- BANKFRAME_OPENED and the interaction manager both report the same open
+    if win.open and win:IsShown() then return end
     win.open = true
     local kind = BankDB().lastType or "character"
     if IsAccountBanker() or not CanView("character") then kind = "account" end
@@ -734,6 +736,12 @@ function B:CloseBank()
     end)
 end
 
+local tabLatePending = false
+local function TabLateRefresh()
+    tabLatePending = false
+    if B.Bank and B.Bank.open then B:Refresh("items", 0) end
+end
+
 local function OnBankEvent(_, event, a1)
     if event == "BANKFRAME_OPENED" then
         B:OpenBank()
@@ -747,8 +755,11 @@ local function OnBankEvent(_, event, a1)
         or event == "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED" then
         if B.Bank and B.Bank.open then
             B:Refresh("items", 0.1)
-            -- slots of a new tab arrive late
-            C_Timer.After(0.6, function() if B.Bank and B.Bank.open then B:Refresh("items", 0) end end)
+            -- slots of a new tab arrive late (one timer per burst)
+            if not tabLatePending then
+                tabLatePending = true
+                C_Timer.After(0.6, TabLateRefresh)
+            end
         end
     end
 end

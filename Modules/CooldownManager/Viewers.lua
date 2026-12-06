@@ -27,13 +27,6 @@ function CDM:Viewer(name)
     return nil
 end
 
-function CDM:ViewerInfoFor(viewer)
-    for _, info in ipairs(self.VIEWERS) do
-        if _G[info.name] == viewer then return info end
-    end
-    return nil
-end
-
 function CDM:IsSettingsOpen()
     local s = _G.CooldownViewerSettings
     if not s or not s.IsShown then return false end
@@ -145,6 +138,7 @@ end
 -------------------------------------------------------------------------------
 local hookedViewers = U.WeakTable()
 local lastBuffDirect = 0
+local sigParts, viewerSigs = {}, {}
 
 local function OnViewerLayout(info)
     if not CDM.isSetup then return end
@@ -152,27 +146,28 @@ local function OnViewerLayout(info)
         if CDM.WakeTracking then CDM:WakeTracking() end
         return
     end
-    -- a layout pass may mean Blizzard's settings changed (order / content)
-    local v = CDM:Viewer(info.name)
+    -- a layout pass may mean Blizzard's settings changed (order / content).
+    -- Buff churn never changes the settings: the buff pool only matters while
+    -- Blizzard's buff list could not be read from the settings data.
+    local isBuff = info.family == "buff"
+    local v = (not isBuff or CDM.blizzBuffsSrc ~= "settings") and CDM:Viewer(info.name)
     local pool = v and v.itemFramePool
     local sig
     if pool and pool.EnumerateActive then
-        local parts = {}
+        wipe(sigParts)
         for f in pool:EnumerateActive() do
-            local okc, c = pcall(function() return f.cooldownID end)
-            local okl, l = pcall(function() return f.layoutIndex end)
-            if okc and okl and not issecretvalue(c) and not issecretvalue(l) then
-                parts[#parts + 1] = tostring(c) .. "@" .. tostring(l)
+            local c, l = f.cooldownID, f.layoutIndex
+            if not issecretvalue(c) and not issecretvalue(l) then
+                sigParts[#sigParts + 1] = tostring(c) .. "@" .. tostring(l)
             end
         end
-        table.sort(parts)
-        sig = table.concat(parts, ",")
+        table.sort(sigParts)
+        sig = table.concat(sigParts, ",")
     end
-    CDM.viewerSigs = CDM.viewerSigs or {}
-    local changed = sig ~= nil and sig ~= CDM.viewerSigs[info.name]
+    local changed = sig ~= nil and sig ~= viewerSigs[info.name]
     if changed then
-        CDM.viewerSigs[info.name] = sig
-        CDM.blizzDirty = true
+        viewerSigs[info.name] = sig
+        if isBuff then CDM.blizzBuffDirty = true else CDM.blizzDirty = true end
     end
     if info.family == "buff" then
         -- buffs are dynamic: reanchor right away (tiny guard collapses churn)
@@ -234,9 +229,6 @@ local panelHooked = false
 local function HookSettingsPanel()
     if panelHooked or not EventRegistry or not EventRegistry.RegisterCallback then return end
     panelHooked = true
-    EventRegistry:RegisterCallback("CooldownViewerSettings.OnShow", function()
-        CDM.settingsOpen = true
-    end, CDM)
     -- every edit in Blizzard's settings window (also fires on external updates:
     -- cheap here, it only queues a pass)
     pcall(EventRegistry.RegisterCallback, EventRegistry, "CooldownViewerSettings.OnDataChanged", function()
@@ -247,7 +239,6 @@ local function HookSettingsPanel()
         end)
     end, CDM)
     EventRegistry:RegisterCallback("CooldownViewerSettings.OnHide", function()
-        CDM.settingsOpen = false
         CDM.blizzDirty = true
         C_Timer.After(0.1, function() CDM:Changed(false) end)
         C_Timer.After(0.4, function() CDM:Changed(false) end)
@@ -297,7 +288,8 @@ function CDM:ParkBuffBarViewer()
         if v.SetAllPoints then hooksecurefunc(v, "SetAllPoints", repark) end
     end
     if InCombatLockdown() then
-        self.buffBarParkPending = true
+        -- Blizzard re-anchored it in combat: park again right after combat
+        GUI:RunOOC(function() CDM:ParkBuffBarViewer() end, "cdm-bbpark")
         return
     end
     local ok, l, t = pcall(function() return v:GetLeft(), v:GetTop() end)
@@ -322,7 +314,6 @@ function CDM:ApplyViewerShells()
             local v = CDM:Viewer(info.name)
             if v then pcall(v.EnableMouse, v, false) end
         end
-        if CDM.buffBarParkPending then CDM.buffBarParkPending = nil end
         CDM:ParkBuffBarViewer()
     end, "cdm-shells")
     if InCombatLockdown() then self:ParkBuffBarViewer() end

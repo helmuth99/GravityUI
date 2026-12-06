@@ -228,7 +228,6 @@ PR.TextDefaults = Text
 PR.IconDefaults = Icon
 PR.KINDS = { "party", "raid" }
 PR.KIND_LABEL = { party = "Party", raid = "Raid" }
-PR.TIERS = { 10, 15, 20, 25, 30, 40 }
 PR.POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
 PR.DISPEL_TYPES = { "Magic", "Curse", "Disease", "Poison", "Bleed" }
 PR.frames = {}        -- [oUF button] = kind
@@ -330,27 +329,35 @@ function PR:ApplyFont(fs, cfg, size)
 end
 
 function PR:ClassColor(unit)
-    if not unit or not UnitIsPlayer(unit) then return end
+    if not unit or not PR.Plain(UnitIsPlayer(unit)) then return end
     local _, class = UnitClass(unit)
-    if not class or issecretvalue(class) then return end
+    if issecretvalue(class) or not class then return end
     return U.ClassColor(class)
 end
 
 -- effective health coloring of a group: mode, colors {dark, missing, custom},
 -- background mode. "Use Unit Frames health colors" reads the Unit Frame
 -- values live (they are global for all unit frames).
+-- the colors table is reused per kind (hot path: every health update); callers
+-- must not keep it
+local healthColors = {}
 function PR:HealthSettings(kind)
     local hc = self:L(kind).health
+    local t = healthColors[kind or "party"]
+    if not t then
+        t = {}
+        healthColors[kind or "party"] = t
+    end
     if self:G().useUnitFrameColors then
         local UF = GUI:GetModule("UnitFrames")
         local udb = UF and UF.db
         if udb and udb.healthColorMode then
-            return udb.healthColorMode,
-                { dark = udb.darkHealthColor, missing = udb.missingHealthColor, custom = udb.customHealthColor },
-                "auto"
+            t.dark, t.missing, t.custom = udb.darkHealthColor, udb.missingHealthColor, udb.customHealthColor
+            return udb.healthColorMode, t, "auto"
         end
     end
-    return hc.colorMode, { dark = hc.darkColor, missing = hc.missingColor, custom = hc.customColor }, hc.bgMode
+    t.dark, t.missing, t.custom = hc.darkColor, hc.missingColor, hc.customColor
+    return hc.colorMode, t, hc.bgMode
 end
 
 -- does the mode bring its own background (Unit Frame rendering)?
@@ -518,7 +525,8 @@ function PR:RefreshAll()
     for frame in pairs(self.frames) do
         self:Step(self.UpdateVisuals, self, frame)
     end
-    if self.RefreshPreview then self:RefreshPreview() end
+    -- the layout pass of the same frame may have built the preview already
+    if self.RefreshPreview and self.previewGen ~= self.gen then self:RefreshPreview() end
 end
 
 -------------------------------------------------------------------------------

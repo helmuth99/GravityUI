@@ -71,7 +71,7 @@ end
 
 local function TextColor(d, slot)
     if d[slot .. "TextClassColor"] then return "class" end
-    local r, g, b = d[slot .. "TextColorR"], d[slot .. "TextColorG"], d[slot .. "TextColorB"]
+    local r, g, b = H.Num(d[slot .. "TextColorR"]), H.Num(d[slot .. "TextColorG"]), H.Num(d[slot .. "TextColorB"])
     if r and g and b and not (r > 0.99 and g > 0.99 and b > 0.99) then return "custom", { r, g, b } end
     return "white"
 end
@@ -193,6 +193,7 @@ local function ConvertUnit(src, unit, uf, ctx)
     if MINI[unit] then
         local ef = type(src.enabledFrames) == "table" and src.enabledFrames or {}
         look = (ef.focus ~= false and src.focus) or (ef.target ~= false and src.target) or src.player or {}
+        if type(look) ~= "table" then look = {} end
     end
     udb.hover = { enabled = look.highlightEnabled ~= false }
     ConvertTexts(d, udb, ctx, unit)
@@ -213,7 +214,8 @@ local function ConvertUnit(src, unit, uf, ctx)
     end
     if unit == "player" or unit == "target" then
         local size = U.Round(H.Num(d.leaderIndicatorSize, 16))
-        local pos = (d.leaderIndicatorPosition or "topleft"):upper()
+        local rawPos = d.leaderIndicatorPosition
+        local pos = (type(rawPos) == "string" and rawPos or "topleft"):upper()
         if not ({ TOPLEFT = 1, TOPRIGHT = 1, BOTTOMLEFT = 1, BOTTOMRIGHT = 1 })[pos] then pos = "TOPLEFT" end
         local sx = pos:find("LEFT") and 1 or -1
         local sy = pos:find("TOP") and -1 or 1
@@ -297,7 +299,7 @@ local function ConvertPositions(src, eui, out, ctx)
     local positions = type(src.positions) == "table" and src.positions or {}
     for _, unit in ipairs(UNITS) do
         local udb = out.unitframes.units[unit]
-        local saved = positions[unit] or {}
+        local saved = type(positions[unit]) == "table" and positions[unit] or {}
         local pos = { point = saved.point or "CENTER", relPoint = saved.relPoint or "CENTER",
                       x = saved.x or DEF[unit].pos.x, y = saved.y or DEF[unit].pos.y }
         L:Add(unit, udb.width, udb.height, pos, "UF_" .. unit)
@@ -306,7 +308,8 @@ local function ConvertPositions(src, eui, out, ctx)
         local udb = out.unitframes.units[unit]
         if udb.castbar then
             local id = unit .. "Castbar"
-            L:Add(id, udb.castbar.width, udb.castbar.height, positions[id], udb.castbar.enabled and ("Castbar_" .. unit) or nil)
+            L:Add(id, udb.castbar.width, udb.castbar.height, type(positions[id]) == "table" and positions[id] or nil,
+                udb.castbar.enabled and ("Castbar_" .. unit) or nil)
         end
     end
     for _, unit in ipairs(UNITS) do
@@ -321,7 +324,7 @@ local function ConvertPositions(src, eui, out, ctx)
     for _, unit in ipairs(UNITS) do
         local udb = out.unitframes.units[unit]
         local id = unit .. "Castbar"
-        if udb.castbar and L:Anchor(id) then
+        if udb.castbar and (L:Anchor(id) or type(positions[id]) == "table") then
             local pos, how = L:ToMover(id, { matchWidth = true })
             if pos then
                 ctx:SetMover(out, "Castbar_" .. unit, pos)

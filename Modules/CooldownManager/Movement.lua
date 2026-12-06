@@ -51,6 +51,13 @@ function CDM:MovementSpells(all)
         if not seen[id] and (all or (self:IsKnownSpell(id) and not DB().off[id])) then
             seen[id] = true
             out[#out + 1] = id
+            if not all and C_Spell then
+                -- the replaced / replacing form of this ability stays known too: skip it
+                local ov = C_Spell.GetOverrideSpell and CDM.ID(SafeCall(C_Spell.GetOverrideSpell, id))
+                local base = C_Spell.GetBaseSpell and CDM.ID(SafeCall(C_Spell.GetBaseSpell, id))
+                if ov then seen[ov] = true end
+                if base then seen[base] = true end
+            end
         end
     end
     return out
@@ -402,7 +409,7 @@ function CDM:SetupFreeMovement()
     f:Hide()
     FM.frame = f
     if self.FreeMovementEditTabs then GUI:SetMoverSettings(FM_MOVER, self:FreeMovementEditTabs()) end
-    GUI:On("UNLOCK_CHANGED", FMEvents, function() CDM:RefreshFreeMovement() end)
+    -- UNLOCK_CHANGED: RefreshMovement already refreshes this alert
     self:RefreshFreeMovement()
 end
 

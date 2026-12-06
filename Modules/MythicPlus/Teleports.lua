@@ -185,7 +185,11 @@ function TP:Refresh()
             if not InCombatLockdown() and D.LearnFromSpellbook() > 0 then TP:UpdateIcons() end
         end)
     end
-    if not InCombatLockdown() then D.LearnFromSpellbook() end
+    -- the spellbook scan runs once here; SPELLS_CHANGED covers later changes
+    if not self.learned and not InCombatLockdown() then
+        self.learned = true
+        D.LearnFromSpellbook()
+    end
     self:Hook()
     self:UpdateIcons()
 end

@@ -423,12 +423,27 @@ local SPELL_EVENTS = { "SPELL_UPDATE_CHARGES", "SPELL_UPDATE_COOLDOWN" }
 
 local spellOwner = {}   -- separate owner so the spell events can come and go
 
+-- both events come in bursts: one read + paint per frame
+local spellPending, spellCD = false, false
+local function FlushSpellUpdate()
+    spellPending = false
+    local cd = spellCD
+    spellCD = false
+    if SR:IsEnabled() then SR:OnSpellUpdate(cd and "SPELL_UPDATE_COOLDOWN" or "SPELL_UPDATE_CHARGES") end
+end
+local function QueueSpellUpdate(_, e)
+    if e == "SPELL_UPDATE_COOLDOWN" then spellCD = true end
+    if spellPending then return end
+    spellPending = true
+    C_Timer.After(0, FlushSpellUpdate)
+end
+
 function SR:SyncSpellEvents()
     local want = self:IsEnabled() and self:Shown()
     if want == self.spellEvents then return end
     self.spellEvents = want
     for _, e in ipairs(SPELL_EVENTS) do
-        if want then GUI:RegisterEvent(e, spellOwner, function() SR:OnSpellUpdate(e) end)
+        if want then GUI:RegisterEvent(e, spellOwner, QueueSpellUpdate)
         else GUI:UnregisterEvent(e, spellOwner) end
     end
 end
@@ -496,6 +511,12 @@ function SR:OnProfileChanged()
 end
 
 GUI:On("UNLOCK_CHANGED", SR, function()
+    -- the Preview switch also sits in the Edit Mode panel: drop it on leaving
+    -- Edit Mode unless the options window keeps it alive
+    if SR.preview and not GUI:IsUnlocked() then
+        local f = GUI.Options and GUI.Options.frame
+        if not (f and f:IsShown()) then SR.preview = false end
+    end
     if SR:IsEnabled() then SR:Refresh() end
 end)
 

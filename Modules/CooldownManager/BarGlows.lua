@@ -174,10 +174,22 @@ end
 -------------------------------------------------------------------------------
 -- Evaluation
 -------------------------------------------------------------------------------
+local want = {}    -- overlay -> entry (reused)
+BG.sigs = setmetatable({}, { __mode = "k" })    -- entry -> glow signature
+
+local function SigOf(e)
+    local s = BG.sigs[e]
+    if not s then
+        s = tostring(e.style) .. tostring(e.colorMode) .. table.concat(e.color or {}, ",")
+        BG.sigs[e] = s
+    end
+    return s
+end
+
 local function Evaluate()
     if mapDirty then RebuildButtonMap() end
     RebuildActive()
-    local want = {}    -- overlay -> entry
+    wipe(want)
     for _, e in ipairs(CDM:BarGlowList(false) or {}) do
         local trig, t = ID(e.trigger), ID(e.target)
         if trig and t and (not e.combat or CDM.inCombat) then
@@ -201,8 +213,7 @@ local function Evaluate()
     end
     for o, sig in pairs(lit) do
         local e = want[o]
-        local nsig = e and (tostring(e.style) .. tostring(e.colorMode) .. table.concat(e.color or {}, ","))
-        if not e or nsig ~= sig then
+        if not e or SigOf(e) ~= sig then
             CDM:StopGlow(o, "gcdmbg")
             lit[o] = nil
         end
@@ -210,7 +221,7 @@ local function Evaluate()
     for o, e in pairs(want) do
         if not lit[o] then
             CDM:StartGlow(o, e.style, CDM:GlowColor(e.colorMode, e.color), "gcdmbg")
-            lit[o] = tostring(e.style) .. tostring(e.colorMode) .. table.concat(e.color or {}, ",")
+            lit[o] = SigOf(e)
         end
     end
 end
@@ -226,6 +237,24 @@ ticker:SetScript("OnUpdate", function(_, el)
     if not ok then geterrorhandler()(err) end
 end)
 
+-- the ticker only runs while an entry with trigger + target can glow now
+local function UpdateTicker()
+    local any, anyNow = false, false
+    for _, e in ipairs(CDM:BarGlowList(false) or {}) do
+        if ID(e.trigger) and ID(e.target) then
+            any = true
+            if not e.combat or CDM.inCombat then anyNow = true end
+        end
+    end
+    if not anyNow and ticker:IsShown() then
+        -- clear the glows of entries that stop applying (combat ended)
+        local ok, err = pcall(Evaluate)
+        if not ok then geterrorhandler()(err) end
+    end
+    ticker:SetShown(anyNow)
+    return any
+end
+
 function CDM:RefreshBarGlows()
     if not self.isSetup then return end
     mapDirty = true
@@ -234,8 +263,9 @@ function CDM:RefreshBarGlows()
         CDM:StopGlow(o, "gcdmbg")
         lit[o] = nil
     end
-    local any = #(self:BarGlowList(false) or {}) > 0
-    ticker:SetShown(any)
+    -- glow signatures (style / color) are rebuilt once per refresh, not per tick
+    wipe(BG.sigs)
+    UpdateTicker()
 end
 
 function CDM:SetupBarGlows()
@@ -245,6 +275,9 @@ function CDM:SetupBarGlows()
         pcall(GUI.RegisterEvent, GUI, ev, BG, function() C_Timer.After(0.2, dirty) end)
     end
     GUI:On("CDM_SPEC_CHANGED", BG, function() CDM:RefreshBarGlows() end)
+    -- combat-only entries: ticker on / off at the combat edges
+    self:AddHandler("PLAYER_REGEN_DISABLED", UpdateTicker)
+    self:AddHandler("PLAYER_REGEN_ENABLED", UpdateTicker)
     self:RefreshBarGlows()
 end
 

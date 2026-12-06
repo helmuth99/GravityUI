@@ -271,5 +271,8 @@ end
 function GUI:ResetSection(key)
     local defaults = self.defaults.profile[key]
     self.db.profile[key] = defaults and U.DeepCopy(defaults) or nil
+    -- modules keep a reference to their section: point it at the new table
+    local m = self.GetModuleByKey and self:GetModuleByKey(key)
+    if m then m.db = self.db.profile[key] end
     self:Fire("PROFILE_SECTION_RESET", key)
 end

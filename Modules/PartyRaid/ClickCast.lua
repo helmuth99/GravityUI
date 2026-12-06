@@ -1461,7 +1461,11 @@ end
 -- group / zone changes: only a different content context matters
 function CC:CheckContext()
     if not self.inited or not self:IsActive() then return end
-    if CC.Context() ~= self.ctx then self:CheckChanged() end
+    local c = CC.Context()
+    if c ~= self.ctx then
+        self.ctx = c
+        self:CheckChanged()
+    end
 end
 
 -- quickbind: set a key in a list (an existing frame binding on that key is

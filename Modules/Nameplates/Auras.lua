@@ -19,7 +19,6 @@ local NP = GUI:GetModule("Nameplates")
 if not NP then return end
 
 local KINDS = { "debuffs", "buffs", "cc" }
-NP.AURA_KINDS = KINDS
 
 local AF = AuraUtil and AuraUtil.AuraFilters
 local IMPORTANT = AF and AF.Important or "IMPORTANT"
@@ -67,7 +66,6 @@ local function ActiveTracking(placement)
     end
     return out
 end
-NP.ActiveTracking = ActiveTracking
 
 -- spell IDs the regular rows must leave out: { HARMFUL = set, HELPFUL = set }
 local function Exclusions()

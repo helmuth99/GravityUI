@@ -27,7 +27,6 @@ local function HasActionSafe(a)
     if not ok or Secret(v) then return true end
     return v and true or false
 end
-AB.HasActionSafe = HasActionSafe
 
 -------------------------------------------------------------------------------
 -- Small schedulers
@@ -89,16 +88,18 @@ end
 -------------------------------------------------------------------------------
 -- Usable / range / cooldown icon coloring
 -------------------------------------------------------------------------------
+local function NotLearnedImpl(a)
+    local kind, id, sub = GetActionInfo(a)
+    if Secret(kind) or Secret(id) then return false end
+    local spellID = (kind == "spell" and id) or (kind == "macro" and sub == "spell" and id) or nil
+    if not spellID or spellID == 0 then return false end
+    if IsSpellKnownOrOverridesKnown then return not IsSpellKnownOrOverridesKnown(spellID) end
+    if IsPlayerSpell then return not IsPlayerSpell(spellID) end
+    return false
+end
+
 local function NotLearned(a)
-    local ok, res = pcall(function()
-        local kind, id, sub = GetActionInfo(a)
-        if Secret(kind) or Secret(id) then return false end
-        local spellID = (kind == "spell" and id) or (kind == "macro" and sub == "spell" and id) or nil
-        if not spellID or spellID == 0 then return false end
-        if IsSpellKnownOrOverridesKnown then return not IsSpellKnownOrOverridesKnown(spellID) end
-        if IsPlayerSpell then return not IsPlayerSpell(spellID) end
-        return false
-    end)
+    local ok, res = pcall(NotLearnedImpl, a)
     return ok and res and true or false
 end
 
@@ -149,9 +150,9 @@ function AB:ApplyIconColor(btn)
     end
     if desat then
         icon:SetDesaturated(true)
-    elseif fd.cdDesat then
+    elseif fd.cdDesatSet then
         -- value may be secret: passed straight to the setter, never compared
-        icon:SetDesaturation(fd.cdDesat[1])
+        icon:SetDesaturation(fd.cdDesatVal)
     else
         icon:SetDesaturated(false)
     end
@@ -177,12 +178,12 @@ end
 
 function AB:RefreshCooldownVisual(btn)
     local fd = self:FD(btn)
-    fd.cdDesat = nil
+    fd.cdDesatVal, fd.cdDesatSet = nil, nil
     if self:Global().cooldownDesaturate and fd.cdLive and fd.cdDur then
         local curve = DimCurve()
         if curve and fd.cdDur.EvaluateTotalDuration then
             local ok, v = pcall(fd.cdDur.EvaluateTotalDuration, fd.cdDur, curve, 0)
-            if ok then fd.cdDesat = { v } end
+            if ok then fd.cdDesatVal, fd.cdDesatSet = v, true end
         end
     end
     self:ApplyIconColor(btn)
@@ -299,7 +300,7 @@ function AB:RefreshButton(btn)
     else
         if btn.cooldown then pcall(btn.cooldown.Clear, btn.cooldown) end
         if fd.chargeCD then pcall(fd.chargeCD.Clear, fd.chargeCD) end
-        fd.cdLive, fd.cdDur, fd.cdDesat = nil, nil, nil
+        fd.cdLive, fd.cdDur, fd.cdDesatVal, fd.cdDesatSet = nil, nil, nil, nil
         -- stale checked state on vehicle / override pages
         if btn.GetChecked then pcall(btn.SetChecked, btn, false) end
     end
@@ -341,27 +342,44 @@ local IconPass = Throttle(0.5, function()
 end)
 
 -- Re-sync the checked highlight (targeting spells, auto attack, auto repeat)
+local function SyncOne(btn)
+    local a = btn:GetAttribute("action")
+    local on = IsCurrentAction(a) or IsAutoRepeatAction(a)
+    if Secret(on) then return end
+    -- macros (e.g. @cursor) can report "current" long after the
+    -- spell was placed: only while really targeting
+    if on and GetActionInfo(a) == "macro" and not IsAutoRepeatAction(a)
+        and not (SpellIsTargeting and SpellIsTargeting()) then
+        on = false
+    end
+    btn:SetChecked(on and true or false)
+    -- release a stale locked pushed state (ground target cancelled with ESC)
+    if not on and btn:GetButtonState() == "PUSHED" and not IsMouseButtonDown() then
+        btn:SetButtonState("NORMAL", false)
+    end
+end
+
 local function SyncChecked()
     for _, btn in ipairs(AB.active) do
         if btn:IsShown() and not AB:FD(btn).empty then
-            pcall(function()
-                local a = btn:GetAttribute("action")
-                local on = IsCurrentAction(a) or IsAutoRepeatAction(a)
-                if Secret(on) then return end
-                -- macros (e.g. @cursor) can report "current" long after the
-                -- spell was placed: only while really targeting
-                if on and GetActionInfo(a) == "macro" and not IsAutoRepeatAction(a)
-                    and not (SpellIsTargeting and SpellIsTargeting()) then
-                    on = false
-                end
-                btn:SetChecked(on and true or false)
-                -- release a stale locked pushed state (ground target cancelled with ESC)
-                if not on and btn:GetButtonState() == "PUSHED" and not IsMouseButtonDown() then
-                    btn:SetButtonState("NORMAL", false)
-                end
-            end)
+            pcall(SyncOne, btn)
         end
     end
+end
+
+-- one trailing re-sync 0.15 s after the last request (coalesced)
+local syncPending, syncReq = false, 0
+local function SyncCheckedDelayed()
+    local rest = 0.15 - (GetTime() - syncReq)
+    if rest > 0.01 then C_Timer.After(rest, SyncCheckedDelayed) return end
+    syncPending = false
+    SyncChecked()
+end
+local function QueueSyncChecked()
+    syncReq = GetTime()
+    if syncPending then return end
+    syncPending = true
+    C_Timer.After(0.15, SyncCheckedDelayed)
 end
 
 function AB:FullRefresh()
@@ -467,6 +485,36 @@ function AB:ReacquireRange()
     self:RangeSweep()
 end
 
+-- range acquire + sweep for one changed slot only (slot change fast path)
+local NO_BUTTONS = {}
+local function RangeForSlot(slot)
+    local list = ButtonsForSlot(slot) or NO_BUTTONS
+    local on = AB:Global().rangeColoring
+    local want = false
+    for _, btn in ipairs(list) do
+        if btn:GetAttribute("action") == slot then
+            local out = false
+            if on and not AB:FD(btn).empty and btn:IsVisible() then
+                want = true
+                if InRange then
+                    local ok, r = pcall(InRange, slot)
+                    if ok and not Secret(r) and r == false then out = true end
+                end
+            end
+            SetRangeOut(btn, out)
+        end
+    end
+    if CAB.EnableActionRangeCheck then
+        if want and not rangeSlots[slot] then
+            pcall(CAB.EnableActionRangeCheck, slot, true)
+            rangeSlots[slot] = true
+        elseif not want and rangeSlots[slot] then
+            pcall(CAB.EnableActionRangeCheck, slot, false)
+            rangeSlots[slot] = nil
+        end
+    end
+end
+
 local function OnRangeEvent(slot, inRange, checksRange)
     if Secret(slot) then AB:RangeSweep() return end
     if Secret(inRange) or Secret(checksRange) then return end
@@ -484,24 +532,26 @@ end
 -------------------------------------------------------------------------------
 local glowing = {}
 
-local function ButtonSpellID(btn)
-    local ok, id = pcall(function()
-        local a = btn:GetAttribute("action")
-        if not a or not HasActionSafe(a) then return nil end
-        local kind, sid, sub = GetActionInfo(a)
-        if Secret(kind) or Secret(sid) then return nil end
-        if kind == "spell" then return sid end
-        if kind == "macro" then
-            if sub == "spell" then return sid end
-            local name = GetActionText(a)
-            local index = name and not Secret(name) and GetMacroIndexByName(name)
-            if index and index > 0 then
-                if GetMacroItem and GetMacroItem(index) then return nil end
-                return GetMacroSpell and GetMacroSpell(index)
-            end
+local function SpellIDOf(btn)
+    local a = btn:GetAttribute("action")
+    if not a or not HasActionSafe(a) then return nil end
+    local kind, sid, sub = GetActionInfo(a)
+    if Secret(kind) or Secret(sid) then return nil end
+    if kind == "spell" then return sid end
+    if kind == "macro" then
+        if sub == "spell" then return sid end
+        local name = GetActionText(a)
+        local index = (not Secret(name)) and name and GetMacroIndexByName(name)
+        if index and index > 0 then
+            if GetMacroItem and GetMacroItem(index) then return nil end
+            return GetMacroSpell and GetMacroSpell(index)
         end
-        return nil
-    end)
+    end
+    return nil
+end
+
+local function ButtonSpellID(btn)
+    local ok, id = pcall(SpellIDOf, btn)
     if ok and not Secret(id) then return id end
     return nil
 end
@@ -581,9 +631,19 @@ local function GlowRescan(withFallback)
             local on = id and Overlayed(id)
             if not on and id and withFallback then
                 -- login scan only: procs that started before we existed
-                local ov = C_SpellBook and C_SpellBook.FindSpellOverrideByID and C_SpellBook.FindSpellOverrideByID(id)
-                local base = C_Spell and C_Spell.GetBaseSpell and C_Spell.GetBaseSpell(id)
-                on = (ov and not Secret(ov) and ov ~= id and Overlayed(ov)) or (base and not Secret(base) and base ~= id and Overlayed(base))
+                local findOv = C_SpellBook and C_SpellBook.FindSpellOverrideByID
+                local getBase = C_Spell and C_Spell.GetBaseSpell
+                local ov, base
+                if findOv then
+                    local ok, v = pcall(findOv, id)
+                    if ok then ov = v end
+                end
+                if getBase then
+                    local ok, v = pcall(getBase, id)
+                    if ok then base = v end
+                end
+                on = ((not Secret(ov)) and ov and ov ~= id and Overlayed(ov))
+                    or ((not Secret(base)) and base and base ~= id and Overlayed(base))
             end
             if on then ShowGlow(btn) end
         end
@@ -680,6 +740,16 @@ end
 -------------------------------------------------------------------------------
 -- Pet / stance painting (their Blizzard bars are unregistered)
 -------------------------------------------------------------------------------
+-- Pet / stance cooldowns: CooldownFrame_Set compares its arguments, so
+-- secret values go straight to the widget setter instead.
+local function SetPlainCooldown(cd, start, duration, enable)
+    if Secret(start) or Secret(duration) or Secret(enable) then
+        pcall(cd.SetCooldown, cd, start, duration)
+    elseif CooldownFrame_Set then
+        CooldownFrame_Set(cd, start, duration, enable)
+    end
+end
+
 -- Clear "active" marker for pet stances (Assist / Defensive / Passive), pet
 -- commands and shapeshift forms: an accent border + soft fill drawn by us on
 -- a child frame, independent of Blizzard's (faint) checked texture. The
@@ -742,7 +812,7 @@ local function PaintPetButton(btn, i)
     end
     if btn.cooldown and GetPetActionCooldown then
         local start, duration, enable = GetPetActionCooldown(i)
-        if CooldownFrame_Set then CooldownFrame_Set(btn.cooldown, start, duration, enable) end
+        SetPlainCooldown(btn.cooldown, start, duration, enable)
     end
     local _ = name
 end
@@ -774,7 +844,7 @@ local function PaintStanceButton(btn, i)
     end
     if btn.cooldown and GetShapeshiftFormCooldown then
         local start, duration, enable = GetShapeshiftFormCooldown(i)
-        if CooldownFrame_Set then CooldownFrame_Set(btn.cooldown, start, duration, enable) end
+        SetPlainCooldown(btn.cooldown, start, duration, enable)
     end
 end
 
@@ -842,35 +912,53 @@ local VEHICLE_EVENTS = {
 }
 
 local dirtySlots = {}
-local slotStamp = {}
+local slotStamp = {}          -- slot -> time of its last flush
+local slotTimerPending = false
+
+local function DoFull() AB:FullRefresh() end
+local function DoPet() AB:PaintPet() end
+local function DoStance() AB:PaintStance() end
+local function DoBindRoute() AB:UpdateKeybinds() end
 
 local function FlushSlots()
+    if not next(dirtySlots) then return end
+    local now = GetTime()
     for slot in pairs(dirtySlots) do
+        slotStamp[slot] = now
         local list = ButtonsForSlot(slot)
         if list then
             for _, btn in ipairs(list) do
                 if btn:GetAttribute("action") == slot then AB:RefreshButton(btn) end
             end
         end
+        RangeForSlot(slot)
     end
     wipe(dirtySlots)
-    AB:ReacquireRange()
     AB:QueueGlowRescan()
     AB:QueueAssist()
+    -- flyout slots route their key as a click
+    Later("bindroute", DoBindRoute)
+end
+
+local function SlotTimerFlush()
+    slotTimerPending = false
+    FlushSlots()
 end
 
 local function OnSlotChanged(slot)
-    if not slot or Secret(slot) or slot == 0 then
-        Later("full", function() AB:FullRefresh() end)
+    if Secret(slot) or not slot or slot == 0 then
+        Later("full", DoFull)
+        Later("bindroute", DoBindRoute)
         return
     end
     dirtySlots[slot] = true
-    -- per-slot throttle: the assisted combat slot fires ~11 times a second
-    local now = GetTime()
-    local last = slotStamp[slot] or 0
-    slotStamp[slot] = now
-    if now - last < 0.25 then
-        C_Timer.After(0.25, function() Later("slots", FlushSlots) end)
+    -- per-slot throttle: the assisted combat slot fires ~11 times a second;
+    -- a slot flushed less than 0.25 s ago waits for ONE shared trailing flush
+    if GetTime() - (slotStamp[slot] or 0) < 0.25 then
+        if not slotTimerPending then
+            slotTimerPending = true
+            C_Timer.After(0.25, SlotTimerFlush)
+        end
     else
         Later("slots", FlushSlots)
     end
@@ -885,11 +973,11 @@ local function OnEvent(_, event, arg1, arg2, arg3)
         or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
         -- "cast kick": one next-frame pass that bypasses the throttle
         Later("castkick", CooldownPass)
-        C_Timer.After(0.15, SyncChecked)
+        QueueSyncChecked()
     elseif event == "CURRENT_SPELL_CAST_CHANGED" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL"
         or event == "PLAYER_ENTER_COMBAT" or event == "PLAYER_LEAVE_COMBAT" then
         Later("checked", SyncChecked)
-        C_Timer.After(0.15, SyncChecked)
+        QueueSyncChecked()
     elseif event == "SPELL_UPDATE_CHARGES" then
         CountPass()
         RequestCooldownPass()
@@ -899,25 +987,24 @@ local function OnEvent(_, event, arg1, arg2, arg3)
         IconPass()
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
         OnSlotChanged(arg1)
-        Later("bindroute", function() AB:UpdateKeybinds() end)
     elseif event == "ACTION_RANGE_CHECK_UPDATE" then
         OnRangeEvent(arg1, arg2, arg3)
     elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
         OnGlowEvent(event, arg1)
     elseif PET_PAINT[event] or (event == "UNIT_PET" and arg1 == "player") or (event == "UNIT_AURA" and arg1 == "pet") then
-        Later("pet", function() AB:PaintPet() end)
+        Later("pet", DoPet)
     elseif STANCE_PAINT[event] then
-        Later("stance", function() AB:PaintStance() end)
+        Later("stance", DoStance)
         if event == "UPDATE_SHAPESHIFT_FORMS" then AB:CheckStanceCount() end
     end
 
     if CONTENT_EVENTS[event] then
         -- content events arrive before secure paging settles: one frame later
-        Later("full", function() AB:FullRefresh() end)
+        Later("full", DoFull)
         if event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then AB:CheckStanceCount() end
         if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_SHAPESHIFT_FORM" then
-            Later("stance", function() AB:PaintStance() end)
-            Later("pet", function() AB:PaintPet() end)
+            Later("stance", DoStance)
+            Later("pet", DoPet)
         end
         if event == "UPDATE_SHAPESHIFT_FORM" then
             -- range data is stale during a form shift
@@ -974,6 +1061,7 @@ local function OnControl(_, event, arg1)
         else
             AB.housingOpen = nil
             AB:UpdateKeybinds(true)   -- defers itself in combat
+            if AB.ApplyZoneKeybind then AB:ApplyZoneKeybind() end
         end
     elseif event == "ADDON_LOADED" and arg1 == "Blizzard_QuickKeybind" then
         AB:HookQuickKeybindFrame()
@@ -992,13 +1080,13 @@ function AB:StartDispatcher()
         "ACTION_RANGE_CHECK_UPDATE", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
         "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "PET_BAR_UPDATE_USABLE", "PET_UI_UPDATE",
         "PET_ATTACK_START", "PET_ATTACK_STOP", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
-        "PLAYER_FARSIGHT_FOCUS_CHANGED", "UNIT_PET",
+        "PLAYER_FARSIGHT_FOCUS_CHANGED",
         "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_COOLDOWN", "UPDATE_SHAPESHIFT_USABLE",
     }) do
         pcall(d.RegisterEvent, d, ev)
     end
     for _, ev in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_INTERRUPTED",
-                          "UNIT_SPELLCAST_EMPOWER_STOP", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }) do
+                          "UNIT_SPELLCAST_EMPOWER_STOP", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "UNIT_PET" }) do
         pcall(d.RegisterUnitEvent, d, ev, "player")
     end
     -- second frame for pet auras (unit filter per frame)

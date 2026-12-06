@@ -461,6 +461,7 @@ end
 --   defaults = { ... },                    -- per-text settings (profile.datapanels.texts[key])
 --   settings = function(S, ref, set) end,  -- rows on the Data Texts tab
 --   init     = function(def) end,          -- once, before first use
+--   throttle = 1,                          -- optional: event renders at most once per n s
 -- }
 function DP:RegisterText(key, def)
     def.key = key
@@ -632,12 +633,13 @@ function DP:RenderAll()
     for key in pairs(self:UsedTexts()) do self:RenderKey(key) end
 end
 
--- texts shown by enabled panels
+-- texts shown by enabled panels (panels set to "hidden" only while unlocked)
 function DP:UsedTexts()
     local used = {}
     local db = self:DB()
+    local unlocked = GUI:IsUnlocked()
     for id, p in pairs(db.panels or {}) do
-        if p.enabled and self.objects[id] and self.objects[id].active then
+        if p.enabled and (unlocked or p.visibility ~= "hidden") and self.objects[id] and self.objects[id].active then
             for i = 1, p.numSlots do
                 local s = p.slots[i]
                 if s and s.text and s.text ~= "" then used[s.text] = true end
@@ -669,6 +671,17 @@ function DP:MarkDirty(key)
     end
 end
 
+-- texts with def.throttle (seconds) render at most once per that window
+local throttled = {}
+local function MarkThrottled(key, delay)
+    if throttled[key] then return end
+    throttled[key] = true
+    C_Timer.After(delay, function()
+        throttled[key] = nil
+        DP:MarkDirty(key)
+    end)
+end
+
 local function OnTextEvent(_, event, ...)
     local keys = eventKeys[event]
     if not keys then return end
@@ -678,7 +691,7 @@ local function OnTextEvent(_, event, ...)
             local ok, err = pcall(def.onEvent, def, event, ...)
             if not ok then geterrorhandler()(err) end
         end
-        DP:MarkDirty(key)
+        if def and def.throttle then MarkThrottled(key, def.throttle) else DP:MarkDirty(key) end
     end
 end
 
@@ -687,6 +700,7 @@ function DP:Subscribe()
     GUI:UnregisterAllEvents(EV)
     wipe(eventKeys)
     local used = self:IsEnabled() and self:UsedTexts() or {}
+    self.usedTexts = used   -- cache for hot callers (broker updates)
     for key in pairs(used) do
         local def = self:GetText(key)
         if def then
@@ -736,6 +750,7 @@ function DP:QueueSubscriptions()
 end
 
 function DP:Unsubscribe()
+    self.usedTexts = nil
     GUI:UnregisterAllEvents(EV)
     wipe(eventKeys)
     for key in pairs(tickKeys) do GUI.Tick:Remove("datapanels:" .. key) end
@@ -1064,7 +1079,7 @@ function DP:Layout(id)
         slot.div:Hide()
     end
     local n = #list
-    if n == 0 then return end
+    if n == 0 then self:Style(id) return end
     local px = GUI:Pixel(obj.frame)
     local inset = floor(tonumber(p.border.size) or 0) * px
     local vertical = p.orientation == "VERTICAL"
@@ -1236,14 +1251,11 @@ function DP:RefreshAll()
     self:QueueSubscriptions()
 end
 
--- after profile switches: panels of other profiles go quiet
+-- after profile switches: panels of other profiles go quiet (callers run
+-- EnsurePanel for every listed panel first, which already lays them out)
 function DP:SyncPanels()
     for id in pairs(self.objects) do
-        if self:PanelDB(id) then
-            self:RefreshPanel(id)
-        else
-            self:ReleasePanel(id)
-        end
+        if not self:PanelDB(id) then self:ReleasePanel(id) end
     end
 end
 
@@ -1291,7 +1303,10 @@ function DP:OnEnable()
     self:RegisterEvent("MODIFIER_STATE_CHANGED", "MODIFIER_STATE_CHANGED")
     self:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", Vis, "player")
     self:RegisterUnitEvent("UNIT_EXITED_VEHICLE", Vis, "player")
-    GUI:On("UNLOCK_CHANGED", self, Vis)
+    GUI:On("UNLOCK_CHANGED", self, function()
+        Vis()
+        DP:QueueSubscriptions()   -- "hidden" panels show their texts while unlocked
+    end)
     GUI:On("THEME_CHANGED", self, function()
         for id in pairs(DP.objects) do DP:Style(id) end
         DP:RenderAll()

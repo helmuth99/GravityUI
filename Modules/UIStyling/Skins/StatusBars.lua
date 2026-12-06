@@ -24,7 +24,7 @@ local MOVER = "XPRep"
 local BLIZZARD_BARS = { "StatusTrackingBarManager", "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer" }
 
 local function Plain(v)
-    return v ~= nil and not issecretvalue(v)
+    return not issecretvalue(v) and v ~= nil
 end
 
 local function Num(v, fallback)

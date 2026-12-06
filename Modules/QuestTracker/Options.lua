@@ -351,7 +351,7 @@ end
 function O.EditTabs()
     return {
         { key = "size", label = "Size", build = Tab(B.Size) },
-        { key = "style", label = "Style", build = Tab(B.Headers, B.Quests, B.Background) },
+        { key = "style", label = "Style", build = Tab(B.Headers, B.Quests, B.Bars, B.Background) },
         { key = "texts", label = "Texts", build = Tab(B.Texts) },
         { key = "visibility", label = "Visibility", build = Tab(B.Visibility) },
     }

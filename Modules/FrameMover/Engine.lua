@@ -572,10 +572,6 @@ function FM:StopDrag()
     end
 end
 
-function FM:IsDragging()
-    return drag.frame ~= nil
-end
-
 -------------------------------------------------------------------------------
 -- Scaling (Ctrl + mouse wheel on the handle)
 -------------------------------------------------------------------------------
@@ -651,13 +647,17 @@ end
 local function OnShow(frame)
     local st = state[frame]
     if not st then return end
+    if not FM:IsEnabled() then
+        if st.handle then st.handle:Hide() end
+        return
+    end
     st.fightWarned, st.fightN, st.checks = nil, 0, 0
     if st.handle then
         AnchorHandle(frame, st)
         st.handle:SetShown(Active(st))
         if st.handle:IsShown() then UpdateHandle(frame, st) end
     end
-    if FM:IsEnabled() then FM:Reapply(frame) end
+    FM:Reapply(frame)
 end
 
 local function OnHide(frame)
@@ -718,10 +718,6 @@ function FM:Scan()
     for _, e in ipairs(self.WINDOWS) do
         if not hooked[e.name] then self:TryHook(e.name) end
     end
-end
-
-function FM:GetHookedFrame(name)
-    return hooked[name]
 end
 
 -- options: "open" | "ready" | "lod" (loads on demand) | "missing"

@@ -275,7 +275,7 @@ function B.Drawer(L)
     S:Dropdown("Open on", OPEN_ITEMS, Get(ref, "openOn"), Set(ref, "openOn", RDrawer))
     S:Slider("Close after (seconds)", 0, 5, 0.1, Get(ref, "closeDelay"), Set(ref, "closeDelay"),
         "Closes once the mouse has been away this long. 0 = only on click (or a click elsewhere).")
-    S:Toggle("Fade out while unused", Get(ref, "fade"), Set(ref, "fade"))
+    S:Toggle("Fade out while unused", Get(ref, "fade"), Set(ref, "fade", RDrawer))
     S:Slider("Fade after (seconds)", 1, 60, 1, Get(ref, "fadeDelay"), Set(ref, "fadeDelay"))
     S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "fadeAlpha"), Set(ref, "fadeAlpha"))
 

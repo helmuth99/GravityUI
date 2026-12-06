@@ -253,11 +253,6 @@ function T:State()
     Track:WantSteer("trail", want and db.hideMouselook)
 end
 
--- number of visible segments (debug / tests)
-function T:Shown()
-    return shown
-end
-
 function T:Apply(active)
     local db = DB().trail
     self.active = active and db.enabled and true or false

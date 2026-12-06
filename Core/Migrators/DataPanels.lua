@@ -329,7 +329,9 @@ local function FromEUI(eui, out, ctx)
             local pos
             if L then
                 local sp = type(bar.savedPos) == "table" and bar.savedPos or nil
-                L:Add("EDB_" .. tostring(bar.id), p.width, p.height, sp, mk)
+                -- the layout resolver works in source units (not the scaled p.width / p.height)
+                local srcL, srcT = H.Num(bar.length, 400), H.Num(bar.thickness, 30)
+                L:Add("EDB_" .. tostring(bar.id), vertical and srcT or srcL, vertical and srcL or srcT, sp, mk)
                 pos = L:ToMover("EDB_" .. tostring(bar.id))
             end
             if not pos and type(bar.savedPos) == "table" then

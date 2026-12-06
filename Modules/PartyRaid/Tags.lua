@@ -79,7 +79,7 @@ Methods["pr:status"] = function(u, _, afk)
     if s then return s end
     if afk == "1" then
         local isAfk = UnitIsAFK(u)
-        if isAfk and not issecretvalue(isAfk) then return AFK end
+        if not issecretvalue(isAfk) and isAfk then return AFK end
     end
 end
 Events["pr:status"] = "UNIT_HEALTH UNIT_CONNECTION UNIT_FLAGS PLAYER_FLAGS_CHANGED"
@@ -160,7 +160,7 @@ Events["pr:healabsorbshort"] = "UNIT_HEAL_ABSORB_AMOUNT_CHANGED UNIT_CONNECTION"
 Methods["pr:group"] = function(u)
     if not IsInRaid() then return nil end
     local idx = UnitInRaid(u)
-    if not idx or issecretvalue(idx) then return nil end
+    if issecretvalue(idx) or not idx then return nil end
     local _, _, sub = GetRaidRosterInfo(idx)
     return sub
 end
@@ -176,9 +176,10 @@ Events["pr:target"] = "UNIT_TARGET"
 
 -- class color prefix (nothing when the class is secret)
 Methods["pr:classcolor"] = function(u)
-    if not UnitIsPlayer(u) then return end
+    local isP = UnitIsPlayer(u)
+    if issecretvalue(isP) or not isP then return end
     local _, class = UnitClass(u)
-    if not class or issecretvalue(class) then return end
+    if issecretvalue(class) or not class then return end
     local r, g, b = GUI.Utils.ClassColor(class)
     return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
 end

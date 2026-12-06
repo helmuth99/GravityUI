@@ -315,18 +315,39 @@ function UF:Spawn()
 end
 
 function UF:OnEnable()
+    -- PLAYER_REGEN_DISABLED fires before the lockdown starts (InCombatLockdown
+    -- is still false there): combat state comes from the events
+    self.inCombat = InCombatLockdown() and true or false
     GUI:RunOOC(function() UF:Spawn() end, "uf-spawn")
     self:EnableFocusSound()
     GUI:On("THEME_CHANGED", self, function() UF:RefreshAll() end)
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked) UF:SetTestMode(unlocked) end)
-    self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF.inCombat = true; UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF.inCombat = false; UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
     self:RegisterEvent("PLAYER_TARGET_CHANGED", function() UF:UpdateOOCFade() end)
 end
 
 function UF:OnProfileChanged()
     self:OnInitialize()
+    -- aliases of the old profile: drop the ones pointing at our frames
+    for name in pairs(self.aliasState) do
+        for _, frame in pairs(self.frames) do
+            if _G[name] == frame then _G[name] = nil end
+        end
+        self.aliasState[name] = nil
+    end
+    local needReload = false
+    for _, unit in ipairs(UNITS) do
+        if self.frames[unit] then
+            if not self:UnitDB(unit).enabled then needReload = true end
+            self:ApplyAliases(unit)
+            self:QueueAuraRebuild(unit)
+        end
+    end
+    -- units enabled in the new profile
+    GUI:RunOOC(function() UF:Spawn() end, "uf-spawn")
     self:RefreshAll()
+    if needReload then GUI:RequestReload() end
 end
 
 -------------------------------------------------------------------------------
@@ -336,7 +357,7 @@ function UF:UpdateOOCFade()
     local frame = self.frames.player
     if not frame then return end
     local cfg = self:UnitDB("player").oocFade
-    if cfg.enabled and not InCombatLockdown() and not UnitExists("target") and not self.testMode then
+    if cfg.enabled and not self.inCombat and not UnitExists("target") and not self.testMode then
         frame:SetAlpha(cfg.alpha)
     else
         frame:SetAlpha(1)
@@ -369,7 +390,7 @@ function UF:SetTestMode(on)
         end
     end
     for unit, cb in pairs(self.castbars) do
-        if on then self:ShowTestCast(cb, unit) else cb:Hide() end
+        if on then self:ShowTestCast(cb, unit) else self:HideTestCast(cb, unit) end
     end
     if self.UpdateStanceText then self:UpdateStanceText() end
     self:UpdateOOCFade()
@@ -427,11 +448,10 @@ function UF:Refresh(unit)
     GUI:NotifySettingsChanged()
     GUI:RunOOC(function()
         UF:Layout(frame, unit)
-        if UF.castbars[unit] then
-            UF:LayoutCastbar(UF.castbars[unit], unit)
-            if UF.testMode then UF:ShowTestCast(UF.castbars[unit], unit) end
-        end
+        if UF.castbars[unit] then UF:LayoutCastbar(UF.castbars[unit], unit) end
         frame:UpdateAllElements("GUI_Refresh")
+        -- after the element update: a real-cast check would hide the preview
+        if UF.testMode and UF.castbars[unit] then UF:ShowTestCast(UF.castbars[unit], unit) end
         if unit == "player" then UF:UpdateOOCFade() end
     end, "uf-refresh-" .. unit)
 end

@@ -113,9 +113,12 @@ end
 -------------------------------------------------------------------------------
 -- Health coloring (shared modes, GUI.Colors:PaintHealth) + border update
 -------------------------------------------------------------------------------
+-- one reused table (filled per call): PostHealthColor runs on every health update
+local healthColors = {}
 function UF:HealthColors()
     local db = self.db
-    return { dark = db.darkHealthColor, missing = db.missingHealthColor, custom = db.customHealthColor }
+    healthColors.dark, healthColors.missing, healthColors.custom = db.darkHealthColor, db.missingHealthColor, db.customHealthColor
+    return healthColors
 end
 
 local function PostHealthColor(element, unit, color)
@@ -124,7 +127,7 @@ local function PostHealthColor(element, unit, color)
     GUI.Colors:PaintHealth(element, element.bg, UF.db.healthColorMode, UF:HealthColors(), r, g, b, element.bg.guiShade)
 
     local frame = element.__owner
-    if frame then UF:UpdateBorder(frame, frame.guiUnit, unit) end
+    if frame then UF:UpdateBorder(frame, frame.guiUnit, unit, true) end
 end
 
 local function PostPowerColor(element, unit, color)
@@ -135,18 +138,26 @@ end
 
 local CLASSIFICATION_KEY = { elite = "elite", rareelite = "elite", rare = "rare", worldboss = "boss" }
 
-function UF:UpdateBorder(frame, unitKey, realUnit)
+-- lazy: skip when the color did not change (hot path: every health update)
+function UF:UpdateBorder(frame, unitKey, realUnit, lazy)
     unitKey = unitKey or frame.guiUnit
     if not unitKey then return end
     local bdb = self:UnitDB(unitKey).border
     local r, g, b = self:ResolveColor(bdb.color, bdb.customColor, realUnit or UF:FrameUnit(frame), "border")
     local u = realUnit or UF:FrameUnit(frame)
     if bdb.classification and u then
-        local key = CLASSIFICATION_KEY[UnitClassification(u) or ""]
+        local cls = UnitClassification(u)
+        local key = cls and not (issecretvalue and issecretvalue(cls)) and CLASSIFICATION_KEY[cls]
         local c = key and self.db.classificationColors[key]
         if c then r, g, b = c[1], c[2], c[3] end
     end
-    frame.guiBorderColor = { r, g, b }
+    local bc = frame.guiBorderColor
+    if bc then
+        if lazy and bc[1] == r and bc[2] == g and bc[3] == b then return end
+        bc[1], bc[2], bc[3] = r, g, b
+    else
+        frame.guiBorderColor = { r, g, b }
+    end
     if not frame.guiHoverBorder then
         GUI:SetBorderColor(frame, r, g, b, 1)
     end
@@ -342,7 +353,28 @@ function UF:Layout(frame, unit)
     health.smoothing = db.smooth and Interp.ExponentialEaseOut or Interp.Immediate
 
     local innerW = udb.width - inset * 2
+    local hadAbsorbs = health.DamageAbsorb ~= nil
     if db.absorbs then self:EnsureAbsorbs(frame) else self:RemoveAbsorbs(frame) end
+    -- oUF registers the absorb events only in the Health Enable: re-enable on a live switch
+    if frame.guiStyled and hadAbsorbs ~= (db.absorbs and true or false) and frame:IsElementEnabled("Health") then
+        frame:DisableElement("Health")
+        frame:EnableElement("Health")
+    end
+    if health.DamageAbsorb then
+        -- grow away from the health end (left edge of the texture with reverse fill)
+        local tex, rev = health:GetStatusBarTexture(), udb.healthReverse and true or false
+        local absorb, healAbsorb = frame.GUIAbsorb, frame.GUIHealAbsorb
+        absorb:ClearAllPoints()
+        absorb:SetPoint("TOP")
+        absorb:SetPoint("BOTTOM")
+        absorb:SetPoint(rev and "RIGHT" or "LEFT", tex, rev and "LEFT" or "RIGHT")
+        absorb:SetReverseFill(rev)
+        healAbsorb:ClearAllPoints()
+        healAbsorb:SetPoint("TOP")
+        healAbsorb:SetPoint("BOTTOM")
+        healAbsorb:SetPoint(rev and "LEFT" or "RIGHT", tex, rev and "LEFT" or "RIGHT")
+        healAbsorb:SetReverseFill(not rev)
+    end
     if health.DamageAbsorb then
         health.DamageAbsorb:SetWidth(innerW)
         local c = db.absorbColor

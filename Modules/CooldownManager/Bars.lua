@@ -96,9 +96,10 @@ function CDM:AnchorContainer(key)
     local c = self.containers[key]
     local d = self:BarDB(key)
     if not c or not d then return end
-    if d.cursor.enabled and not GUI:IsUnlocked() then
+    if d.enabled and d.cursor.enabled and not GUI:IsUnlocked() then
         c.curX = nil
-        c:SetScript("OnUpdate", FollowCursor)
+        -- hidden bars don't follow (ApplyBarAlpha switches it on again)
+        c:SetScript("OnUpdate", (self.barAlpha[key] or 1) > 0 and FollowCursor or nil)
         return
     end
     c:SetScript("OnUpdate", nil)
@@ -308,7 +309,17 @@ function CDM:ApplyBarAlpha(key)
         pcall(it.frame.SetAlpha, it.frame, a)
     end
     local c = self.containers[key]
-    if c then c.bg:SetAlpha(a) end
+    if c then
+        c.bg:SetAlpha(a)
+        local d = self:BarDB(key)
+        if d and d.enabled and d.cursor.enabled and not GUI:IsUnlocked() then
+            local want = a > 0 and FollowCursor or nil
+            if c:GetScript("OnUpdate") ~= want then
+                c.curX = nil
+                c:SetScript("OnUpdate", want)
+            end
+        end
+    end
 end
 
 function CDM:ApplyVisibility()
@@ -324,7 +335,7 @@ function CDM:ApplyVisibility()
     end
     self:ApplyViewerAlpha(votes)
     if self.RefreshTrackingVisibility then self:RefreshTrackingVisibility() end
-    if self.RefreshRotation then self:RefreshRotation() end
+    if self.UpdateRotationVisibility then self:UpdateRotationVisibility() end
 end
 
 -------------------------------------------------------------------------------

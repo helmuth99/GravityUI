@@ -31,10 +31,8 @@ D.RAID_BUFFS = {
       auras = { 381732, 381741, 381746, 381748, 381749, 381750, 381751, 381752, 381753, 381754, 381756, 381757, 381758 } },
     { key = "sky",    class = "SHAMAN",  spell = 462854, auras = { 462854 },           short = "Skyfury",   stat = "Mastery" },
 }
-D.RAID_BUFF_BY_KEY = {}
 for _, b in ipairs(D.RAID_BUFFS) do
     b.auraSet = Set(b.auras)
-    D.RAID_BUFF_BY_KEY[b.key] = b
 end
 
 -- who profits from a filtered raid buff (spec IDs; class fallback when the spec is unknown)
@@ -164,7 +162,6 @@ D.FOODS = {
     242288, 242289, 242295, 242290, 242292, 242296, 242291, 242293, 242294,
     242302, 242303, 242304, 242305, 242306, 242307, 242308, 242309,
 }
-D.FOOD_SET = Set(D.FOODS)
 
 -- augment runes
 D.RUNE_BUFFS = Set({ 1295329, 1264426, 1234969, 1242347, 453250, 393438, 347901, 367405 })
@@ -236,11 +233,11 @@ D.HEAL_POTIONS = {
 }
 D.POTION_ICON, D.HEAL_POTION_ICON = 7548911, 7548909
 
--- vantus runes: instanceID -> items (best first); buff IDs
+-- vantus runes: instance map ID (GetInstanceInfo) -> items (best first); buff IDs
 D.VANTUS_ITEMS = {
     [2912] = { 245880, 245879 }, [2913] = { 245880, 245879 }, [2939] = { 245880, 245879 },
     [3004] = { 272195, 272194 },
-    [1273] = { 226036, 226035, 226034 }, [1296] = { 232937, 232936, 232935 },
+    [2657] = { 226036, 226035, 226034 }, [2769] = { 232937, 232936, 232935 },
     [1301] = { 244149, 244148, 244147 }, [2810] = { 244149, 244148, 244147 },
 }
 D.VANTUS_BUFFS = Set({
@@ -269,16 +266,4 @@ D.BUCKETS = {
     { key = "lair",              label = "Lairs (world tier)" },
     { key = "scenario",          label = "Scenarios" },
     { key = "in_combat",         label = "In combat" },
-}
-
--- reminder categories that own a "where" table + sound
-D.CATEGORIES = {
-    { key = "raidbuffs",   label = "Raid Buffs" },
-    { key = "auras",       label = "Class Auras" },
-    { key = "consumables", label = "Consumables" },
-    { key = "rogue",       label = "Rogue Poisons" },
-    { key = "paladin",     label = "Paladin Rites" },
-    { key = "shaman",      label = "Shaman Imbues & Shields" },
-    { key = "pets",        label = "Pets" },
-    { key = "warlock",     label = "Warlock" },
 }

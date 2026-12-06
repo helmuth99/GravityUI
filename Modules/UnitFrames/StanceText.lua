@@ -189,16 +189,46 @@ end
 -------------------------------------------------------------------------------
 -- Build (called from CreateIndicators for the player frame)
 -------------------------------------------------------------------------------
+local function OnAuraTimer()
+    auraPending = false
+    UF:UpdateStanceText()
+end
+
 local function QueueAuraUpdate()
     if auraPending then return end
+    local cfg = Cfg()
+    if not (cfg and cfg.enabled) then return end
     auraPending = true
-    C_Timer.After(0.1, function()
-        auraPending = false
-        UF:UpdateStanceText()
-    end)
+    C_Timer.After(0.1, OnAuraTimer)
 end
 
 local function Update() UF:UpdateStanceText() end
+local function OnRegenDisabled() inCombat = true; Update() end
+local function OnRegenEnabled() inCombat = false; Update() end
+
+-- events only while the text is enabled (settings changes re-sync live)
+local eventsOn = false
+local function SyncEvents(on)
+    on = on and true or false
+    if on == eventsOn then return end
+    eventsOn = on
+    if on then
+        inCombat = InCombatLockdown() and true or false
+        GUI:RegisterEvent("UPDATE_SHAPESHIFT_FORM", ST, Update)
+        GUI:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", ST, Update)
+        GUI:RegisterEvent("PLAYER_ENTERING_WORLD", ST, Update)
+        GUI:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", ST, Update)
+        GUI:RegisterEvent("PLAYER_REGEN_DISABLED", ST, OnRegenDisabled)
+        GUI:RegisterEvent("PLAYER_REGEN_ENABLED", ST, OnRegenEnabled)
+        local class = PlayerClass()
+        if class and AURA_FORMS[class] then
+            GUI:RegisterUnitEvent("UNIT_AURA", ST, QueueAuraUpdate, "player")
+        end
+    else
+        GUI:UnregisterAllEvents(ST)
+        GUI:UnregisterAllUnitEvents(ST)
+    end
+end
 
 function UF:CreateStanceText(frame)
     local cfg = Cfg()
@@ -216,17 +246,7 @@ function UF:CreateStanceText(frame)
     layer:Hide()
     frame.GUIStance = layer
 
-    inCombat = InCombatLockdown() and true or false
-    GUI:RegisterEvent("UPDATE_SHAPESHIFT_FORM", ST, Update)
-    GUI:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", ST, Update)
-    GUI:RegisterEvent("PLAYER_ENTERING_WORLD", ST, Update)
-    GUI:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", ST, Update)
-    GUI:RegisterEvent("PLAYER_REGEN_DISABLED", ST, function() inCombat = true; Update() end)
-    GUI:RegisterEvent("PLAYER_REGEN_ENABLED", ST, function() inCombat = false; Update() end)
-    local class = PlayerClass()
-    if class and AURA_FORMS[class] then
-        GUI:RegisterUnitEvent("UNIT_AURA", ST, QueueAuraUpdate, "player")
-    end
+    SyncEvents(cfg.enabled)
     GUI:On("UNLOCK_CHANGED", ST, Update)
     GUI:On("EDITMODE_FILTER_CHANGED", ST, Update)
 end
@@ -248,6 +268,7 @@ function UF:LayoutStanceText(frame)
     local fs = layer.text
     local holder = self.stanceHolder
     local detached = cfg.detached and holder ~= nil
+    SyncEvents(cfg.enabled)
 
     GUI:SetMoverEnabled(MOVER_KEY, (cfg.enabled and detached and self:StanceSupported()) and true or false)
     GUI:SetMoverSize(MOVER_KEY, math.max(60, U.Round(cfg.size * 8)), cfg.size + 8)

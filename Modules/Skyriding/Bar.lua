@@ -255,8 +255,8 @@ end
 -- main values (on change) + flash / sound on a gained charge
 local function PaintRowValue(row, d, smooth, sound)
     if row.n == 0 then return end
-    local cur = d and d.cur or 0
     if d and d.secret then
+        local cur = d.cur   -- secret: only handed to the status bars
         for i = 1, row.n do
             local p = row.pips[i]
             p.sb:SetValue(cur)
@@ -265,6 +265,7 @@ local function PaintRowValue(row, d, smooth, sound)
         row.lastCur, row.lastRc = nil, nil
         return
     end
+    local cur = d and d.cur or 0
     if cur == row.lastCur then return end
     local last = row.lastCur
     local interp = (last ~= nil) and Interp(smooth) or nil

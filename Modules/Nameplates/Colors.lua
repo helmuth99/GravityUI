@@ -157,7 +157,7 @@ function NP:ResolveHealthColor(frame, unit, d)
 
     if ptype == "personal" then
         local r, g, b, secret = ClassColorOf("player")
-        if r then return r, g, b, secret end
+        if secret or r then return r, g, b, secret end
     end
     if c.tapped.enabled and not Plain(UnitPlayerControlled(unit)) and Plain(UnitIsTapDenied(unit)) then
         local r, g, b = self:TappedColor()
@@ -165,7 +165,7 @@ function NP:ResolveHealthColor(frame, unit, d)
     end
     if ptype == "enemyNPC" and tdb.threat and self:ThreatActive() then
         local r, g, b, secret = self:ThreatColor(unit)
-        if r then return r, g, b, secret end
+        if secret or r then return r, g, b, secret end
     end
     if d.isFocus and c.focus.enabled then
         return c.focus.color[1], c.focus.color[2], c.focus.color[3]
@@ -182,7 +182,7 @@ function NP:ResolveHealthColor(frame, unit, d)
     end
     if mode == "class" and Plain(UnitIsPlayer(unit)) then
         local r, g, b, secret = ClassColorOf(unit)
-        if r then return r, g, b, secret end
+        if secret or r then return r, g, b, secret end
     end
     if ptype == "enemyNPC" then
         local kind = (tdb.mobColors or c.trash.enabled) and MobType(unit) or nil
@@ -221,12 +221,21 @@ function NP:UpdateHealthColor(frame)
     -- bar hidden (name-only / hidden type): nothing to color; a later layout
     -- that shows the bar is followed by a full oUF / forced color update
     if not frame.Health:IsShown() then return end
-    local r, g, b = self:ResolveHealthColor(frame, unit, d)
-    if r then frame.Health:SetStatusBarColor(r, g, b) end
+    -- r / g / b may be secret (folded threat, secret class): never test them
+    local r, g, b, secret = self:ResolveHealthColor(frame, unit, d)
+    if secret or r then frame.Health:SetStatusBarColor(r, g, b) end
 end
 
--- oUF Health.UpdateColor override (health / faction / flags / threat events)
+-- health-only events: the color does not depend on health
+local HEALTH_ONLY = {
+    UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_HEAL_PREDICTION = true,
+    UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
+    UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
+}
+
+-- oUF Health.UpdateColor override (faction / flags / threat events + forced updates)
 function NP:HealthColorPath(frame, event, unit)
+    if HEALTH_ONLY[event] then return end
     if not unit or frame.__unit ~= unit then return end
     if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then self:Step(self.CheckType, self, frame) end
     self:Step(self.UpdateHealthColor, self, frame)
@@ -294,19 +303,59 @@ local function ScanQuest(unit)
     return false
 end
 
+local function QuestEligible(d)
+    local db = NP.db
+    return d.unit and not NP.inInstance and (d.ptype == "enemyNPC" or d.ptype == "friendlyNPC")
+        and not NP:TypeDB(d.ptype).nameOnly
+        and (db.colors.quest.enabled or db.icons.quest.enabled) and true or false
+end
+
+-- tooltip scans run batched, a few per frame (never in the plate-add path)
+local QUEST_SCANS_PER_FRAME = 4
+local questQueue, questScanPending = {}, false
+local function RunQuestScans()
+    questScanPending = false
+    local n = 0
+    for frame, unit in pairs(questQueue) do
+        questQueue[frame] = nil
+        local d = NP:FD(frame)
+        if d.unit == unit then
+            local q = false
+            if QuestEligible(d) then
+                local ok, res = pcall(ScanQuest, unit)
+                q = ok and res == true
+            end
+            local was = d.quest or false
+            d.quest = q
+            if q ~= was then
+                NP:Step(NP.UpdateIcons, NP, frame)
+                NP:Step(NP.UpdateHealthColor, NP, frame)
+            end
+            n = n + 1
+            if n >= QUEST_SCANS_PER_FRAME then break end
+        end
+    end
+    if next(questQueue) and not questScanPending then
+        questScanPending = true
+        C_Timer.After(0, RunQuestScans)
+    end
+end
+
+local function QueueQuestScan(frame, unit)
+    questQueue[frame] = unit
+    if not questScanPending then
+        questScanPending = true
+        C_Timer.After(0, RunQuestScans)
+    end
+end
+
+-- cached result; unknown = false until the batched scan has run
 function NP:IsQuestMob(frame)
     local d = self:FD(frame)
     if d.quest ~= nil then return d.quest end
-    local unit = d.unit
-    local db = self.db
-    if not unit or self.inInstance or (d.ptype ~= "enemyNPC" and d.ptype ~= "friendlyNPC")
-        or self:TypeDB(d.ptype).nameOnly
-        or not (db.colors.quest.enabled or db.icons.quest.enabled) then
-        return false
-    end
-    local ok, res = pcall(ScanQuest, unit)
-    d.quest = ok and res == true
-    return d.quest
+    if not QuestEligible(d) then return false end
+    QueueQuestScan(frame, d.unit)
+    return false
 end
 
 local questPending = false
@@ -317,13 +366,8 @@ function NP:QueueQuestRefresh()
         questPending = false
         for frame in pairs(NP.plates) do
             local d = NP:FD(frame)
-            if d.quest ~= nil then
-                d.quest = nil
-                if d.unit then
-                    NP:UpdateIcons(frame)
-                    NP:UpdateHealthColor(frame)
-                end
-            end
+            -- rescan; the old result stays visible until the new one is in
+            if d.quest ~= nil and d.unit then QueueQuestScan(frame, d.unit) end
         end
     end)
 end

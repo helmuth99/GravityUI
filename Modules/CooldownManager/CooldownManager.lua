@@ -249,10 +249,6 @@ end
 -------------------------------------------------------------------------------
 -- DB access (always resolved lazily: cached option pages survive profile switches)
 -------------------------------------------------------------------------------
-function CDM:DB()
-    return self.db
-end
-
 function CDM:IsBuiltin(key)
     return FAMILY[key] ~= nil and BUILTIN_LABEL[key] ~= nil
 end
@@ -276,11 +272,6 @@ function CDM:BarLabel(key)
     if BUILTIN_LABEL[key] then return BUILTIN_LABEL[key] end
     local d = self:BarDB(key)
     return (d and d.name and d.name ~= "") and d.name or key
-end
-
-function CDM:IsBarEnabled(key)
-    local d = self:BarDB(key)
-    return d and d.enabled and true or false
 end
 
 -- built-ins first, then custom bars in their display order
@@ -387,10 +378,6 @@ end
 -------------------------------------------------------------------------------
 CDM.inCombat = false
 
-function CDM:InCombat()
-    return self.inCombat
-end
-
 -------------------------------------------------------------------------------
 -- Queues
 --   QueueReanchor(fast)  structure (route / collect / layout), throttled
@@ -420,16 +407,6 @@ function CDM:QueueReanchor(fast)
     local target = lastPass + (fast and FAST or THROTTLE)
     if target < nextAllowed then nextAllowed = target end
     driver:Show()
-end
-
--- run a pass right now (used after option changes that must not wait)
-function CDM:ReanchorNow()
-    if not self.isSetup or not self.Reanchor then return end
-    dirty = false
-    lastPass = GetTime()
-    nextAllowed = lastPass + FAST
-    local ok, err = pcall(self.Reanchor, self)
-    if not ok then geterrorhandler()(err) end
 end
 
 local restyleQueue, restyleAll, restylePending = {}, false, false
@@ -677,8 +654,6 @@ function CDM:RegisterEvents()
             GUI:Fire("CDM_SPEC_CHANGED", live)
             if CDM.RefreshBarGlows then CDM:RefreshBarGlows() end
             if CDM.RefreshOptionsBars then CDM:RefreshOptionsBars() end
-        elseif live and not CDM.specID then
-            CDM.specID = live
         end
         CDM.resGen = (CDM.resGen or 0) + 1
         CDM:Changed(false)

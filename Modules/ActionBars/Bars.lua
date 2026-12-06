@@ -495,8 +495,6 @@ local function FadeTo(frame, to, dur)
     end
     fader:Show()
 end
-AB.FadeTo = FadeTo
-AB.SetAlphaTracked = SetAlphaTracked
 
 -- fade targets: [key] = { frame, cfg = function() -> visibility, alpha, mouseover }
 AB.fadeTargets = {}
@@ -689,22 +687,34 @@ function AB:ReassertEmpower()
 end
 
 function AB:ClearKeybinds()
-    if self.bindOwner and not InCombatLockdown() then
+    if InCombatLockdown() then return end
+    if self.bindOwner then
         ClearOverrideBindings(self.bindOwner)
         self.bindSig = nil
     end
+    if self.zoneOwner then ClearOverrideBindings(self.zoneOwner) end
 end
 
 -- Cast on key down changed (Blizzard option or ours): push it to the buttons
-function AB:ApplyKeyDown()
+-- (all built action buttons, also those of currently disabled bars).
+-- Coalesced per frame: our setter and CVAR_UPDATE both request it.
+local function DoApplyKeyDown()
     GUI:RunOOC(function()
         local down = AB:GetCastOnKeyDown()
-        for _, btn in ipairs(AB.active) do
-            btn:SetAttribute("gui-keydown", down)
-            btn:SetAttribute("useOnKeyDown", down)
+        for _, info in ipairs(AB.BARS) do
+            if not info.isPetBar and not info.isStance then
+                for _, btn in ipairs(AB.buttons[info.key] or {}) do
+                    btn:SetAttribute("gui-keydown", down)
+                    btn:SetAttribute("useOnKeyDown", down)
+                end
+            end
         end
         AB:UpdateKeybinds(true)
     end, "ab-keydown")
+end
+
+function AB:ApplyKeyDown()
+    if AB.Later then AB.Later("keydown", DoApplyKeyDown) else DoApplyKeyDown() end
 end
 
 -------------------------------------------------------------------------------

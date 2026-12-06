@@ -29,6 +29,20 @@ DM.TM = TM
 
 local function TimerDB() return DM:DB().timer end
 
+-- tenths of a second: OnUpdate only while a decimal timer is live
+local function TimerOnUpdate(self, elapsed)
+    self.acc = (self.acc or 0) + elapsed
+    if self.acc < 0.1 then return end
+    self.acc = 0
+    DM:UpdateStandaloneTimer()
+end
+
+local function SetTimerAnim(f, on)
+    if (f.anim or false) == on then return end
+    f.anim = on
+    f:SetScript("OnUpdate", on and TimerOnUpdate or nil)
+end
+
 local function EnsureTimer()
     if TM.frame then return TM.frame end
     local db = TimerDB()
@@ -40,12 +54,6 @@ local function EnsureTimer()
     DM:ApplyFont(f.text, db, db.size)
     f.text:SetPoint("LEFT", 4, 0)
     f.text:SetPoint("RIGHT", -4, 0)
-    f:SetScript("OnUpdate", function(self, elapsed)
-        self.acc = (self.acc or 0) + elapsed
-        if self.acc < 0.1 then return end
-        self.acc = 0
-        if TimerDB().decimal and DM:IsLive() then DM:UpdateStandaloneTimer() end
-    end)
     TM.frame = f
     if DM.TimerEditTabs then GUI:SetMoverSettings(TIMER_MOVER, DM:TimerEditTabs()) end
     return f
@@ -123,9 +131,11 @@ function DM:UpdateStandaloneTimer()
     if not f:IsShown() then return end
     local db = TimerDB()
     local text
+    local anim = false
     if self.preview or (GUI:IsUnlocked() and not self:IsLive()) then
         text = db.decimal and "11:37.0" or "11:37"
     else
+        anim = (db.decimal and self:IsLive()) and true or false
         local sec = self:CurrentDuration()
         if db.decimal and self:IsLive() then
             -- whole seconds from the API, tenths from our own clock
@@ -139,6 +149,7 @@ function DM:UpdateStandaloneTimer()
             text = self:FormatTime(sec)
         end
     end
+    SetTimerAnim(f, anim)
     f.text:SetText(text)
     local r, g, b
     if db.accent then r, g, b = T:Accent() else r, g, b = DM:ColorOf(db.color) end
@@ -227,6 +238,8 @@ end
 
 local function OnSucceeded(_, _, unit, castGUID, spellID)
     if unit ~= "player" or issecretvalue(spellID) or issecretvalue(castGUID) then return end
+    local target = castGUID and SH.targets[castGUID]
+    if castGUID then SH.targets[castGUID] = nil end
     local e = castGUID and SH.pending[castGUID]
     if e then
         SH.pending[castGUID] = nil
@@ -247,12 +260,13 @@ local function OnSucceeded(_, _, unit, castGUID, spellID)
     end
     local n = NewEntry(spellID, "success")
     n.isInstant, n.fill = true, 1
-    n.target = castGUID and SH.targets[castGUID]
+    n.target = target
     Push(n)
 end
 
 local function OnFailed(_, event, unit, castGUID)
     if unit ~= "player" or issecretvalue(castGUID) then return end
+    if castGUID then SH.targets[castGUID] = nil end
     local e = castGUID and SH.pending[castGUID]
     if not e then return end
     SH.pending[castGUID] = nil
@@ -266,6 +280,7 @@ local function OnStop(_, _, unit, castGUID)
     C_Timer.After(0, function()
         if e.status == "casting" then
             SH.pending[castGUID] = nil
+            SH.targets[castGUID] = nil
             Finish(e, "failed")
         end
     end)
@@ -299,6 +314,7 @@ function DM:SpellHistoryEvents(on)
     else
         GUI:UnregisterEvent("SPELLS_CHANGED", Events)
         wipe(SH.pending)
+        wipe(SH.targets)
     end
 end
 
@@ -432,13 +448,19 @@ function DM:ScheduleIconFade()
             SH.fadeTicker = nil
             return
         end
-        if InCombatLockdown() or GUI:IsUnlocked() then return end
+        local paused = InCombatLockdown() or GUI:IsUnlocked()
         local fadeAfter = SHDB().iconFadeTime
+        local waiting = false
         for i, b in ipairs(f.icons) do
             local e = SH.history[i]
             if b:IsShown() and e and b:GetAlpha() > 0 and not b.fade:IsPlaying() then
-                if GetTime() - (e.timestamp or 0) >= fadeAfter then b.fade:Play() end
+                if not paused and GetTime() - (e.timestamp or 0) >= fadeAfter then b.fade:Play() else waiting = true end
             end
+        end
+        -- nothing left to fade: stop (PaintIcons restarts it on the next cast)
+        if not waiting then
+            SH.fadeTicker:Cancel()
+            SH.fadeTicker = nil
         end
     end)
 end
@@ -516,7 +538,7 @@ local function EnsureBars()
         self.acc = (self.acc or 0) + elapsed
         if self.acc < 0.03 then return end
         self.acc = 0
-        DM:PaintBars()
+        DM:AnimateBars()
     end)
     SH.barFrame = f
     if DM.SpellBarEditTabs then GUI:SetMoverSettings(BAR_MOVER, DM:SpellBarEditTabs()) end
@@ -626,6 +648,27 @@ function DM:PaintBars()
         end
     end
     for i = n + 1, #f.rows do f.rows[i]:Hide() end
+    SH.animating = animating
+end
+
+-- OnUpdate path: only fill and elapsed time of running casts (layout, fonts
+-- and colors come from PaintBars on events / settings changes)
+function DM:AnimateBars()
+    local f = SH.barFrame
+    if not (f and f:IsShown()) then SH.animating = false return end
+    local list = DisplayList()
+    local now = GetTime()
+    local animating = false
+    for i = 1, SHDB().maxBars do
+        local e = list[i + f.offset]
+        local r = f.rows[i]
+        if e and r and r:IsShown() and (e.status == "casting" or e.status == "channeling") then
+            local p = e.castDuration and min(1, max(0, (now - (e.startTime or now)) / e.castDuration)) or 0
+            r.bar:SetValue(e.isChannel and (1 - p) or p)
+            r.right:SetFormattedText("%.1f", max(0, now - (e.startTime or now)))
+            animating = true
+        end
+    end
     SH.animating = animating
 end
 

@@ -323,7 +323,8 @@ local function Apply(frame)
     if not s or guard then return end
     guard = true
     if Wanted(frame) then
-        if frame:GetAlpha() ~= 0 then frame:SetAlpha(0) end
+        -- no GetAlpha() test: it can be secret (oUF range -> SetAlphaFromBoolean)
+        frame:SetAlpha(0)
         s.faded = true
         if s.useMouse then SetMouse(frame, s, true) end
     elseif s.faded then
@@ -344,6 +345,12 @@ function Fade:Set(frame, reason, on, opts)
         Q.HookOnce(frame, "SetAlpha", "qolfade", function(f)
             if not guard and Wanted(f) then Apply(f) end
         end)
+        -- range fading (oUF range element) sets the alpha this way
+        if frame.SetAlphaFromBoolean then
+            Q.HookOnce(frame, "SetAlphaFromBoolean", "qolfade", function(f)
+                if not guard and Wanted(f) then Apply(f) end
+            end)
+        end
     end
     if opts then
         if opts.mouse then s.useMouse = true end

@@ -470,14 +470,17 @@ end
 -------------------------------------------------------------------------------
 -- Auto start on pull
 -------------------------------------------------------------------------------
+-- autoRun: false or the source of the auto start ("encounter" / "challenge");
+-- a Mythic+ key is measured as a whole, its boss pulls do not start / stop it
 local autoRun = false
-local function PullStart()
+local function PullStart(_, event)
     if not G().auto or Perf.active then return end
     Perf:Start()
-    autoRun = true
+    autoRun = (event == "CHALLENGE_MODE_START") and "challenge" or "encounter"
     PM:Refresh()
 end
-local function PullEnd()
+local function PullEnd(_, event)
+    if autoRun == "challenge" and event == "ENCOUNTER_END" then return end
     if autoRun and Perf.active then Perf:Stop() end
     autoRun = false
     PM:Refresh()
@@ -503,6 +506,7 @@ function PM:Show()
     end
     if not win then Build() end
     win:Show()
+    self:StartTicker()   -- a new frame is already shown: OnShow does not fire the first time
 end
 
 function PM:Hide()

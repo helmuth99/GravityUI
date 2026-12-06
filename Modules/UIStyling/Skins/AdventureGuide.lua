@@ -75,7 +75,7 @@ local function HoverBorder(skin, b, id)
     end, id .. "-enter")
     skin:HookScript(b, "OnLeave", function(self)
         if skin:GetBox(self) then
-            local r, g, bl, a = T:Color("border")
+            local r, g, bl, a = US:Border(skin:DB())     -- same color as the "border" box
             skin:BoxBorder(self, r, g, bl, a or 1)
         end
     end, id .. "-leave")
@@ -143,7 +143,7 @@ local function NavBar(skin, nav)
     NavButton(skin, nav.home or nav.homeButton)
     if type(nav.navList) == "table" then
         for _, b in ipairs(nav.navList) do
-            if b ~= nav.home then NavButton(skin, b) end
+            if b ~= (nav.homeButton or nav.home) then NavButton(skin, b) end
         end
     end
 end
@@ -175,7 +175,8 @@ end
 local function SkinInstanceSelect(skin, ej, keepPages)
     local sel = ej.instanceSelect or G("EncounterJournalInstanceSelect")
     if not Usable(sel) then return end
-    if not keepPages then FadeKeys(skin, sel, { "bg", "Background" }) end
+    if not keepPages then FadeKeys(skin, sel, { "bg", "Background" })
+    else skin:Unfade(sel.bg) skin:Unfade(sel.Background) end
     DD(skin, sel.ExpansionDropdown or sel.tierDropdown)
     SB(skin, sel.ScrollBar)
     if Usable(sel.ScrollBox) then skin:EachRow(sel.ScrollBox, function(b) InstanceButton(skin, b) end) end
@@ -186,14 +187,14 @@ local function SkinEncounter(skin, ej, keepPages)
     if not Usable(enc) then return end
     local inst = enc.instance
     if Usable(inst) then
-        if not keepPages then FadeKeys(skin, inst, { "bg" }) end
+        if not keepPages then FadeKeys(skin, inst, { "bg" }) else skin:Unfade(inst.bg) end
         SB(skin, inst.LoreScrollBar)
         local lore = inst.loreScroll or inst.LoreScrollFrame
         if Usable(lore) then SB(skin, lore.ScrollBar) end
     end
     local info = enc.info
     if not Usable(info) then return end
-    if not keepPages then FadeKeys(skin, info, { "bg" }) end
+    if not keepPages then FadeKeys(skin, info, { "bg" }) else skin:Unfade(info.bg) end
     DD(skin, info.difficulty)
     for _, k in ipairs({ "overviewScroll", "detailsScroll" }) do
         local sf = info[k]

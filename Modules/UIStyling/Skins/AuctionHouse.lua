@@ -83,12 +83,19 @@ end
 -------------------------------------------------------------------------------
 -- Lists
 -------------------------------------------------------------------------------
+local cellGen = setmetatable({}, { __mode = "k" })   -- icon cell -> apply generation it was skinned in
+local gen = 0
+
 local function ListRow(skin, row)
     if not Usable(row) then return end
-    for i = 1, select("#", row:GetChildren()) do
-        local cell = select(i, row:GetChildren())
+    local cells = { row:GetChildren() }
+    for i = 1, #cells do
+        local cell = cells[i]
         if Usable(cell) then
-            if cell.Icon and cell.IconBorder then IconCell(skin, cell) end
+            if cell.Icon and cell.IconBorder and cellGen[cell] ~= gen then
+                cellGen[cell] = gen
+                IconCell(skin, cell)
+            end
             TextIf(skin, cell.Text)
         end
     end
@@ -97,8 +104,9 @@ end
 local function Headers(skin, list)
     local hc = list.HeaderContainer
     if not Usable(hc) then return end
-    for i = 1, select("#", hc:GetChildren()) do
-        local h = select(i, hc:GetChildren())
+    local kids = { hc:GetChildren() }
+    for i = 1, #kids do
+        local h = kids[i]
         if Usable(h) and h.GetObjectType and h:GetObjectType() == "Button" then
             skin:Button(h)
         end
@@ -286,6 +294,7 @@ local function SkinDialog(skin, ah)
 end
 
 local function Apply(skin)
+    gen = gen + 1
     local ah = AuctionHouseFrame
     if not Usable(ah) then return end
     skin:StripFrame(ah)

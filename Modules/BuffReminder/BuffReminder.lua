@@ -391,9 +391,16 @@ function BR:PlayerAuraSet(set)
         end
         return false
     end
-    local ids = {}
-    for id in pairs(set) do ids[#ids + 1] = id end
-    return self:PlayerAura(ids)
+    -- restricted: targeted lookups straight from the set (no temp list)
+    local wl = Whitelist()
+    local allReadable = true
+    for id in pairs(set) do
+        local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+        if ok and a ~= nil then return true, ReadAura(a) or {} end
+        if not wl[id] then allReadable = false end
+    end
+    if allReadable then return false end
+    return nil
 end
 
 -- player aura by icon (Well Fed); nil = cannot tell
@@ -432,16 +439,19 @@ function BR:UnitAura(unit, ids, set)
     local fn = C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID
     if not fn then return nil end
     local wl = Whitelist()
-    local list = ids
-    if set then
-        list = {}
-        for id in pairs(set) do list[#list + 1] = id end
-    end
     local allReadable = true
-    for _, id in ipairs(list) do
-        local ok, a = pcall(fn, unit, id, "HELPFUL")
-        if ok and a ~= nil then return true, ReadAura(a) or {} end
-        if not wl[id] then allReadable = false end
+    if set then
+        for id in pairs(set) do
+            local ok, a = pcall(fn, unit, id, "HELPFUL")
+            if ok and a ~= nil then return true, ReadAura(a) or {} end
+            if not wl[id] then allReadable = false end
+        end
+    else
+        for _, id in ipairs(ids) do
+            local ok, a = pcall(fn, unit, id, "HELPFUL")
+            if ok and a ~= nil then return true, ReadAura(a) or {} end
+            if not wl[id] then allReadable = false end
+        end
     end
     if allReadable then return false end
     return nil
@@ -636,10 +646,13 @@ local function Watched()
     return w
 end
 local watched
+local spare = {}
 
 function BR:SnapshotBags(compare)
     watched = watched or Watched()
-    local now = {}
+    -- two buffers swap roles: no new table per bag update
+    local now = spare
+    wipe(now)
     for id in pairs(watched) do
         now[id] = (C_Item and Plain(Call(C_Item.GetItemCount, id))) or 0
     end
@@ -649,6 +662,7 @@ function BR:SnapshotBags(compare)
             if n < (snapshot[id] or 0) then last[watched[id]] = id end
         end
     end
+    spare = snapshot or {}
     snapshot = now
 end
 
@@ -712,6 +726,28 @@ function BR:Refresh()
             expiryTimer = nil
             BR:RequestRefresh(0)
         end)
+    end
+    self:SyncWatchers()
+end
+
+-- what the last pass needs: the 20 s safety ticker (range changes of group
+-- members) and SPELL_UPDATE_COOLDOWN (soulstone) only run while used
+local cooldownOn = false
+local OnSimple
+local function OnTicker() BR:RequestRefresh(0) end
+function BR:SyncWatchers()
+    local on = self:IsEnabled()
+    local wantTicker = on and self.groupAuraWatch and IsInGroup()
+    if wantTicker and not ticker then
+        ticker = C_Timer.NewTicker(20, OnTicker)
+    elseif not wantTicker and ticker then
+        ticker:Cancel(); ticker = nil
+    end
+    local wantCd = (on and self.cooldownWatch) and true or false
+    if wantCd ~= cooldownOn and OnSimple then
+        cooldownOn = wantCd
+        if wantCd then GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", self, OnSimple)
+        else GUI:UnregisterEvent("SPELL_UPDATE_COOLDOWN", self) end
     end
 end
 
@@ -800,6 +836,8 @@ function E.UNIT_AURA(unit)
     if unit == "player" then
         BR:RequestRefresh(0.2)
         if BR.UpdateReadyCheckFrame then BR:UpdateReadyCheckFrame(true) end
+    elseif type(unit) ~= "string" or issecretvalue(unit) or not (unit:find("^party%d") or unit:find("^raid%d")) then
+        return      -- nameplates / target / boss units: nothing here reads them
     elseif BR.groupAuraWatch then
         BR:RequestRefresh(0.4)
     end
@@ -821,10 +859,11 @@ local SIMPLE = {
     "WEAPON_ENCHANT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE",
     "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "UNIT_PET", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORM",
     "UPDATE_SHAPESHIFT_FORMS", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
-    "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", "PLAYER_MAP_CHANGED", "SPELL_UPDATE_COOLDOWN", "GROUP_JOINED", "GROUP_LEFT",
+    "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", "PLAYER_MAP_CHANGED", "GROUP_JOINED", "GROUP_LEFT",
 }
 
-local function OnSimple(_, event, unit)
+-- SPELL_UPDATE_COOLDOWN: registered by SyncWatchers while cooldownWatch is set
+function OnSimple(_, event, unit)
     if (event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_PET" or event == "UNIT_ENTERED_VEHICLE"
         or event == "UNIT_EXITED_VEHICLE") and unit ~= "player" then return end
     if event == "SPELL_UPDATE_COOLDOWN" and not BR.cooldownWatch then return end
@@ -924,18 +963,21 @@ function BR:OnEnable()
     if self.SetupRaidStatus then self:SetupRaidStatus() end
     self:RegisterAll()
     C_Timer.After(1, function() if BR:IsEnabled() then BR:SnapshotBags(false) end end)
-    if ticker then ticker:Cancel() end
-    ticker = C_Timer.NewTicker(20, function() BR:RequestRefresh(0) end)
     self:Apply()
 end
 
 function BR:OnDisable()
     GUI:UnregisterAllEvents(self)
+    cooldownOn = false
+    if self.TeardownRaidStatus then self:TeardownRaidStatus() end
     if ticker then ticker:Cancel(); ticker = nil end
     if expiryTimer then expiryTimer:Cancel(); expiryTimer = nil end
     if self.HideReminders then self:HideReminders() end
     if self.HideReadyCheck then self:HideReadyCheck() end
     if self.HideRaidStatus then self:HideRaidStatus() end
+    -- no empty Edit Mode boxes for a disabled module
+    if self.READYCHECK_MOVER then GUI:SetMoverEnabled(self.READYCHECK_MOVER, false) end
+    if self.RAIDSTATUS_MOVER then GUI:SetMoverEnabled(self.RAIDSTATUS_MOVER, false) end
 end
 
 function BR:OnProfileChanged()

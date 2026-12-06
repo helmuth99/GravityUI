@@ -257,6 +257,12 @@ local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 
 local function GroupChannel(pref)
     local inst = LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+    if pref == "PARTY" then
+        local home = LE_PARTY_CATEGORY_HOME and IsInGroup(LE_PARTY_CATEGORY_HOME) or (not LE_PARTY_CATEGORY_HOME and IsInGroup())
+        if home then return "PARTY" end
+        if inst then return "INSTANCE_CHAT" end
+        return nil
+    end
     if pref == "RAID" then
         if IsInRaid() then return "RAID" end
         if inst then return "INSTANCE_CHAT" end
@@ -387,6 +393,10 @@ local function OnUnitEvent(_, _, unit)
 end
 
 function A:Watch(units)
+    -- same units as last time: the frames already listen
+    local sig = table.concat(units, ",")
+    if sig == self.watchSig then return end
+    self.watchSig = sig
     local n = 0
     for i = 1, #units, 2 do
         n = n + 1
@@ -405,16 +415,21 @@ function A:Watch(units)
 end
 
 function A:Unwatch()
+    self.watchSig = nil
     for _, f in ipairs(self.watchers) do f:UnregisterAllEvents() end
 end
 
 function A:Scan(initial)
     local units = self:Units()
+    self.scannedSelf = self:DB().includeSelf and true or false
     local seen = {}
     for _, u in ipairs(units) do
         if Bool(UnitExists(u)) then
-            seen[UnitKey(u)] = true
-            self:Process(u, initial)
+            local key = UnitKey(u)
+            seen[key] = true
+            -- keyed by the token (secret GUID): the token may belong to someone
+            -- else after a roster change, so only a fresh baseline is taken
+            self:Process(u, initial or key == u)
         end
     end
     for key in pairs(self.state) do
@@ -423,11 +438,21 @@ function A:Scan(initial)
     self:Watch(units)
 end
 
+-- roster updates come in bursts: one scan for all of them
+local rosterQueued = false
+local function RosterScan()
+    rosterQueued = false
+    if A.running then A:Scan(false) end
+end
+
 local function OnEvent(self, event)
     if event == "PLAYER_ENTERING_WORLD" then
         self:Scan(true)
     elseif event == "GROUP_ROSTER_UPDATE" then
-        self:Scan(false)
+        if not rosterQueued then
+            rosterQueued = true
+            C_Timer.After(0.2, RosterScan)
+        end
     elseif self:DB().includeSelf then   -- PLAYER_DEAD / PLAYER_ALIVE / PLAYER_UNGHOST
         self:Process("player")
     end
@@ -452,7 +477,8 @@ end
 function A:Apply()
     if not self.container then return end
     self:Style()
-    if self.running then self:Scan(true) end   -- "your own death" may have changed
+    -- "your own death" changed: the tracked units change
+    if self.running and (self:DB().includeSelf and true or false) ~= self.scannedSelf then self:Scan(true) end
     if self:InEditMode() then
         self:ShowSamples()
     elseif self.samples then

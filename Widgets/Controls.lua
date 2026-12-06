@@ -485,14 +485,27 @@ function W:Dropdown(parent, label, width, items, get, set)
         list:Show()
         PlayClick()
     end)
+    -- owner hidden (window closed, Edit Mode): the shared list closes too
+    btn:HookScript("OnHide", function()
+        if list and list.owner == f then list:Hide() end
+    end)
 
     f:Refresh()
     f.layoutHeight = compact and W.CONTROL_H or 44
     return f
 end
 
--- Helpers to build item lists from LibSharedMedia
+-- Helpers to build item lists from LibSharedMedia. Cached per media type
+-- (dropdowns re-read their items on every refresh), dropped whenever a new
+-- medium is registered. Callers must not modify the returned list.
+local mediaCache = {}
+if GUI.LSM and GUI.LSM.RegisterCallback then
+    GUI.LSM.RegisterCallback(mediaCache, "LibSharedMedia_Registered", function() wipe(mediaCache) end)
+end
+
 function W:MediaItems(mediaType)
+    local cached = mediaCache[mediaType]
+    if cached then return cached end
     local out = {}
     for _, name in ipairs(GUI.Media:List(mediaType)) do
         local item = { value = name, text = name }
@@ -501,6 +514,7 @@ function W:MediaItems(mediaType)
         elseif mediaType == "statusbar" then item.texture = path end
         out[#out + 1] = item
     end
+    mediaCache[mediaType] = out
     return out
 end
 

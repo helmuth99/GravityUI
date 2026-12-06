@@ -119,7 +119,7 @@ function BR:SendRaidStatus(request)
 end
 
 local function OnAddonMessage(_, _, prefix, text, _, sender)
-    if prefix ~= PREFIX or not BR:IsEnabled() then return end
+    if issecretvalue(prefix) or prefix ~= PREFIX or not BR:IsEnabled() then return end
     if type(text) ~= "string" or issecretvalue(text) or issecretvalue(sender) then return end
     local name = Ambiguate and Ambiguate(sender, "none") or sender
     if text == "Q" then
@@ -260,7 +260,6 @@ local function MissingOf(m)
     if m.dur and m.dur < (DB().durabilityWarn or 30) then out[#out + 1] = ("repair (%d%%)"):format(m.dur) end
     return out
 end
-BR.RaidStatusMissingOf = MissingOf
 
 local function MissingScore(m)
     local n = #MissingOf(m)
@@ -681,11 +680,15 @@ function BR:HideRaidStatus()
 end
 
 function BR:ToggleRaidStatus()
-    if RS.frame and RS.frame:IsShown() then self:HideRaidStatus() else self:ShowRaidStatus(true) end
+    if RS.frame and RS.frame:IsShown() then
+        self:HideRaidStatus()
+    elseif self:IsEnabled() and DB().enabled then
+        self:ShowRaidStatus(true)
+    end
 end
 
 local function HideLater(delay)
-    if RS.hideTimer then RS.hideTimer:Cancel() end
+    if RS.hideTimer then RS.hideTimer:Cancel(); RS.hideTimer = nil end
     if not delay or delay <= 0 then return end
     RS.hideTimer = C_Timer.NewTimer(delay, function()
         RS.hideTimer = nil
@@ -702,6 +705,7 @@ function BR:RaidStatusReadyCheck(initiator, timeLeft)
     wipe(RS.rc)
     RS.rcActive, RS.rcDone = true, false
     RS.rcEnd = GetTime() + (timeLeft or 35)
+    if self.pass then self.pass.units = nil end     -- the roster may have changed since the last pass
     for _, e in ipairs(self:Units()) do
         local full = UnitFullName(e.unit)
         local name = full and (Ambiguate and Ambiguate(full, "short") or full)
@@ -780,8 +784,27 @@ local function TitleButton(parent, text, w, fn, tip)
     return b
 end
 
+-- registered on every enable, removed on disable (BR:TeardownRaidStatus)
+local function RegisterRaidStatusEvents()
+    GUI:RegisterEvent("CHAT_MSG_ADDON", RS, OnAddonMessage)
+    local countdownOK = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("START_PLAYER_COUNTDOWN")
+    if countdownOK then GUI:RegisterEvent("START_PLAYER_COUNTDOWN", RS, function(_, _, _, timeRemaining)
+        if not (BR:IsEnabled() and DB().hideOnPull and RS.frame:IsShown()) or GUI:IsUnlocked() then return end
+        local t = Plain(timeRemaining)
+        HideLater(math.max(0.1, (type(t) == "number" and t or 3) - 3))
+    end) end
+    -- answer requests / share when the gear changes
+    GUI:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", RS, function()
+        if BR:IsEnabled() and RS.frame:IsShown() then BR:ScanRaidStatus(true) end
+    end)
+end
+
+function BR:TeardownRaidStatus()
+    GUI:UnregisterAllEvents(RS)
+end
+
 function BR:SetupRaidStatus()
-    if RS.frame then return end
+    if RS.frame then RegisterRaidStatusEvents() return end
     RS.holder = GUI:CreateMover(MOVER, "Raid Status", 420, 220, { "TOPLEFT", "TOPLEFT", 20, -80 })
     local f = CreateFrame("Frame", "GravityUIv2_RaidStatus", UIParent)
     f:SetPoint("TOPLEFT", RS.holder, "TOPLEFT")
@@ -851,17 +874,7 @@ function BR:SetupRaidStatus()
     RS.body:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
-    GUI:RegisterEvent("CHAT_MSG_ADDON", RS, OnAddonMessage)
-    local countdownOK = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("START_PLAYER_COUNTDOWN")
-    if countdownOK then GUI:RegisterEvent("START_PLAYER_COUNTDOWN", RS, function(_, _, _, timeRemaining)
-        if not (BR:IsEnabled() and DB().hideOnPull and RS.frame:IsShown()) or GUI:IsUnlocked() then return end
-        local t = Plain(timeRemaining)
-        HideLater(math.max(0.1, (type(t) == "number" and t or 3) - 3))
-    end) end
-    -- answer requests / share when the gear changes
-    GUI:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", RS, function()
-        if BR:IsEnabled() and RS.frame:IsShown() then BR:ScanRaidStatus(true) end
-    end)
+    RegisterRaidStatusEvents()
     if self.EditTabs then GUI:SetMoverSettings(MOVER, self:EditTabs("raidstatus")) end
 end
 

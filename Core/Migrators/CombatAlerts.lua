@@ -136,8 +136,7 @@ local function FromV1(v1, out, ctx)
     -- Death Announcer -------------------------------------------------------
     local d = H.V1(v1.deathAnnouncer, V1_DEATHS)
     local general = type(v1.general) == "table" and v1.general or {}
-    local font = H.Font(d.font)
-    if not font or font == "Gravity" or font == H.Font(general.font) then font = "" end
+    local font = V1Font(d.font, general)
     ca.deaths = {
         enabled = Bool(d.enabled),
         inDungeon = Bool(d.inDungeon), inRaid = Bool(d.inRaid), inGroup = Bool(d.inGroup),

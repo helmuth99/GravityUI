@@ -129,6 +129,7 @@ end
 function NP:UpdateClassPower()
     local cfg = self.db and self.db.classPower
     if not cfg then return end
+    if self.SetClassPowerEvents then self:SetClassPowerEvents(cfg.enabled) end
     if not cfg.enabled then
         if cp then cp.holder:Hide() end
         return
@@ -160,20 +161,13 @@ local RANGE_SPELLS = {
     ROGUE = 1766, SHAMAN = 188196, WARLOCK = 234153, WARRIOR = 355,
 }
 
-local function Known(id)
-    if not id or id <= 0 then return false end
-    if IsPlayerSpell and NP.SafeCall(IsPlayerSpell, id) then return true end
-    if IsSpellKnown and NP.SafeCall(IsSpellKnown, id, true) then return true end
-    return false
-end
-
 function NP:RangeSpell()
     local r = self.db.alpha.range
     local custom = tonumber(r.spell) or 0
     if custom > 0 then return custom end
     local _, class = UnitClass("player")
     local id = RANGE_SPELLS[class or ""]
-    if Known(id) then return id end
+    if NP.KnownSpell(id) then return id end
     return nil
 end
 
@@ -198,11 +192,24 @@ local function RangeTick()
     return any
 end
 
+-- stops itself while no enemy plate is around (restarted by EnsureRangeTicker)
+local function OnRangeTick()
+    if not RangeTick() and rangeTicker then
+        rangeTicker:Cancel()
+        rangeTicker = nil
+    end
+end
+
+function NP:EnsureRangeTicker()
+    if rangeTicker or not self.rangeSpell or not (C_Spell and C_Spell.IsSpellInRange) then return end
+    rangeTicker = C_Timer.NewTicker(0.25, OnRangeTick)
+end
+
 function NP:UpdateRangeFade()
     local r = self.db.alpha.range
     self.rangeSpell = r.enabled and self:RangeSpell() or nil
     if self.rangeSpell and C_Spell and C_Spell.IsSpellInRange then
-        if not rangeTicker then rangeTicker = C_Timer.NewTicker(0.25, RangeTick) end
+        self:EnsureRangeTicker()
     else
         if rangeTicker then
             rangeTicker:Cancel()
@@ -215,19 +222,33 @@ end
 -------------------------------------------------------------------------------
 -- Setup (called once from NP:Spawn) + refresh (from NP:RefreshAll)
 -------------------------------------------------------------------------------
+-- player power events only while the class resource is on
+local powerEvents
+function NP:SetClassPowerEvents(on)
+    local f = self.extrasFrame
+    on = on and true or false
+    if not f or powerEvents == on then return end
+    powerEvents = on
+    if on then
+        f:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
+        f:RegisterUnitEvent("UNIT_MAXPOWER", "player")
+        f:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
+    else
+        f:UnregisterEvent("UNIT_POWER_FREQUENT")
+        f:UnregisterEvent("UNIT_MAXPOWER")
+        f:UnregisterEvent("UNIT_DISPLAYPOWER")
+    end
+end
+
 function NP:SetupExtras()
     if self.extrasFrame then return end
     local f = CreateFrame("Frame")
     self.extrasFrame = f
-    f:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
-    f:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
-    f:RegisterUnitEvent("UNIT_MAXPOWER", "player")
-    f:RegisterUnitEvent("UNIT_DISPLAYPOWER", "player")
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-    f:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+    f:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
     f:RegisterEvent("SPELLS_CHANGED")
     f:SetScript("OnEvent", function(_, event)
-        if event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT" then
+        if event == "UNIT_POWER_FREQUENT" then
             FeedClassPower()
         elseif event == "SPELLS_CHANGED" then
             if NP.db.alpha.range.enabled then NP:UpdateRangeFade() end

@@ -26,17 +26,11 @@ local KICKS = {
     DEMONHUNTER = { 183752 }, EVOKER = { 351338 },
 }
 
-local function Known(id)
-    if IsPlayerSpell and NP.SafeCall(IsPlayerSpell, id) then return true end
-    if IsSpellKnown and NP.SafeCall(IsSpellKnown, id, true) then return true end
-    return false
-end
-
 function NP:UpdateKickSpell()
     self.kickSpell = nil
     local _, class = UnitClass("player")
     for _, id in ipairs(KICKS[class or ""] or {}) do
-        if Known(id) then self.kickSpell = id break end
+        if NP.KnownSpell(id) then self.kickSpell = id break end
     end
 end
 
@@ -202,7 +196,8 @@ local function CastMode(unit)
     local ok, name = pcall(UnitCastingInfo, unit)
     if ok and type(name) ~= "nil" then return "cast" end
     local okC, _, _, _, _, _, _, _, _, empowered = pcall(UnitChannelInfo, unit)
-    if okC and empowered == true then return "empower" end
+    -- a secret flag counts as a normal channel (never compared)
+    if okC and not issecretvalue(empowered) and empowered == true then return "empower" end
     return "channel"
 end
 

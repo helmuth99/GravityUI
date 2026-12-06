@@ -383,6 +383,8 @@ function CDM:MoveBar(key, delta)
             local j = i + delta
             if j >= 1 and j <= #order then
                 order[i], order[j] = order[j], order[i]
+                -- the order is also the routing priority (later bars win)
+                self:Changed()
                 if self.RefreshOptionsBars then self:RefreshOptionsBars(key) end
             end
             return

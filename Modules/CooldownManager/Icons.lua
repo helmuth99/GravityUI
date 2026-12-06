@@ -255,8 +255,8 @@ function CDM:SkinIcon(f, key)
     -- levels relative to the LIVE frame level (Blizzard bumps per-icon levels)
     local lvl = f:GetFrameLevel()
     -- nothing changed since the last skin (same bar, options, scale, level, spell)
-    local sig = key .. ":" .. (self.styleGen or 0) .. ":" .. scale .. ":" .. lvl .. ":" .. tostring(d.cdID)
-    if d.skinSig == sig then
+    local gen = self.styleGen or 0
+    if d.sKey == key and d.sGen == gen and d.sScale == scale and d.sLvl == lvl and d.sCd == d.cdID then
         if d.cdFontPending and d.cd then
             local fs = CountdownFS(d.cd)
             if fs then
@@ -268,7 +268,7 @@ function CDM:SkinIcon(f, key)
         self:UpdateProcGlow(f)
         return
     end
-    d.skinSig = sig
+    d.sKey, d.sGen, d.sScale, d.sLvl, d.sCd = key, gen, scale, lvl, d.cdID
     d.border:SetFrameLevel(lvl + 3)
     d.glow:SetFrameLevel(lvl + 4)
     d.textFrame:SetFrameLevel(lvl + 6)

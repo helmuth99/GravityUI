@@ -292,7 +292,7 @@ local function ConvertAuras(d, out, ctx)
     out.auras.cropIcons = (d.debuffCropIcons or d.buffCropIcons or d.ccCropIcons) and true or false
     out.auras.tooltips = d.showAuraTooltips == true
     out.auras.duration.show = d.debuffTimerPosition ~= "none"
-    out.auras.duration.size = U.Round(H.Clamp(H.Num(d.debuffDurationTextSize, d.auraDurationTextSize), 6, 20))
+    out.auras.duration.size = U.Round(H.Clamp(H.Num(d.debuffDurationTextSize, H.Num(d.auraDurationTextSize, 11)), 6, 20))
     out.auras.duration.color = Col(d.debuffDurationTextColor) or Col(d.auraDurationTextColor)
     out.auras.stacks.show = d.auraStackTextPosition ~= "none"
     out.auras.stacks.size = U.Round(H.Clamp(H.Num(d.auraStackTextSize, 11), 6, 20))
@@ -545,7 +545,15 @@ local function ConvertTypes(d, out, ctx, raw)
     for _, t in ipairs({ "enemyNPC", "enemyPlayer" }) do
         local tdb = out.types[t]
         tdb.width, tdb.height = width, height
-        ConvertTexts(d, tdb, ctx)
+        if t == "enemyNPC" then
+            ConvertTexts(d, tdb, ctx)
+        else
+            -- same source texts: copy instead of converting (and reporting) twice
+            local npc = out.types.enemyNPC
+            for _, k in ipairs({ "name", "health", "healthFormat", "healthDecimals", "level" }) do
+                tdb[k] = U.DeepCopy(npc[k])
+            end
+        end
         if t == "enemyNPC" then
             tdb.minorScale = H.Clamp(H.Num(d.minorEnemyScale, 100) / 100, 0.4, 1.2)
             tdb.mobColors = true

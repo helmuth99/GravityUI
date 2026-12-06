@@ -642,13 +642,21 @@ SKIN = US:RegisterSkin({
     end,
     apply = Apply,
     restore = Restore,
-    options = function(L, ref, H)
+    options = function(L, ref, H, skin)
         local S = L:Section("Achievements")
         S:Toggle("State colors", H.Get(ref, "stateColors"), H.Set(ref, "stateColors"),
             "Card border, title strip and icon border follow the achievement: gold = earned, blue = account-wide, "
             .. "neutral = not earned.")
-        S:Toggle("Keep Blizzard bar colors", H.Get(ref, "keepBarColor"), H.Set(ref, "keepBarColor"),
-            "Progress bars keep Blizzard's green fill on the flat texture. Off: the global bar color.")
+        -- turning it back on needs Blizzard's colors back: undo, then skin again
+        S:Toggle("Keep Blizzard bar colors", H.Get(ref, "keepBarColor"), H.Set(ref, "keepBarColor", function()
+            if skin:IsActive() then
+                Restore()
+                skin:RestoreTracked()
+                US:Call(skin, "apply")
+            else
+                H.Refresh()
+            end
+        end), "Progress bars keep Blizzard's green fill on the flat texture. Off: the global bar color.")
     end,
     note = "Shields with points, plus / minus and check marks, the guild tabard and the comparison portrait keep "
         .. "Blizzard's art. Descriptions and criteria keep their font (Blizzard sizes the cards from it).",

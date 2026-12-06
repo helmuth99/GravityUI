@@ -162,6 +162,18 @@ function T:Changed()
     GUI:Fire("THEME_CHANGED")
 end
 
+-- Coalesced variant for continuous input (slider drags, color picker
+-- preview): every binding runs at most once per frame
+local changePending = false
+function T:QueueChanged()
+    if changePending then return end
+    changePending = true
+    C_Timer.After(0, function()
+        changePending = false
+        T:Changed()
+    end)
+end
+
 GUI:On("PROFILE_CHANGED", T, function() T:Changed() end)
 
 -- Class accent follows the player class (only matters at login)

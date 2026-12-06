@@ -55,6 +55,7 @@ end
 -------------------------------------------------------------------------------
 local moveGuard = false
 local sized = false
+local posApplied = false     -- ChatFrame1 currently sits at the GravityUI position
 
 function CH:ApplyPosition()
     if not self:MoveEnabled() then return end
@@ -72,6 +73,7 @@ function CH:ApplyPosition()
         moveGuard = true
         B.ClearAllPoints(f)
         B.SetPoint(f, POINT, UIParent, "BOTTOMLEFT", x, y)
+        posApplied = true
         if (d.width or 0) > 0 or (d.height or 0) > 0 then
             local w, h = CH:ChatSize()
             B.SetPoint(f, "TOPRIGHT", UIParent, "BOTTOMLEFT", x + w, y + h)
@@ -101,6 +103,8 @@ function CH:SetupMover()
     local cf = Frame()
     if not cf then return end
     local on = self:MoveEnabled()
+    -- turned off by a profile switch / section reset: back to Blizzard's place
+    if not on and posApplied then self:RestoreBlizzardPosition() end
     if not GUI:GetMover(self.MOVER) then
         if not on then return end           -- created on first use only
         local w, h = self:ChatSize()
@@ -136,6 +140,7 @@ function CH:RestoreBlizzardPosition()
         end)
         moveGuard = false
         sized = false
+        posApplied = false
         if not ok then
             GUI:Print("Reload the UI to return the chat to its Blizzard Edit Mode position.")
         end
@@ -145,7 +150,7 @@ end
 function CH:SetMoveEnabled(enabled)
     DB().move = enabled and true or false
     self:SetupMover()
-    if not enabled then self:RestoreBlizzardPosition() end
+    if not enabled and not posApplied then self:RestoreBlizzardPosition() end
 end
 
 function CH:SetChatSize(w, h)
@@ -163,7 +168,7 @@ end
 
 function CH:DisablePosition()
     if GUI:GetMover(self.MOVER) then GUI:SetMoverEnabled(self.MOVER, false) end
-    if DB().move then self:RestoreBlizzardPosition() end
+    if posApplied then self:RestoreBlizzardPosition() end
 end
 
 -------------------------------------------------------------------------------

@@ -448,7 +448,12 @@ local SECTIONS = {
     { title = "Defense", hideZero = true, rows = { "DODGE", "PARRY", "BLOCK" } },
     { title = "General", bars = true, rows = { "LEECH", "AVOID", "SPEED" } },
 }
-local PRIMARY_KEYS = { [1] = "STRENGTH", [2] = "AGILITY", [4] = "INTELLECT" }
+-- constant key lists (no table churn per stats update)
+local ALL_PRIMARY = { "STRENGTH", "AGILITY", "INTELLECT" }
+local PRIMARY_LIST = { [1] = { "STRENGTH" }, [2] = { "AGILITY" }, [4] = { "INTELLECT" } }
+local SPELLPOWER_LIST, ATTACKPOWER_LIST = { "SPELLPOWER" }, { "ATTACKPOWER" }
+local SINGLE = setmetatable({}, { __index = function(t, k) local v = { k } t[k] = v return v end })
+local shown = {}                  -- rows of the current section (reused)
 
 -- "hide zero" rows decide their visibility only from plain values (kept in combat)
 local zeroVisible = {}
@@ -591,13 +596,13 @@ function L.UpdateStats(p, cfg)
     local primary = PrimaryStat()
     local nRow, nHead, y = 0, 0, 0
     for _, sec in ipairs(SECTIONS) do
-        local shown = {}
+        wipe(shown)
         for _, key in ipairs(sec.rows) do
-            local keys = { key }
+            local keys = SINGLE[key]
             if key == "PRIMARY" then
-                keys = primary and { PRIMARY_KEYS[primary] } or { "STRENGTH", "AGILITY", "INTELLECT" }
+                keys = (primary and PRIMARY_LIST[primary]) or ALL_PRIMARY
             elseif key == "POWERSTAT" then
-                keys = { primary == 4 and "SPELLPOWER" or "ATTACKPOWER" }
+                keys = primary == 4 and SPELLPOWER_LIST or ATTACKPOWER_LIST
             end
             for _, k in ipairs(keys) do
                 local read = READ[k]
@@ -705,20 +710,29 @@ local STAT_EVENTS = {
 }
 local STAT_UNIT_EVENTS = {     -- player only (own unit-filtered frame)
     "UNIT_STATS", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_SPELL_HASTE", "UNIT_ATTACK_SPEED",
-    "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_AURA", "UNIT_RESISTANCES",
+    "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER", "UNIT_RESISTANCES",
 }
 local liveOwner = {}
 local livePending, liveFn = false, nil
 local LIVE_DELAY = 0.15
+local refreshSeq, queuedSeq = 0, 0
+
+-- the window's own stats update (PaperDollFrame_UpdateStats hook) refreshed
+-- the panel: a queued live refresh is not needed any more
+function L.MarkRefreshed()
+    refreshSeq = refreshSeq + 1
+end
 
 local function LiveFlush()
     livePending = false
+    if refreshSeq ~= queuedSeq then return end
     if liveFn then pcall(liveFn) end
 end
 
 local function OnStatEvent()
     if livePending or not liveFn then return end
     livePending = true
+    queuedSeq = refreshSeq
     C_Timer.After(LIVE_DELAY, LiveFlush)
 end
 

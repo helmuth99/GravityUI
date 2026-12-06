@@ -169,12 +169,15 @@ function AB:ApplyZoneKeybind()
     end
     if not self.zoneOwner then self.zoneOwner = CreateFrame("Frame") end
     ClearOverrideBindings(self.zoneOwner)
+    -- housing editor: all our override bindings stay cleared
+    if self.housingOpen then return end
     local zoneBtn = ZoneButton()
     if not self.db.extra.mirrorKeybind then ZoneKeyText(zoneBtn, nil) return end
     local k1, k2 = GetBindingKey("EXTRAACTIONBUTTON1")
     if not k1 or not zoneBtn then return end
     local text = self:FormatKey(k1)
-    local extraUp = _G.ExtraActionButton1 and _G.ExtraActionButton1:IsShown() and HasExtraActionBar and HasExtraActionBar()
+    local hasExtra = (C_ActionBar and C_ActionBar.HasExtraActionBar) or HasExtraActionBar
+    local extraUp = _G.ExtraActionButton1 and _G.ExtraActionButton1:IsShown() and hasExtra and hasExtra()
     if extraUp then
         -- the extra action button keeps its key
         ZoneKeyText(zoneBtn, text)
@@ -264,17 +267,14 @@ function AB:SetupExtra()
         end)
     end
 
+    -- UPDATE_BINDINGS is handled by the dispatcher (Dispatch.lua)
     local ev = CreateFrame("Frame")
-    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "UPDATE_EXTRA_ACTIONBAR", "UPDATE_BINDINGS" }) do
+    for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "UPDATE_EXTRA_ACTIONBAR" }) do
         ev:RegisterEvent(e)
     end
     ev:SetScript("OnEvent", function(_, e)
         AB:FixExtraMouse()
-        if e == "UPDATE_BINDINGS" then
-            AB.Later("extra-keys", function() AB:RefreshExtraKeybinds() end)
-        else
-            C_Timer.After(e == "UPDATE_EXTRA_ACTIONBAR" and 0 or 1, function() AB:RefreshExtraKeybinds() end)
-        end
+        C_Timer.After(e == "UPDATE_EXTRA_ACTIONBAR" and 0 or 1, function() AB:RefreshExtraKeybinds() end)
     end)
 
     self:CaptureExtra()
@@ -371,6 +371,7 @@ function AB:CaptureBlizzBar(key)
     B.SetPoint(frame, "CENTER", holder, "CENTER", 0, 0)
     fd.capturing = false
     local w, h = frame:GetSize()
+    if issecretvalue(w) or issecretvalue(h) then return end
     if w and h and w > 1 and h > 1 then
         GUI:SetMoverSize(info.mover, w * (cfg.scale or 1), h * (cfg.scale or 1))
     end
@@ -400,8 +401,21 @@ function AB:SetupBlizzBar(key)
     if fd.managed then return end
     fd.managed = true
     local w, h = frame:GetSize()
+    if issecretvalue(w) or issecretvalue(h) then w, h = nil, nil end
     GUI:CreateMover(info.mover, info.label, (w and w > 1) and w or 200, (h and h > 1) and h or 40, info.pos)
     if self.EditTabs then GUI:SetMoverSettings(info.mover, self:EditTabs(key)) end
+
+    -- mouseover fading: hover edges of the bar and its buttons (no polling;
+    -- OnBarHover's leave timer re-checks the ground truth)
+    local function Hover() AB:OnBarHover(key) end
+    local function HookHover(f, depth)
+        pcall(f.HookScript, f, "OnEnter", Hover)
+        pcall(f.HookScript, f, "OnLeave", Hover)
+        if depth < 3 and f.GetChildren then
+            for _, child in ipairs({ f:GetChildren() }) do HookHover(child, depth + 1) end
+        end
+    end
+    HookHover(frame, 0)
 
     local function Recapture() AB.Later("capture-" .. key, function() AB:CaptureBlizzBar(key) end) end
     if frame.ApplySystemAnchor then hooksecurefunc(frame, "ApplySystemAnchor", Recapture) end
@@ -425,29 +439,16 @@ function AB:SetupBlizzBar(key)
     self:ApplyBlizzBarVisibility(key)
 end
 
--- fade targets for the micro menu / bag bar + a light hover poll (only while
--- one of them uses mouseover fading)
-local hoverTicker
+-- fade targets for the micro menu / bag bar (hover edges hooked in SetupBlizzBar)
 function AB:BlizzBarFadeTargets()
-    local anyMouseover = false
     for _, key in ipairs({ "micro", "bags" }) do
         local info, cfg = self.SPECIAL[key], self.db[key]
         local frame = _G[info.frameName]
         if frame and cfg.enabled and self:FD(frame).managed then
             self.fadeTargets[key] = { frame = frame, cfg = function() return AB.db[key] end }
-            if cfg.visibility == "mouseover" then anyMouseover = true end
         else
             self.fadeTargets[key] = nil
         end
-    end
-    if anyMouseover and not hoverTicker then
-        hoverTicker = C_Timer.NewTicker(0.15, function()
-            AB:OnBarHover("micro")
-            AB:OnBarHover("bags")
-        end)
-    elseif not anyMouseover and hoverTicker then
-        hoverTicker:Cancel()
-        hoverTicker = nil
     end
 end
 

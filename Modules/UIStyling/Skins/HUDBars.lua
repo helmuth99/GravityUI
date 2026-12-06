@@ -184,10 +184,22 @@ local function IsStatusBarWidget(w)
     return ok and kind == "StatusBar"
 end
 
+-- widgets skinned in the current apply generation (light path on later updates)
+local widgetGen, widgetID = U.WeakTable(), U.WeakTable()
+local gen = 0
+
 local function SkinWidget(skin, w)
     if not IsStatusBarWidget(w) then return end
     local db = skin:DB()
     local bar = w.Bar
+    local id = w.widgetID
+    if issecretvalue(id) then id = nil end
+    if widgetGen[w] == gen and id ~= nil and widgetID[w] == id then
+        -- already skinned: Blizzard may have reset the bar texture / color
+        skin:StatusBar(bar, { keepColor = db.keepTint ~= false })
+        return
+    end
+    widgetGen[w], widgetID[w] = gen, id
     FadeKeys(skin, bar, BAR_ART)
     FadeKeys(skin, w, { "LabelBG", "LabelBGDivider" })
     skin:StatusBar(bar, { box = true, inset = { -1, -1, -1, -1 }, keepColor = db.keepTint ~= false })
@@ -224,6 +236,7 @@ US:RegisterSkin({
         end
     end,
     apply = function(skin)
+        gen = gen + 1
         for _, name in ipairs(CONTAINERS) do SkinContainer(skin, _G[name]) end
     end,
     options = function(L, ref, H)

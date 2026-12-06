@@ -19,7 +19,6 @@ local T = GUI.Theme
 -- Helpers handed to the alert builders
 -------------------------------------------------------------------------------
 local O = {}
-CA.O = O
 
 function O.Ref(alert, ...)
     local path = { ... }
@@ -152,10 +151,6 @@ end
 
 function CA:EditTabs(alert)
     return { { key = alert.key, label = alert.label, build = Tab(alert, true) } }
-end
-
-for _, a in ipairs(CA.alerts) do
-    if a.holder then GUI:SetMoverSettings(a.mover.key, CA:EditTabs(a)) end
 end
 
 local tabs = {}

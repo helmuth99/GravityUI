@@ -694,7 +694,7 @@ function Bar:ApplyVisibility()
         f:SetShown(want)
     end
     GUI:SetMoverEnabled(WM.BAR_MOVER, DB().enabled and WM:IsEnabled())
-    if want then
+    if want and DB().activeHighlight then
         GUI.Tick:Add("worldmarks:active", function() Bar:UpdateActive() end, 1)
     else
         GUI.Tick:Remove("worldmarks:active")

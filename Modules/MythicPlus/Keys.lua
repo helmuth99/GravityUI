@@ -135,11 +135,14 @@ function K:Request(force)
     local now = GetTime()
     if not force and size == lastSize and now - lastRequest < 15 then return end
     lastRequest, lastSize = now, size
-    local L = Lib()
-    if L and L.Request and HomeGroup() and not K.ChatLocked() then
-        pcall(L.Request, "PARTY")
-    elseif HomeGroup() then
-        Send(PREFIX_LKS, "R", "PARTY")
+    -- asking only pays off while the list is shown (sharing / !keys need no answers)
+    if DB().enabled then
+        local L = Lib()
+        if L and L.Request and HomeGroup() and not K.ChatLocked() then
+            pcall(L.Request, "PARTY")
+        elseif HomeGroup() then
+            Send(PREFIX_LKS, "R", "PARTY")
+        end
     end
     self:SendOwnKey()
 end
@@ -203,7 +206,6 @@ local REPLY = {
     CHAT_MSG_INSTANCE_CHAT = "INSTANCE_CHAT", CHAT_MSG_INSTANCE_CHAT_LEADER = "INSTANCE_CHAT",
     CHAT_MSG_WHISPER = "WHISPER",
 }
-K.CHAT_EVENTS = REPLY
 local lastReply = {}
 
 local function SendChat(text, channel, target)
@@ -426,8 +428,9 @@ function K:Layout()
         local known = sid and D.Known(sid)
         r.icon:SetDesaturated(sid ~= nil and not known)
         r.icon:SetAlpha((sid and not known) and 0.6 or 1)
-        local s, d = sid and D.Cooldown(sid)
-        if s then r.cd:SetCooldown(s, d) else r.cd:Clear() end
+        local s, d
+        if sid then s, d = D.Cooldown(sid) end
+        if s and d then r.cd:SetCooldown(s, d) else r.cd:Clear() end
         if db.teleport and sid then
             r.btn:SetAttribute("type", "spell")
             r.btn:SetAttribute("spell", sid)
@@ -523,7 +526,10 @@ function K:OnEvent(event, ...)
         self:Request()
         self:Queue()
     elseif event == "BAG_UPDATE_DELAYED" then
-        local map, level = D.OwnedKey()
+        -- the API answers without a bag scan; the scan only covers a missing answer
+        local map = C_MythicPlus and C_MythicPlus.GetOwnedKeystoneChallengeMapID and MP.PlainNumber(C_MythicPlus.GetOwnedKeystoneChallengeMapID())
+        local level = C_MythicPlus and C_MythicPlus.GetOwnedKeystoneLevel and MP.PlainNumber(C_MythicPlus.GetOwnedKeystoneLevel())
+        if not map or map == 0 or not level or level == 0 then map, level = D.OwnedKey() end
         if map ~= self.lastMap or level ~= self.lastLevel then
             self.lastMap, self.lastLevel = map, level
             self:SendOwnKey()
@@ -576,6 +582,9 @@ end
 
 function K:Disable()
     MP:SetEvents(K, nil)
+    local L = Lib()
+    if libRegistered and L and L.Unregister then pcall(L.Unregister, K) end
+    libRegistered = false
     self.preview = false
     if self.frame then GUI:RunOOC(function() K.frame:Hide() end, "mp:keys") end
     GUI:SetMoverEnabled(MP.KEYS_MOVER, false)

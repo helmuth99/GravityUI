@@ -58,8 +58,16 @@ local function Field(t, k)
 end
 TT.Field = Field
 
--- "Label: value" line; value may be secret (string.format passes it on)
+-- "Label: value" line; a secret value (e.g. a target name) is never put into
+-- a string of our own: an empty line is added and the value only travels
+-- through SetFormattedText of that line
 local function InfoLine(tt, label, value, hex)
+    if issecretvalue(value) then
+        if not pcall(tt.AddLine, tt, " ") then return end
+        local fs = Line(tt, TT.NumLines(tt))
+        if fs then pcall(fs.SetFormattedText, fs, "|cffaaaaaa%s:|r |cff%s%s|r", label, hex or "ffffff", value) end
+        return
+    end
     pcall(tt.AddLine, tt, ("|cffaaaaaa%s:|r |cff%s%s|r"):format(label, hex or "ffffff", value))
 end
 Units.InfoLine = InfoLine

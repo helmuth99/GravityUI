@@ -9,6 +9,30 @@ GUI.GlobalTabs = GUI.GlobalTabs or {}
 
 local GREEN, ORANGE, DIM = "|cff33dd77", "|cffff9933", "|cff8a8f99"
 
+-- Slider drags would write the CVar on every tick (render scale reallocates
+-- each time): keep the latest value and write it once the drag settles. The
+-- getter returns the pending value so refreshes don't snap the slider back.
+local pendingCVar = {}
+local function DeferredGet(cvar, default)
+    return function()
+        local p = pendingCVar[cvar]
+        if p ~= nil then return p end
+        return GUI.CVars:GetNumber(cvar, default)
+    end
+end
+local function DeferredSet(cvar)
+    return function(v)
+        local first = pendingCVar[cvar] == nil
+        pendingCVar[cvar] = v
+        if not first then return end
+        C_Timer.After(0.3, function()
+            local val = pendingCVar[cvar]
+            pendingCVar[cvar] = nil
+            if val ~= nil then GUI.CVars:Set(cvar, val) end
+        end)
+    end
+end
+
 local function InfoLine(parent, width, fn, size)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 18)
@@ -117,8 +141,8 @@ local function BuildPerformance(content, width)
             sec:Toggle(lim.label, function() return CV:GetBool(lim.toggle) end,
                 function(v) CV:Set(lim.toggle, v) end, lim.tip)
             local sl = sec:Slider("Limit", lim.min, lim.max, lim.step,
-                function() return CV:GetNumber(lim.value, lim.max) end,
-                function(v) CV:Set(lim.value, v) end, nil, "%d fps")
+                DeferredGet(lim.value, lim.max),
+                DeferredSet(lim.value), nil, "%d fps")
             local base = sl.Refresh
             function sl:Refresh()
                 base(self)
@@ -141,8 +165,8 @@ local function BuildPerformance(content, width)
         if CV:Exists(it.cvar) then
             sec = sec or L:Section("Image")
             sec:Slider(it.label, it.min, it.max, it.step,
-                function() return CV:GetNumber(it.cvar, it.min) end,
-                function(v) CV:Set(it.cvar, v) end, it.tip, it.fmt)
+                DeferredGet(it.cvar, it.min),
+                DeferredSet(it.cvar), it.tip, it.fmt)
         end
     end
     if CV:Exists("ResampleAlwaysSharpen") then

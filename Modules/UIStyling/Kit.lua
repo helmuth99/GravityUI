@@ -29,7 +29,7 @@
 --   skin:StatusBar(bar, opts)         global bar style (opts.box = true: background + border)
 --   skin:Icon(tex, opts)              cropped icon with pixel border (opts.parent for the border);
 --                                     re-cropped after Blizzard resets the tex coords
---   skin:IconBorderColor / IconBorderShown(tex, ...)
+--   skin:IconBorderColor(tex, ...)
 --   skin:ItemButton(btn, opts)        item slot: cropped icon, quality colored border
 --                                     (opts.icon, opts.zoom, opts.keepNormal)
 --   skin:PageButton(btn, prev, opts)  prev / next arrows: flat box + own chevron
@@ -224,8 +224,9 @@ end
 function Skin:FadeRegions(frame, opts)
     if not Usable(frame) then return end
     opts = opts or {}
-    for i = 1, select("#", frame:GetRegions()) do
-        local r = select(i, frame:GetRegions())
+    local regions = { frame:GetRegions() }
+    for i = 1, #regions do
+        local r = regions[i]
         if r and IsTexture(r) and not own[r] and not (opts.keep and opts.keep[r]) then
             local _, layer = Call(r, "GetDrawLayer")
             local ok = opts.layers and opts.layers[layer] or (not opts.layers and (layer ~= "HIGHLIGHT" or opts.highlight))
@@ -264,7 +265,7 @@ function Skin:StripFrame(frame, opts)
     self:FadeNineSlice(frame)
     for _, k in ipairs(STRIP_KEYS) do
         local r = frame[k]
-        if type(r) == "table" and r.SetAlpha and not own[r] then self:Fade(r) end
+        if type(r) == "table" and r.SetAlpha and not own[r] and not (opts.keep and opts.keep[r]) then self:Fade(r) end
     end
     local inset = frame.Inset
     if Usable(inset) and opts.inset ~= false then
@@ -759,7 +760,8 @@ local function HoverBorder(skin, frame)
     end)
     frame:HookScript("OnLeave", function(f)
         if not skin:IsActive() or not boxes[f] then return end
-        local _, _, _, _, br, bg, bb, ba = BoxColors(skin, "control")
+        local kind = (boxes[f].opts or {}).kind or "control"
+        local _, _, _, _, br, bg, bb, ba = BoxColors(skin, kind)
         skin:BoxBorder(f, br, bg, bb, ba)
     end)
 end
@@ -1129,7 +1131,7 @@ local cropGuard = false
 local function Recrop(icon)
     if cropGuard then return end
     local e = iconZoom[icon]
-    if not (e and e.skin:IsActive()) then return end
+    if not (e and e.skin and e.skin:IsActive()) then return end
     local ok, atlas = pcall(icon.GetAtlas, icon)
     if ok and atlas then return end
     cropGuard = true
@@ -1185,13 +1187,6 @@ function Skin:IconBorderColor(icon, r, g, b, a)
     local bd = iconBorders[icon]
     if not bd then return end
     for _, tx in pairs(bd) do tx:SetVertexColor(r, g, b, a or 1) end
-end
-
--- show / hide the pixel border of an icon (e.g. hidden or atlas icons)
-function Skin:IconBorderShown(icon, shown)
-    local bd = iconBorders[icon]
-    if not bd then return end
-    for _, tx in pairs(bd) do tx:SetShown(shown and true or false) end
 end
 
 -- item slots (ItemButtonTemplate): cropped icon, quality colored pixel border
@@ -1303,6 +1298,8 @@ function Skin:RestoreTracked()
     end
     for icon, c in pairs(t.coords) do
         if Usable(icon) and #c >= 4 then pcall(icon.SetTexCoord, icon, unpack(c)) end
+        local e = iconZoom[icon]
+        if e and e.skin == self then e.skin = nil end   -- no recrop until cropped again
     end
     for tex in pairs(t.shown) do pcall(tex.Hide, tex) end
     for _, fn in ipairs(t.undo) do pcall(fn) end

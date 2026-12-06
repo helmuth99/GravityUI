@@ -336,7 +336,10 @@ function XB.ExtraFrame(L, kind)
     S:Edit("Chosen players", PlayersGet(l), PlayersSet(l), true,
         "Names separated by commas, as the raid shows them (Name or Name-Realm). Changes apply out of combat.")
     S:Button(nil, "Add my target", function()
-        if not PR:AddExtraPlayer("target") then PR:Print("Target a player of your group first.") end
+        local ok, why = PR:AddExtraPlayer("target")
+        if not ok then
+            PR:Print(why == "exists" and "This player is already on the list." or "Target a player of your group first.")
+        end
         GUI:NotifySettingsChanged()
     end, "primary")
     S:Button(nil, "Clear the list", function()

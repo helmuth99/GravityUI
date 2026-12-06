@@ -39,7 +39,8 @@ local function FromV1(v1, out, ctx)
     local ui = type(v1.uiimprovements) == "table" and v1.uiimprovements or {}
     local hasBar = type(ui.marks) == "table"
     local hasPM = type(v1.playermarks) == "table"
-    if not hasBar and not hasPM then return end
+    -- no early return: AceDB omits sections that only hold defaults, so a
+    -- missing ui.marks still means v1's default marker bar
     local wm = H.Section(out, "worldmarks")
 
     -- marker bar -------------------------------------------------------------
@@ -94,8 +95,9 @@ local function FromV1(v1, out, ctx)
         local marks = H.Section(wm, "marks")
         marks.enabled = p.enabled and true or false
         local dungeon = H.Section(marks, "dungeon")
-        dungeon.TANK = Mark(p.dungeon and p.dungeon.TANK) or 0
-        dungeon.HEALER = Mark(p.dungeon and p.dungeon.HEALER) or 0
+        local dg = type(p.dungeon) == "table" and p.dungeon or {}
+        dungeon.TANK = Mark(dg.TANK) or 0
+        dungeon.HEALER = Mark(dg.HEALER) or 0
         ctx:Mapped(MOD, "playermarks.enabled/dungeon.TANK/dungeon.HEALER", "worldmarks.marks")
 
         local raid = H.Section(marks, "raid")

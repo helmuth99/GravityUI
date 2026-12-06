@@ -221,11 +221,11 @@ function PR:AddExtraPlayer(unit)
     unit = unit or "target"
     if not (UnitExists(unit) and Plain(UnitIsPlayer(unit))) then return false end
     local name, realm = UnitName(unit)
-    if not name or issecretvalue(name) or issecretvalue(realm) then return false end
+    if issecretvalue(name) or issecretvalue(realm) or not name then return false end
     if realm and realm ~= "" then name = name .. "-" .. realm end
     local l = self:L(KIND)
     if type(l.players) ~= "table" then l.players = {} end
-    for _, n in ipairs(l.players) do if n == name then return false end end
+    for _, n in ipairs(l.players) do if n == name then return false, "exists" end end
     l.players[#l.players + 1] = name
     self:RefreshLayout()
     return true

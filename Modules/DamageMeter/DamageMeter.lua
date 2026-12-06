@@ -230,13 +230,6 @@ function DM.Num(v, d)
 end
 local Num = DM.Num
 
-function DM.SafeCall(fn, ...)
-    if not fn then return nil end
-    local ok, a, b = pcall(fn, ...)
-    if not ok then return nil end
-    return a, b
-end
-
 -------------------------------------------------------------------------------
 -- Number / time formatting (AbbreviateNumbers is a C function: secret-safe)
 -------------------------------------------------------------------------------
@@ -578,9 +571,15 @@ function DM:ResetData()
     local fn = API("ResetAllCombatSessions")
     if fn then pcall(fn) end
     S.pin, S.endTime = 0, 0
-    if self.ClearCaches then self:ClearCaches() end
-    for _, w in pairs(self.windows) do if w.sessionID then w.sessionID = nil end end
+    self:ClearSegments()
     self:RefreshAll()
+end
+
+-- all segments are gone: drop caches and every window's pinned segment
+function DM:ClearSegments()
+    S.pin, S.endTime = 0, 0
+    if self.ClearCaches then self:ClearCaches() end
+    for _, w in pairs(self.windows) do w.sessionID, w.segInfo = nil, nil end
 end
 
 -------------------------------------------------------------------------------
@@ -947,6 +946,7 @@ function DM:OnCombatStart()
         self.preview = false
         GUI:NotifySettingsChanged()
     end
+    if self.Menu then self.Menu:Close() end
     NewFight()
     self:StartTicker()
     self:AutoCurrent()
@@ -1011,7 +1011,7 @@ function DM:OnEnteringWorld()
         self:StartTicker()
     elseif self:GroupInCombat(true) then
         S.needsFinal = true
-        S.regenTime = 0
+        S.regenTime = GetTime()
         self:StartTicker()
     else
         if self:IsLive() then self:Freeze() end
@@ -1029,7 +1029,7 @@ function DM:OnKeyStart()
     if self:DB().autoResetMythic then
         local fn = API("ResetAllCombatSessions")
         if fn then pcall(fn) end
-        S.pin, S.endTime = 0, 0
+        self:ClearSegments()
     end
     for _, w in pairs(self.windows) do
         if w.active then
@@ -1103,8 +1103,7 @@ function DM:RegisterEvents()
     self:RegisterEvent("DAMAGE_METER_COMBAT_SESSION_UPDATED", DataChanged)
     self:RegisterEvent("DAMAGE_METER_CURRENT_SESSION_UPDATED", DataChanged)
     self:RegisterEvent("DAMAGE_METER_RESET", function()
-        S.pin, S.endTime = 0, 0
-        if DM.ClearCaches then DM:ClearCaches() end
+        DM:ClearSegments()
         DM:RefreshAll()
     end)
 end
@@ -1319,5 +1318,6 @@ function DM:OnProfileChanged()
     self:BuildWindows()
     self:ApplyBlizzardMeter()
     if self.SetupExtras then self:SetupExtras() end
+    self:RestartTicker()
     self:Restyle()
 end

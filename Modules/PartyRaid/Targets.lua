@@ -50,6 +50,7 @@ PR.DEFAULTS.targets = Defaults()
 local T = { frames = {} }
 PR.partyTargets = T
 local events = {}
+local events2 = {}          -- second owner: RegisterUnitEvent takes two units per frame
 
 local function OnUnitTarget(_, _, unit)
     if type(unit) ~= "string" or issecretvalue(unit) then return end
@@ -80,14 +81,10 @@ local function Create()
         PR:FD(f).watched = true
         T.self = f
     end
-    GUI:RegisterEvent("UNIT_TARGET", events, OnUnitTarget)
+    -- only the four owners (not every nameplate / raid unit)
+    GUI:RegisterUnitEvent("UNIT_TARGET", events, OnUnitTarget, "party1", "party2")
+    GUI:RegisterUnitEvent("UNIT_TARGET", events2, OnUnitTarget, "party3", "party4")
 end
-
--- players keep their class color, NPC targets get their reaction color
-PR:AddHook("style", function(frame)
-    local d = PR:FD(frame)
-    if d.kind == KIND then d.health.UpdateColor = X.NPCHealthColor end
-end)
 
 -------------------------------------------------------------------------------
 -- Layout (out of combat)

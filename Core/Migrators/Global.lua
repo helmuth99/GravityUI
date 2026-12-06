@@ -164,7 +164,7 @@ GUI:RegisterMigrator("theme", {
             local o = OUTLINE[fonts.outlineMode or ""]
             if o then
                 theme.fontOutline = o
-                theme.fontShadow = (fonts.outlineMode == "shadow") or nil
+                theme.fontShadow = (fonts.outlineMode == "shadow")
                 ctx:Mapped("theme", "fonts.outlineMode", "theme.fontOutline")
             end
         end

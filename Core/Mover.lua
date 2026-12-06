@@ -362,9 +362,10 @@ local fAlpha  = setmetatable({}, { __mode = "k" })  -- frame -> alpha to restore
 local fHooked = setmetatable({}, { __mode = "k" })  -- frame -> SetAlpha hook installed
 local holderOf = setmetatable({}, { __mode = "k" }) -- holder -> mover
 local alphaGuard = false
-local SCAN_DEPTH, SCAN_TICK = 4, 1.5
+local SCAN_DEPTH, SCAN_RECHECK = 4, 0.75
 local scanF, scanFirst, scanRel = {}, {}, {}        -- reused scan buffers
-local contentTicker, contentQueued
+local scanOwner, scanWant, scanInherit = {}, {}, {}  -- reused result buffers
+local contentQueued
 local contentEvents = {}                            -- owner for GUI:On
 
 local function OnSetAlpha(f, a)
@@ -430,7 +431,8 @@ end
 -- frame -> owning mover for every holder, registered content and every frame
 -- anchored (directly or through a short chain) to one of them
 local function CollectOwners()
-    local owner = {}
+    local owner = scanOwner
+    wipe(owner)
     for _, m in ipairs(moverOrder) do
         owner[m.holder] = m
     end
@@ -494,20 +496,19 @@ end
 
 local function RefreshContent()
     if not (unlocked and AnyFiltered()) then
-        if contentTicker then contentTicker:Cancel(); contentTicker = nil end
         RestoreAllContent()
         return
     end
-    -- previews may be created / re-anchored later (events, settings): re-check
-    if not contentTicker and C_Timer and C_Timer.NewTicker then
-        contentTicker = C_Timer.NewTicker(SCAN_TICK, function() RefreshContent() end)
-    end
-    local want = {}
+    -- event driven only (filter / unlock / settings / SetMoverContent);
+    -- previews created later are caught by the one-shot re-checks
+    local want, inherit = scanWant, scanInherit
+    wipe(want)
+    wipe(inherit)
     for f, m in pairs(CollectOwners()) do
         if IsFiltered(m) then want[f] = true end
     end
+    wipe(scanOwner)
     -- children of faded frames inherit the alpha: leave them alone
-    local inherit = {}
     for f in pairs(want) do
         local ok, parent = pcall(f.GetParent, f)
         if ok and parent ~= nil and not issecret(parent) and want[parent] then inherit[f] = true end
@@ -517,6 +518,8 @@ local function RefreshContent()
         if not want[f] then RestoreContent(f) end
     end
     for f in pairs(want) do HideContent(f) end
+    wipe(want)
+    wipe(inherit)
 end
 
 local function QueueRefreshContent(delay)
@@ -543,6 +546,8 @@ local function ApplyFilter()
     if selected and IsFiltered(selected) then Select(nil) end
     GUI:Fire("EDITMODE_FILTER_CHANGED")
     RefreshContent()
+    -- previews built in reaction to the filter change: one re-check
+    if unlocked and AnyFiltered() then QueueRefreshContent(SCAN_RECHECK) end
 end
 
 -- Frames that belong to an element but are NOT anchored to its holder (e.g.
@@ -563,7 +568,7 @@ function GUI:SetMoverContent(key, ...)
             if not dup then m.content[#m.content + 1] = f end
         end
     end
-    if unlocked then RefreshContent() end
+    if unlocked then QueueRefreshContent() end
 end
 
 function GUI:IsMoverFiltered(key)
@@ -639,8 +644,12 @@ end
 
 function GUI:ResetAllMovers()
     wipe(GUI.db.profile.movers)
-    for _, m in ipairs(moverOrder) do ApplyPosition(m) end
+    for _, m in ipairs(moverOrder) do
+        ApplyPosition(m)
+        GUI:Fire("MOVER_MOVED", m.key)
+    end
     if panel then panel:Refresh() end
+    GUI:NotifySettingsChanged()
 end
 
 function GUI:IsUnlocked()

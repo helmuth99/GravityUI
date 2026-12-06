@@ -474,8 +474,9 @@ local function Events(on)
         GUI:RegisterEvent("PLAYER_TARGET_CHANGED", Ev, function()
             ResetRange()
             Recolor()
+            local had = GUI.Tick:Has(TICK_KEY)   -- a new subscription fires at once
             SyncTicker()
-            if GUI.Tick:Has(TICK_KEY) then RangeTick() end
+            if had and GUI.Tick:Has(TICK_KEY) then RangeTick() end
         end)
         local function Dirty() E:Dirty() end
         GUI:RegisterEvent("SPELLS_CHANGED", Ev, Dirty)
