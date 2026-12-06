@@ -309,6 +309,7 @@ function K:Build()
     f.title:SetText("Group Keys")
     f.accent = f:CreateTexture(nil, "ARTWORK")
     f.accent:SetTexture(GUI.Media.tex.white)
+    MP:MakeDraggable(f, MP.KEYS_MOVER, function() return DB().drag end)
     self.frame = f
 end
 
@@ -379,6 +380,8 @@ function K:Layout()
     local pad = 8
     f:SetScale(db.scale)
     f:SetWidth(w)
+    -- drag on title / background (the icon buttons keep their clicks)
+    f:EnableMouse(db.drag and true or false)
     local bgR, bgG, bgB = T:Color("bg")
     GUI:SetBackdropColor(f, bgR, bgG, bgB, db.background and db.bgAlpha or 0)
     local br, bg, bb = T:Color("border")

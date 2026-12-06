@@ -114,6 +114,7 @@ function RM:Build()
         GUI:NotifySettingsChanged()
     end)
     f.off = off
+    MP:MakeDraggable(f, MP.REMINDER_MOVER, function() return DB().drag end)
     f:Hide()
     self.frame = f
 end

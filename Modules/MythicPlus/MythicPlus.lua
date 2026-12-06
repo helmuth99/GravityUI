@@ -117,9 +117,10 @@ local MP = GUI:NewModule("MythicPlus", {
             dungeon = Text(13), player = Text(12), level = Text(15),
             chat = true,                   -- !key / !keys / !score
             share = true,                  -- send your keystone to the group
+            drag = true,                   -- drag to move outside Edit Mode
         },
         reminder = {
-            enabled = true, onListing = true, offLink = true,
+            enabled = true, onListing = true, offLink = true, drag = true,
             scale = 1, width = 220, buttonHeight = 52,
             title = Text(11), name = Text(13), button = Text(12),
         },
@@ -310,6 +311,81 @@ end
 -- an Edit Mode filter hides this element (only while Edit Mode is open)
 function MP:Filtered(key)
     return GUI.IsMoverFiltered and GUI:IsMoverFiltered(key) or false
+end
+
+-------------------------------------------------------------------------------
+-- Drag to move (popups / lists, outside Edit Mode): dragging moves the Edit
+-- Mode holder itself and stores the result as that mover's position
+-- (GUI:SetMoverPosition: pixel snap, apply, MOVER_MOVED, settings sync), so
+-- Edit Mode and dragging always share one position. Out of combat only (the
+-- frames hold secure buttons and follow the holder).
+-------------------------------------------------------------------------------
+local dragging = setmetatable({}, { __mode = "k" })   -- frame -> holder
+
+-- a frame point in UIParent units
+local function PointXY(frame, point)
+    local l, b, w, h = frame:GetRect()
+    if not l then return nil end
+    local s = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    l, b, w, h = l * s, b * s, w * s, h * s
+    local x = (point:find("LEFT") and l) or (point:find("RIGHT") and (l + w)) or (l + w / 2)
+    local y = (point:find("TOP") and (b + h)) or (point:find("BOTTOM") and b) or (b + h / 2)
+    return x, y
+end
+
+-- the holder's current screen position -> its mover position (anchor kept)
+function MP:CaptureMover(key)
+    local holder = GUI:GetMover(key)
+    if not holder then return end
+    local pos = GUI:GetMoverPosition(key) or {}
+    pos.point = pos.point or "CENTER"
+    pos.relPoint = pos.relPoint or pos.point
+    local relFrame = UIParent
+    local rel = pos.rel or "UIParent"
+    if rel:sub(1, 6) == "mover:" then
+        relFrame = GUI:GetMover(rel:sub(7)) or UIParent
+    elseif rel ~= "UIParent" then
+        local g = _G[rel]
+        if type(g) == "table" and g.GetRect then relFrame = g end
+    end
+    if relFrame == UIParent then pos.rel = "UIParent" end
+    local hx, hy = PointXY(holder, pos.point)
+    local tx, ty = PointXY(relFrame, pos.relPoint)
+    if not (hx and tx) then return end
+    pos.x, pos.y = hx - tx, hy - ty
+    GUI:SetMoverPosition(key, pos)
+end
+
+local function StopDrag(frame, key)
+    local holder = dragging[frame]
+    if not holder then return end
+    dragging[frame] = nil
+    holder:StopMovingOrSizing()
+    holder:SetUserPlaced(false)
+    MP:CaptureMover(key)
+end
+
+local function CombatHint(frame)
+    GameTooltip:SetOwner(frame, "ANCHOR_TOP")
+    GameTooltip:AddLine("Can't be moved in combat", 1, 0.3, 0.3)
+    GameTooltip:Show()
+    C_Timer.After(1.5, function() if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end end)
+end
+
+-- allowed(): the element's "Drag to move" setting
+function MP:MakeDraggable(frame, key, allowed)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", function(f)
+        if GUI:IsUnlocked() or not allowed() then return end    -- Edit Mode: the mover does it
+        if InCombatLockdown() then CombatHint(f) return end
+        local holder = GUI:GetMover(key)
+        if not holder then return end
+        dragging[f] = holder
+        holder:SetMovable(true)
+        holder:StartMoving()
+    end)
+    frame:SetScript("OnDragStop", function(f) StopDrag(f, key) end)
+    frame:HookScript("OnHide", function(f) StopDrag(f, key) end)
 end
 
 -------------------------------------------------------------------------------
