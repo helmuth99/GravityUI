@@ -20,7 +20,25 @@ GUI.Options = O
 
 local WIDTH, HEIGHT = 1060, 720
 local SIDEBAR_W, TITLE_H, FOOTER_H = 230, 52, 52
-local GROUP_ORDER = { "Modules", "Combat", "Interface", "Tools", "Quality of Life" }
+local GROUP_ORDER = { "Frames & Bars", "Combat & Cooldowns", "Group & Mythic+", "Interface", "Utilities",
+                      "Modules", "Combat", "Tools", "Quality of Life" }
+
+-- Sidebar categories for module pages (central, so modules need no change).
+-- Pages not listed here keep their own group (default "Modules").
+local CATEGORY = {
+    unitframes = "Frames & Bars", partyraid = "Frames & Bars", actionbars = "Frames & Bars",
+    nameplates = "Frames & Bars",
+    cooldownmanager = "Combat & Cooldowns", damagemeter = "Combat & Cooldowns",
+    buffreminder = "Combat & Cooldowns", cursor = "Combat & Cooldowns",
+    mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
+    combatlogging = "Group & Mythic+",
+    minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface",
+    qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities",
+}
+local function PageGroup(p)
+    if p.group == "Modules" and CATEGORY[p.key] then return CATEGORY[p.key] end
+    return p.group
+end
 
 function O:RegisterPage(page)
     assert(page.key and (page.build or page.tabs), "Options page needs key + build or tabs")
@@ -46,8 +64,9 @@ local function SortedGroups(filter)
     local groups = {}
     for _, p in pairs(O.pages) do
         if not p.quick and MatchesFilter(p, filter) then
-            groups[p.group] = groups[p.group] or {}
-            table.insert(groups[p.group], p)
+            local g = PageGroup(p)
+            groups[g] = groups[g] or {}
+            table.insert(groups[g], p)
         end
     end
     for _, list in pairs(groups) do
@@ -153,15 +172,45 @@ function O:BuildNav()
     for _, p in pairs(nav.powers) do p:Hide() end
 
     local y, bi, li = -6, 0, 0
-    local function Label(text)
+    local filtering = self.filter and self.filter ~= ""
+    local function Collapsed(group)
+        local g = GUI.db and GUI.db.global
+        return (not filtering) and g and g.navCollapsed and g.navCollapsed[group] or false
+    end
+    -- category header: click to collapse / expand (remembered account-wide)
+    local function Label(text, count)
         li = li + 1
-        local lbl = nav.labels[li] or W:AccentText(nav.child, 12)
-        nav.labels[li] = lbl
-        lbl:ClearAllPoints()
-        lbl:SetPoint("TOPLEFT", 16, y - 10)
-        lbl:SetText(text)
-        lbl:Show()
-        y = y - 32
+        local h = nav.labels[li]
+        if not h then
+            h = CreateFrame("Button", nil, nav.child)
+            h:SetHeight(26)
+            h.text = W:AccentText(h, 12)
+            h.text:SetPoint("LEFT", 16, 0)
+            h.count = W:Text(h, 10, "textDim")
+            h.count:SetPoint("LEFT", h.text, "RIGHT", 6, 0)
+            h.arrow = W:Text(h, 11, "textDim")
+            h.arrow:SetPoint("RIGHT", -14, 0)
+            h:SetScript("OnEnter", function(self) self.arrow:SetTextColor(1, 1, 1) end)
+            h:SetScript("OnLeave", function(self) self.arrow:SetTextColor(T:Color("textDim")) end)
+            h:SetScript("OnClick", function(self)
+                if O.filter and O.filter ~= "" then return end
+                local g = GUI.db.global
+                g.navCollapsed = g.navCollapsed or {}
+                g.navCollapsed[self.group] = not g.navCollapsed[self.group] or nil
+                PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+                O:BuildNav()
+            end)
+            nav.labels[li] = h
+        end
+        h.group = text
+        h.text:SetText(text)
+        h.count:SetText(count and ("(" .. count .. ")") or "")
+        h.arrow:SetText(Collapsed(text) and "+" or "-")
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", 0, y - 4)
+        h:SetPoint("TOPRIGHT", 0, y - 4)
+        h:Show()
+        y = y - 30
     end
     local function Button(text, page, action)
         bi = bi + 1
@@ -185,8 +234,11 @@ function O:BuildNav()
     end
 
     for _, entry in ipairs(SortedGroups(self.filter)) do
-        Label(entry.group)
+        Label(entry.group, #entry.pages)
+        local collapsed = Collapsed(entry.group)
         for _, p in ipairs(entry.pages) do
+            -- the open page stays visible even inside a collapsed category
+            if not collapsed or self.current == p then
             local b = Button(p.label, p)
             if p.module then
                 local pw = nav.powers[b] or PowerToggle(b, p.module)
@@ -197,7 +249,9 @@ function O:BuildNav()
                 pw:Show()
                 pw:Refresh()
             end
+            end
         end
+        y = y - 4
     end
     nav.child:SetHeight(-y + 8)
     self:UpdateNavState()
@@ -366,7 +420,15 @@ function O:Select(key, tabKey, subKey)
     local page = self.pages[key]
     if not page then return end
     self:HideCurrent()
+    local prev = self.current
     self.current = page
+    -- a page inside a collapsed category must still show its sidebar entry
+    if self.nav and prev ~= page then
+        local gdb = GUI.db and GUI.db.global
+        if gdb and gdb.navCollapsed and (gdb.navCollapsed[PageGroup(page)] or (prev and gdb.navCollapsed[PageGroup(prev)])) then
+            self:BuildNav()
+        end
+    end
     self.pageTitle:SetText(page.label)
     self.pageDesc:SetText(page.desc or "")
     LayoutBar(self.tabBar, page.tabs, false, function(k) O:SelectTab(k) end)
