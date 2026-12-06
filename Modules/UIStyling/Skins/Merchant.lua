@@ -214,17 +214,65 @@ end
 
 local function Readable(v) return v ~= nil and not issecretvalue(v) end
 
-local function Amount(link)
+local function Num(ok, n)
+    return (ok and type(n) == "number" and Readable(n)) and n or nil
+end
+
+local rosterRequested = false            -- account character currency data asked for once
+
+-- amount on the warband's other characters (transferable currencies only;
+-- the roster data arrives async -> ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED)
+local function RosterAmount(CI, info, link)
+    if not (info.isAccountTransferable and Readable(info.isAccountTransferable)) then return nil end
+    if not (CI.IsAccountCharacterCurrencyDataReady and CI.FetchCurrencyDataFromAccountCharacters) then return nil end
+    local okR, ready = pcall(CI.IsAccountCharacterCurrencyDataReady)
+    if not (okR and ready) then
+        if not rosterRequested and CI.RequestCurrencyDataForAccountCharacters then
+            rosterRequested = true
+            pcall(CI.RequestCurrencyDataForAccountCharacters)
+        end
+        return nil
+    end
+    local okI, id = pcall(CI.GetCurrencyIDFromLink, link)
+    id = Num(okI, id)
+    if not id then return nil end
+    local okD, list = pcall(CI.FetchCurrencyDataFromAccountCharacters, id)
+    if not (okD and type(list) == "table") then return nil end
+    local sum = 0
+    for _, e in ipairs(list) do
+        local q = type(e) == "table" and e.quantity
+        if type(q) == "number" and Readable(q) then sum = sum + q end
+    end
+    return sum
+end
+
+-- owned amounts of one cost link:
+--   items:      bags (what Blizzard counts for buying), character bank, warband bank
+--   currencies: this character, other warband characters (transferable ones)
+local function Stock(link)
     if type(link) ~= "string" then return nil end
     if link:find("currency:", 1, true) then
         local CI = rawget(_G, "C_CurrencyInfo")
-        local ok, info = pcall(CI and CI.GetCurrencyInfoFromLink, link)
-        local q = ok and type(info) == "table" and info.quantity
-        return (type(q) == "number" and Readable(q)) and q or nil
+        if not CI then return nil end
+        local ok, info = pcall(CI.GetCurrencyInfoFromLink, link)
+        if not (ok and type(info) == "table") then return nil end
+        local q = Num(true, info.quantity)
+        if not q then return nil end
+        return { currency = true, bags = q, roster = RosterAmount(CI, info, link) or 0 }
     end
     local CItem = rawget(_G, "C_Item")
-    local ok, n = pcall(CItem and CItem.GetItemCount, link, false, false, true)
-    return (ok and type(n) == "number" and Readable(n)) and n or nil
+    local count = CItem and CItem.GetItemCount
+    if not count then return nil end
+    local bags = Num(pcall(count, link, false, false, true))
+    if not bags then return nil end
+    local char = Num(pcall(count, link, true, false, true, false)) or bags
+    local all = Num(pcall(count, link, true, false, true, true)) or char
+    return { bags = bags, bank = max(char - bags, 0), warband = max(all - char, 0) }
+end
+
+local function Extra(s)
+    if s.currency then return s.roster end
+    return s.bank + s.warband
 end
 
 local function Format(n)
@@ -248,11 +296,17 @@ local function CostLinks()
         local ok2, c = pcall(info, idx)
         if ok2 and type(c) == "number" and Readable(c) then
             for j = 1, c do
-                local ok3, tex, _, link = pcall(item, idx, j)
-                if ok3 and type(link) == "string" and Readable(link) and not seen[link] then
-                    seen[link] = true
-                    list[#list + 1] = { tex = tex, link = link }
-                    if #list >= MAX_COSTS then return list end
+                local ok3, tex, value, link = pcall(item, idx, j)
+                value = (type(value) == "number" and Readable(value) and value > 0) and value or nil
+                if ok3 and type(link) == "string" and Readable(link) then
+                    local e = seen[link]
+                    if e then
+                        if value and (not e.need or value < e.need) then e.need = value end
+                    elseif #list < MAX_COSTS then
+                        e = { tex = tex, link = link, need = value }   -- need: cheapest price in it
+                        seen[link] = e
+                        list[#list + 1] = e
+                    end
                 end
             end
         end
@@ -264,6 +318,23 @@ local function CostEnter(btn)
     if not btn.link then return end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     pcall(GameTooltip.SetHyperlink, GameTooltip, btn.link)
+    local s = btn.stock
+    if s then
+        GameTooltip:AddLine(" ")
+        if s.currency then
+            GameTooltip:AddDoubleLine("This character", Format(s.bags), 0.8, 0.8, 0.8, 1, 1, 1)
+            if s.roster > 0 then
+                GameTooltip:AddDoubleLine("Other warband characters", Format(s.roster), 0.8, 0.8, 0.8, 1, 1, 1)
+            end
+        else
+            GameTooltip:AddDoubleLine("Bags", Format(s.bags), 0.8, 0.8, 0.8, 1, 1, 1)
+            GameTooltip:AddDoubleLine("Character bank", Format(s.bank), 0.8, 0.8, 0.8, 1, 1, 1)
+            GameTooltip:AddDoubleLine("Warband bank", Format(s.warband), 0.8, 0.8, 0.8, 1, 1, 1)
+        end
+        if btn.need then
+            GameTooltip:AddDoubleLine("Cheapest item costs", Format(btn.need), 0.8, 0.8, 0.8, 1, 1, 1)
+        end
+    end
     GameTooltip:Show()
 end
 local function CostLeave() GameTooltip:Hide() end
@@ -317,8 +388,27 @@ function UpdateCostBar()
             b.link = e.link
             b.icon:SetTexture(e.tex)
             skin:Text(b.text)
-            local n = Amount(e.link)
-            b.text:SetText(n and Format(n) or "?")
+            local s = Stock(e.link)
+            b.stock, b.need = s, e.need
+            if s then
+                local extra = Extra(s)
+                if extra > 0 then
+                    b.text:SetFormattedText("%s |cff8c8c8c(+%s)|r", Format(s.bags), Format(extra))
+                else
+                    b.text:SetText(Format(s.bags))
+                end
+                -- bags decide whether something is buyable right now
+                local need = e.need or 1
+                if s.bags >= need then
+                    b.text:SetTextColor(1, 1, 1)
+                elseif s.bags + extra >= need then
+                    b.text:SetTextColor(1, 0.82, 0.2)          -- enough, but not in the bags
+                else
+                    b.text:SetTextColor(0.6, 0.6, 0.6)
+                end
+            else
+                b.text:SetText("?")
+            end
             local w = math.ceil(b.text:GetStringWidth() or 20) + 20
             b:SetWidth(w)
             b:ClearAllPoints()
@@ -340,11 +430,13 @@ end
 local function OnMerchantShow()
     GUI:RegisterEvent("BAG_UPDATE_DELAYED", costOwner, OnCostEvent)
     GUI:RegisterEvent("CURRENCY_DISPLAY_UPDATE", costOwner, OnCostEvent)
+    GUI:RegisterEvent("ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED", costOwner, OnCostEvent)
 end
 
 local function OnMerchantHide()
     GUI:UnregisterEvent("BAG_UPDATE_DELAYED", costOwner)
     GUI:UnregisterEvent("CURRENCY_DISPLAY_UPDATE", costOwner)
+    GUI:UnregisterEvent("ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED", costOwner)
 end
 
 -- repair / sell junk: atlas icons (never cropped), flat slot box
