@@ -350,6 +350,13 @@ local function ConvertColors(d, out, ctx)
     c.ownReaction = true
     c.hostile = Col(d.enemyInCombat)
     c.neutral = Col(d.neutral)
+    -- the source has no own friendly / unfriendly colors: take the shared ones
+    if GUI.Colors then
+        c.friendly = { GUI.Colors:Get("reaction", "friendly") }
+        c.unfriendly = { GUI.Colors:Get("reaction", "unfriendly") }
+        if not c.friendly[1] then c.friendly = nil end
+        if not c.unfriendly[1] then c.unfriendly = nil end
+    end
     c.tapped.own, c.tapped.color = true, Col(d.tapped)
     c.mobTypes.caster = Col(d.caster)
     c.mobTypes.miniboss = Col(d.miniboss)
@@ -440,7 +447,7 @@ end
 -------------------------------------------------------------------------------
 -- Plate types
 -------------------------------------------------------------------------------
-local function ConvertTypes(d, out, ctx)
+local function ConvertTypes(d, out, ctx, raw)
     out.types = { enemyNPC = {}, enemyPlayer = {}, friendlyNPC = {}, friendlyPlayer = {} }
     local width = U.Round(H.Clamp(150 + H.Num(d.healthBarWidth, 6), 40, 300))
     local height = U.Round(H.Clamp(H.Num(d.healthBarHeight, 17), 2, 40))
@@ -471,7 +478,10 @@ local function ConvertTypes(d, out, ctx)
     fp.name = { size = U.Round(H.Clamp(H.Num(fp.nameOnly and d.friendlyNameSize or d.friendlyNameTextSize, 12), 6, 24)) }
     local fn = out.types.friendlyNPC
     fn.name = { size = U.Round(H.Clamp(H.Num(d.friendlyNPCNameSize, 13), 6, 24)) }
-    fn.healthColor, fn.customColor = "custom", Col(d.friendlyNPCColor)
+    -- own NPC bar color only when the user picked one (else reaction colors)
+    if type(raw) == "table" and type(raw.friendlyNPCColor) == "table" then
+        fn.healthColor, fn.customColor = "custom", Col(d.friendlyNPCColor)
+    end
     ctx:Mapped(MOD, "friendly players / NPCs (style, size, colors, name size)", "nameplates.types.friendly*")
 end
 
@@ -531,7 +541,7 @@ GUI:RegisterMigrator(MOD, {
         local d = Source(raw)
         local np = H.Section(out, MOD)
         ConvertLook(d, np, ctx)
-        ConvertTypes(d, np, ctx)
+        ConvertTypes(d, np, ctx, raw)
         ConvertAuras(d, np, ctx)
         ConvertCastbar(d, np, ctx)
         ConvertColors(d, np, ctx)

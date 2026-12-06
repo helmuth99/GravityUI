@@ -18,7 +18,11 @@ local data = U.WeakTable()   -- frame -> { bg, border = {t,b,l,r}, shadow }
 
 function GUI:Pixel(frame)
     local h = select(2, GetPhysicalScreenSize())
-    local scale = (frame and frame:GetEffectiveScale()) or UIParent:GetEffectiveScale()
+    local scale = frame and frame:GetEffectiveScale()
+    -- frames inside restricted trees (nameplates) may report a secret scale
+    if (issecretvalue and issecretvalue(scale)) or type(scale) ~= "number" then
+        scale = UIParent:GetEffectiveScale()
+    end
     if not h or h == 0 or scale == 0 then return 1 end
     return 768 / h / scale
 end

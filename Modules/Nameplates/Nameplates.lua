@@ -457,6 +457,26 @@ end
 -------------------------------------------------------------------------------
 -- Plate lifecycle (oUF driver callbacks)
 -------------------------------------------------------------------------------
+-- protected call; each distinct error is reported once (no spam per plate)
+local reported = {}
+function NP:Step(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        local key = tostring(err)
+        if not reported[key] then
+            reported[key] = true
+            geterrorhandler()(err)
+        end
+    end
+    return ok
+end
+
+-- height of the bar's bottom edge above the plate's bottom (castbar room)
+function NP:BarBaseline()
+    local cb = self.db.castbar
+    return (cb.height or 10) + (cb.gap or 2) + (self.db.offsetY or 0)
+end
+
 function NP:SetupPlate(frame, unit, force)
     local d = self:FD(frame)
     local ptype = self:PlateType(frame, unit)
@@ -466,13 +486,13 @@ function NP:SetupPlate(frame, unit, force)
     local cls = Plain(UnitClassification(unit))
     d.minor = cls == "minus" or cls == "trivial"
     if changed then
-        d.gen = self.gen
-        self:LayoutPlate(frame)
+        -- a failed part is retried on the next unit / refresh
+        d.gen = self:LayoutPlate(frame) and self.gen or nil
     end
-    self:UpdatePlateContent(frame)
-    self:UpdateHighlight(frame)
-    self:UpdateAlphaScale(frame)
-    if force then self:UpdateHealthColor(frame) end
+    self:Step(self.UpdatePlateContent, self, frame)
+    self:Step(self.UpdateHighlight, self, frame)
+    self:Step(self.UpdateAlphaScale, self, frame)
+    if force then self:Step(self.UpdateHealthColor, self, frame) end
 end
 
 function NP:OnPlateAdded(frame, unit)
@@ -510,7 +530,7 @@ function NP:PlateSize()
     local c = self.db.click
     local e = self:TypeDB("enemyNPC")
     local w = (c.width and c.width > 0) and c.width or (e.width + 10)
-    local h = (c.height and c.height > 0) and c.height or (e.height + 24)
+    local h = (c.height and c.height > 0) and c.height or (self:BarBaseline() + e.height + 16)
     return math.max(20, w), math.max(8, h)
 end
 

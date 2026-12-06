@@ -263,8 +263,7 @@ function NP:LayoutCastbar(frame, d, tdb)
     cb:SetStatusBarTexture(self:Statusbar(cfg.texture))
     GUI:SetBackdropColor(cb, cfg.bgColor[1], cfg.bgColor[2], cfg.bgColor[3], cfg.bgAlpha)
     local bc = db.border.color
-    GUI:SetBorderColor(cb, bc[1], bc[2], bc[3], 1)
-    GUI:SetBorderSize(cb, db.border.size)
+    NP:SetEdge(cb, db.border.size, bc[1], bc[2], bc[3], 1)
     cb.timeToHold = cfg.holdTime
 
     -- icon

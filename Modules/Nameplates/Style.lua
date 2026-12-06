@@ -133,13 +133,32 @@ local function NewText(parent, layer)
 end
 NP.NewText = NewText
 
+-- StatusBar with background. The border lives on its own child frame one
+-- level above the bar: a border drawn on the bar itself sits under the fill.
+local edges = setmetatable({}, { __mode = "k" })
 local function Bar(parent)
     local sb = CreateFrame("StatusBar", nil, parent)
     sb:SetStatusBarTexture(NP:Statusbar())
     GUI:CreateBackdrop(sb)
+    GUI:SetBorderSize(sb, 0)
+    local edge = CreateFrame("Frame", nil, sb)
+    edge:SetAllPoints(sb)
+    edge:SetFrameLevel(sb:GetFrameLevel() + 3)
+    GUI:CreateBackdrop(edge)
+    GUI:SetBackdropColor(edge, 0, 0, 0, 0)
+    edges[sb] = edge
     return sb
 end
 NP.NewBar = Bar
+
+-- border of a bar built with NP.NewBar (size in physical pixels, 0 = none)
+function NP:SetEdge(sb, size, r, g, b, a)
+    local edge = edges[sb]
+    if not edge then return end
+    edge:SetFrameLevel(sb:GetFrameLevel() + 3)
+    if size then GUI:SetBorderSize(edge, size) end
+    if r then GUI:SetBorderColor(edge, r, g, b, a or 1) end
+end
 
 function NP:Style(frame)
     local fd = self:FD(frame)
@@ -167,6 +186,41 @@ function NP:Style(frame)
     absorb:SetFrameLevel(health:GetFrameLevel() + 1)
     frame.GUIAbsorb = absorb
 
+    self:Step(self.BuildTexts, self, frame, level)
+    self:Step(self.BuildDecor, self, frame, health)
+    self:Step(self.BuildPower, self, frame, level)
+    if self.BuildCastbar then self:Step(self.BuildCastbar, self, frame) end
+    if self.CreateAuras then self:Step(self.CreateAuras, self, frame) end
+end
+
+-- texts + icons above everything of the bar
+function NP:BuildTexts(frame, level)
+    local layer = CreateFrame("Frame", nil, frame)
+    layer:SetAllPoints(frame)
+    layer:SetFrameLevel(level + 8)
+    frame.GUILayer = layer
+    frame.GUIName = NewText(layer)
+    frame.GUIHealthText = NewText(layer)
+    frame.GUILevel = NewText(layer)
+
+    local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+    raid:SetTexture([[Interface\TargetingFrame\UI-RaidTargetingIcons]])
+    raid:Hide()
+    frame.RaidTargetIndicator = raid
+    raid.Override = function(f) NP:UpdateRaidMarker(f) end
+
+    local class = layer:CreateTexture(nil, "OVERLAY", nil, 1)
+    class:Hide()
+    frame.GUIClassification = class
+
+    local quest = layer:CreateTexture(nil, "OVERLAY", nil, 1)
+    quest:SetAtlas("QuestNormal")
+    quest:Hide()
+    frame.GUIQuest = quest
+end
+
+-- execute tint, highlight wash, glow, arrows
+function NP:BuildDecor(frame, health)
     local exec = health:CreateTexture(nil, "ARTWORK", nil, 3)
     exec:SetTexture(WHITE)
     exec:SetBlendMode("ADD")
@@ -199,40 +253,15 @@ function NP:Style(frame)
         arrows[i] = a
     end
     frame.GUIArrows = arrows
+end
 
-    -- texts + icons above everything of the bar
-    local layer = CreateFrame("Frame", nil, frame)
-    layer:SetAllPoints(frame)
-    layer:SetFrameLevel(level + 8)
-    frame.GUILayer = layer
-    frame.GUIName = NewText(layer)
-    frame.GUIHealthText = NewText(layer)
-    frame.GUILevel = NewText(layer)
-
-    local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
-    raid:SetTexture([[Interface\TargetingFrame\UI-RaidTargetingIcons]])
-    raid:Hide()
-    frame.RaidTargetIndicator = raid
-    raid.Override = function(f) NP:UpdateRaidMarker(f) end
-
-    local class = layer:CreateTexture(nil, "OVERLAY", nil, 1)
-    class:Hide()
-    frame.GUIClassification = class
-
-    local quest = layer:CreateTexture(nil, "OVERLAY", nil, 1)
-    quest:SetAtlas("QuestNormal")
-    quest:Hide()
-    frame.GUIQuest = quest
-
-    -- personal power (element enabled only on the personal plate)
+-- personal power (element enabled only on the personal plate)
+function NP:BuildPower(frame, level)
     local power = Bar(frame)
     power:SetFrameLevel(level + 2)
     power.colorPower = true
     power:Hide()
     frame.GUIPower = power
-
-    if self.BuildCastbar then self:BuildCastbar(frame) end
-    if self.CreateAuras then self:CreateAuras(frame) end
 end
 
 -------------------------------------------------------------------------------
@@ -240,16 +269,12 @@ end
 -------------------------------------------------------------------------------
 local Interp = Enum and Enum.StatusBarInterpolation
 
-function NP:LayoutPlate(frame)
-    local d = self:FD(frame)
-    local db = self.db
-    local tdb = self:TypeDB(d.ptype)
+local function LayoutBase(self, frame, d, db, tdb)
     local w, h = tdb.width, tdb.height
-    d.healthW = w
-    d.hidden = not tdb.show
-
     local health = frame.Health
-    Place(health, "CENTER", frame, "CENTER", 0, db.offsetY or 0, w, h)
+    -- like Blizzard's own plates: castbar room at the bottom of the plate, the
+    -- bar right above it (the plate's bottom edge sits at the unit)
+    Place(health, "BOTTOM", frame, "BOTTOM", 0, self:BarBaseline(), w, h)
     health:SetStatusBarTexture(self:Statusbar())
     if Interp then
         health.smoothing = db.smooth and Interp.ExponentialEaseOut or Interp.Immediate
@@ -286,17 +311,21 @@ function NP:LayoutPlate(frame)
     local as = db.highlight.target.arrowSize
     NP.PlaceBeside(frame.GUIArrows[1], health, "LEFT", -3, 0, as, as)
     NP.PlaceBeside(frame.GUIArrows[2], health, "RIGHT", 3, 0, as, as)
+end
 
-    -- texts
+local function LayoutTexts(self, frame, _, _, tdb)
+    local w = tdb.width
+    local health = frame.Health
     local name, ht, lv = frame.GUIName, frame.GUIHealthText, frame.GUILevel
     local nc, hc, lc = tdb.name, tdb.health, tdb.level
     self:ApplyFont(name, nc)
     self:ApplyFont(ht, hc)
     self:ApplyFont(lv, lc)
     if tdb.nameOnly then
+        local y = self:BarBaseline() + tdb.height / 2 + (nc.y or 0)
         name:ClearAllPoints()
-        name:SetPoint("LEFT", frame, "CENTER", -w + (nc.x or 0), (db.offsetY or 0) + (nc.y or 0))
-        name:SetPoint("RIGHT", frame, "CENTER", w + (nc.x or 0), (db.offsetY or 0) + (nc.y or 0))
+        name:SetPoint("LEFT", frame, "BOTTOM", -w + (nc.x or 0), y)
+        name:SetPoint("RIGHT", frame, "BOTTOM", w + (nc.x or 0), y)
         name:SetJustifyH("CENTER")
     else
         PlaceText(name, health, nc.position, nc.x, nc.y, w, nc.widthPct)
@@ -306,19 +335,31 @@ function NP:LayoutPlate(frame)
     name:SetShown(tdb.show and nc.show)
     ht:SetShown(tdb.show and hc.show and not tdb.nameOnly)
     lv:SetShown(tdb.show and lc.show and not tdb.nameOnly)
+end
 
-    -- icons
+local function LayoutIcons(_, frame, _, db, tdb)
+    local health = frame.Health
     local ic = db.icons
     local rm, cl, qu = ic.raidMarker, ic.classification, ic.quest
-    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and name or health, rm.point, rm.x, rm.y, rm.size, rm.size)
+    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, rm.point, rm.x, rm.y, rm.size, rm.size)
     NP.PlaceBeside(frame.GUIClassification, health, cl.point, cl.x, cl.y, cl.size, cl.size)
     NP.PlaceBeside(frame.GUIQuest, health, qu.point, qu.x, qu.y, qu.size, qu.size)
+end
 
-    -- personal power bar
-    self:LayoutPower(frame, d, tdb)
-
-    if self.LayoutCastbar then self:LayoutCastbar(frame, d, tdb) end
-    if self.LayoutAuras then self:LayoutAuras(frame, d, tdb) end
+-- every part on its own: one failing part never blanks the rest of the plate
+function NP:LayoutPlate(frame)
+    local d = self:FD(frame)
+    local db = self.db
+    local tdb = self:TypeDB(d.ptype)
+    d.healthW = tdb.width
+    d.hidden = not tdb.show
+    local ok = self:Step(LayoutBase, self, frame, d, db, tdb)
+    ok = self:Step(LayoutTexts, self, frame, d, db, tdb) and ok
+    ok = self:Step(LayoutIcons, self, frame, d, db, tdb) and ok
+    ok = self:Step(self.LayoutPower, self, frame, d, tdb) and ok
+    if self.LayoutCastbar then ok = self:Step(self.LayoutCastbar, self, frame, d, tdb) and ok end
+    if self.LayoutAuras then ok = self:Step(self.LayoutAuras, self, frame, d, tdb) and ok end
+    return ok
 end
 
 function NP:LayoutPower(frame, d, tdb)
@@ -329,7 +370,7 @@ function NP:LayoutPower(frame, d, tdb)
         power:SetStatusBarTexture(self:Statusbar())
         local bg = self.db.bgColor
         GUI:SetBackdropColor(power, bg[1], bg[2], bg[3], self.db.bgAlpha)
-        GUI:SetBorderColor(power, self.db.border.color[1], self.db.border.color[2], self.db.border.color[3], 1)
+        NP:SetEdge(power, self.db.border.size, self.db.border.color[1], self.db.border.color[2], self.db.border.color[3], 1)
         if not frame.Power then frame.Power = power end
         if not frame:IsElementEnabled("Power") then frame:EnableElement("Power") end
         power:Show()
@@ -404,7 +445,7 @@ end
 
 function NP:UpdateHealthText(frame, unit)
     local fs = frame.GUIHealthText
-    if not fs:IsShown() then return end
+    if not fs or not fs:IsShown() then return end
     local d = self:FD(frame)
     local tdb = self:TypeDB(d.ptype)
     local ok = pcall(HealthText, fs, unit, tdb.healthFormat, tdb.healthDecimals)
@@ -415,7 +456,7 @@ end
 function NP:HealthPostUpdate(frame, unit)
     if not unit or frame.__unit ~= unit then return end
     self:UpdateHealthText(frame, unit)
-    if self.UpdateExecute then self:UpdateExecute(frame, unit) end
+    if self.UpdateExecute then self:Step(self.UpdateExecute, self, frame, unit) end
 end
 
 function NP:UpdateRaidMarker(frame)
@@ -462,12 +503,12 @@ end
 function NP:UpdatePlateContent(frame)
     local d = self:FD(frame)
     if not d.unit then return end
-    self:UpdateName(frame)
-    self:UpdateLevel(frame)
-    self:UpdateIcons(frame)
+    self:Step(self.UpdateName, self, frame)
+    self:Step(self.UpdateLevel, self, frame)
+    self:Step(self.UpdateIcons, self, frame)
     self:UpdateHealthText(frame, d.unit)
-    if self.UpdateExecute then self:UpdateExecute(frame, d.unit) end
-    if self.UpdateAuraVisibility then self:UpdateAuraVisibility(frame, d) end
+    if self.UpdateExecute then self:Step(self.UpdateExecute, self, frame, d.unit) end
+    if self.UpdateAuraVisibility then self:Step(self.UpdateAuraVisibility, self, frame, d) end
 end
 
 -------------------------------------------------------------------------------
@@ -488,9 +529,10 @@ function NP:UpdateHighlight(frame)
     end
     if d.borderSize ~= size then
         d.borderSize = size
-        GUI:SetBorderSize(health, size)
+        self:SetEdge(health, size)
     end
-    GUI:SetBorderColor(health, bc[1], bc[2], bc[3], 1)
+    self:SetEdge(health, nil, bc[1], bc[2], bc[3], 1)
+    if not frame.GUIGlow then return end   -- decoration failed to build (error reported once)
 
     local glow = frame.GUIGlow
     local gc, ga

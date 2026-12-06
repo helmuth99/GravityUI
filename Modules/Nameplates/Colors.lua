@@ -216,8 +216,8 @@ end
 -- oUF Health.UpdateColor override (health / faction / flags / threat events)
 function NP:HealthColorPath(frame, event, unit)
     if not unit or frame.__unit ~= unit then return end
-    if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then self:CheckType(frame) end
-    self:UpdateHealthColor(frame)
+    if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then self:Step(self.CheckType, self, frame) end
+    self:Step(self.UpdateHealthColor, self, frame)
 end
 
 -------------------------------------------------------------------------------
@@ -246,6 +246,7 @@ end
 
 function NP:UpdateExecute(frame, unit)
     local tex = frame.GUIExecute
+    if not tex then return end
     local d = self:FD(frame)
     local curve = self.execCurve
     if not (curve and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer")) then
