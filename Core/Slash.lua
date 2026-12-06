@@ -40,6 +40,9 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
     elseif cmd == "debug" then
         GUI.db.global.debug = not GUI.db.global.debug
         GUI:Print("Debug:", GUI.db.global.debug and "on" or "off")
+    elseif cmd == "migrate" then
+        -- hidden (testing): re-open the first-start welcome / import window
+        if GUI.Migration then GUI.Migration:ShowWelcome(true) end
     elseif cmd == "test" then
         -- Dev helper (M0): a themed demo frame registered with the mover system
         if not GUI._demo then

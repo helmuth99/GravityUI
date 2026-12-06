@@ -5,6 +5,7 @@
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\GravityUIv2\Media\Logo\icon
 ## SavedVariables: GravityUIv2DB
+## OptionalDeps: GravityUI, EllesmereUI
 ## AddonCompartmentFunc: GravityUIv2_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: GravityUIv2_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: GravityUIv2_OnCompartmentLeave
@@ -36,6 +37,13 @@ Core\CVars.lua
 Core\Scale.lua
 Core\Performance.lua
 Core\Combat.lua
+Core\Migration.lua
+Core\Migrators\LegacyLayout.lua
+Core\Migrators\Global.lua
+Core\Migrators\UnitFrames.lua
+Core\Migrators\ActionBars.lua
+Core\Migrators\CooldownManager.lua
+Core\Migrators\Resources.lua
 
 # Widgets
 Widgets\Base.lua
@@ -51,6 +59,7 @@ Options\Pages\Combat.lua
 Options\Pages\Auras.lua
 Options\Pages\General.lua
 Options\Pages\Profiles.lua
+Options\Welcome.lua
 
 # Modules
 Modules\Modules.xml
