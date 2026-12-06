@@ -974,6 +974,20 @@ function O:Build()
     self.pageTitle:SetPoint("TOPLEFT")
     self.pageDesc = W:Text(header, 12, "textDim")
     self.pageDesc:SetPoint("TOPLEFT", self.pageTitle, "BOTTOMLEFT", 0, -5)
+    -- one line inside the window; a cut-off description shows in full on hover
+    self.pageDesc:SetPoint("RIGHT", header, "RIGHT", 0, 0)
+    self.pageDesc:SetJustifyH("LEFT")
+    self.pageDesc:SetWordWrap(false)
+    self.pageDesc:SetMaxLines(1)
+    header:EnableMouse(true)
+    header:SetScript("OnEnter", function(h)
+        local fs = O.pageDesc
+        if not (fs and fs:IsTruncated()) then return end
+        GameTooltip:SetOwner(h, "ANCHOR_BOTTOMLEFT", 0, 0)
+        GameTooltip:SetText(fs:GetText() or "", 0.85, 0.87, 0.9, 1, true)
+        GameTooltip:Show()
+    end)
+    header:SetScript("OnLeave", function() GameTooltip_Hide() end)
 
     local tabBar = CreateFrame("Frame", nil, f)
     tabBar:SetPoint("TOPLEFT", side, "TOPRIGHT", 18, -64)
