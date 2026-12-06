@@ -516,6 +516,12 @@ function NP:SetupPlate(frame, unit, force)
     if changed then
         -- a failed part is retried on the next unit / refresh
         d.gen = self:LayoutPlate(frame) and self.gen or nil
+    else
+        -- oUF re-enables the health element (= Show) when it resumes a plate
+        -- that showed a widgets-only unit before: enforce the bar visibility
+        -- on every reuse, not only on a layout
+        local tdb = self:TypeDB(ptype)
+        self:Step(self.SetBarShown, self, frame.Health, not tdb.nameOnly and tdb.show)
     end
     self:Step(self.UpdatePlateContent, self, frame)
     self:Step(self.UpdateHighlight, self, frame)
@@ -532,6 +538,10 @@ function NP:OnPlateAdded(frame, unit)
     self:UpdateStates(frame, PlateOf("target"), PlateOf("focus"), PlateOf("mouseover"))
     self:SetupPlate(frame, unit)
     if d.isTarget and self.UpdateClassPower then self:UpdateClassPower() end
+    -- second look shortly after: hostility data can arrive after the plate
+    C_Timer.After(0.3, function()
+        if d.unit == unit then NP:CheckType(frame) end
+    end)
 end
 
 function NP:OnPlateRemoved(frame, unit)
