@@ -16,6 +16,13 @@ local W = GUI.Widgets
 local T = GUI.Theme
 
 local O = { pages = {} }
+
+-- sidebar footer: only the version ("v2.0.0"; development checkouts: "dev")
+function O.VersionText()
+    local v = tostring(GUI.version or "dev")
+    if v:match("^%d") then v = "v" .. v end
+    return v
+end
 GUI.Options = O
 
 local WIDTH, HEIGHT = 1060, 720
@@ -827,9 +834,6 @@ function O:Build()
     word:SetTexCoord(0.28, 0.955, 0.33, 0.68)
     word:SetSize(162, 21)
     word:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-    local ver = W:Text(f.titleBar, 10, "textDim")
-    ver:SetPoint("LEFT", word, "RIGHT", 8, -5)
-    ver:SetText(GUI.version)
 
     -- window scale (title bar, right)
     local scale = W:Slider(f.titleBar, nil, 0.7, 1.5, 0.05,
@@ -970,7 +974,7 @@ function O:Build()
 
     local foot = W:Text(side, 10, "textDim")
     foot:SetPoint("BOTTOMLEFT", 14, 12)
-    foot:SetText(("GravityUI %s  ·  %s"):format(GUI.version, GUI:GetProfileName()))
+    foot:SetText(O.VersionText())
     self.sideFoot = foot
 
     -- page header + tab bar
@@ -1082,7 +1086,7 @@ function O:Build()
 
     f:SetScript("OnShow", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPEN)
-        O.sideFoot:SetText(("GravityUI %s  ·  Profile: %s"):format(GUI.version, GUI:GetProfileName()))
+        O.sideFoot:SetText(O.VersionText())
         O.scaleSlider:Refresh()
         O:RefreshCurrent()
     end)
@@ -1090,7 +1094,7 @@ function O:Build()
     self:BuildNav()
     GUI:On("THEME_CHANGED", self, function() O:UpdateNavState(); O:UpdateTabState() end)
     GUI:On("PROFILE_CHANGED", self, function()
-        O.sideFoot:SetText(("GravityUI %s  ·  Profile: %s"):format(GUI.version, GUI:GetProfileName()))
+        O.sideFoot:SetText(O.VersionText())
         O:InvalidatePages()
     end)
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked)
