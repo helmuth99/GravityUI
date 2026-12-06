@@ -7,9 +7,16 @@
 --     node), the flight starts with PLAYER_CONTROL_LOST (or as soon as the
 --     player is on the taxi) and ends with PLAYER_CONTROL_GAINED / leaving
 --     the taxi
+--   * first flight of a route: an estimate from the route's geometry (every
+--     hop of GetNumRoutes, node positions of the taxi map -> world yards via
+--     C_Map.GetWorldPosFromMapPos) / the flight pace + takeoff / landing
+--     time, shown as "~1:23"; during the flight it is corrected from the
+--     player's position on the route (once a second, estimate only)
 --   * every route's duration is learned account-wide (global.flighttimer):
---     a known route counts down, an unknown one shows the elapsed time and
---     "(learning)"
+--     a learned route counts down exactly; the pace (straight-line yards per
+--     second, per client) is calibrated by every complete flight, so later
+--     estimates of unknown routes get better. No geometry -> elapsed time
+--     and "(learning)"
 --   * a flight that was cut short (early landing request, never really on
 --     the taxi, reload mid-air) teaches nothing
 -- Route keys are built from the node names (realm independent, the same for
@@ -25,7 +32,7 @@ if not EX then return end
 
 local T = GUI.Theme
 local issecretvalue = issecretvalue or function() return false end
-local pcall, type, floor, max, min, abs = pcall, type, math.floor, math.max, math.min, math.abs
+local pcall, type, floor, max, min, abs, sqrt = pcall, type, math.floor, math.max, math.min, math.abs, math.sqrt
 local GetTime = GetTime
 
 local TICK_KEY = "extras:flighttimer"
@@ -33,9 +40,19 @@ local TICK_INTERVAL = 0.1
 local PENDING_WINDOW = 5        -- seconds a picked destination waits for the takeoff
 local MISSED_LANDING = 3        -- seconds in before "not on the taxi" ends the flight
 local MIN_LEARN = 5             -- shorter flights are not learned
+-- Estimate: the game gives no flight duration, only the nodes of a route. The
+-- taxi flies curved paths at about 30 yards per second (Classic-era measure);
+-- measured along the straight hops between the nodes that is about 27 yd/s
+-- (paths ~10-15 % longer). Takeoff spiral + landing add a few seconds. Both
+-- are starting values: every complete flight calibrates the pace.
+local DEFAULT_PACE = 27         -- straight-line yards per second
+local OVERHEAD = 4              -- seconds for takeoff + landing
+local LIVE_INTERVAL = 1         -- seconds between live corrections
+local LIVE_AFTER = 6            -- no correction during the takeoff
+local LIVE_MAX_OFF = 1500       -- yards off the route -> position not trusted
 local SAMPLE = { name = "Stormwind", left = 83, total = 140 }
 
-GUI:RegisterGlobalDefaults("flighttimer", { routes = {} })
+GUI:RegisterGlobalDefaults("flighttimer", { routes = {}, pace = {} })
 
 local FT = EX:RegisterExtra({
     key = "flightTimer",
@@ -54,13 +71,15 @@ local FT = EX:RegisterExtra({
         showBar = true,             -- false = text only
         showDestination = true,
         showTime = true,
+        approx = true,              -- "~" in front of estimated times
+        liveCorrection = true,      -- correct estimates from the position on the route
     },
     mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 18,
               default = { "TOP", "TOP", 0, -140 } },
 })
 
-FT.flight = nil      -- { name, key, start, eta, early, seenTaxi, resumed }
-FT.pending = nil     -- { name, key, clicked }
+FT.flight = nil      -- { name, key, start, eta, learned, geo, mult, hop, early, seenTaxi, resumed }
+FT.pending = nil     -- { name, key, geo, clicked }
 
 -------------------------------------------------------------------------------
 -- Helpers
@@ -118,17 +137,23 @@ FT.FormatTime = FormatTime
 -------------------------------------------------------------------------------
 -- Learned durations (account-wide): routes[key] = { avg, last, n }
 -------------------------------------------------------------------------------
-local function Routes()
+local function Store()
     local g = GUI.db.global
     g.flighttimer = type(g.flighttimer) == "table" and g.flighttimer or {}
     if type(g.flighttimer.routes) ~= "table" then g.flighttimer.routes = {} end
-    return g.flighttimer.routes
+    if type(g.flighttimer.pace) ~= "table" then g.flighttimer.pace = {} end
+    return g.flighttimer
 end
 
-function FT:Learned(key)
+local function Routes()
+    return Store().routes
+end
+
+-- learned seconds of a route for this character (stored without speed perks)
+function FT:Learned(key, mult)
     local r = key and Routes()[key]
     local avg = type(r) == "table" and tonumber(r.avg)
-    if avg and avg > 0 then return avg end
+    if avg and avg > 0 then return avg / (mult or 1) end
     return nil
 end
 
@@ -154,8 +179,168 @@ function FT:LearnedCount()
 end
 
 function FT:ResetLearned()
-    wipe(Routes())
+    local s = Store()
+    wipe(s.routes)
+    wipe(s.pace)
     GUI:Print("Flight Timer: learned flight times reset.")
+end
+
+-- straight-line pace of this client (calibrated)
+function FT:Pace()
+    local v = tonumber(Store().pace[GUI.game or "retail"])
+    if v and v > 5 and v < 150 then return v end
+    return DEFAULT_PACE
+end
+
+-- a complete flight with a known geometry: move the pace a quarter of the
+-- way toward what it measured (far-off values = bad data, ignored)
+function FT:Calibrate(yards, secs, mult)
+    local air = secs - OVERHEAD
+    if not yards or yards <= 0 or air < MIN_LEARN then return end
+    local measured = yards / air / (mult or 1)
+    local pace = self:Pace()
+    if measured < pace * 0.6 or measured > pace * 1.6 then return end
+    Store().pace[GUI.game or "retail"] = floor((pace + (measured - pace) * 0.25) * 100 + 0.5) / 100
+end
+
+-------------------------------------------------------------------------------
+-- Speed perks: WoW Forever's Legacy perk "Frequent Flier" (tree 1188, node
+-- 110300) makes taxis 20 % faster for that character. Missing API / no
+-- answer = no perk.
+-------------------------------------------------------------------------------
+local function SpeedMult()
+    if not GUI.isForever then return 1 end
+    local CT = rawget(_G, "C_Traits")
+    if not CT then return 1 end
+    local config = Plain(Call(CT.GetConfigIDByTreeID, 1188))
+    local node = config and Call(CT.GetNodeInfo, config, 110300)
+    local rank = type(node) == "table" and Plain(node.activeRank)
+    return (type(rank) == "number" and rank > 0) and 1.2 or 1
+end
+
+-------------------------------------------------------------------------------
+-- Route geometry (while the taxi map is open):
+--   { mapID, yards, points = { { x, y, wx, wy, cum }, ... } }
+-- x / y = position on the taxi map (top-left origin), wx / wy = world yards,
+-- cum = straight-line yards from the start. nil when anything is missing.
+-------------------------------------------------------------------------------
+local function World(mapID, x, y)
+    if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
+    local _, w = Call(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(x, y))
+    if type(w) ~= "table" then return nil end
+    local wx, wy = Plain(w.x), Plain(w.y)
+    if type(wx) == "number" and type(wy) == "number" then return wx, wy end
+    return nil
+end
+
+-- slot -> { x, y } from the taxi map's node list (Retail flight map)
+local function SlotPositions(mapID)
+    local out = {}
+    local TM = rawget(_G, "C_TaxiMap")
+    local nodes = TM and Call(TM.GetAllTaxiNodes, mapID)
+    if type(nodes) ~= "table" then return out end
+    for _, n in ipairs(nodes) do
+        local s, p = type(n) == "table" and Plain(n.slotIndex), type(n) == "table" and n.position
+        if s and type(p) == "table" then
+            local x, y = Plain(p.x), Plain(p.y)
+            if type(x) == "number" and type(y) == "number" then out[s] = { x, y } end
+        end
+    end
+    return out
+end
+
+local function SlotPos(pos, slot)
+    local p = slot and pos[slot]
+    if p then return p[1], p[2] end
+    -- classic taxi frame: bottom-left origin
+    local x, y = Call(rawget(_G, "TaxiNodePosition"), slot)
+    x, y = Plain(x), Plain(y)
+    if type(x) == "number" and type(y) == "number" then return x, 1 - y end
+    return nil
+end
+
+-- start / end of one hop (x, y top-left origin)
+local function HopEnds(pos, slot, hop)
+    local nodeSlot = rawget(_G, "TaxiGetNodeSlot")
+    if nodeSlot then
+        local a, b = Plain(Call(nodeSlot, slot, hop, true)), Plain(Call(nodeSlot, slot, hop, false))
+        local sx, sy = SlotPos(pos, a)
+        local dx, dy = SlotPos(pos, b)
+        if sx and dx then return sx, sy, dx, dy end
+    end
+    -- per-hop coordinates of the classic taxi frame (bottom-left origin)
+    local sx = Plain(Call(rawget(_G, "TaxiGetSrcX"), slot, hop))
+    local sy = Plain(Call(rawget(_G, "TaxiGetSrcY"), slot, hop))
+    local dx = Plain(Call(rawget(_G, "TaxiGetDestX"), slot, hop))
+    local dy = Plain(Call(rawget(_G, "TaxiGetDestY"), slot, hop))
+    if type(sx) == "number" and type(sy) == "number" and type(dx) == "number" and type(dy) == "number" then
+        return sx, 1 - sy, dx, 1 - dy
+    end
+    return nil
+end
+
+function FT:RouteGeometry(slot)
+    local hops = Plain(Call(rawget(_G, "GetNumRoutes"), slot))
+    if type(hops) ~= "number" or hops < 1 or hops > 50 then return nil end
+    local mapID = Plain(Call(rawget(_G, "GetTaxiMapID")))
+    if type(mapID) ~= "number" then return nil end
+    local pos = SlotPositions(mapID)
+    local pts = {}
+    local function Add(x, y)
+        local wx, wy = World(mapID, x, y)
+        if not wx then return false end
+        pts[#pts + 1] = { x = x, y = y, wx = wx, wy = wy }
+        return true
+    end
+    for hop = 1, hops do
+        local sx, sy, dx, dy = HopEnds(pos, slot, hop)
+        if not sx then return nil end
+        if hop == 1 and not Add(sx, sy) then return nil end
+        if not Add(dx, dy) then return nil end
+    end
+    local yards = 0
+    pts[1].cum = 0
+    for i = 2, #pts do
+        local a, b = pts[i - 1], pts[i]
+        yards = yards + sqrt((b.wx - a.wx) ^ 2 + (b.wy - a.wy) ^ 2)
+        b.cum = yards
+    end
+    if yards < 50 then return nil end
+    return { mapID = mapID, yards = yards, points = pts }
+end
+
+function FT:Estimate(geo, mult)
+    if not geo then return nil end
+    return geo.yards / (self:Pace() * (mult or 1)) + OVERHEAD
+end
+
+-- straight-line yards still to fly, from the player's position on the taxi
+-- map (nil when the position is unknown / far off the route). The hop index
+-- only moves forward, so crossing paths cannot jump back.
+function FT:RemainingYards(fl)
+    local geo = fl.geo
+    local GP = C_Map and C_Map.GetPlayerMapPosition
+    local v = geo and GP and Call(GP, geo.mapID, "player")
+    if type(v) ~= "table" then return nil end
+    local x, y = Plain(v.x), Plain(v.y)
+    if type(x) ~= "number" or type(y) ~= "number" then return nil end
+    local px, py = World(geo.mapID, x, y)
+    if not px then return nil end
+    local pts = geo.points
+    local best, bestDist, bestT
+    for i = fl.hop or 1, min((fl.hop or 1) + 1, #pts - 1) do
+        local a, b = pts[i], pts[i + 1]
+        local ex, ey = b.wx - a.wx, b.wy - a.wy
+        local len2 = ex * ex + ey * ey
+        local t = len2 > 0 and ((px - a.wx) * ex + (py - a.wy) * ey) / len2 or 1
+        t = min(1, max(0, t))
+        local d = sqrt((a.wx + ex * t - px) ^ 2 + (a.wy + ey * t - py) ^ 2)
+        if not bestDist or d < bestDist then best, bestDist, bestT = i, d, t end
+    end
+    if not best or bestDist > LIVE_MAX_OFF then return nil end
+    if best > (fl.hop or 1) then fl.hop = best end
+    local a, b = pts[best], pts[best + 1]
+    return (b.cum - a.cum) * (1 - bestT) + (geo.yards - b.cum)
 end
 
 -------------------------------------------------------------------------------
@@ -230,8 +415,8 @@ end
 -------------------------------------------------------------------------------
 -- Painting
 -------------------------------------------------------------------------------
--- name, seconds shown, progress 0..1 (nil = unknown), learning
-function FT:SetDisplay(name, secs, progress, learning)
+-- name, seconds shown, progress 0..1 (nil = unknown), learning, approx (estimate)
+function FT:SetDisplay(name, secs, progress, learning, approx)
     local db = self:DB()
     local r, g, b, a = self:FillColor()
     if progress then
@@ -244,7 +429,8 @@ function FT:SetDisplay(name, secs, progress, learning)
     local parts = {}
     if db.showDestination ~= false and name and name ~= "" then parts[#parts + 1] = name end
     if db.showTime ~= false then
-        parts[#parts + 1] = FormatTime(secs) .. (learning and " (learning)" or "")
+        local prefix = (approx and db.approx ~= false) and "~" or ""
+        parts[#parts + 1] = prefix .. FormatTime(secs) .. (learning and " (learning)" or "")
     elseif learning then
         parts[#parts + 1] = "(learning)"
     end
@@ -255,7 +441,7 @@ function FT:PaintFlight()
     local fl = self.flight
     local elapsed = GetTime() - fl.start
     if fl.eta then
-        self:SetDisplay(fl.name, fl.eta - elapsed, elapsed / fl.eta, false)
+        self:SetDisplay(fl.name, fl.eta - elapsed, elapsed / fl.eta, false, not fl.learned)
     else
         self:SetDisplay(fl.name, elapsed, nil, true)
     end
@@ -288,11 +474,19 @@ end
 -------------------------------------------------------------------------------
 function FT:StartFlight(p, resumed)
     self.pending = nil
+    local mult = SpeedMult()
+    local learned = p and self:Learned(p.key, mult)
+    local geo = p and p.geo
     self.flight = {
         name = p and p.name or "Flight",
         key = p and p.key,
         start = GetTime(),
-        eta = p and self:Learned(p.key) or nil,
+        eta = learned or self:Estimate(geo, mult),
+        learned = learned and true or false,
+        geo = geo,
+        mult = mult,
+        hop = 1,
+        nextLive = 0,
         resumed = resumed,
         seenTaxi = OnTaxi(),
     }
@@ -306,8 +500,24 @@ function FT:EndFlight()
     if not fl then return end
     self.flight = nil
     local secs = GetTime() - fl.start
-    if fl.key and fl.seenTaxi and not fl.early and not fl.resumed then self:Learn(fl.key, secs) end
+    if fl.seenTaxi and not fl.early and not fl.resumed then
+        if fl.key then self:Learn(fl.key, secs * (fl.mult or 1)) end
+        if fl.geo then self:Calibrate(fl.geo.yards, secs, fl.mult) end
+    end
     self:Paint()
+end
+
+-- estimate only: re-time the rest from the position on the route (smoothed)
+function FT:LiveCorrect(fl, now)
+    if fl.learned or not fl.geo or fl.early or self:DB().liveCorrection == false then return end
+    if now < fl.nextLive then return end
+    fl.nextLive = now + LIVE_INTERVAL
+    local elapsed = now - fl.start
+    if elapsed < LIVE_AFTER then return end
+    local rest = self:RemainingYards(fl)
+    if not rest then return end
+    local want = elapsed + rest / (self:Pace() * (fl.mult or 1)) + OVERHEAD * 0.5
+    fl.eta = fl.eta and (fl.eta + (want - fl.eta) * 0.3) or want
 end
 
 function FT:Tick()
@@ -316,10 +526,12 @@ function FT:Tick()
         GUI.Tick:Remove(TICK_KEY)
         return
     end
+    local now = GetTime()
     local on = OnTaxi()
     if on then
         fl.seenTaxi = true
-    elseif GetTime() - fl.start > MISSED_LANDING then
+        self:LiveCorrect(fl, now)
+    elseif now - fl.start > MISSED_LANDING then
         -- the landing edge was missed (or the takeoff never happened)
         self:EndFlight()
         return
@@ -359,12 +571,26 @@ local function OnTakeTaxiNode(slot)
     if not dest then return end
     local from = CurrentNode()
     local key = from and (KeyPart(from) .. ">" .. KeyPart(dest)) or nil
-    FT.pending = { name = ShortName(dest), key = key, clicked = GetTime() }
+    local ok, geo = pcall(FT.RouteGeometry, FT, slot)
+    FT.pending = { name = ShortName(dest), key = key, geo = ok and geo or nil, clicked = GetTime() }
     FT:WatchTakeoff()
 end
 
 local function OnEarlyLanding()
-    if FT.flight then FT.flight.early = true end
+    local fl = FT.flight
+    if not fl then return end
+    fl.early = true
+    -- the taxi lands at the next node: the countdown ends there (estimate)
+    if fl.geo then
+        local rest = FT:RemainingYards(fl)
+        local pts = fl.geo.points
+        local nxt = pts[min((fl.hop or 1) + 1, #pts)]
+        if rest and nxt then
+            local toNext = rest - (fl.geo.yards - nxt.cum)
+            fl.eta = (GetTime() - fl.start) + max(0, toNext) / (FT:Pace() * (fl.mult or 1)) + OVERHEAD * 0.5
+            fl.learned = false
+        end
+    end
 end
 
 function FT:Hook()
@@ -444,15 +670,20 @@ end
 function FT:Sections(L, O, edit)
     local r = O.Ref(self)
     local S = L:Section("Flight Timer")
-    O.Note(S, "Shows the remaining time of a flight master flight: \"Destination – 1:23\". Every route's time is "
-        .. "learned on its first complete flight (account-wide); until then the elapsed time is shown with "
-        .. "\"(learning)\". Flights cut short (early landing) are not learned.")
+    O.Note(S, "Shows the remaining time of a flight master flight: \"Destination – 1:23\". A route flown for the "
+        .. "first time is estimated from its length (\"~1:23\") and corrected from your position during the "
+        .. "flight; every complete flight stores the route's real time (account-wide) and calibrates the "
+        .. "estimate. Flights cut short (early landing) are not stored.")
     S:Toggle("Enable Flight Timer", O.Get(r, "enabled"), O.Set(self, r, "enabled"))
     S:Toggle("Show bar", O.Get(r, "showBar"), O.Set(self, r, "showBar"), "Off: text only.")
     S:Toggle("Show destination", O.Get(r, "showDestination"), O.Set(self, r, "showDestination"))
     S:Toggle("Show time", O.Get(r, "showTime"), O.Set(self, r, "showTime"))
+    S:Toggle("Mark estimates (~)", O.Get(r, "approx"), O.Set(self, r, "approx"),
+        "A \"~\" in front of the time until the route's real time is known.")
+    S:Toggle("Live correction", O.Get(r, "liveCorrection"), O.Set(self, r, "liveCorrection"),
+        "Re-times an estimate once a second from your position on the route.")
     S:Button(nil, "Reset learned times", function() FT:ResetLearned() end, nil,
-        "Forgets every learned flight time of the account.")
+        "Forgets every learned flight time and the calibrated pace of the account.")
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
 
     S = L:Section("Appearance")
