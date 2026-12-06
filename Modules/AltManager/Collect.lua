@@ -590,10 +590,13 @@ function C:Start()
         end
     end)
     Register("PLAYER_LOGOUT", function()
-        -- only what is reliable during logout (raid / M+ APIs answer empty)
+        -- only what is reliable during logout: GetMoney, currencies and the
+        -- warband bank answer 0 / empty while the client tears down, which
+        -- wiped the gold of the character you logged out from. Those are kept
+        -- current by their own events instead (PLAYER_MONEY etc.).
         local c = C:Char()
         if not c then return end
-        for _, sec in ipairs({ "info", "money", "currencies", "warband" }) do pcall(U[sec], c) end
+        pcall(U.info, c)
     end)
     -- enabled after login (live toggle): one full pass now
     if GUI.loggedIn then self:QueueAll(1, true) end
