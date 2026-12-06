@@ -82,9 +82,23 @@ local function NoteSite(owner)
     regSite[owner] = false
 end
 
+-- WoW Forever lacks some Retail events (Mythic+, Delves, ...): registering an
+-- unknown event is an error, so they are skipped there. Retail: unchanged.
+local function EventMissing(event)
+    if not GUI.isForever then return false end
+    local EU = rawget(_G, "C_EventUtils")
+    if EU and EU.IsEventValid then
+        local ok, valid = pcall(EU.IsEventValid, event)
+        if ok then return not valid end
+    end
+    return false
+end
+GUI.EventMissing = EventMissing
+
 function GUI:RegisterEvent(event, owner, handler)
     local list = eventHandlers[event]
     if not list then
+        if EventMissing(event) then return end
         list = {}
         eventHandlers[event] = list
         eventFrame:RegisterEvent(event)
@@ -113,6 +127,7 @@ end
 local unitFrames = setmetatable({}, { __mode = "k" })
 
 function GUI:RegisterUnitEvent(event, owner, handler, unit1, unit2)
+    if EventMissing(event) then return end
     local f = unitFrames[owner]
     if not f then
         f = CreateFrame("Frame")

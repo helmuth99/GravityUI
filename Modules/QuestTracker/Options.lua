@@ -234,9 +234,10 @@ end
 -------------------------------------------------------------------------------
 -- Visibility
 -------------------------------------------------------------------------------
+-- third field: client feature the rule needs (GUI:HasFeature, always true on Retail)
 local TRACKER_RULES = {
-    { "mythicPlus", "Mythic+ keys" }, { "mythicDungeon", "Mythic dungeons" }, { "heroicDungeon", "Heroic dungeons" },
-    { "normalDungeon", "Normal dungeons" }, { "followerDungeon", "Follower dungeons" }, { "delve", "Delves" },
+    { "mythicPlus", "Mythic+ keys", "mplus" }, { "mythicDungeon", "Mythic dungeons" }, { "heroicDungeon", "Heroic dungeons" },
+    { "normalDungeon", "Normal dungeons" }, { "followerDungeon", "Follower dungeons" }, { "delve", "Delves", "delves" },
     { "raid", "Raids" }, { "pvp", "Battlegrounds" }, { "arena", "Arenas" },
 }
 
@@ -258,15 +259,17 @@ function B.Visibility(L)
             function(v) Q:Set(TRef(), "always", v and true or false, "tracker") end)
         for _, r in ipairs(TRACKER_RULES) do
             local key = r[1]
-            S:Toggle(r[2], function() return TRef()[key] end,
-                function(v) Q:Set(TRef(), key, v and true or false, "tracker") end)
+            if not r[3] or GUI:HasFeature(r[3]) then
+                S:Toggle(r[2], function() return TRef()[key] end,
+                    function(v) Q:Set(TRef(), key, v and true or false, "tracker") end)
+            end
         end
         Note(S, "Shared with Quality of Life > Autohide (needs that module enabled) - both pages edit the same switches.")
     end
 
     -- shared with Mythic+ (its key fade)
     local MP = GUI:GetModule("MythicPlus")
-    if MP and MP.DB and MP.Refresh then
+    if MP and MP:IsSupported() and MP.DB and MP.Refresh then
         S = L:Section("Mythic+")
         S:Toggle("Fade during keys", function() return MP:DB().hideTracker end,
             function(v) MP:DB().hideTracker = v and true or false; MP:Refresh() end,

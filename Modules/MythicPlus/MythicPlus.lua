@@ -20,6 +20,7 @@ local issecretvalue = issecretvalue or function() return false end
 local function Text(size) return { size = size, font = "", outline = "global" } end
 
 local MP = GUI:NewModule("MythicPlus", {
+    retailOnly = true,   -- no Mythic+ on WoW Forever
     label = "Mythic+",
     desc  = "Mythic+ timer, kick tracker, dungeon teleports and group keys.",
     key   = "mythicplus",

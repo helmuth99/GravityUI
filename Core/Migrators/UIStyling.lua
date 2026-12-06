@@ -316,7 +316,13 @@ local V1_WINDOWS = {
         local raw = type(ui.character) == "table" and ui.character or {}
         local s = WithDefaults(raw, V1_CHAR)
         local c, i = Win(us, "character"), Win(us, "inspect")
-        c.style = s.enabled and "gravity" or "off"
+        -- v1 on WoW Forever forces character.enabled = false (its panel did not
+        -- run there): not a choice of the player, the skin keeps its default
+        if GUI.isForever and raw.enabled == false then
+            ctx:Unmapped(R, "uiimprovements.character.enabled", "forced off by v1 on WoW Forever - ignored")
+        else
+            c.style = s.enabled and "gravity" or "off"
+        end
         i.style = s.inspectEnabled and "gravity" or "off"
         if raw.panelScale ~= nil then
             local sc = H.Clamp((H.Num(raw.panelScale, 0.85)) * 1.3, 0.5, 1.5)

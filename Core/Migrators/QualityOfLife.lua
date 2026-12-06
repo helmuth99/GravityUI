@@ -221,7 +221,15 @@ local function FromEUI(eui, out, ctx)
         cl.notify = al.notify == true
         cl.advanced = true
         ctx:Mapped("combatlogging", "autoLogging.delaystop/notify", "combatlogging.stopDelay/notify")
-        if al.logDungeon ~= nil then ctx:Unmapped("combatlogging", "autoLogging.logDungeon", "WoW Forever only") end
+        if al.logDungeon ~= nil then
+            if GUI.isForever then
+                -- WoW Forever: one dungeon difficulty -> the "Dungeons" switch
+                cl.normalDungeon = Bool(al.logDungeon)
+                ctx:Mapped("combatlogging", "autoLogging.logDungeon", "combatlogging.normalDungeon")
+            else
+                ctx:Unmapped("combatlogging", "autoLogging.logDungeon", "WoW Forever only")
+            end
+        end
     elseif type(al) == "table" then
         ctx:Unmapped("combatlogging", "autoLogging", "auto logging was switched off")
     end

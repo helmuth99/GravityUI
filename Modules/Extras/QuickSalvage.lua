@@ -52,6 +52,7 @@ local QS = EX:RegisterExtra({
     key = "quickSalvage",
     label = "Quick Salvage",
     order = 20,
+    retailOnly = true,   -- Retail profession spells: not on WoW Forever
     keywords = "quick salvage disenchant milling mill prospecting prospect crush salvage profession enchanting "
         .. "inscription jewelcrafting bags modifier alt",
     defaults = {

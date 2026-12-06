@@ -230,8 +230,9 @@ function GT:ContextAllows(mode)
     return false
 end
 
--- my own role from my specialization
+-- my own role from my specialization (WoW Forever: the group role)
 function GT.PlayerRole()
+    if GUI.isForever then return GUI.Compat.GetRole() end
     local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
     local spec = SafeCall(getSpec)
     spec = PlainNumber(spec)
@@ -250,6 +251,13 @@ end
 -------------------------------------------------------------------------------
 GT.parts = {}
 function GT:AddPart(part) self.parts[#self.parts + 1] = part end
+
+-- trackers the running client has (WoW Forever: no battle res / bloodlust)
+local PART_FEATURE = { battleRes = "battleres", bloodlust = "bloodlust" }
+function GT:PartSupported(key)
+    local feature = PART_FEATURE[key]
+    return not feature or GUI:HasFeature(feature)
+end
 
 local function Each(method, ...)
     for _, p in ipairs(GT.parts) do
@@ -293,7 +301,7 @@ end
 local function AnyTracker()
     local db = GT:DB()
     for _, key in ipairs({ "healerMana", "battleRes", "bloodlust" }) do
-        if type(db[key]) == "table" and db[key].enabled then return true end
+        if type(db[key]) == "table" and db[key].enabled and GT:PartSupported(key) then return true end
     end
     return false
 end

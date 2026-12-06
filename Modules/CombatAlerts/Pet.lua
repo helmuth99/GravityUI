@@ -410,11 +410,16 @@ function A:Sections(L, O, edit)
         local cr = O.Ref(self, "classes")
         S = L:Section("Classes")
         for _, c in ipairs(self.CLASSES) do
-            S:Toggle(c.label, O.Get(cr, c.key), O.Set(self, cr, c.key), c.tip)
+            -- Forever: no death knights, no Water Elemental mages
+            if not (GUI.isForever and (c.key == "DEATHKNIGHT" or c.key == "MAGE")) then
+                S:Toggle(c.label, O.Get(cr, c.key), O.Set(self, cr, c.key), c.tip)
+            end
         end
 
         S = L:Section("Conditions")
         S:Toggle("Hide in rest areas", O.Get(r, "hideResting"), O.Set(self, r, "hideResting"), "Cities and inns.")
+        -- Forever: Buff Reminder does not run there (nothing to de-duplicate)
+        if not GUI.isForever then
         S:Toggle("Avoid duplicates with Buff Reminder", O.Get(r, "avoidDuplicate"), O.Set(self, r, "avoidDuplicate"),
             "Buff Reminder has its own \"Missing pet\" icon. While that icon is active, the dead / missing text stays "
             .. "quiet (the not attacking warning still shows).")
@@ -436,6 +441,7 @@ function A:Sections(L, O, edit)
             end
             self:Refresh()
         end, nil, "Turns off Buff Reminder's \"Missing pet\" icon (Buff Reminder > Reminders).")
+        end
     end
 
     S = L:Section("Appearance")

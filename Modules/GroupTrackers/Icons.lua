@@ -148,8 +148,10 @@ end
 local BR, BL = { key = "battleRes" }, { key = "bloodlust" }
 BR.MOVER, BL.MOVER = "GT_BattleRes", "GT_Bloodlust"
 GT.BattleRes, GT.Bloodlust = BR, BL
-GT:AddPart(BR)
-GT:AddPart(BL)
+-- WoW Forever has no battle res pool and no Bloodlust / Sated: the parts stay
+-- unregistered there (no frames, no events), their settings are kept
+if GT:PartSupported("battleRes") then GT:AddPart(BR) end
+if GT:PartSupported("bloodlust") then GT:AddPart(BL) end
 
 local pollAcc = 0
 local PARTS = { BR, BL }

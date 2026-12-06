@@ -1275,6 +1275,7 @@ local tokenOwner = {}
 
 SKIN = US:RegisterSkin({
     key = "character", label = "Character Sheet", order = 20,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Character window, item slot overlays (item level, enchants, gems), stats, reputation and currency.",
     group = "windows",
     default = "gravity",

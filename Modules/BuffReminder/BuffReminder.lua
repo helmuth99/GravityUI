@@ -33,6 +33,7 @@ local function Where(openWorld)
 end
 
 local BR = GUI:NewModule("BuffReminder", {
+    retailOnly = true,   -- WoW Forever: needs its own classic buff catalog
     label = "Buff Reminder",
     desc  = "Missing buffs and consumables, ready check consumables and the raid status window.",
     key   = "buffreminder",

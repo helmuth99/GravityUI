@@ -233,7 +233,10 @@ local function PowerToggle(parent, moduleName)
         local m = GUI:GetModule(self.moduleName)
         local on = m and m:IsEnabledInProfile()
         local r, g, bl = T:Accent()
-        if on then
+        if m and not m:IsSupported() then
+            ring:SetVertexColor(1, 1, 1, 0.05)
+            core:SetVertexColor(0.2, 0.2, 0.22, 1)
+        elseif on then
             ring:SetVertexColor(r, g, bl, 0.35)
             core:SetVertexColor(r, g, bl, 1)
         else
@@ -243,7 +246,7 @@ local function PowerToggle(parent, moduleName)
     end
     b:SetScript("OnClick", function(self)
         local m = GUI:GetModule(self.moduleName)
-        if not m then return end
+        if not m or not m:IsSupported() then return end
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         GUI:SetModuleEnabled(self.moduleName, not m:IsEnabledInProfile())
         self:Refresh()
@@ -252,7 +255,11 @@ local function PowerToggle(parent, moduleName)
         local m = GUI:GetModule(self.moduleName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(m and m.info.label or self.moduleName, 1, 1, 1)
-        GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+        if m and not m:IsSupported() then
+            GameTooltip:AddLine(GUI.UNSUPPORTED_TEXT, 0.6, 0.6, 0.62)
+        else
+            GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+        end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -413,7 +420,13 @@ function O:UpdateNavState()
             btn.bar:SetShown(active)
             btn.hl:SetVertexColor(r, g, b, 0.12)
             btn.hl:SetShown(active)
-            if active then btn.text:SetTextColor(1, 1, 1) else btn.text:SetTextColor(T:Color("text")) end
+            if active then
+                btn.text:SetTextColor(1, 1, 1)
+            elseif btn.page and btn.page.module and not GUI:IsModuleSupported(btn.page.module) then
+                btn.text:SetTextColor(T:Color("textDim"))
+            else
+                btn.text:SetTextColor(T:Color("text"))
+            end
             if btn.page and btn.page.badge then SetNavBadge(btn, btn.page.badge()) end
         end
     end
@@ -532,12 +545,24 @@ local function HolderKey(pageKey, tabKey, subKey)
     return pageKey .. ":" .. (tabKey or "") .. ":" .. (subKey or "")
 end
 
+-- page of a module the running client does not support (WoW Forever)
+local function Unsupported(page)
+    return page.module and not GUI:IsModuleSupported(page.module)
+end
+
+local function UnsupportedBuild(content, width)
+    local L = W:Layout(content, width)
+    L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r The settings of this module are kept in the profile.")
+    return L
+end
+
 local function BuildHolder(page, tab, sub)
     local key = HolderKey(page.key, tab and tab.key, sub and sub.key)
     local h = O.holders[key]
     if h then return h end
     h = { page = page.key, tab = tab and tab.key, sub = sub and sub.key }
     local build = (sub and sub.build) or (tab and tab.build) or page.build
+    if Unsupported(page) then build = UnsupportedBuild end
     local sf, child = W:ScrollArea(O.content)
     sf:SetAllPoints(O.content)
     local w = O.content:GetWidth()
@@ -592,9 +617,10 @@ function O:Select(key, tabKey, subKey)
     end
     self.pageTitle:SetText(page.label)
     self.pageDesc:SetText(page.desc or "")
-    LayoutBar(self.tabBar, page.tabs, false, function(k) O:SelectTab(k) end)
+    local blocked = Unsupported(page)
+    LayoutBar(self.tabBar, (not blocked) and page.tabs or nil, false, function(k) O:SelectTab(k) end)
 
-    if page.tabs then
+    if page.tabs and not blocked then
         page.currentSub = page.currentSub or {}
         self:SelectTab(tabKey or page.currentTab or page.tabs[1].key, subKey)
     else

@@ -243,6 +243,7 @@ end
 
 SKIN = US:RegisterSkin({
     key = "playerspells", label = "Talents & Spellbook", order = 30,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Talents, specializations and spellbook window; talent tree art stays untouched.",
     group = "windows",
     addon = "Blizzard_PlayerSpells",

@@ -123,8 +123,12 @@ function B.General(L)
         "Shows every enabled tracker with sample values while the options are open (Edit Mode always previews them).")
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
     S:Toggle("Healer Mana", Get(Ref("healerMana"), "enabled"), Set(Ref("healerMana"), "enabled"))
-    S:Toggle("Battle Res", Get(Ref("battleRes"), "enabled"), Set(Ref("battleRes"), "enabled"))
-    S:Toggle("Bloodlust", Get(Ref("bloodlust"), "enabled"), Set(Ref("bloodlust"), "enabled"))
+    if GT:PartSupported("battleRes") then
+        S:Toggle("Battle Res", Get(Ref("battleRes"), "enabled"), Set(Ref("battleRes"), "enabled"))
+    end
+    if GT:PartSupported("bloodlust") then
+        S:Toggle("Bloodlust", Get(Ref("bloodlust"), "enabled"), Set(Ref("bloodlust"), "enabled"))
+    end
 
     S = L:Section("Fonts")
     Note(S, "Font of every tracker text. A text with its own font / outline overrides this.")
@@ -275,6 +279,15 @@ end
 -------------------------------------------------------------------------------
 -- Edit Mode panels ("Position" is added by the panel)
 -------------------------------------------------------------------------------
+-- WoW Forever: no battle res / bloodlust trackers (their settings are kept)
+for key, names in pairs({ battleRes = { "BRGeneral", "BRTexts" }, bloodlust = { "BLGeneral", "BLTexts" } }) do
+    if not GT:PartSupported(key) then
+        for _, n in ipairs(names) do
+            B[n] = function(L) L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r") end
+        end
+    end
+end
+
 local EDIT = {
     healerMana = function()
         return {

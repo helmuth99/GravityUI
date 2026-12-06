@@ -545,6 +545,7 @@ end
 
 US:RegisterSkin({
     key = "lfg", label = "Group Finder", order = 50,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Dungeons & Raids window: tabs, category bar, finder panels, premade groups, Mythic+ and PvP.",
     default = "gravity",
     defaults = {

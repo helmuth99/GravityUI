@@ -257,6 +257,7 @@ end
 
 US:RegisterSkin({
     key = "craftorders", label = "Crafting Orders", order = 90,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Crafting orders as a customer: flat window, tabs, search, lists and the order form.",
     addon = "Blizzard_ProfessionsCustomerOrders",
     default = "gravity",
@@ -269,6 +270,7 @@ US:RegisterSkin({
 -------------------------------------------------------------------------------
 US:RegisterSkin({
     key = "housing", label = "Housing Dashboard", order = 91,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Housing dashboard: flat window frame.",
     addon = "Blizzard_HousingDashboard",
     default = "gravity",

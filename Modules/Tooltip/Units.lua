@@ -253,6 +253,8 @@ end
 function Units:SpecName(st)
     local i, guid, unit = st.info, st.guid, st.unit
     if not i then return nil end
+    -- WoW Forever: one (starter) spec per class - its name adds nothing
+    if GUI.isForever then return nil end
     if i.isSelf then
         local idx = PlainNumber(Call(GetSpecialization))
         if idx then return PlainString(select(2, Call(GetSpecializationInfo, idx))) end
@@ -441,7 +443,7 @@ function Units:ItemLevelLines(tt, st, i, unit, guid)
     if not i.isSelf and guid and not cache and (db.showItemLevel or db.showSpecAndClass) then
         self.Inspect:Request(unit, guid)
     end
-    if db.showMythicScore and not st.score and C_PlayerInfo and C_PlayerInfo.GetPlayerMythicPlusRatingSummary then
+    if db.showMythicScore and not st.score and GUI:HasFeature("mplus") and C_PlayerInfo and C_PlayerInfo.GetPlayerMythicPlusRatingSummary then
         local summary = Call(C_PlayerInfo.GetPlayerMythicPlusRatingSummary, unit)
         local score = PlainNumber(Field(summary, "currentSeasonScore"))
         if score and score > 0 then

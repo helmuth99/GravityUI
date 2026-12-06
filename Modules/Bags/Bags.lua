@@ -28,6 +28,7 @@ local _, GUI = ...
 local U = GUI.Utils
 
 local B = GUI:NewModule("Bags", {
+    retailOnly = true,   -- WoW Forever: bank tabs / reagent bag differ, not adapted yet
     label = "Bags",
     desc  = "Combined bag window with categories, search, sorting, bag bar and a matching bank (character + Warband).",
     key   = "bags",

@@ -82,11 +82,23 @@ local function Forbidden(frame)
 end
 
 -- protected (or flagged): placed only through the restricted environment
+-- WoW Forever: UI panel windows may not report IsProtected() yet when they
+-- are hooked, but Blizzard later sizes them with protected calls (e.g.
+-- SetWidth in UpdateSize). An insecure anchor write taints the panel
+-- manager's layout reads -> ADDON_ACTION_BLOCKED. Treat them as protected.
+local function ForeverPanel(frame)
+    if not GUI.isForever or not UIPanelWindows then return false end
+    local name = frame.GetName and frame:GetName()
+    if type(name) ~= "string" or Secret(name) then return false end
+    return UIPanelWindows[name] ~= nil
+end
+
 local function Secured(frame, entry)
     if entry and entry.secure then return true end
     local p = frame:IsProtected()
     if Secret(p) then return true end
-    return p and true or false
+    if p then return true end
+    return ForeverPanel(frame)
 end
 
 local function ScreenPx()

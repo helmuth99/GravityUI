@@ -63,6 +63,8 @@ local function OpenRaidSpec(unit)
 end
 
 function Setup:SpecOf(unit)
+    -- Forever: one spec per class, its ID says nothing about the role (class guess instead)
+    if GUI.isForever then return nil end
     if WM.Bool(UnitIsUnit(unit, "player")) then return OwnSpec() end
     local guid = WM.PlainString(UnitGUID(unit))
     if guid and self.specs[guid] then return self.specs[guid] end
@@ -82,6 +84,7 @@ end
 -- Inspect queue (out of combat, throttled, only while useful)
 -------------------------------------------------------------------------------
 function Setup:ScanSpecs()
+    if GUI.isForever then return end   -- no useful specs to inspect there (see SpecOf)
     if not DB().inspect or not WM:InRaid() or InCombatLockdown() then return end
     local queue = {}
     for i = 1, WM.PlainNumber(GetNumGroupMembers()) or 0 do

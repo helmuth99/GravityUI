@@ -80,6 +80,10 @@ end
 local function Tab(extra, edit)
     return function(content, width)
         local L = W:Layout(content, width)
+        if not extra:IsSupported() then
+            L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r")
+            return L
+        end
         if not EX:IsEnabled() then
             L:Text("|cffff5555The Extras module is disabled.|r Use the power button next to \"Extras\" in the sidebar.")
         end

@@ -99,6 +99,7 @@ end
 
 US:RegisterSkin({
     key = "greatvault", label = "Great Vault", order = 56,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Weekly rewards window: flat reward slots with cropped item icons.",
     addon = "Blizzard_WeeklyRewards",
     default = "gravity",

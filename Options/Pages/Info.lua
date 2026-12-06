@@ -85,7 +85,7 @@ local function ModuleCounts()
     for _, p in pairs(O.pages) do
         if p.module then
             local m = GUI:GetModule(p.module)
-            if m then
+            if m and m:IsSupported() then
                 all = all + 1
                 if m:IsEnabledInProfile() then on = on + 1 end
             end
@@ -767,7 +767,12 @@ local function StatusSwitch(parent, moduleName)
         local m = GUI:GetModule(moduleName)
         local on = m and m:IsEnabledInProfile()
         T:ApplyFont(fs, 10)
-        if on then
+        if m and not m:IsSupported() then
+            bg:SetVertexColor(1, 1, 1, 0.04)
+            dot:SetVertexColor(0.3, 0.3, 0.32, 1)
+            fs:SetTextColor(T:Color("textDim"))
+            fs:SetText("N/A")
+        elseif on then
             local r, g, b = T:Accent()
             bg:SetVertexColor(r, g, b, 0.20)
             dot:SetVertexColor(r, g, b, 1)
@@ -783,7 +788,7 @@ local function StatusSwitch(parent, moduleName)
     T:Bind(s, function(self) self:Refresh() end, "style")
     s:SetScript("OnClick", function(self)
         local m = GUI:GetModule(moduleName)
-        if not m then return end
+        if not m or not m:IsSupported() then return end
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         GUI:SetModuleEnabled(moduleName, not m:IsEnabledInProfile())
         self:Refresh()
@@ -793,7 +798,11 @@ local function StatusSwitch(parent, moduleName)
         local m = GUI:GetModule(moduleName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(m and m.info and m.info.label or moduleName, 1, 1, 1)
-        GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+        if m and not m:IsSupported() then
+            GameTooltip:AddLine(GUI.UNSUPPORTED_TEXT, 0.6, 0.6, 0.62)
+        else
+            GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+        end
         GameTooltip:Show()
     end)
     s:SetScript("OnLeave", GameTooltip_Hide)

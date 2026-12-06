@@ -147,7 +147,10 @@ local function SpecInfo(idx)
     return nil
 end
 
+-- WoW Forever has one spec per class: per-spec profiles follow the active
+-- talent group (dual spec) there, keyed 1 / 2 (Core/Compat.lua)
 function P:GetActiveSpecID()
+    if GUI.isForever then return GUI.Compat.ProfileSpecKey() end
     local idx = SpecIndex()
     if not idx then return nil end
     return (SpecInfo(idx))
@@ -156,6 +159,7 @@ end
 -- specs of the logged-in class; falls back to the list stored last session
 function P:GetClassSpecs()
     local out = {}
+    if GUI.isForever then return GUI.Compat.ProfileSpecList() end
     local n = tonumber(Plain(SafeCall(GetNumSpecializations))) or 0
     for i = 1, n do
         local id, name, icon = SpecInfo(i)
@@ -269,18 +273,28 @@ end
 -------------------------------------------------------------------------------
 function P:RecordCharacter()
     local r = MyRec()
-    local name = Plain(UnitName("player"))
-    local realm = Plain(GetRealmName())
+    local name, realm
+    if GUI.isForever then
+        name, realm = GUI.Compat.CharName()   -- "Name Surname", no realm
+        r.realm = nil
+    else
+        name = Plain(UnitName("player"))
+        realm = Plain(GetRealmName())
+    end
     local _, classFile, classID = UnitClass("player")
     if name then r.name = name end
     if realm then r.realm = realm end
     if Plain(classFile) then r.class = classFile end
     if tonumber(Plain(classID)) then r.classID = classID end
     local live = {}
-    local n = tonumber(Plain(SafeCall(GetNumSpecializations))) or 0
-    for i = 1, n do
-        local id, sname, icon = SpecInfo(i)
-        if id then live[#live + 1] = { id = id, name = sname, icon = icon } end
+    if GUI.isForever then
+        live = GUI.Compat.ProfileSpecList()
+    else
+        local n = tonumber(Plain(SafeCall(GetNumSpecializations))) or 0
+        for i = 1, n do
+            local id, sname, icon = SpecInfo(i)
+            if id then live[#live + 1] = { id = id, name = sname, icon = icon } end
+        end
     end
     if #live > 0 then r.specs = live end
     local spec = self:GetActiveSpecID()
@@ -465,6 +479,10 @@ function P:GetCharSpecs(key)
     end
     local r = Rec(key)
     if r and type(r.specs) == "table" and #r.specs > 0 then return r.specs, true end
+    if GUI.isForever then
+        local list = GUI.Compat.ProfileSpecList()
+        return list, #list > 0
+    end
     local out = {}
     local classID = r and tonumber(r.classID)
     if classID and GetSpecializationInfoForClassID then

@@ -163,18 +163,30 @@ local function Size(base) return math.max(6, U.Round(base * (A:DB().textScale or
 local function NameParts(showTitle)
     local name = UnitName("player")
     if not Plain(name) then return name, "", "", true end
+    -- WoW Forever: "Name Surname" (no realm)
+    local shown = name
+    if GUI.isForever then
+        local cn = GUI.Compat.CharName()
+        if type(cn) == "string" and cn ~= "" then shown = cn end
+    end
     local pre, suf = "", ""
     if showTitle and UnitPVPName then
         local full = SafeCall(UnitPVPName, "player")
         if Plain(full) and type(full) == "string" and type(name) == "string" and name ~= "" then
-            local s, e = full:find(name, 1, true)
+            local s, e = full:find(shown, 1, true)
+            if not s and shown ~= name then s, e = full:find(name, 1, true) end
             if s then
                 pre = U.Trim(full:sub(1, s - 1))
                 suf = U.Trim(full:sub(e + 1))
+                -- matched on the first name only: the surname is part of the shown name
+                if shown ~= name then
+                    local sur = U.Trim(shown:sub(#name + 1))
+                    if sur ~= "" and suf:sub(1, #sur) == sur then suf = U.Trim(suf:sub(#sur + 1)) end
+                end
             end
         end
     end
-    return name, pre, suf, false
+    return shown, pre, suf, false
 end
 
 local function GuildLine(info)
@@ -187,7 +199,7 @@ local function GuildLine(info)
             parts[#parts + 1] = s
         end
     end
-    if info.realm then
+    if info.realm and not GUI.isForever then   -- Forever: no realms (the realm name is the server rule set)
         local realm = GetRealmName and SafeCall(GetRealmName)
         if Plain(realm) and type(realm) == "string" and realm ~= "" then parts[#parts + 1] = realm end
     end

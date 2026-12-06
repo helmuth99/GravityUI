@@ -9,13 +9,17 @@
 --       key      = "unitframes",     -- optional, defaults to lower-case name
 --       enabledByDefault = true,
 --       liveToggle = false,          -- true = Enable/Disable without /reload
+--       clients = { retail = true, forever = false },  -- optional (or retailOnly = true)
 --   })
---   function M:OnInitialize() end   -- once, after DB is ready (always called)
+--   function M:OnInitialize() end   -- once, after DB is ready (supported clients only)
 --   function M:OnEnable() end       -- when enabled (login or live toggle)
 --   function M:OnDisable() end      -- live toggle only
 --   function M:OnProfileChanged() end
 --
 -- A disabled module must not create frames or register events.
+-- A module the running client does not support (info.clients / retailOnly,
+-- see GUI:ClientSupports) stays off: its profile value is kept untouched, so
+-- the same profile works on Retail and WoW Forever.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 
@@ -29,14 +33,19 @@ function Module:IsEnabled()
     return self.enabled == true
 end
 
+function Module:IsSupported()
+    return GUI:ClientSupports(self.info)
+end
+
 function Module:IsEnabledInProfile()
+    if not self:IsSupported() then return false end
     local v = GUI.db.profile.modules[self.name]
     if v == nil then return self.info.enabledByDefault ~= false end
     return v
 end
 
 function Module:Enable()
-    if self.enabled then return end
+    if self.enabled or not self:IsSupported() then return end
     self.enabled = true
     if self.OnEnable then
         local ok, err = pcall(self.OnEnable, self)
@@ -81,6 +90,12 @@ function GUI:GetModule(name)
     return self.modules[name]
 end
 
+-- false when the running client does not support the module (WoW Forever)
+function GUI:IsModuleSupported(name)
+    local m = self.modules[name]
+    return m == nil or m:IsSupported()
+end
+
 function GUI:IterateModules()
     table.sort(ordered, function(a, b)
         if a.info.order ~= b.info.order then return a.info.order < b.info.order end
@@ -95,7 +110,7 @@ end
 function GUI:InitializeModules()
     for _, m in self:IterateModules() do
         m.db = self.db.profile[m.key]
-        if m.OnInitialize then
+        if m.OnInitialize and m:IsSupported() then
             local ok, err = pcall(m.OnInitialize, m)
             if not ok then geterrorhandler()(err) end
         end
@@ -112,6 +127,7 @@ end
 function GUI:SetModuleEnabled(name, enabled)
     local m = self.modules[name]
     if not m then return false end
+    if not m:IsSupported() then return false end
     self.db.profile.modules[name] = enabled and true or false
     if m.info.liveToggle then
         if enabled then m:Enable() else m:Disable() end

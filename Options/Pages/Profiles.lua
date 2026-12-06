@@ -75,6 +75,27 @@ local function SpecLabel(s, active)
     return icon .. (s.name or "?") .. (active and "  |cff808080(active)|r" or "")
 end
 
+-- WoW Forever: one spec per class, per-spec profiles follow the talent group (dual spec)
+local TXT = GUI.isForever and {
+    section     = "Talent Groups",
+    perSpec     = "Use a different profile per talent group",
+    perSpecTip  = "Per character. Switching your talent group (dual spec) switches the profile automatically and live. ",
+    noData      = "Talent group data is not available yet.",
+    charToggle  = "Per talent group",
+    charTip     = "Use a different profile for each talent group of this character.",
+    charDDTip   = "This character uses per-talent-group profiles - set them below.",
+    charUnknown = "Talent groups are known after the next login of this character.",
+} or {
+    section     = "Specializations",
+    perSpec     = "Use a different profile per specialization",
+    perSpecTip  = "Per character. Switching your specialization switches the profile automatically and live. ",
+    noData      = "Specialization data is not available yet.",
+    charToggle  = "Per specialization",
+    charTip     = "Use a different profile for each specialization of this character.",
+    charDDTip   = "This character uses per-specialization profiles - set them below.",
+    charUnknown = "Specializations are known after the next login of this character.",
+}
+
 -- full-width multi-line text row inside a section, re-read on every refresh
 local function InfoRow(S, lines, getText)
     local w = S:GetWidth() - 28
@@ -143,11 +164,11 @@ local function BuildActive(L)
 end
 
 local function BuildSpecs(L)
-    local S = L:Section("Specializations")
-    S:Toggle("Use a different profile per specialization",
+    local S = L:Section(TXT.section)
+    S:Toggle(TXT.perSpec,
         function() return P:IsSpecEnabled() end,
         function(v) P:SetSpecEnabled(v) end,
-        "Per character. Switching your specialization switches the profile automatically and live. "
+        TXT.perSpecTip
             .. "In combat the switch happens right after combat.")
     S:Toggle("Chat notice on automatic switch",
         function() return GUI.db.global.profilesys.notify ~= false end,
@@ -155,7 +176,7 @@ local function BuildSpecs(L)
         "Account-wide.")
     local specs = P:GetClassSpecs()
     if #specs == 0 then
-        InfoRow(S, 1, function() return "Specialization data is not available yet." end)
+        InfoRow(S, 1, function() return TXT.noData end)
         return
     end
     local active = P:GetActiveSpecID()
@@ -311,14 +332,14 @@ local function CharRow(parent, width, e, relayout)
 
     -- line 2: per specialization switch + hint
     local specs, known = P:GetCharSpecs(key)
-    local toggle = W:Toggle(row, "Per specialization",
+    local toggle = W:Toggle(row, TXT.charToggle,
         function() return P:IsCharSpecEnabled(key) end,
         function(v)
             P:SetCharSpecEnabled(key, v)
             relayout()
             GUI:NotifySettingsChanged()
         end,
-        "Use a different profile for each specialization of this character.")
+        TXT.charTip)
     toggle:SetPoint("TOPLEFT", 14, -32)
     local hint = W:Text(row, 10, "textDim")
     hint:SetPoint("LEFT", toggle, "RIGHT", 14, 0)
@@ -352,7 +373,7 @@ local function CharRow(parent, width, e, relayout)
     dd:SetPoint("RIGHT", copy, "LEFT", -8, 0)
     Tip(dd, "Profile", function()
         if not isSelf and P:IsCharSpecEnabled(key) then
-            return "This character uses per-specialization profiles - set them below."
+            return TXT.charDDTip
         end
         return "Characters with the same profile share it: changes apply to all of them."
     end)
@@ -382,7 +403,7 @@ local function CharRow(parent, width, e, relayout)
     else
         local u = W:Text(box, 11, "textDim")
         u:SetPoint("TOPLEFT", 40, -6)
-        u:SetText("Specializations are known after the next login of this character.")
+        u:SetText(TXT.charUnknown)
         u:SetAlpha(0.7)
         box:SetHeight(26)
     end

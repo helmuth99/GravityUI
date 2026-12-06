@@ -46,6 +46,7 @@ local LL = EX:RegisterExtra({
     key = "liquidLuster",
     label = "Liquid Luster",
     order = 10,
+    retailOnly = true,   -- Midnight potion: not on WoW Forever
     keywords = "liquid luster lustrous gleam potion versatility versa bar timer stacks lltest",
     defaults = {
         enabled = false,

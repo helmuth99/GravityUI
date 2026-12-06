@@ -173,6 +173,7 @@ end
 
 BagsSkin = US:RegisterSkin({
     key = "bags", label = "Bags", order = 60,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Blizzard bags (separate or combined): item slots, money, search.",
     group = "windows",
     default = "gravity",

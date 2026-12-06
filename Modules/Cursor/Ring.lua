@@ -11,7 +11,8 @@ local DB, Plain, Track = C.DB, C.Plain, C.Track
 
 local pcall, GetTime = pcall, GetTime
 
-local GCD_SPELL = 61304
+-- GCD reference spell (Retail 61304; Forever probed by Compat at runtime)
+local function GCDSpell() return GUI.Compat.GetGCDSpell() end
 local GCD_WINDOW = 1.7          -- longest possible GCD + margin
 
 -- taunts (tank specs only) and dispels, first known spell wins
@@ -132,7 +133,7 @@ end
 -- true / false when known, nil while the game only answers with secrets
 local function ReadGCD()
     if not (C_Spell and C_Spell.GetSpellCooldown) then return false end
-    local ok, info = pcall(C_Spell.GetSpellCooldown, GCD_SPELL)
+    local ok, info = pcall(C_Spell.GetSpellCooldown, GCDSpell())
     if not ok or type(info) ~= "table" then return false end
     local active = Plain(info.isActive)
     if active == nil then
@@ -165,7 +166,7 @@ local function ArmGCD(hard)
     if active == nil and not hard and not gcdActive then return end
     local armed = false
     if C_Spell.GetSpellCooldownDuration then
-        local ok, dur = pcall(C_Spell.GetSpellCooldownDuration, GCD_SPELL)
+        local ok, dur = pcall(C_Spell.GetSpellCooldownDuration, GCDSpell())
         if ok and dur then armed = pcall(gcd.SetCooldownFromDurationObject, gcd, dur, false) end
     end
     if not armed and info then
@@ -333,6 +334,9 @@ local function Known(id, pet)
 end
 
 local function SpecRole()
+    -- Forever: one spec per class, the role is the group role; solo (no
+    -- role assigned) counts as tank so warriors / druids keep their taunt
+    if GUI.isForever then return GUI.Compat.GetRole() or "TANK" end
     local CSI = C_SpecializationInfo
     local getSpec = (CSI and CSI.GetSpecialization) or rawget(_G, "GetSpecialization")
     local getInfo = (CSI and CSI.GetSpecializationInfo) or rawget(_G, "GetSpecializationInfo")
@@ -432,6 +436,8 @@ local function TextEvents(on)
         local pending = false
         local function Rescan()
             if pending then return end
+            -- Forever: no spell queries during a dual spec switch (re-run after)
+            if GUI.Compat.IsTalentSwapping() then return end
             pending = true
             C_Timer.After(0.25, function()
                 pending = false
@@ -447,6 +453,12 @@ local function TextEvents(on)
         end
         GUI:UnregisterUnitEvent("UNIT_PET", TextEv)
     end
+end
+
+if GUI.isForever then
+    GUI.Compat.OnTalentSwapDone(function()
+        if C:IsEnabled() and wanted then ScanTexts() end
+    end)
 end
 
 -------------------------------------------------------------------------------

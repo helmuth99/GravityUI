@@ -13,6 +13,8 @@
 local _, GUI = ...
 local CA = GUI:GetModule("CombatAlerts")
 if not CA then return end
+-- Forever: no Demonic Gateway / Gateway Control Shard - the alert is not registered
+if GUI.isForever then return end
 
 local Plain, Bool, Call = CA.Plain, CA.Bool, CA.Call
 

@@ -50,22 +50,28 @@ CL.DB = DB
 local HANDLE = "GravityUI"
 local TIMEWALKING = { [24] = true, [33] = true }
 
--- content keys in display order (options + status)
+-- content keys in display order (options + status). retailOnly = content WoW
+-- Forever does not have (hidden there); forever = label used on Forever.
 CL.CONTENT = {
-    { key = "mplus",         label = "Mythic+",           group = "dungeon" },
-    { key = "mythicDungeon", label = "Mythic dungeons",   group = "dungeon" },
-    { key = "heroicDungeon", label = "Heroic dungeons",   group = "dungeon" },
-    { key = "normalDungeon", label = "Normal dungeons",   group = "dungeon" },
-    { key = "timewalking",   label = "Timewalking",       group = "dungeon" },
-    { key = "delves",        label = "Delves",            group = "dungeon" },
-    { key = "raidMythic",    label = "Mythic raids",      group = "raid" },
-    { key = "raidHeroic",    label = "Heroic raids",      group = "raid" },
-    { key = "raidNormal",    label = "Normal raids",      group = "raid" },
-    { key = "raidLFR",       label = "Raid Finder (LFR)", group = "raid" },
-    { key = "arena",         label = "Arenas",            group = "pvp" },
-    { key = "ratedBG",       label = "Rated battlegrounds", group = "pvp" },
-    { key = "blitz",         label = "Battleground Blitz", group = "pvp" },
+    { key = "mplus",         label = "Mythic+",           group = "dungeon", retailOnly = true },
+    { key = "mythicDungeon", label = "Mythic dungeons",   group = "dungeon", retailOnly = true },
+    { key = "heroicDungeon", label = "Heroic dungeons",   group = "dungeon", retailOnly = true },
+    { key = "normalDungeon", label = "Normal dungeons",   group = "dungeon", forever = "Dungeons" },
+    { key = "timewalking",   label = "Timewalking",       group = "dungeon", retailOnly = true },
+    { key = "delves",        label = "Delves",            group = "dungeon", retailOnly = true },
+    { key = "raidMythic",    label = "Mythic raids",      group = "raid", retailOnly = true },
+    { key = "raidHeroic",    label = "Heroic raids",      group = "raid", retailOnly = true },
+    { key = "raidNormal",    label = "Normal raids",      group = "raid", forever = "Raids" },
+    { key = "raidLFR",       label = "Raid Finder (LFR)", group = "raid", retailOnly = true },
+    { key = "arena",         label = "Arenas",            group = "pvp", retailOnly = true },
+    { key = "ratedBG",       label = "Rated battlegrounds", group = "pvp", retailOnly = true },
+    { key = "blitz",         label = "Battleground Blitz", group = "pvp", retailOnly = true },
 }
+if GUI.isForever then
+    for _, c in ipairs(CL.CONTENT) do
+        if c.forever then c.label = c.forever end
+    end
+end
 local LABEL = {}
 for _, c in ipairs(CL.CONTENT) do LABEL[c.key] = c.label end
 
@@ -150,6 +156,12 @@ end
 -- content key of the current zone (nil = nothing to log)
 function CL:Classify()
     local _, kind, diff, diffName = InstanceInfo()
+    -- WoW Forever: classic content, one difficulty per dungeon / raid
+    if GUI.isForever then
+        if kind == "party" then return "normalDungeon" end
+        if kind == "raid" then return "raidNormal" end
+        return nil
+    end
     local f = DiffFlags(diff)
     if kind == "party" then
         if f.challenge or diff == 8 or (C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and C_ChallengeMode.IsChallengeModeActive()) then

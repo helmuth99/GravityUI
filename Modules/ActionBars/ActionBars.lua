@@ -209,6 +209,7 @@ DEFAULTS.bars.StanceBar.count.show = false
 DEFAULTS.bars.StanceBar.hotkey.size = 9
 
 local AB = GUI:NewModule("ActionBars", {
+    retailOnly = true,   -- WoW Forever: paging / stance / dual spec path not adapted yet (Phase 3)
     label    = "Action Bars",
     desc     = "Action bars 1-10, pet and stance bar, extra action, zone ability, vehicle leave, micro menu and bags.",
     order    = 20,

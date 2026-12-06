@@ -193,7 +193,9 @@ function MAIL.RealmKey(realm)
 end
 
 -- own realm as used in names ("Blackhand", "AzjolNerub")
+-- WoW Forever: no realms - the rule set ("PvE", ...) stands in for it
 function MAIL.MyRealm()
+    if GUI.isForever then return GUI.Compat.RealmName() or "PvE" end
     local r = Str(rawget(_G, "GetNormalizedRealmName") and GetNormalizedRealmName())
     if not r then r = (Str(GetRealmName()) or ""):gsub("%s", "") end
     return r
@@ -211,6 +213,7 @@ function MAIL.ConnectedRealms()
         connectedCount = 1
     end
     local f = rawget(_G, "GetAutoCompleteRealms")
+    if GUI.isForever then f = nil end   -- no connected realms there
     local ok, list = false, nil
     if f then ok, list = pcall(f) end
     if ok and type(list) == "table" then
@@ -274,6 +277,9 @@ end
 
 -- key of the current character in account-wide tables ("Name-Realm")
 function MAIL.CharKey()
+    if GUI.isForever then   -- "Name Surname-PvE" (no realms)
+        return (GUI.Compat.CharName() or Str(UnitName("player")) or "Unknown") .. "-" .. MAIL.MyRealm()
+    end
     local name = Str(UnitName("player")) or "Unknown"
     local realm = Str(GetRealmName()) or ""
     return name .. "-" .. realm
@@ -332,11 +338,13 @@ end
 function MAIL:RecordCharacter()
     local name = Str(UnitName("player"))
     local realm = Str(GetRealmName())
+    if GUI.isForever then realm = MAIL.MyRealm() end
     if not (name and realm) then return end
     local _, class = UnitClass("player")
     local faction = rawget(_G, "UnitFactionGroup") and UnitFactionGroup("player")
     local alts = G().alts
     local key = name .. "-" .. realm
+    if GUI.isForever then key = MAIL.CharKey() end
     local rec = alts[key] or {}
     rec.name, rec.realm = name, realm
     rec.class = Str(class) or rec.class

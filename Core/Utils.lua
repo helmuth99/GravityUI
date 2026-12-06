@@ -159,10 +159,10 @@ function U.Trim(s)
     return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- SavedVariables key of this character: "Name - Realm" on Retail, on WoW
+-- Forever the AceDB rule ("Name Surname", no realms) - see Core/Compat.lua
 function U.PlayerKey()
-    local name = UnitName("player")
-    local realm = GetRealmName() or ""
-    return (name or "Unknown") .. " - " .. realm
+    return GUI.Compat.CharKey()
 end
 
 -------------------------------------------------------------------------------

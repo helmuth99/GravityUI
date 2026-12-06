@@ -12,6 +12,7 @@
 --       defaults = { enabled = false, ... },            -> profile.extras.liquidLuster
 --       mover = { key = "EX_LiquidLuster", label = "Liquid Luster Bar", w = 260, h = 20,
 --                 default = { "CENTER", "CENTER", 0, -200 } },   -- optional
+--       retailOnly = true,                              -- optional, see GUI:ClientSupports
 --   })
 --   function X:Start() end      -- switched on (module + own toggle): events, frames
 --   function X:Stop() end       -- switched off: events off, frames hidden
@@ -51,7 +52,13 @@ Extra.__index = Extra
 
 function Extra:DB() return GUI.db.profile.extras[self.key] end
 
+-- false when the running client lacks the content (WoW Forever)
+function Extra:IsSupported()
+    return GUI:ClientSupports(self)
+end
+
 function Extra:Wanted()
+    if not self:IsSupported() then return false end
     return EX:IsEnabled() and GUI.db and self:DB().enabled and true or false
 end
 

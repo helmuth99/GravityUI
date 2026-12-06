@@ -38,7 +38,7 @@ end
 local function SpecName(id)
     if not GetSpecializationInfoByID then return nil end
     local ok, _, name = pcall(GetSpecializationInfoByID, id)
-    return ok and name or nil
+    return ok and type(name) == "string" and name or nil
 end
 
 -- pill with text (optionally colored / with an icon texture); useAccent =
@@ -314,13 +314,16 @@ local function BuildDetail(view, def, width, onBack)
     local available = P:IsCommunityAvailable(def)
     local nameEdit = S:Edit("Profile name", function() return st.name end, function(v) st.name = v end, false,
         "Imported as a new profile - existing profiles are never overwritten (a free name is used).")
-    local specItems = { { value = "", text = "No - one profile for all specs" } }
+    local specItems = { { value = "", text = GUI.isForever and "No - one profile for all talent groups" or "No - one profile for all specs" } }
     for _, s in ipairs(P:GetClassSpecs()) do specItems[#specItems + 1] = { value = s.id, text = s.name } end
     local act = S:Toggle("Activate right away", function() return st.activate end, function(v) st.activate = v end,
         "Your current profile is backed up before switching.")
-    local spec = S:Dropdown("Assign to specialization", specItems, function() return st.spec end,
+    local spec = S:Dropdown(GUI.isForever and "Assign to talent group" or "Assign to specialization", specItems,
+        function() return st.spec end,
         function(v) st.spec = v end,
-        "Turns on per-spec profiles for this character. The profile becomes active whenever you play that specialization.")
+        GUI.isForever
+            and "Turns on per-talent-group profiles for this character. The profile becomes active whenever that talent group is active."
+            or "Turns on per-spec profiles for this character. The profile becomes active whenever you play that specialization.")
     local btn = S:Button(nil, available and "Import as new profile" or "Not available yet", function()
         local ok, res = P:ImportCommunityProfile(def.key, {
             name = U.Trim(st.name or "") ~= "" and st.name or nil,

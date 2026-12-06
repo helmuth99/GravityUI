@@ -212,6 +212,7 @@ end
 --       restore = function(skin) end | "reload",  -- after the tracked changes are undone
 --       options = function(S, ref, skin) end,     -- extra rows in the expanded window row
 --       note = "...",                       -- limits shown in the options
+--       retailOnly = true,                  -- or clients = { ... }: see GUI:ClientSupports
 --   })
 -------------------------------------------------------------------------------
 US.skins, US.skinList = {}, {}
@@ -276,9 +277,15 @@ function Skin:V1Owned()
     return GUI:IsV1FeatureActive(self.v1, self.v1Default ~= false)
 end
 
+-- false when the window does not exist on the running client (WoW Forever)
+function Skin:IsSupported()
+    return GUI:ClientSupports(self)
+end
+
 -- wanted by the settings (ignores load state)
 function Skin:Wanted()
     if not US:IsEnabled() then return false end
+    if not self:IsSupported() then return false end
     local db = US:DB()
     if db.disabled and self.group == "windows" then return false end
     if self:Style() == "off" then return false end

@@ -36,6 +36,7 @@ local function Text(size, point, x, y, extra)
 end
 
 local SR = GUI:NewModule("Skyriding", {
+    retailOnly = true,   -- no Skyriding on WoW Forever
     label = "Skyriding",
     desc  = "Skyriding charges, Second Wind, speed and ability cooldowns while skyriding.",
     key   = "skyriding",

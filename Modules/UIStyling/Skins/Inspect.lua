@@ -243,6 +243,7 @@ end
 -------------------------------------------------------------------------------
 SKIN = US:RegisterSkin({
     key = "inspect", label = "Inspect", order = 21,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Inspect window with item level, upgrade track, enchant and gem overlays.",
     group = "windows",
     addon = "Blizzard_InspectUI",

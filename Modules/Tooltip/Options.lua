@@ -168,7 +168,9 @@ function B.Player(L)
     S:Toggle("Target", Get(r, "showTarget"), Set(r, "showTarget"), "Whom the unit is targeting.")
     S:Toggle("Item level", Get(r, "showItemLevel"), Set(r, "showItemLevel"),
         "Inspects players out of combat (throttled, cached for 10 minutes); appears a moment after hovering.")
-    S:Toggle("Mythic+ rating", Get(r, "showMythicScore"), Set(r, "showMythicScore"))
+    if GUI:HasFeature("mplus") then   -- WoW Forever: no Mythic+
+        S:Toggle("Mythic+ rating", Get(r, "showMythicScore"), Set(r, "showMythicScore"))
+    end
 end
 
 function B.NPC(L)

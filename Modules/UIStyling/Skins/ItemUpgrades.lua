@@ -122,6 +122,7 @@ end
 
 US:RegisterSkin({
     key = "itemupgrade", label = "Item Upgrade", order = 83,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Item upgrade window: flat window, item slot, dropdown and buttons.",
     addon = "Blizzard_ItemUpgradeUI",
     default = "gravity",
@@ -156,6 +157,7 @@ end
 
 US:RegisterSkin({
     key = "catalyst", label = "Catalyst & Item Conversion", order = 84,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Item interaction window (catalyst, conversions): flat window, slots and action button.",
     addon = "Blizzard_ItemInteractionUI",
     default = "gravity",

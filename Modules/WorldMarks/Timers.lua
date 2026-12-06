@@ -65,7 +65,7 @@ function WM:StartPull(sec, custom)
     if block then self:Notify(block) return end
     sec = math.min(sec, MAX_COUNTDOWN)
     if custom then self:PullDB().last = sec end
-    DoCountdown(sec)
+    if not DoCountdown(sec) then self:Notify("The group countdown is not available in this game client.") end
 end
 
 function WM:CancelPull()

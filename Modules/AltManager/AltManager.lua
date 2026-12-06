@@ -34,6 +34,7 @@ local U = GUI.Utils
 local floor = math.floor
 
 local AM = GUI:NewModule("AltManager", {
+    retailOnly = true,   -- keystones, vault, delves, crests: no WoW Forever content
     label = "Alt Manager",
     desc  = "Account-wide dashboard: keystones, Mythic+ rating, Great Vault, raid lockouts, delves and currencies of all characters.",
     key   = "altmanager",
@@ -158,6 +159,14 @@ end
 
 function AM:PlayerKey()
     if self.playerKey then return self.playerKey end
+    -- the module is Retail-only; should it ever run on WoW Forever, realms
+    -- don't exist there: "Name Surname" (same as the SavedVariables key)
+    if GUI.isForever then
+        local name = GUI.Compat.CharName()
+        if not name or name == "" then return nil end
+        self.playerKey = AM.Key(name, "")
+        return self.playerKey
+    end
     local name, realm = AM.Str(UnitName("player")), AM.Str(GetRealmName())
     if not name or name == "" or name == UNKNOWNOBJECT then return nil end
     self.playerKey = AM.Key(name, realm or "")

@@ -574,7 +574,10 @@ function A:Sections(L, O, edit, D)
 
     S = L:Section("Events")
     for _, c in ipairs(self.CATEGORIES) do
-        S:Toggle(c.label, O.Get(ev, c.key), O.Set(self, ev, c.key))
+        -- Forever: warlocks have no Demonic Gateway
+        if not (GUI.isForever and c.key == "gateway") then
+            S:Toggle(c.label, O.Get(ev, c.key), O.Set(self, ev, c.key))
+        end
     end
 
     S = L:Section("Detection")

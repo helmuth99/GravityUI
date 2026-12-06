@@ -1,4 +1,4 @@
-## Interface: 120107, 120105, 120100
+## Interface: 120107, 120105, 120100, 16001
 ## Title: |cFF30D1FFGravity|r|cFFFFFFFFUI|r
 ## Notes: Modern, modular complete UI for World of Warcraft
 ## Author: Gravity
@@ -23,6 +23,7 @@ Libs\oUF\oUF.xml
 
 # Core
 Core\Init.lua
+Core\Compat.lua
 Core\Changelog.lua
 Core\Utils.lua
 Core\Events.lua

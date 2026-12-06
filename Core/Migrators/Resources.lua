@@ -234,6 +234,7 @@ GUI:RegisterMigrator("resources", {
     label = "Resources",
     order = 35,
     available = function() return ResDefaults() ~= nil end,
+    module = "CooldownManager",          -- the resource bars live in the Cooldown Manager
     replacesAddons = { "EllesmereUIResourceBars" },
     fromEUI = FromEUI,
 })

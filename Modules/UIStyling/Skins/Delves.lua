@@ -98,6 +98,7 @@ end
 
 US:RegisterSkin({
     key = "delves", label = "Delve Companion", order = 85,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Delve companion configuration and ability list: flat windows, flyout, dropdown, buttons.",
     addon = "Blizzard_DelvesCompanionConfiguration",
     default = "gravity",
@@ -133,6 +134,7 @@ end
 
 US:RegisterSkin({
     key = "delvepicker", label = "Delve Difficulty", order = 86,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Delve difficulty picker: flat edge, dropdown and buttons.",
     addon = "Blizzard_DelvesDifficultyPicker",
     default = "gravity",

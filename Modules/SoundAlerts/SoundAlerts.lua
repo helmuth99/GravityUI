@@ -36,6 +36,7 @@
 local _, GUI = ...
 
 local SA = GUI:NewModule("SoundAlerts", {
+    retailOnly = true,   -- WoW Forever: CDM alert system unverified, off for now
     label = "Sound Alerts",
     desc  = "Own sounds for the alerts of Blizzard's Cooldown Manager.",
     key   = "soundalerts",

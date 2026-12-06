@@ -67,6 +67,17 @@ local ITEMS = {
 
 local MAX_PER_RUNG = 3
 
+-- Forever: one spec per class (no Retail spec IDs) - melee by class;
+-- paladins count as melee unless they play the healer role
+local FOREVER_MELEE = { WARRIOR = true, ROGUE = true, PALADIN = true }
+
+local function ForeverMelee()
+    local _, class = UnitClass("player")
+    if not FOREVER_MELEE[class] then return false end
+    if class == "PALADIN" and GUI.Compat.GetRole() == "HEALER" then return false end
+    return true
+end
+
 local function SpecID()
     local CSI = C_SpecializationInfo
     local getSpec = (CSI and CSI.GetSpecialization) or rawget(_G, "GetSpecialization")
@@ -143,7 +154,8 @@ function E:Merge()
 end
 
 function E:Ensure()
-    if not self.built then self:Build() end
+    -- Forever: no spellbook walk during a dual spec switch (keeps the old ladder)
+    if not self.built and not GUI.Compat.IsTalentSwapping() then self:Build() end
 end
 
 local function AskSpell(sid, unit)
@@ -200,7 +212,9 @@ function E:Cutoff(rdb)
     self:Ensure()
     if self.autoCutoff then return self.autoCutoff end
     local cut
-    if MELEE_SPECS[SpecID() or 0] then
+    local melee
+    if GUI.isForever then melee = ForeverMelee() else melee = MELEE_SPECS[SpecID() or 0] end
+    if melee then
         cut = 5
     else
         for _, rung in ipairs(self.ladder) do
@@ -482,10 +496,12 @@ local function Events(on)
         GUI:RegisterEvent("SPELLS_CHANGED", Ev, Dirty)
         GUI:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", Ev, Dirty)
         GUI:RegisterEvent("TRAIT_CONFIG_UPDATED", Ev, Dirty)
+        if GUI.isForever then GUI:RegisterEvent("PLAYER_ROLES_ASSIGNED", Ev, Dirty) end   -- melee by role
     else
         for _, ev in ipairs({ "PLAYER_TARGET_CHANGED", "SPELLS_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "TRAIT_CONFIG_UPDATED" }) do
             GUI:UnregisterEvent(ev, Ev)
         end
+        if GUI.isForever then GUI:UnregisterEvent("PLAYER_ROLES_ASSIGNED", Ev) end
     end
 end
 

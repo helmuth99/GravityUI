@@ -133,6 +133,9 @@ function GT.Key(name, realm)
         if n then name, realm = n, r end
     end
     if type(realm) ~= "string" or Secret(realm) or realm == "" then realm = MyRealm() end
+    -- WoW Forever: no realms (GetRealmName names the current server, which
+    -- changes) - any realm part is ignored, names are compared on their own
+    if GUI.isForever then realm = "forever" end
     local short = name:lower()
     return short .. "-" .. CleanRealm(realm):lower(), short
 end

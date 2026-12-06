@@ -228,6 +228,7 @@ local function WindowList(L, group)
             dd:Refresh()
             local d = skin.desc or ""
             if skin:V1Owned() then d = "|cffffaa00Styled by GravityUI v1.|r " .. d end
+            if not skin:IsSupported() then d = "|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r " .. d end
             desc:SetText(d)
             if self.layout then self.layout:Refresh() end
         end

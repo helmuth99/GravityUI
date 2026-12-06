@@ -156,6 +156,7 @@ local KEYSTONE_ART = { "InstructionBackground", "Divider", "SlotBG", "KeystoneFr
 
 US:RegisterSkin({
     key = "keystone", label = "Keystone", order = 25,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Mythic+ keystone window: flat window, slot box, theme fonts, flat buttons.",
     group = "windows",
     addon = "Blizzard_ChallengesUI",

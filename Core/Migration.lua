@@ -31,6 +31,7 @@
 --       globalFromV1   = function(v1, globalOut, ctx) end,     -- account-wide, once
 --       replacesAddons = { "<folder name>" },  -- turned off after an import
 --       available      = function() return true end,           -- v2 side exists?
+--       module         = "CooldownManager",   -- optional: v2 module (default: the one with key == def.key)
 --       aliases        = { "np" },             -- optional extra names (unused)
 --   })
 --   eui = { root, profile, addons, layout, name } (see M:EUIProfileData)
@@ -79,6 +80,30 @@ local function IsAvailable(def)
     if not def.available then return true end
     local ok, res = pcall(def.available)
     return ok and res and true or false
+end
+
+-- v2 runs the migrator's module on this client? (WoW Forever: retail-only
+-- modules stay off - their settings are still written, the replaced addons
+-- of the suite are not turned off)
+local function ClientSupported(def)
+    if not GUI:ClientSupports(def) then return false end
+    local m = (def.module and GUI:GetModule(def.module)) or (GUI.GetModuleByKey and GUI:GetModuleByKey(def.key))
+    if m and m.IsSupported and not m:IsSupported() then return false end
+    return true
+end
+M.ClientSupported = ClientSupported
+
+-- addons of the suite that are never turned off: the WoW Forever essentials
+-- have no counterpart in GravityUI. KEEP_ON lists more per client (WoW Forever:
+-- the suite's window skins cover Forever windows GravityUI has no skin for yet).
+local KEEP_ON = {
+    forever = { EllesmereUIBlizzardSkin = true },
+}
+local function NeverDisable(name)
+    if type(name) ~= "string" then return false end
+    local keep = KEEP_ON[GUI.game]
+    if keep and keep[name] then return true end
+    return name:find("Forever", 1, true) ~= nil
 end
 
 -------------------------------------------------------------------------------
@@ -421,6 +446,9 @@ function M:BuildProfile(v1Name, ctx, errors)
         if IsAvailable(def) then
             RunConverter(def, "fromEUI", eui, out, ctx, errors)
             RunConverter(def, "fromV1", v1, out, ctx, errors)
+            if not ClientSupported(def) and (eui or v1) then
+                ctx:Unmapped(def.key, def.label, GUI.UNSUPPORTED_TEXT .. " - settings kept in the profile")
+            end
         end
     end
     return out, eui
@@ -610,9 +638,9 @@ end
 function M:ReplacedAddonList()
     local list, seen = {}, {}
     for _, def in ipairs(self.migrators) do
-        if def.replacesAddons and IsAvailable(def) then
+        if def.replacesAddons and IsAvailable(def) and ClientSupported(def) then
             for _, name in ipairs(def.replacesAddons) do
-                if not seen[name] then
+                if not seen[name] and not NeverDisable(name) then
                     seen[name] = true
                     list[#list + 1] = name
                 end

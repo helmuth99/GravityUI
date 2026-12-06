@@ -106,31 +106,13 @@ function C:Ping()
     return math.max(tonumber(home) or 0, tonumber(world) or 0)
 end
 
+-- (Core/Compat.lua wrappers: nil-/secret-safe, WoW Forever has one spec per class)
 function C:SpecID()
-    local idx
-    if C_SpecializationInfo and C_SpecializationInfo.GetSpecialization then
-        idx = C_SpecializationInfo.GetSpecialization()
-    elseif GetSpecialization then
-        idx = GetSpecialization()
-    end
-    if not idx then return 0 end
-    local id
-    if C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo then
-        id = C_SpecializationInfo.GetSpecializationInfo(idx)
-    elseif GetSpecializationInfo then
-        id = GetSpecializationInfo(idx)
-    end
-    return tonumber(id) or 0
+    return GUI.Compat.GetSpecID() or 0
 end
 
 function C:SpecName()
-    local idx = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization and C_SpecializationInfo.GetSpecialization())
-        or (GetSpecialization and GetSpecialization())
-    if not idx then return "-" end
-    local getInfo = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo) or GetSpecializationInfo
-    if not getInfo then return "-" end
-    local _, name = getInfo(idx)
-    return name or "-"
+    return GUI.Compat.GetSpecName() or "-"
 end
 
 function C:Profile()

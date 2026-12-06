@@ -99,7 +99,7 @@ function B.General(L)
         "No AFK screen while the auction house, a profession or crafting orders are open.")
     S:Toggle("Not in battlegrounds / arenas", Get(r, "notInPvP"), Set(r, "notInPvP"))
     S:Toggle("Not in dungeons / raids", Get(r, "notInInstances"), Set(r, "notInInstances"),
-        "Also covers scenarios and delves.")
+        GUI.isForever and "Also covers scenarios." or "Also covers scenarios and delves.")
     S:Toggle("Not on flight paths", Get(r, "notOnTaxi"), Set(r, "notOnTaxi"),
         "Taking a flight path while away keeps the interface visible.")
     S:Toggle("Not in vehicles", Get(r, "notInVehicle"), Set(r, "notInVehicle"))
@@ -156,7 +156,9 @@ function B.TextTime(L)
     S:Toggle("Show guild name", Get(i, "guild"), Set(i, "guild"))
     Dep(S:Toggle("Show guild brackets (< >)", Get(i, "brackets"), Set(i, "brackets")), Get(i, "guild"))
     Dep(S:Toggle("Show guild rank", Get(i, "rank"), Set(i, "rank")), Get(i, "guild"))
-    S:Toggle("Show realm", Get(i, "realm"), Set(i, "realm"))
+    if not GUI.isForever then   -- Forever: no realms
+        S:Toggle("Show realm", Get(i, "realm"), Set(i, "realm"))
+    end
 
     local t = Ref("time")
     S = L:Section("Time & Timer")

@@ -35,9 +35,11 @@ end
 
 local function Content(S, group)
     for _, c in ipairs(CL.CONTENT) do
-        if c.group == group then
+        if c.group == group and GUI:ClientSupports(c) then
+            local tip = TIPS[c.key]
+            if GUI.isForever and c.forever then tip = nil end
             S:Toggle(c.label, function() return DB()[c.key] end,
-                function(v) DB()[c.key] = v and true or false; CL:Apply() end, TIPS[c.key])
+                function(v) DB()[c.key] = v and true or false; CL:Apply() end, tip)
         end
     end
 end
@@ -52,8 +54,10 @@ local function Build(content, width)
     Content(S, "dungeon")
     S = L:Section("Raids")
     Content(S, "raid")
-    S = L:Section("PvP")
-    Content(S, "pvp")
+    if not GUI.isForever then      -- WoW Forever: no arenas / rated PvP
+        S = L:Section("PvP")
+        Content(S, "pvp")
+    end
 
     S = L:Section("Behaviour")
     S:Toggle("Turn on Advanced Combat Logging", function() return DB().advanced end,

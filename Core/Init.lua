@@ -30,7 +30,7 @@ do
     GUI.slash       = v1 and "/gui2" or "/gui"
 end
 
--- Client flags (v2 targets Retail; Forever support comes later)
+-- Client flags (GUI.isForever / GUI.game: Core/Compat.lua)
 local _, _, _, tocVersion = GetBuildInfo()
 GUI.tocVersion  = tocVersion or 0
 GUI.isRetail    = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE) and GUI.tocVersion >= 120000

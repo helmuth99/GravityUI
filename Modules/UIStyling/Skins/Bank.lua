@@ -196,6 +196,7 @@ end
 
 BankSkin = US:RegisterSkin({
     key = "bank", label = "Bank", order = 62,
+    retailOnly = true,   -- not on WoW Forever (own window layout / no such content)
     desc = "Character and Warband bank: tabs, item slots, money, deposit and prompts.",
     group = "windows",
     default = "gravity",
