@@ -33,6 +33,7 @@ Core\Colors.lua
 Core\Pixel.lua
 Core\Modules.lua
 Core\Serialize.lua
+Core\Profiles.lua
 Core\Mover.lua
 Core\CVars.lua
 Core\Scale.lua

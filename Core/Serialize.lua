@@ -87,13 +87,12 @@ function GUI:ImportPayload(payload, asName)
         local name = asName and asName ~= "" and asName or payload.name or "Imported"
         local prof = U.DeepCopy(payload.data)
         U.MergeDefaults(prof, self.defaults.profile)
-        self.sv.profiles[name] = prof
         if name == self.db.profileName then
-            -- re-activate to refresh references
-            self.db.profile = prof
-            self:Fire("PROFILE_CHANGED", name)
+            -- re-activate to refresh references (queued in combat)
+            self:ReplaceProfile(name, prof, "import")
         else
-            self:SetProfile(name)
+            self.sv.profiles[name] = prof
+            self:SetProfile(name, "import")
         end
         return true
     elseif payload.kind == "module" then
