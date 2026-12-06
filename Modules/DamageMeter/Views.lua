@@ -1,0 +1,913 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Damage Meter: views
+--   Home screen     grid of bookmarked meter types (left click = show,
+--                   middle click = remove, "+ Add" = more types)
+--   Drill-down      click a row: spells (+ top targets), death recap or the
+--                   attackers of an enemy; click anywhere to go back
+--   Hover breakdown compact version of the drill-down in a shared tooltip
+-- In combat details only open for rows with a plain GUID (your own row,
+-- group members resolved by the bridge) and for deaths (recap IDs).
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local DM = GUI:GetModule("DamageMeter")
+if not DM then return end
+
+local T = GUI.Theme
+
+local issecretvalue = DM.issecretvalue
+local Plain, PlainString, BarValue = DM.Plain, DM.PlainString, DM.BarValue
+local MT, TYPE_INFO = DM.MT, DM.TYPE_INFO
+local floor, max, min = math.floor, math.max, math.min
+
+local Window = DM.WindowMethods
+local MELEE_ICON = 135274
+local SECRET_MSG = "Details are secret during combat."
+local ENEMY_RED = { 0.87, 0.19, 0.19 }
+
+-------------------------------------------------------------------------------
+-- Caches
+-------------------------------------------------------------------------------
+DM.targetCache = {}
+function DM:ClearTargetCache() wipe(self.targetCache) end
+function DM:ClearCaches()
+    wipe(self.targetCache)
+    wipe(self.deathStamps)
+end
+
+-------------------------------------------------------------------------------
+-- Entry builders (plain tables; secret values only inside fmt args)
+--   { icon, iconKind ("spell"|"source"|"class"), src, label = {fmt, ...},
+--     value = {fmt, ...}, max, val, color = {r,g,b}, spellID }
+-------------------------------------------------------------------------------
+local function SpellIcon(id)
+    if not (C_Spell and C_Spell.GetSpellTexture) then return MELEE_ICON end
+    local ok, tex = pcall(C_Spell.GetSpellTexture, id)
+    if ok and (issecretvalue(tex) or tex) then return tex end
+    return MELEE_ICON
+end
+
+local function SpellName(id)
+    if not (C_Spell and C_Spell.GetSpellName) then return nil end
+    local ok, n = pcall(C_Spell.GetSpellName, id)
+    if ok and (issecretvalue(n) or type(n) == "string") then return n end
+    return nil
+end
+
+-- what a row of the main list points at
+function DM:TargetOf(w, src)
+    if type(src) ~= "table" then return nil end
+    local meter = w:DB().meter
+    local t = { meter = meter, src = src, name = DM:SourceName(src), class = PlainString(src.classFilename),
+                isPlayer = src.isLocalPlayer == true, state = w:State() }
+    if meter == MT.Deaths then
+        local rid = Plain(src.deathRecapID)
+        if not rid or rid <= 0 then return nil, "No death recap available." end
+        t.recapID = rid
+        return t
+    end
+    if DM.preview or w.editPreview then return nil, "Test bars have no details." end
+    local guid = DM:ResolveGUID(src)
+    local cid = Plain(src.sourceCreatureID)
+    if not guid and not cid then return nil, SECRET_MSG end
+    t.guid, t.cid = guid, cid
+    return t
+end
+
+local function ClassRGB(class, fallbackAccent)
+    local r, g, b = DM:ClassColor(class)
+    if r then return { r, g, b } end
+    if fallbackAccent then return { T:Accent() } end
+    return { 0.5, 0.5, 0.5 }
+end
+
+local function PetLabel(spellName, pet)
+    if PlainString(pet) and PlainString(spellName) then
+        local fmt = DAMAGE_METER_SPELL_ENTRY_CREATURE or "%s (%s)"
+        return { fmt, spellName, pet }
+    end
+    if not issecretvalue(spellName) and spellName == nil then return { "%s", "Unknown" } end
+    return { "%s", spellName }
+end
+
+-- spells of one source
+function DM:SpellEntries(target, limit)
+    local data = self:GetSource(target.state, target.guid, target.cid, target.meter)
+    local spells = data and data.combatSpells
+    local out = {}
+    if type(spells) ~= "table" then return out end
+    local sum, plain = 0, true
+    for _, s in ipairs(spells) do
+        local v = s.totalAmount
+        if issecretvalue(v) then plain = false break end
+        sum = sum + (tonumber(v) or 0)
+    end
+    local maxV = data.maxAmount
+    if not issecretvalue(maxV) and (type(maxV) ~= "number" or maxV <= 0) then
+        maxV = BarValue(spells[1] and spells[1].totalAmount)
+    end
+    local color = ClassRGB(target.class, true)
+    for i, s in ipairs(spells) do
+        if limit and i > limit then break end
+        local v = s.totalAmount
+        local e = { icon = SpellIcon(s.spellID), iconKind = "spell", spellID = Plain(s.spellID), max = maxV, val = BarValue(v), color = color }
+        e.label = PetLabel(SpellName(s.spellID), s.creatureName)
+        if plain and sum > 0 then
+            e.value = { "%s  %.1f%%", self:Abbrev(v), (tonumber(v) or 0) / sum * 100 }
+        else
+            e.value = { "%s", self:Abbrev(v) }
+        end
+        out[#out + 1] = e
+    end
+    return out
+end
+
+-- players that damaged an enemy (Enemy Damage Taken)
+function DM:AttackerEntries(target, limit)
+    local data = self:GetSource(target.state, target.guid, target.cid, MT.EnemyDamageTaken)
+    local spells = data and data.combatSpells
+    local out = {}
+    if type(spells) ~= "table" then return out end
+    local plain = true
+    for _, s in ipairs(spells) do
+        local d = s.combatSpellDetails
+        local amt = d and d.amount
+        if issecretvalue(amt) or issecretvalue(d and d.unitName) or issecretvalue(s.totalAmount) then plain = false break end
+    end
+    if plain then
+        local byName, order = {}, {}
+        for _, s in ipairs(spells) do
+            local d = s.combatSpellDetails or {}
+            local name = PlainString(d.unitName) or "?"
+            local amt = tonumber(d.amount) or tonumber(s.totalAmount) or 0
+            local a = byName[name]
+            if not a then
+                a = { name = name, amount = 0, class = PlainString(d.unitClassFilename), spec = d.specIconID }
+                byName[name] = a
+                order[#order + 1] = a
+            end
+            a.amount = a.amount + amt
+        end
+        table.sort(order, function(x, y) return x.amount > y.amount end)
+        local dur = tonumber(Plain(data.durationSeconds)) or tonumber(Plain(target.src and target.src.durationSeconds)) or 0
+        local top = order[1] and order[1].amount or 0
+        for i, a in ipairs(order) do
+            if limit and i > limit then break end
+            local e = { iconKind = "source", src = { classFilename = a.class, specIconID = a.spec }, max = top, val = a.amount,
+                        color = ClassRGB(a.class, true), label = { "%s", (Ambiguate and Ambiguate(a.name, "short")) or a.name } }
+            if dur > 0 then
+                e.value = { "%s (%s)", self:Abbrev(a.amount), self:Abbrev(a.amount / dur) }
+            else
+                e.value = { "%s", self:Abbrev(a.amount) }
+            end
+            out[#out + 1] = e
+        end
+        return out
+    end
+    -- secret: engine order, no merging
+    local maxV = BarValue(spells[1] and spells[1].totalAmount)
+    for i, s in ipairs(spells) do
+        if limit and i > limit then break end
+        local d = s.combatSpellDetails or {}
+        local class = PlainString(d.unitClassFilename)
+        local name = d.unitName
+        if not issecretvalue(name) and name == nil then name = "?" end
+        out[#out + 1] = { iconKind = "source", src = { classFilename = class, specIconID = d.specIconID }, max = maxV,
+                          val = BarValue(s.totalAmount), color = ClassRGB(class, true), label = { "%s", name },
+                          value = { "%s", self:Abbrev(s.totalAmount) } }
+    end
+    return out
+end
+
+-- top enemies hit by a player (Damage Done, out of combat only)
+function DM:TargetEntries(target, limit)
+    if InCombatLockdown() or target.meter ~= MT.DamageDone then return nil end
+    local pname = target.isPlayer and UnitName("player") or PlainString(target.src and target.src.name)
+    if not pname then return nil end
+    local short = (Ambiguate and Ambiguate(pname, "short")) or pname
+    local st = target.state
+    local key = tostring(st.sessionID or ("t" .. tostring(st.session))) .. ":" .. pname
+    local cached = self.targetCache[key]
+    if cached then return cached end
+    local session = self:GetSession({ meter = MT.EnemyDamageTaken, session = st.session, sessionID = st.sessionID })
+    local enemies = session and session.combatSources
+    if type(enemies) ~= "table" then return nil end
+    local hits = {}
+    for i, en in ipairs(enemies) do
+        if i > 40 then break end
+        local g, cid = Plain(en.sourceGUID), Plain(en.sourceCreatureID)
+        local ename = PlainString(en.name)
+        if (g or cid) and ename then
+            local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
+            local spells = data and data.combatSpells
+            if type(spells) == "table" then
+                local sum = 0
+                for _, s in ipairs(spells) do
+                    local d = s.combatSpellDetails
+                    local un = d and PlainString(d.unitName)
+                    if un and (un == pname or un == short or ((Ambiguate and Ambiguate(un, "short")) == short)) then
+                        sum = sum + (tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0)
+                    end
+                end
+                if sum > 0 then
+                    local h = hits[ename]
+                    if h then h.amount = h.amount + sum else hits[ename] = { name = ename, amount = sum } end
+                end
+            end
+        end
+    end
+    local order = {}
+    for _, h in pairs(hits) do order[#order + 1] = h end
+    table.sort(order, function(a, b) return a.amount > b.amount end)
+    local out = {}
+    local top = order[1] and order[1].amount or 0
+    local dur = tonumber(Plain(session.durationSeconds)) or 0
+    for i = 1, min(limit or 3, #order) do
+        local h = order[i]
+        out[i] = { iconKind = "none", max = top, val = h.amount, color = ENEMY_RED, label = { "%s", h.name },
+                   value = dur > 0 and { "%s (%s)", self:Abbrev(h.amount), self:Abbrev(h.amount / dur) } or { "%s", self:Abbrev(h.amount) } }
+    end
+    self.targetCache[key] = out
+    return out
+end
+
+-- death recap: chronological, killing blow last
+function DM:RecapEntries(recapID, limit)
+    local out = {}
+    if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then return out end
+    local ok, events = pcall(C_DeathRecap.GetRecapEvents, recapID)
+    if not ok or type(events) ~= "table" or #events == 0 then return out end
+    local okH, maxHP = pcall(C_DeathRecap.GetRecapMaxHealth, recapID)
+    if not okH then maxHP = nil end
+    local list = {}
+    for i = #events, 1, -1 do list[#list + 1] = events[i] end
+    local first = 1
+    if limit and #list > limit then first = #list - limit + 1 end
+    local last = list[#list]
+    local tLast = last and Plain(last.timestamp)
+    local fatal
+    for i = #list, 1, -1 do
+        local ev = Plain(list[i].event)
+        if not (ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL") then fatal = i break end
+    end
+    for i = first, #list do
+        local e = list[i]
+        local ev = Plain(e.event)
+        local heal = ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL"
+        local name = e.spellName
+        if not issecretvalue(name) and (type(name) ~= "string" or name == "") then
+            name = heal and "Heal" or (ev == "SWING_DAMAGE" and "Melee") or "Unknown"
+        end
+        local ts = Plain(e.timestamp)
+        local icon = MELEE_ICON
+        if issecretvalue(e.spellId) or e.spellId ~= nil then icon = SpellIcon(e.spellId) end
+        local entry = { icon = icon, iconKind = "spell",
+                        spellID = Plain(e.spellId), color = heal and { 0.1, 0.5, 0.1 } or { 0.6, 0.08, 0.08 } }
+        if tLast and ts then
+            entry.label = { "-%.1fs %s", max(0, tLast - ts), name }
+        else
+            entry.label = { "%s", name }
+        end
+        local hp, mh = e.currentHP, maxHP
+        if (issecretvalue(hp) or type(hp) == "number") and (issecretvalue(mh) or (type(mh) == "number" and mh > 0)) then
+            entry.max, entry.val = mh, hp
+        else
+            entry.max, entry.val = 1, 0
+        end
+        local amt = e.amount
+        local sign = heal and "+" or "-"
+        local over = Plain(e.overkill)
+        local pct
+        local php, pmh = Plain(hp), Plain(mh)
+        if type(php) == "number" and type(pmh) == "number" and pmh > 0 then pct = floor(php / pmh * 100 + 0.5) end
+        if i == fatal and type(over) == "number" and over > 0 then
+            if pct then
+                entry.value = { sign .. "%s |cffff4040(%s overkill)|r (%d%%)", self:Abbrev(amt), self:Abbrev(over), pct }
+            else
+                entry.value = { sign .. "%s |cffff4040(%s overkill)|r", self:Abbrev(amt), self:Abbrev(over) }
+            end
+        elseif pct then
+            entry.value = { sign .. "%s (%d%%)", self:Abbrev(amt), pct }
+        else
+            entry.value = { sign .. "%s", self:Abbrev(amt) }
+        end
+        out[#out + 1] = entry
+    end
+    return out
+end
+
+-- entries for a target (+ the separate targets block)
+function DM:EntriesFor(target, limit)
+    if target.recapID then return self:RecapEntries(target.recapID, limit), nil, "recap" end
+    if target.meter == MT.EnemyDamageTaken then return self:AttackerEntries(target, limit), nil, "attackers" end
+    local spells = self:SpellEntries(target, limit)
+    return spells, self:TargetEntries(target, 3), "spells"
+end
+
+function DM:TargetTitle(fs, target)
+    if target.recapID then
+        fs:SetFormattedText("%s's Death Recap", target.name)
+    elseif target.meter == MT.EnemyDamageTaken then
+        fs:SetFormattedText("%s's Damage Taken", target.name)
+    else
+        fs:SetFormattedText("%s's %s", target.name, DM:TypeLabel(target.meter))
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Entry rows (drill-down + tooltip)
+-------------------------------------------------------------------------------
+local function NewEntryRow(parent, onClick)
+    local r = CreateFrame("Button", nil, parent)
+    r:RegisterForClicks("AnyUp")
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.track = r:CreateTexture(nil, "BACKGROUND", nil, 1)
+    r.track:SetTexture(GUI.Media.tex.white)
+    r.track:SetVertexColor(0, 0, 0, 0.25)
+    r.bar = CreateFrame("StatusBar", nil, r)
+    r.bar:EnableMouse(false)
+    local tf = CreateFrame("Frame", nil, r)
+    tf:SetAllPoints()
+    tf:SetFrameLevel(r.bar:GetFrameLevel() + 2)
+    r.label = tf:CreateFontString(nil, "OVERLAY")
+    r.value = tf:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(r.label, nil, 11)
+    DM:ApplyFont(r.value, nil, 11)
+    r.label:SetJustifyH("LEFT")
+    r.label:SetWordWrap(false)
+    r.value:SetJustifyH("RIGHT")
+    r.value:SetWordWrap(false)
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetTexture(GUI.Media.tex.white)
+    r.hl:SetAllPoints()
+    r.hl:SetVertexColor(1, 1, 1, 0.06)
+    if onClick then r:SetScript("OnClick", onClick) end
+    r:SetScript("OnEnter", function(self)
+        local id = self.spellID
+        if id and DM:DB().breakdown.spellTooltips and self.allowSpellTip then
+            GameTooltip:SetOwner(self, "ANCHOR_NONE")
+            GameTooltip:SetPoint("TOPRIGHT", self, "TOPLEFT", -6, 0)
+            pcall(GameTooltip.SetSpellByID, GameTooltip, id)
+            GameTooltip:Show()
+        end
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    return r
+end
+
+local function LayoutEntryRow(r, h, size, texture)
+    r:SetHeight(h)
+    r.icon:ClearAllPoints()
+    r.icon:SetPoint("TOPLEFT")
+    r.icon:SetSize(h, h)
+    r.bar:ClearAllPoints()
+    r.bar:SetPoint("TOPLEFT", h, 0)
+    r.bar:SetPoint("BOTTOMRIGHT")
+    r.bar:SetStatusBarTexture(texture)
+    r.track:ClearAllPoints()
+    r.track:SetAllPoints(r.bar)
+    DM:ApplyFont(r.label, nil, size)
+    DM:ApplyFont(r.value, nil, size)
+    r.label:ClearAllPoints()
+    r.label:SetPoint("LEFT", r.bar, "LEFT", 3, 0)
+    r.label:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+    r.value:ClearAllPoints()
+    r.value:SetPoint("RIGHT", r.bar, "RIGHT", -3, 0)
+end
+
+local function Fmt(fs, t)
+    if not t then fs:SetText("") return end
+    fs:SetFormattedText(t[1], t[2], t[3], t[4], t[5])
+end
+
+local function PaintEntry(r, e)
+    if e.iconKind == "spell" then
+        r.icon:SetTexture(e.icon)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.icon:Show()
+    elseif e.iconKind == "source" then
+        DM.SetSourceIcon(r.icon, e.src, DM:DB().bars.iconStyle == "class" and "class" or "spec", 0.07)
+        r.icon:Show()
+    else
+        r.icon:SetTexture(nil)
+    end
+    local m, v = e.max, e.val
+    if not issecretvalue(m) and m == nil then m = 1 end
+    if not issecretvalue(v) and v == nil then v = 0 end
+    r.bar:SetMinMaxValues(0, m)
+    r.bar:SetValue(v)
+    local c = e.color or { 0.5, 0.5, 0.5 }
+    r.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
+    Fmt(r.label, e.label)
+    Fmt(r.value, e.value)
+    r.spellID = e.spellID
+    r:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Home screen
+-------------------------------------------------------------------------------
+local CARD_H, CARD_GAP, PAD = 26, 4, 8
+
+local function NewCard(w, parent)
+    local c = CreateFrame("Button", nil, parent)
+    c:RegisterForClicks("LeftButtonUp", "MiddleButtonUp", "RightButtonUp")
+    c:SetHeight(CARD_H)
+    c.bg = c:CreateTexture(nil, "BACKGROUND")
+    c.bg:SetTexture(GUI.Media.tex.white)
+    c.bg:SetAllPoints()
+    c.strip = c:CreateTexture(nil, "ARTWORK")
+    c.strip:SetTexture(GUI.Media.tex.white)
+    c.strip:SetPoint("TOPLEFT")
+    c.strip:SetPoint("BOTTOMLEFT")
+    c.strip:SetWidth(2)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(18, 18)
+    c.icon:SetPoint("LEFT", 7, 0)
+    c.label = c:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(c.label, nil, 11)
+    c.label:SetPoint("LEFT", c.icon, "RIGHT", 6, 0)
+    c.label:SetPoint("RIGHT", -16, 0)
+    c.label:SetJustifyH("LEFT")
+    c.label:SetWordWrap(false)
+    c.arrow = c:CreateTexture(nil, "ARTWORK")
+    c.arrow:SetTexture(DM:Icon("back"))
+    c.arrow:SetTexCoord(1, 0, 0, 1)
+    c.arrow:SetSize(9, 9)
+    c.arrow:SetPoint("RIGHT", -6, 0)
+    c:SetScript("OnEnter", function(self) self.hover = true; w:PaintCard(self) end)
+    c:SetScript("OnLeave", function(self) self.hover = false; w:PaintCard(self) end)
+    c:SetScript("OnClick", function(self, button)
+        if button == "MiddleButton" then
+            local list = DM:Bookmarks()
+            for i, t in ipairs(list) do if t == self.meter then table.remove(list, i) break end end
+            DM:SetBookmarks(list)
+        elseif button == "RightButton" then
+            w:HideHome()
+        else
+            w:SetMeter(self.meter)
+        end
+    end)
+    c:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
+    return c
+end
+
+function Window:PaintCard(c)
+    local r, g, b = T:Accent()
+    local active = self:DB().meter == c.meter
+    local pr, pg, pb = T:Color("panelLight")
+    if c.hover then pr, pg, pb = pr + 0.06, pg + 0.06, pb + 0.06 end
+    c.bg:SetVertexColor(pr, pg, pb, c.hover and 0.95 or 0.8)
+    c.strip:SetVertexColor(r, g, b, 1)
+    c.strip:SetShown(active)
+    c.icon:SetVertexColor(r, g, b, active and 1 or 0.65)
+    c.label:SetTextColor(1, 1, 1, active and 1 or 0.82)
+    c.arrow:SetVertexColor(1, 1, 1, c.hover and 0.8 or 0.35)
+end
+
+function Window:EnsureHome()
+    if self.home then return self.home end
+    local w = self
+    local h = CreateFrame("Frame", nil, self.frame)
+    h:SetFrameLevel(self.frame:GetFrameLevel() + 25)
+    h:EnableMouse(true)
+    h:EnableMouseWheel(true)
+    h:SetClipsChildren(true)
+    h.bg = h:CreateTexture(nil, "BACKGROUND")
+    h.bg:SetTexture(GUI.Media.tex.white)
+    h.bg:SetAllPoints()
+    h:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then w:HideHome() end end)
+    h:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
+    h:SetScript("OnEnter", function() w:OnHover(true) end)
+    h.content = CreateFrame("Frame", nil, h)
+    h.content:SetPoint("TOPLEFT")
+    h.content:SetPoint("TOPRIGHT")
+    h.cards = {}
+    local add = CreateFrame("Button", nil, h.content)
+    add:SetHeight(CARD_H)
+    add.bg = add:CreateTexture(nil, "BACKGROUND")
+    add.bg:SetTexture(GUI.Media.tex.white)
+    add.bg:SetAllPoints()
+    add.text = add:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(add.text, nil, 10)
+    add.text:SetPoint("CENTER")
+    add.text:SetText("+  ADD   |cff808080(middle click a card to remove it)|r")
+    add:SetScript("OnEnter", function(self) self.text:SetAlpha(1) end)
+    add:SetScript("OnLeave", function(self) self.text:SetAlpha(0.6) end)
+    add.text:SetAlpha(0.6)
+    add:SetScript("OnClick", function()
+        local have = {}
+        for _, t in ipairs(DM:Bookmarks()) do have[t] = true end
+        local items = {}
+        for _, t in ipairs(DM.TYPE_ORDER) do
+            if not have[t] then
+                items[#items + 1] = { text = DM:TypeLabel(t), onClick = function()
+                    local list = DM:Bookmarks()
+                    list[#list + 1] = t
+                    DM:SetBookmarks(list)
+                end }
+            end
+        end
+        DM.Menu:Open(nil, items)
+    end)
+    add:SetScript("OnMouseWheel", function(_, d) w:ScrollHome(d) end)
+    h.add = add
+    h.scroll = 0
+    h:Hide()
+    self.home = h
+    return h
+end
+
+function Window:RefreshHome()
+    local h = self.home
+    if not (h and h:IsShown()) then return end
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, -(self.hdrH or 22))
+    h:SetPoint("BOTTOMRIGHT")
+    local pr, pg, pb = T:Color("bg")
+    h.bg:SetVertexColor(pr, pg, pb, 0.96)
+    local width = (self.root:GetWidth() or 200) - PAD * 2
+    local colW = (width - CARD_GAP) / 2
+    local list = DM:Bookmarks()
+    for i, t in ipairs(list) do
+        local c = h.cards[i] or NewCard(self, h.content)
+        h.cards[i] = c
+        c.meter = t
+        c.icon:SetTexture(DM:TypeIcon(t))
+        c.label:SetText(DM:TypeLabel(t))
+        DM:ApplyFont(c.label, nil, 11)
+        c:SetWidth(colW)
+        c:ClearAllPoints()
+        local col, line = (i - 1) % 2, floor((i - 1) / 2)
+        c:SetPoint("TOPLEFT", h.content, "TOPLEFT", PAD + col * (colW + CARD_GAP), -6 - line * (CARD_H + CARD_GAP))
+        self:PaintCard(c)
+        c:Show()
+    end
+    for i = #list + 1, #h.cards do h.cards[i]:Hide() end
+    local lines = math.ceil(#list / 2)
+    local y = -6 - lines * (CARD_H + CARD_GAP)
+    local missing = #list < #DM.TYPE_ORDER
+    h.add:SetShown(missing)
+    h.add:ClearAllPoints()
+    h.add:SetPoint("TOPLEFT", h.content, "TOPLEFT", PAD, y)
+    h.add:SetWidth(width)
+    local pr2, pg2, pb2 = T:Color("panelLight")
+    h.add.bg:SetVertexColor(pr2, pg2, pb2, 0.4)
+    local total = -y + (missing and (CARD_H + 6) or 0)
+    h.content:SetHeight(total)
+    h.maxScroll = max(0, total - (h:GetHeight() or 0))
+    h.scroll = min(h.scroll or 0, h.maxScroll)
+    h.content:ClearAllPoints()
+    h.content:SetPoint("TOPLEFT", 0, h.scroll)
+    h.content:SetPoint("TOPRIGHT", 0, h.scroll)
+end
+
+function Window:ScrollHome(d)
+    local h = self.home
+    if not h then return end
+    h.scroll = min(h.maxScroll or 0, max(0, (h.scroll or 0) - d * 30))
+    self:RefreshHome()
+end
+
+function Window:ShowHome()
+    self:CloseBreakdown(true)
+    local h = self:EnsureHome()
+    self.homeShown = true
+    h:Show()
+    self:RefreshHome()
+    self:Paint()
+end
+
+function Window:HideHome(silent)
+    self.homeShown = false
+    if self.home then self.home:Hide() end
+    if not silent then self:Paint() end
+end
+
+function Window:ToggleHome()
+    if self.breakdownOpen then self:CloseBreakdown() return end
+    if self.homeShown then self:HideHome() else self:ShowHome() end
+end
+
+-------------------------------------------------------------------------------
+-- Drill-down panel
+-------------------------------------------------------------------------------
+function Window:EnsureBreakdown()
+    if self.bd then return self.bd end
+    local w = self
+    local p = CreateFrame("Button", nil, self.frame)
+    p:RegisterForClicks("AnyUp")
+    p:SetFrameLevel(self.frame:GetFrameLevel() + 22)
+    p:SetClipsChildren(true)
+    p:EnableMouseWheel(true)
+    p.bg = p:CreateTexture(nil, "BACKGROUND")
+    p.bg:SetTexture(GUI.Media.tex.white)
+    p.bg:SetAllPoints()
+    p:SetScript("OnClick", function() w:CloseBreakdown() end)
+    p:SetScript("OnMouseWheel", function(_, d) w:ScrollBreakdown(d) end)
+    p:SetScript("OnEnter", function() w:OnHover(true) end)
+    p.head = CreateFrame("Button", nil, p)
+    p.head:RegisterForClicks("AnyUp")
+    p.head:SetPoint("TOPLEFT")
+    p.head:SetPoint("TOPRIGHT")
+    p.head:SetHeight(18)
+    p.head:SetScript("OnClick", function() w:CloseBreakdown() end)
+    p.back = p.head:CreateTexture(nil, "ARTWORK")
+    p.back:SetTexture(DM:Icon("back"))
+    p.back:SetSize(10, 10)
+    p.back:SetPoint("LEFT", 5, 0)
+    p.title = p.head:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(p.title, nil, 10)
+    p.title:SetPoint("LEFT", p.back, "RIGHT", 5, 0)
+    p.title:SetPoint("RIGHT", -4, 0)
+    p.title:SetJustifyH("LEFT")
+    p.title:SetWordWrap(false)
+    p.content = CreateFrame("Frame", nil, p)
+    p.rows = {}
+    p.tRows = {}
+    p.divider = p.content:CreateTexture(nil, "ARTWORK")
+    p.divider:SetTexture(GUI.Media.tex.white)
+    p.divider:SetVertexColor(1, 1, 1, 0.15)
+    p.tLabel = p.content:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(p.tLabel, nil, 10)
+    p.tLabel:SetTextColor(0.6, 0.6, 0.6)
+    p.tLabel:SetText("Targets")
+    p.msg = p:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(p.msg, nil, 11)
+    p.msg:SetPoint("CENTER")
+    p.msg:SetTextColor(0.6, 0.62, 0.66)
+    p.scroll = 0
+    p:Hide()
+    self.bd = p
+    return p
+end
+
+function Window:OpenBreakdown(row)
+    local target, why = DM:TargetOf(self, row.src)
+    if not target then
+        if why then GUI:Print(why) end
+        return
+    end
+    if target.recapID and #DM:RecapEntries(target.recapID, 1) == 0 then
+        GUI:Print("No death recap available.")
+        return
+    end
+    if self.homeShown then self:HideHome(true) end
+    self.bdTarget = target
+    local p = self:EnsureBreakdown()
+    p.scroll = 0
+    self.breakdownOpen = true
+    p:Show()
+    if DM.HideTooltip then DM:HideTooltip() end
+    self:RefreshBreakdown()
+    self:Paint()
+end
+
+function Window:CloseBreakdown(silent)
+    self.breakdownOpen = false
+    self.bdTarget = nil
+    if self.bd then self.bd:Hide() end
+    if not silent then self:Paint() end
+end
+
+function Window:ScrollBreakdown(d)
+    local p = self.bd
+    if not p then return end
+    p.scroll = min(p.maxScroll or 0, max(0, (p.scroll or 0) - d * 2 * (self.stride or 20)))
+    p.content:ClearAllPoints()
+    p.content:SetPoint("TOPLEFT", 0, -18 + p.scroll)
+    p.content:SetPoint("TOPRIGHT", 0, -18 + p.scroll)
+end
+
+function Window:RefreshBreakdown()
+    local p, target = self.bd, self.bdTarget
+    if not (p and target and self.breakdownOpen) then return end
+    -- the row may have moved: follow the same source by recap / GUID
+    target.state = self:State()
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", self.frame, "TOPLEFT", self.borderPx or 0, -(self.hdrH or 22))
+    p:SetPoint("BOTTOMRIGHT", -(self.borderPx or 0), self.borderPx or 0)
+    local br, bgg, bb = DM:ColorOf(DM:DB().bg.color)
+    p.bg:SetVertexColor(br, bgg, bb, max(0.85, DM:DB().bg.alpha or 0.75))
+    DM:TargetTitle(p.title, target)
+    p.title:SetTextColor(1, 1, 1, 0.85)
+    local entries, targets, kind = DM:EntriesFor(target, nil)
+    local h = self.rowH or 18
+    local stride = self.stride or (h + 2)
+    local tex = DM:Statusbar(DM:DB().breakdown.texture)
+    local size = DM:DB().text.left.size or 11
+    local y = 0
+    local n = min(#entries, 40)
+    for i = 1, n do
+        local r = p.rows[i]
+        if not r then
+            r = NewEntryRow(p.content, function() self:CloseBreakdown() end)
+            r:SetScript("OnMouseWheel", function(_, d) self:ScrollBreakdown(d) end)
+            p.rows[i] = r
+        end
+        LayoutEntryRow(r, h, size, tex)
+        r.allowSpellTip = kind ~= "attackers"
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, y)
+        r:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, y)
+        PaintEntry(r, entries[i])
+        y = y - stride
+    end
+    for i = n + 1, #p.rows do p.rows[i]:Hide() end
+    local tn = targets and #targets or 0
+    p.divider:SetShown(tn > 0)
+    p.tLabel:SetShown(tn > 0)
+    if tn > 0 then
+        y = y - 4
+        p.divider:ClearAllPoints()
+        p.divider:SetPoint("TOPLEFT", p.content, "TOPLEFT", 4, y)
+        p.divider:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", -4, y)
+        p.divider:SetHeight(1)
+        y = y - 4
+        DM:ApplyFont(p.tLabel, nil, max(8, size - 1))
+        p.tLabel:ClearAllPoints()
+        p.tLabel:SetPoint("TOPLEFT", p.content, "TOPLEFT", 4, y)
+        y = y - 14
+    end
+    for i = 1, tn do
+        local r = p.tRows[i]
+        if not r then
+            r = NewEntryRow(p.content, function() self:CloseBreakdown() end)
+            p.tRows[i] = r
+        end
+        LayoutEntryRow(r, h, size, tex)
+        r.allowSpellTip = false
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", p.content, "TOPLEFT", 0, y)
+        r:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", 0, y)
+        PaintEntry(r, targets[i])
+        y = y - stride
+    end
+    for i = tn + 1, #p.tRows do p.tRows[i]:Hide() end
+    p.msg:SetText(n == 0 and "No details for this entry." or "")
+    p.content:SetHeight(max(1, -y))
+    local viewH = (p:GetHeight() or 0) - 18
+    p.maxScroll = max(0, -y - viewH)
+    p.scroll = min(p.scroll or 0, p.maxScroll)
+    p.content:ClearAllPoints()
+    p.content:SetPoint("TOPLEFT", 0, -18 + p.scroll)
+    p.content:SetPoint("TOPRIGHT", 0, -18 + p.scroll)
+end
+
+-- theme / look changes for the overlays
+function Window:StyleViews()
+    if self.homeShown then self:RefreshHome() end
+    if self.breakdownOpen then self:RefreshBreakdown() end
+end
+
+-------------------------------------------------------------------------------
+-- Hover breakdown (one tooltip frame for every window)
+-------------------------------------------------------------------------------
+local tip
+local TIP_W, TIP_HEAD, TIP_ROW = 275, 20, 18
+
+local function EnsureTip()
+    if tip then return tip end
+    tip = CreateFrame("Frame", "GravityUIv2_DamageMeterTooltip", UIParent)
+    tip:SetFrameStrata("TOOLTIP")
+    tip:SetClampedToScreen(true)
+    tip:SetWidth(TIP_W)
+    GUI:Style(tip, "window")
+    tip.head = tip:CreateTexture(nil, "ARTWORK")
+    tip.head:SetTexture(GUI.Media.tex.white)
+    tip.head:SetPoint("TOPLEFT", 1, -1)
+    tip.head:SetPoint("TOPRIGHT", -1, -1)
+    tip.head:SetHeight(TIP_HEAD)
+    tip.title = tip:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(tip.title, nil, 10)
+    tip.title:SetPoint("LEFT", tip.head, "LEFT", 5, 0)
+    tip.title:SetPoint("RIGHT", tip.head, "RIGHT", -5, 0)
+    tip.title:SetJustifyH("LEFT")
+    tip.title:SetWordWrap(false)
+    tip.msg = tip:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(tip.msg, nil, 10)
+    tip.msg:SetTextColor(0.62, 0.64, 0.68)
+    tip.msg:SetPoint("TOP", tip.head, "BOTTOM", 0, -12)
+    tip.msg:SetWidth(TIP_W - 20)
+    tip.rows = {}
+    tip.tRows = {}
+    tip.divider = tip:CreateTexture(nil, "ARTWORK")
+    tip.divider:SetTexture(GUI.Media.tex.white)
+    tip.divider:SetVertexColor(1, 1, 1, 0.15)
+    tip.tLabel = tip:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(tip.tLabel, nil, 9)
+    tip.tLabel:SetTextColor(0.6, 0.6, 0.6)
+    tip.tLabel:SetText("Targets")
+    tip:Hide()
+    return tip
+end
+
+local function AnchorTip(w, row)
+    local mode = DM:DB().breakdown.anchor
+    tip:ClearAllPoints()
+    if mode == "center" then
+        tip:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    elseif mode == "left" then
+        tip:SetPoint("TOPRIGHT", w.frame, "TOPLEFT", -6, 0)
+    elseif mode == "right" then
+        tip:SetPoint("TOPLEFT", w.frame, "TOPRIGHT", 6, 0)
+    else
+        tip:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT", 0, 2)
+    end
+end
+
+function DM:ShowTooltip(w, row)
+    local db = self:DB()
+    if not db.breakdown.hover or w.homeShown or w.breakdownOpen or self.preview or w.editPreview then return end
+    if not (row and row.src) then return end
+    EnsureTip()
+    tip.owner, tip.row = w, row
+    local scale = tonumber(db.breakdown.scale) or 1
+    tip:SetScale(max(0.5, min(2, scale)))
+    local hr, hg, hb = DM:ColorOf(db.header.color)
+    tip.head:SetVertexColor(hr, hg, hb, max(0.6, db.header.alpha or 1))
+    if db.header.title.accent then tip.title:SetTextColor(T:Accent()) else tip.title:SetTextColor(DM:ColorOf(db.header.title.color)) end
+    local target, why = DM:TargetOf(w, row.src)
+    local y = -(TIP_HEAD + 2)
+    local function Hide(list, from) for i = from, #list do list[i]:Hide() end end
+    if not target then
+        tip.title:SetFormattedText("%s", DM:SourceName(row.src))
+        tip.msg:SetText(why or SECRET_MSG)
+        tip.msg:Show()
+        Hide(tip.rows, 1); Hide(tip.tRows, 1)
+        tip.divider:Hide(); tip.tLabel:Hide()
+        tip:SetHeight(TIP_HEAD + 40)
+        AnchorTip(w, row)
+        tip:Show()
+        return
+    end
+    DM:TargetTitle(tip.title, target)
+    tip.msg:Hide()
+    local limit = db.breakdown.moreSpells and 15 or 8
+    local entries, targets = DM:EntriesFor(target, limit)
+    local tex = DM:Statusbar(db.breakdown.texture)
+    for i, e in ipairs(entries) do
+        local r = tip.rows[i] or NewEntryRow(tip)
+        tip.rows[i] = r
+        r:EnableMouse(false)
+        LayoutEntryRow(r, TIP_ROW, 10, tex)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", tip, "TOPLEFT", 1, y)
+        r:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -1, y)
+        if not target.recapID and target.meter ~= MT.EnemyDamageTaken then e.color = { 0.2, 0.2, 0.2 } end
+        PaintEntry(r, e)
+        y = y - TIP_ROW - 1
+    end
+    Hide(tip.rows, #entries + 1)
+    local tn = targets and #targets or 0
+    tip.divider:SetShown(tn > 0)
+    tip.tLabel:SetShown(tn > 0)
+    if tn > 0 then
+        y = y - 3
+        tip.divider:ClearAllPoints()
+        tip.divider:SetPoint("TOPLEFT", tip, "TOPLEFT", 5, y)
+        tip.divider:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -5, y)
+        tip.divider:SetHeight(1)
+        y = y - 3
+        tip.tLabel:ClearAllPoints()
+        tip.tLabel:SetPoint("TOPLEFT", tip, "TOPLEFT", 5, y)
+        y = y - 13
+    end
+    for i = 1, tn do
+        local r = tip.tRows[i] or NewEntryRow(tip)
+        tip.tRows[i] = r
+        r:EnableMouse(false)
+        LayoutEntryRow(r, TIP_ROW, 10, tex)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", tip, "TOPLEFT", 1, y)
+        r:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -1, y)
+        PaintEntry(r, targets[i])
+        y = y - TIP_ROW - 1
+    end
+    Hide(tip.tRows, tn + 1)
+    if #entries == 0 and tn == 0 then
+        tip.msg:SetText("No details yet.")
+        tip.msg:Show()
+        y = y - 30
+    end
+    tip:SetHeight(-y + 2)
+    AnchorTip(w, row)
+    tip:Show()
+end
+
+function DM:HideTooltip(row)
+    if not tip then return end
+    if row and tip.row ~= row then return end
+    tip:Hide()
+    tip.owner, tip.row = nil, nil
+end
+
+-- data refreshed while hovering: rebuild from the row's new source
+function DM:RefreshTooltip(w)
+    if not (tip and tip:IsShown() and tip.owner == w) then return end
+    local row = tip.row
+    if row and row:IsShown() and row:IsMouseOver() and row.src then
+        self:ShowTooltip(w, row)
+    else
+        self:HideTooltip()
+    end
+end

@@ -23,4 +23,6 @@
 	<Binding name="GRAVITYUIV2_BAR10_BUTTON10" category="ADDONS" />
 	<Binding name="GRAVITYUIV2_BAR10_BUTTON11" category="ADDONS" />
 	<Binding name="GRAVITYUIV2_BAR10_BUTTON12" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_DM_TOGGLE" header="GRAVITYUIV2_DM" category="ADDONS">GravityUIv2_DMToggle()</Binding>
+	<Binding name="GRAVITYUIV2_DM_RESET" category="ADDONS">GravityUIv2_DMReset()</Binding>
 </Bindings>

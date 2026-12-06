@@ -6,6 +6,14 @@
     <Script file="UnitFrames\Elements.lua"/>
     <Script file="UnitFrames\Castbar.lua"/>
     <Script file="UnitFrames\Options.lua"/>
+    <!-- Party & Raid -->
+    <Script file="PartyRaid\PartyRaid.lua"/>
+    <Script file="PartyRaid\Tags.lua"/>
+    <Script file="PartyRaid\Style.lua"/>
+    <Script file="PartyRaid\Headers.lua"/>
+    <Script file="PartyRaid\Disposal.lua"/>
+    <Script file="PartyRaid\Preview.lua"/>
+    <Script file="PartyRaid\Options.lua"/>
     <!-- M2: Action Bars -->
     <Script file="ActionBars\ActionBars.lua"/>
     <Script file="ActionBars\Disposal.lua"/>
@@ -43,6 +51,13 @@
     <Script file="Nameplates\Auras.lua"/>
     <Script file="Nameplates\Extras.lua"/>
     <Script file="Nameplates\Options.lua"/>
+    <!-- Damage Meter -->
+    <Script file="DamageMeter\DamageMeter.lua"/>
+    <Script file="DamageMeter\Menu.lua"/>
+    <Script file="DamageMeter\Window.lua"/>
+    <Script file="DamageMeter\Views.lua"/>
+    <Script file="DamageMeter\Extras.lua"/>
+    <Script file="DamageMeter\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

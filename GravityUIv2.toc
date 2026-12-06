@@ -23,6 +23,7 @@ Libs\oUF\oUF.xml
 Core\Init.lua
 Core\Utils.lua
 Core\Events.lua
+Core\Ticker.lua
 Core\CombatQueue.lua
 Core\Media.lua
 Core\Sounds.lua
@@ -45,6 +46,7 @@ Core\Migrators\ActionBars.lua
 Core\Migrators\CooldownManager.lua
 Core\Migrators\Resources.lua
 Core\Migrators\Nameplates.lua
+Core\Migrators\DamageMeter.lua
 
 # Widgets
 Widgets\Base.lua
