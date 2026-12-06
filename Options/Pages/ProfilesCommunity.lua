@@ -155,6 +155,38 @@ local function AddonState(name)
     return "missing"
 end
 
+local function Confirm(text, fn)
+    StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+end
+
+-- read-only copy window for long strings (no length limit, text pre-selected)
+local copyWin
+local function ShowCopy(title, str, hint)
+    if not copyWin then
+        local c = W:Window("GravityUIv2ProfileCopyString", 560, 300, "")
+        c:SetFrameStrata("DIALOG")
+        c:SetFrameLevel(220)
+        c.hint = W:Label(c, "", 11, "textDim", 520)
+        c.hint:SetPoint("TOPLEFT", 20, -56)
+        c.box = W:MultiLineBox(c, 520, 150)
+        c.box:SetPoint("TOPLEFT", 20, -92)
+        -- keep the text read-only: typing restores it
+        c.box.editBox:SetScript("OnTextChanged", function(eb, user)
+            if user and c.str then eb:SetText(c.str) eb:HighlightText() end
+        end)
+        local close = W:Button(c, CLOSE or "Close", 120, nil, function() c:Hide() end)
+        close:SetPoint("BOTTOMRIGHT", -20, 16)
+        copyWin = c
+    end
+    local c = copyWin
+    c.str = str
+    c.title:SetText(title)
+    c.hint.text:SetText(hint or "Press Ctrl+C to copy.")
+    c.box:SetText(str)
+    c:Show()
+    c.box:HighlightAll()
+end
+
 -------------------------------------------------------------------------------
 -- Gallery card
 -------------------------------------------------------------------------------
@@ -219,7 +251,8 @@ end
 local function BuildDetail(view, def, width, onBack)
     local f = CreateFrame("Frame", nil, view)
     f:SetWidth(width)
-    local st = { name = def.name, activate = true, spec = "", index = 1 }
+    local st = { name = def.name, activate = true, spec = "", index = 1, editActivate = true }
+    local widgetsToRefresh = {}
     local y = 0
 
     local back = W:Button(f, "<  Back to gallery", 150, nil, onBack)
@@ -357,10 +390,89 @@ local function BuildDetail(view, def, width, onBack)
         y = y - soon:GetHeight() - 8
     end
 
+    -- additional setups: Blizzard Edit Mode, BigWigs, other addon strings
+    local extraSection
+    if def.hasAdditional then
+        y = y - 8
+        local X = W:Section(f, "Additional Setups", width)
+        X:SetPoint("TOPLEFT", 0, y)
+        extraSection = X
+        local layoutName = def.editModeName or def.name
+        if def.editMode then
+            local imp = X:Button("Blizzard Edit Mode layout", "Import & reload", function()
+                local can, why = P:CanImportEditMode()
+                if not can then return GUI:Print("|cffff5555Edit Mode import:|r", why) end
+                Confirm(("Add the Edit Mode layout as a new account layout |cff30d1ff%s|r%s?\n\nYour layouts are not changed. The UI reloads afterwards so Blizzard applies it cleanly.")
+                    :format(layoutName, st.editActivate and " and activate it" or ""), function()
+                    local ok, res = P:ImportEditModeLayout(def.editMode, layoutName, st.editActivate)
+                    if not ok then return GUI:Print("|cffff5555Edit Mode import failed:|r", res) end
+                    GUI:Printf("Edit Mode layout %s%s|r added - reloading.", ACCENT, res)
+                    ReloadUI()
+                end)
+            end, "primary", "Adds a new account layout (a free name is used, nothing is overwritten), then reloads the UI. Not in combat.")
+            X:Button(nil, "Copy string", function()
+                ShowCopy("Blizzard Edit Mode layout", def.editMode,
+                    "Press Ctrl+C. Then open Edit Mode (Esc > Edit Mode), click the layout dropdown and choose Import.")
+            end)
+            X:Toggle("Activate the imported layout", function() return st.editActivate end,
+                function(v) st.editActivate = v end, "Switch Edit Mode to the new layout right away.")
+            X:Skip()
+            local base = imp.Refresh
+            imp.Refresh = function(self)
+                if base then base(self) end
+                W:SetEnabled(self, not InCombatLockdown())
+            end
+            widgetsToRefresh[#widgetsToRefresh + 1] = imp
+        end
+        local function BigWigsRow(label, str, kind)
+            local b = X:Button(label, "Import into BigWigs", function()
+                local ok, res = P:ImportBigWigs(str, def.name, kind, function(accepted)
+                    if accepted then GUI:Printf("BigWigs: %s imported.", label) else GUI:Print("BigWigs: import declined.") end
+                end)
+                if not ok then GUI:Print("|cffff5555BigWigs import:|r", res) end
+            end, "primary", "Opens BigWigs' own confirmation dialog. Needs BigWigs to be loaded.")
+            X:Button(nil, "Copy string", function()
+                ShowCopy(label, str, "Press Ctrl+C. Then paste it in BigWigs (/bw > Profiles > Import).")
+            end)
+            local base = b.Refresh
+            b.Refresh = function(self)
+                if base then base(self) end
+                W:SetEnabled(self, P:BigWigsAvailable() and not InCombatLockdown())
+            end
+            widgetsToRefresh[#widgetsToRefresh + 1] = b
+        end
+        if def.bigwigs then BigWigsRow("BigWigs profile", def.bigwigs, "profile") end
+        if def.bigwigsBosses then BigWigsRow("BigWigs boss settings", def.bigwigsBosses, "bosses") end
+        for _, e in ipairs(def.extras) do
+            X:Button(e.title, "Copy string", function()
+                ShowCopy(e.title, e.string, e.note or ("Press Ctrl+C, then import it in " .. e.title .. "."))
+            end, nil, e.note)
+        end
+        y = y - X.layoutHeight - 6
+        local hints = {}
+        if def.editMode then
+            hints[#hints + 1] = "Edit Mode: Blizzard offers no way to add a layout without a reload, so the import reloads your UI. "
+                .. "Prefer doing it yourself? Copy the string and use Edit Mode > Layouts > Import."
+        end
+        if (def.bigwigs or def.bigwigsBosses) then
+            hints[#hints + 1] = P:BigWigsAvailable() and "BigWigs: you confirm the import in BigWigs' own dialog."
+                or "|cffffcc33BigWigs is not loaded|r - enable it to import directly, or copy the string."
+        end
+        if #hints > 0 then
+            local h = W:Label(f, table.concat(hints, "\n"), 11, "textDim", width)
+            h:SetPoint("TOPLEFT", 0, y)
+            y = y - h:GetHeight() - 8
+        end
+    end
+
     f.section = S
     f:SetHeight(-y)
     f.layoutHeight = -y
-    function f:Refresh() S:Refresh() end
+    function f:Refresh()
+        S:Refresh()
+        if extraSection then extraSection:Refresh() end
+        for _, w in ipairs(widgetsToRefresh) do w:Refresh() end
+    end
     return f
 end
 

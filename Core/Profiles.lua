@@ -701,6 +701,13 @@ end
 --   addons = { "Details", { name = "Plater", optional = true } },  -- other addons the profile expects
 --   resolution = "2560x1440", uiScale = 0.64,
 --   string = "!GUI2!..."   -- export string; nil/"" = listed, but not importable yet
+--   -- optional additional setups (empty / nil = not shown):
+--   editMode      = "...",  -- Blizzard Edit Mode layout export string
+--   editModeName  = "...",  -- layout name (default: name)
+--   bigwigs       = "...",  -- BigWigs profile string (BigWigsAPI.RegisterProfile)
+--   bigwigsBosses = "...",  -- BigWigs boss options string (BigWigsAPI.ImportBossOptions)
+--   extras = { { title = "Northern Sky Raid Tools", addon = "NorthernSkyRaidTools",
+--                string = "...", note = "how to import it there" } },   -- copy-only strings
 -- }
 P.community = {}
 local COMMUNITY_PATH = "Interface\\AddOns\\" .. (GUI.name or "GravityUIv2") .. "\\Profiles\\"
@@ -724,6 +731,18 @@ function P:RegisterCommunityProfile(def)
     end
     def.imagePaths = paths
     def.thumbPath = self:CommunityPath(def.key, def.thumb) or paths[1]
+    -- additional setups: keep only non-empty strings
+    local function S(v) return (type(v) == "string" and v:find("%S")) and v or nil end
+    def.editMode, def.bigwigs, def.bigwigsBosses = S(def.editMode), S(def.bigwigs), S(def.bigwigsBosses)
+    local extras = {}
+    for _, e in ipairs(type(def.extras) == "table" and def.extras or {}) do
+        if type(e) == "table" and S(e.string) then
+            e.title = e.title or e.addon or "Addon string"
+            extras[#extras + 1] = e
+        end
+    end
+    def.extras = extras
+    def.hasAdditional = (def.editMode or def.bigwigs or def.bigwigsBosses or #extras > 0) and true or false
     self.community[def.key] = def
 end
 
@@ -774,6 +793,113 @@ function P:ImportCommunityProfile(key, opts)
         self:CheckSpec("assign")
     end
     return ok, res
+end
+
+-------------------------------------------------------------------------------
+-- Additional setups of shipped profiles
+--
+-- Blizzard Edit Mode: there is no taint-free way to add a layout while playing.
+-- C_EditMode.SaveLayouts / SetActiveLayout are not protected, but the layout
+-- update they trigger runs Blizzard's Edit Mode code (it moves protected
+-- frames such as the action bars) inside our call. So the import writes a new
+-- ACCOUNT layout through the low-level API (never through EditModeManagerFrame
+-- methods, never into its tables), only out of combat, and the caller reloads
+-- the UI right away - after the reload Blizzard loads and reconciles the
+-- layout itself, clean. Copying the string for Blizzard's own import dialog
+-- (Edit Mode > Layouts > Import) is always offered as well.
+-------------------------------------------------------------------------------
+function P:CanImportEditMode()
+    local E = C_EditMode
+    if not (E and E.ConvertStringToLayoutInfo and E.GetLayouts and E.SaveLayouts and E.SetActiveLayout) then
+        return false, "The Edit Mode API is not available"
+    end
+    if InCombatLockdown() then return false, "Not possible in combat" end
+    local presets = EditModePresetLayoutManager
+    if not (presets and presets.GetCopyOfPresetLayouts) then return false, "Edit Mode is not loaded yet" end
+    local mgr = EditModeManagerFrame
+    if not (mgr and mgr.accountSettings) then return false, "Edit Mode is not ready yet - try again in a moment" end
+    return true
+end
+
+-- Adds the layout as a new account layout (free name, never overwrites).
+-- Returns true, layoutName. The caller must ReloadUI() right after success.
+function P:ImportEditModeLayout(str, layoutName, activate)
+    local can, why = self:CanImportEditMode()
+    if not can then return false, why end
+    local E = C_EditMode
+    local okC, info = pcall(E.ConvertStringToLayoutInfo, str)
+    if not (okC and type(info) == "table") then return false, "This Edit Mode string is invalid or from another game version" end
+    local okL, saved = pcall(E.GetLayouts)
+    if not (okL and type(saved) == "table" and type(saved.layouts) == "table") then return false, "Could not read your Edit Mode layouts" end
+    local okP, presets = pcall(EditModePresetLayoutManager.GetCopyOfPresetLayouts, EditModePresetLayoutManager)
+    if not (okP and type(presets) == "table") then return false, "Could not read the preset layouts" end
+
+    local LT = Enum.EditModeLayoutType
+    local used, accounts = {}, 0
+    for _, l in ipairs(saved.layouts) do
+        if l.layoutName then used[l.layoutName] = true end
+        if l.layoutType == LT.Account then accounts = accounts + 1 end
+    end
+    local max = Constants and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType
+    if max and accounts >= max then
+        return false, ("You already have %d account layouts (maximum) - delete one in Edit Mode first"):format(max)
+    end
+    local base = U.Trim(layoutName or "")
+    if base == "" or (E.IsValidLayoutName and not E.IsValidLayoutName(base)) then base = "GravityUI" end
+    local name, i = base, 2
+    while used[name] do name = base .. " " .. i i = i + 1 end
+
+    info.layoutType = LT.Account
+    info.layoutName = name
+    -- same order as the game: presets, account layouts, character layouts
+    local layouts = {}
+    for _, l in ipairs(presets) do layouts[#layouts + 1] = l end
+    local presetCount = #layouts
+    for _, l in ipairs(saved.layouts) do layouts[#layouts + 1] = l end
+    local slot = #layouts + 1
+    for idx = presetCount + 1, #layouts do
+        if layouts[idx].layoutType == LT.Character then slot = idx break end
+    end
+    table.insert(layouts, slot, info)
+    local active = tonumber(saved.activeLayout) or 1
+    if activate then
+        active = slot
+    elseif active >= slot then
+        active = active + 1
+    end
+    local okS, err = pcall(E.SaveLayouts, { layouts = layouts, activeLayout = active })
+    if not okS then return false, "Saving the layout failed: " .. tostring(err) end
+    if activate then pcall(E.SetActiveLayout, slot) end
+    return true, name
+end
+
+-- BigWigs: its official API shows BigWigs' own confirmation dialog.
+function P:BigWigsAvailable()
+    local api = rawget(_G, "BigWigsAPI")
+    return type(api) == "table" and type(api.RegisterProfile) == "function"
+end
+
+-- kind "profile" (RegisterProfile) or "bosses" (ImportBossOptions);
+-- callback(accepted) is called by BigWigs when the user decided.
+function P:ImportBigWigs(str, profileName, kind, callback)
+    if not self:BigWigsAvailable() then return false, "BigWigs is not loaded" end
+    if InCombatLockdown() then return false, "Not possible in combat" end
+    local api = rawget(_G, "BigWigsAPI")
+    local ok, err
+    if kind == "bosses" then
+        ok, err = pcall(api.ImportBossOptions, "GravityUI", str, callback)
+    else
+        local n = U.Trim(profileName or "")
+        if #n < 2 then n = nil elseif #n > 50 then n = n:sub(1, 50) end
+        ok, err = pcall(api.RegisterProfile, "GravityUI", str, n, callback)
+    end
+    if not ok then
+        -- strip "File.lua:123: " prefixes of the error message
+        local msg, n = tostring(err), 1
+        while n > 0 do msg, n = msg:gsub("^[^%s]-:%d+: ", "") end
+        return false, msg
+    end
+    return true
 end
 
 -------------------------------------------------------------------------------

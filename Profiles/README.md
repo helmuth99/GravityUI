@@ -36,6 +36,25 @@ new profiles come in through our Discord.
    | `addons` | Other addons the profile expects: `{ "Details", { name = "NorthernSkyRaidTools", title = "Northern Sky Raid Tools", recommended = true } }`. `name` = addon folder name (status check), `title` = shown name, `recommended` / `optional` = tag |
    | `resolution`, `uiScale` | The setup the profile was made for, e.g. `"2560x1440"`, `0.64` |
    | `string` | The export string `"!GUI2!..."`. If it is empty, the entry shows as *Coming soon* and cannot be imported. |
+   | `editMode` | *(optional)* Blizzard Edit Mode layout export string (Edit Mode → Layouts → Share → Copy to Clipboard) |
+   | `editModeName` | *(optional)* Name of the imported layout; default is `name` |
+   | `bigwigs` | *(optional)* BigWigs profile string (`/bw` → Profiles → Export) |
+   | `bigwigsBosses` | *(optional)* BigWigs boss-settings string |
+   | `extras` | *(optional)* Strings for other addons, offered as *Copy string*: `{ { title = "Northern Sky Raid Tools", addon = "NorthernSkyRaidTools", string = "...", note = "How to import it there" } }` |
+
+   If any of these optional strings are filled in, the detail view shows an
+   **Additional Setups** section:
+   - **Edit Mode:** *Import & reload* adds a new **account** layout through
+     `C_EditMode`. It picks a free name and never overwrites an existing layout, can
+     activate the new layout, only works out of combat, and then **reloads the UI**.
+     Blizzard has no way to add a layout without taint in a running session, so the
+     reload is what lets the game apply the layout cleanly. *Copy string* is always
+     offered as well, for Blizzard's own dialog (Edit Mode → layout dropdown → Import).
+   - **BigWigs:** *Import into BigWigs* uses the official `BigWigsAPI.RegisterProfile`
+     (or `ImportBossOptions` for boss settings), so BigWigs shows its own confirmation
+     dialog. The button is only active while BigWigs is loaded; *Copy string* works
+     without it.
+   - **Extras:** *Copy string* opens a copy window with an import hint.
 
 5. **Register the file.** Add one line to `Profiles\Profiles.xml`:
    `<Script file="<key>\profile.lua"/>`. The TOC already loads `Profiles\Profiles.xml`
