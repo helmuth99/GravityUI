@@ -9,7 +9,7 @@
 ## AddonCompartmentFunc: GravityUIv2_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: GravityUIv2_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: GravityUIv2_OnCompartmentLeave
-## X-License: All Rights Reserved
+## X-License: GPLv3
 ## X-Website: https://Gravity-Guild.eu
 
 # Libraries
