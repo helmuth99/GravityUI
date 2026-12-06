@@ -33,7 +33,7 @@ local CATEGORY = {
     mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
     combatlogging = "Group & Mythic+",
     minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface",
-    qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities",
+    qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
 }
 local function PageGroup(p)
     if p.group == "Modules" and CATEGORY[p.key] then return CATEGORY[p.key] end
