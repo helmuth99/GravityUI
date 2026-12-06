@@ -28,6 +28,26 @@ function UF:CreateIndicators(frame, unit)
         if udb.leader.enabled then frame.LeaderIndicator = leader end
     end
 
+    -- group role (shared icon styles + colors, GUI.Colors). oUF passes the
+    -- role as Enum.LFGRole, nil when it is secret or none -> hidden
+    if udb.role and unit ~= "pet" then
+        local role = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+        role:Hide()
+        role.PostUpdate = function(el, r)
+            local cfg = UF:UnitDB(unit).role
+            local idx = GUI.Colors:RoleIndex(r)
+            local show = idx and ((idx == 1 and cfg.tank) or (idx == 2 and cfg.healer) or (idx == 3 and cfg.dps))
+            if show then
+                GUI.Colors:ApplyRoleIcon(el, idx, cfg.style, cfg.color, { cfg.tankColor, cfg.healerColor, cfg.dpsColor })
+                el:Show()
+            elseif idx then
+                el:Hide()
+            end
+        end
+        frame.GUIRole = role
+        if udb.role.enabled then frame.GroupRoleIndicator = role end
+    end
+
     if unit == "player" then
         -- combat: blizzard atlas or a soft colored dot (same texture object)
         local combat = layer:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -79,6 +99,18 @@ local function ToggleElement(frame, element, widgetKey, widget, enabled)
     end
 end
 
+-- role icon "hide in combat": alpha only (no protected calls)
+function UF:UpdateRoleCombat(frame, unit)
+    if not frame then
+        for u, f in pairs(self.frames) do self:UpdateRoleCombat(f, u) end
+        return
+    end
+    local tex = frame.GUIRole
+    local cfg = tex and self:UnitDB(unit).role
+    if not cfg then return end
+    tex:SetAlpha((cfg.hideInCombat and InCombatLockdown()) and 0 or 1)
+end
+
 function UF:LayoutIndicators(frame, unit)
     local udb = self:UnitDB(unit)
 
@@ -88,6 +120,19 @@ function UF:LayoutIndicators(frame, unit)
     if frame.GUILeader then
         Place(frame.GUILeader, frame, udb.leader)
         ToggleElement(frame, "LeaderIndicator", nil, frame.GUILeader, udb.leader.enabled)
+    end
+
+    if frame.GUIRole then
+        local rc = udb.role
+        Place(frame.GUIRole, frame, rc)
+        -- the oUF secret-role fallback path reads these atlases
+        local atl = GUI.Colors.ROLE_ATLAS[rc.style] or GUI.Colors.ROLE_ATLAS.modern
+        frame.GUIRole.tankAtlas, frame.GUIRole.healerAtlas, frame.GUIRole.damageAtlas = atl[1], atl[2], atl[3]
+        ToggleElement(frame, "GroupRoleIndicator", nil, frame.GUIRole, rc.enabled)
+        if rc.enabled and frame.guiStyled and frame:IsElementEnabled("GroupRoleIndicator") and frame.GUIRole.ForceUpdate then
+            frame.GUIRole:ForceUpdate()
+        end
+        self:UpdateRoleCombat(frame, unit)
     end
 
     if frame.GUICombat then

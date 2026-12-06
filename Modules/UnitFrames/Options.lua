@@ -287,6 +287,26 @@ function B.Icons(L, unit)
         S = L:Section("Leader Icon")
         IndicatorRows(S, udb.leader, R, "Leader icon")
     end
+    if udb.role and unit ~= "pet" then
+        local rc = udb.role
+        S = L:Section("Role Icon")
+        IndicatorRows(S, rc, R, "Role icon")
+        S:Dropdown("Style", Items((function()
+            local t = {}
+            for _, e in ipairs(GUI.Colors.ROLE_STYLES) do t[#t + 1] = { e.value, e.text } end
+            return t
+        end)()), Get(rc, "style"), Set(rc, "style", R),
+            "Shown in groups only. \"GravityUI\" icons can be colored; the Blizzard styles keep their own colors.")
+        S:Dropdown("Color", GUI.Colors.ROLE_COLOR_MODES, Get(rc, "color"), Set(rc, "color", R),
+            "\"Role colors\" = Global Settings > Colors > Role colors.")
+        S:Toggle("Show for tanks", Get(rc, "tank"), Set(rc, "tank", R))
+        S:Toggle("Show for healers", Get(rc, "healer"), Set(rc, "healer", R))
+        S:Toggle("Show for damage", Get(rc, "dps"), Set(rc, "dps", R))
+        S:Toggle("Hide in combat", Get(rc, "hideInCombat"), Set(rc, "hideInCombat", R))
+        S:Color("Tank color", CGet(rc, "tankColor"), CSet(rc, "tankColor", R), false, "Used with Color = Custom.")
+        S:Color("Healer color", CGet(rc, "healerColor"), CSet(rc, "healerColor", R), false, "Used with Color = Custom.")
+        S:Color("Damage color", CGet(rc, "dpsColor"), CSet(rc, "dpsColor", R), false, "Used with Color = Custom.")
+    end
     if unit == "player" then
         local c = udb.combat
         S = L:Section("Combat Indicator")

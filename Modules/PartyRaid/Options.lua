@@ -632,16 +632,19 @@ function B.Icons(L, kind)
 
     local S = L:Section("Role Icon")
     IconRows(S, role, "Role icon", R)
-    S:Dropdown("Style", RoleStyleItems, Get(role, "style"), Set(role, "style", R))
+    S:Dropdown("Style", RoleStyleItems, Get(role, "style"), Set(role, "style", R),
+        "\"GravityUI\" icons can be colored; the Blizzard styles keep their own colors.")
+    S:Dropdown("Color", GUI.Colors.ROLE_COLOR_MODES, Get(role, "color"), Set(role, "color", R),
+        "GravityUI icons and role letters. \"Role colors\" = Global Settings > Colors > Role colors.")
     S:Toggle("Hide in combat", Get(role, "hideInCombat"), Set(role, "hideInCombat", R))
     S:Toggle("Show for tanks", Get(role, "tank"), Set(role, "tank", R))
     S:Toggle("Show for healers", Get(role, "healer"), Set(role, "healer", R))
     S:Toggle("Show for damage", Get(role, "dps"), Set(role, "dps", R))
     S:Toggle("Letters instead of icons", Get(role, "text"), Set(role, "text", R),
-        "Shows T / H / D in the role colors below; the size is the font size.")
-    S:Color("Tank color", CGet(role, "tankColor"), CSet(role, "tankColor", R))
-    S:Color("Healer color", CGet(role, "healerColor"), CSet(role, "healerColor", R))
-    S:Color("Damage color", CGet(role, "dpsColor"), CSet(role, "dpsColor", R))
+        "Shows T / H / D in the role colors; the size is the font size.")
+    S:Color("Tank color", CGet(role, "tankColor"), CSet(role, "tankColor", R), false, "Used with Color = Custom.")
+    S:Color("Healer color", CGet(role, "healerColor"), CSet(role, "healerColor", R), false, "Used with Color = Custom.")
+    S:Color("Damage color", CGet(role, "dpsColor"), CSet(role, "dpsColor", R), false, "Used with Color = Custom.")
 
     S = L:Section("Leader Icon")
     IconRows(S, leader, "Leader icon", R)

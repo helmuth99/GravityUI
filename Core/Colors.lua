@@ -20,7 +20,7 @@ local C = {}
 GUI.Colors = C
 
 GUI:RegisterDefaults("colors", {
-    class = {}, power = {}, resource = {}, reaction = {}, misc = {},
+    class = {}, power = {}, resource = {}, reaction = {}, role = {}, misc = {},
 })
 
 -------------------------------------------------------------------------------
@@ -93,6 +93,15 @@ C.groups = {
         },
     },
     {
+        key = "role", label = "Role colors", columns = 3,
+        tip = "Tank, healer and damage colors (GravityUI role icons with \"Role colors\", role letters).",
+        entries = {
+            { key = "TANK",    label = "Tank",   default = { 0.23, 0.51, 0.96 }, targets = function() return {} end },
+            { key = "HEALER",  label = "Healer", default = { 0.13, 0.79, 0.59 }, targets = function() return {} end },
+            { key = "DAMAGER", label = "Damage", default = { 0.94, 0.39, 0.21 }, targets = function() return {} end },
+        },
+    },
+    {
         key = "misc", label = "Other unit colors", columns = 4,
         entries = {
             { key = "tapped",       label = "Tapped",       targets = function() return { oUF.colors.tapped } end },
@@ -131,6 +140,7 @@ local function Capture()
                 local obj = e.targets()[1]
                 if obj and obj.GetRGB then r, g2, b = obj:GetRGB() end
             end
+            if not r and e.default then r, g2, b = e.default[1], e.default[2], e.default[3] end
             if r then
                 defaults[g.key][e.key] = { r, g2, b }
                 e.available = true
@@ -364,4 +374,78 @@ function C:HealthPreviewRGB(mode, colors, r, g, b)
     end
     local f = self.HEALTH_BG_FACTOR.class
     return r, g, b, r * f, g * f, b * f
+end
+
+-------------------------------------------------------------------------------
+-- Role icons shared by Party & Raid and the Unit Frames:
+--   C.ROLE_STYLES            dropdown items (GravityUI icon set + Blizzard atlases)
+--   C.ROLE_COLOR_MODES       color modes of the GravityUI set
+--   C:RoleIndex(role)        Enum.LFGRole number or "TANK"/"HEALER"/"DAMAGER" -> 1 / 2 / 3 (nil = none / secret)
+--   C:ApplyRoleIcon(tex, idx, style, colorMode, custom)
+-- The GravityUI set is a white glyph with a dark outline (Media\Icons\role_*),
+-- tinted by the color mode; Blizzard atlases stay untinted.
+-------------------------------------------------------------------------------
+C.ROLE_STYLES = {
+    { value = "gravity", text = "GravityUI" },
+    { value = "modern",  text = "Blizzard modern" },
+    { value = "circle",  text = "Blizzard circle" },
+    { value = "micro",   text = "Blizzard group finder" },
+    { value = "tiny",    text = "Blizzard tiny" },
+    { value = "gm",      text = "Blizzard flat" },
+}
+C.ROLE_ATLAS = {
+    modern = { "UI-LFG-RoleIcon-Tank-Micro-Raid", "UI-LFG-RoleIcon-Healer-Micro-Raid", "UI-LFG-RoleIcon-DPS-Micro-Raid" },
+    circle = { "UI-LFG-RoleIcon-Tank", "UI-LFG-RoleIcon-Healer", "UI-LFG-RoleIcon-DPS" },
+    micro  = { "UI-LFG-RoleIcon-Tank-Micro-GroupFinder", "UI-LFG-RoleIcon-Healer-Micro-GroupFinder", "UI-LFG-RoleIcon-DPS-Micro-GroupFinder" },
+    tiny   = { "roleicon-tiny-tank", "roleicon-tiny-healer", "roleicon-tiny-dps" },
+    gm     = { "GM-icon-role-tank", "GM-icon-role-healer", "GM-icon-role-dps" },
+}
+C.ROLE_COLOR_MODES = {
+    { value = "role",   text = "Role colors" },
+    { value = "white",  text = "White" },
+    { value = "accent", text = "Theme accent" },
+    { value = "custom", text = "Custom" },
+}
+C.ROLE_KEYS = { "TANK", "HEALER", "DAMAGER" }
+
+function C:RoleTextures()
+    local t = GUI.Media and GUI.Media.tex or {}
+    return { t.roleTank, t.roleHealer, t.roleDps }
+end
+
+function C:RoleIndex(role)
+    if role == nil or IsSecret(role) then return nil end
+    if type(role) == "number" then
+        local E = Enum and Enum.LFGRole
+        if not E then return nil end
+        if role == E.Tank then return 1 elseif role == E.Healer then return 2 elseif role == E.Damage then return 3 end
+        return nil
+    end
+    if role == "TANK" then return 1 elseif role == "HEALER" then return 2 elseif role == "DAMAGER" then return 3 end
+    return nil
+end
+
+-- color of a role (idx 1-3) for a color mode; custom = { {r,g,b} tank, healer, dps }
+function C:RoleColor(idx, colorMode, custom)
+    if colorMode == "white" then return 1, 1, 1 end
+    if colorMode == "accent" and GUI.Theme then return GUI.Theme:Accent() end
+    if colorMode == "custom" and type(custom) == "table" and type(custom[idx]) == "table" then
+        local c = custom[idx]
+        return c[1], c[2], c[3]
+    end
+    local r, g, b = self:Get("role", self.ROLE_KEYS[idx])
+    return r or 1, g or 1, b or 1
+end
+
+function C:ApplyRoleIcon(tex, idx, style, colorMode, custom)
+    if not (tex and idx) then return end
+    if style == "gravity" then
+        tex:SetTexture(self:RoleTextures()[idx])
+        tex:SetTexCoord(0, 1, 0, 1)
+        tex:SetVertexColor(self:RoleColor(idx, colorMode, custom))
+    else
+        local atl = self.ROLE_ATLAS[style] or self.ROLE_ATLAS.modern
+        tex:SetAtlas(atl[idx])
+        tex:SetVertexColor(1, 1, 1)
+    end
 end

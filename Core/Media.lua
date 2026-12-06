@@ -26,6 +26,10 @@ M.tex = {
     wordmark = P .. "Logo\\wordmark",
     icon     = P .. "Logo\\icon",
     discord  = P .. "Icons\\discord",
+    -- GravityUI role icons (white glyph + dark outline, tinted in code)
+    roleTank   = P .. "Icons\\role_tank",
+    roleHealer = P .. "Icons\\role_healer",
+    roleDps    = P .. "Icons\\role_dps",
 }
 
 -- Default names used by Theme defaults

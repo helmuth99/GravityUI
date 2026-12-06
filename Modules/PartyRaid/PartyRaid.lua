@@ -138,8 +138,10 @@ local function LayoutDefaults(kind)
         },
         icons = {
             role       = Icon(true, raid and 12 or 14, "BOTTOMLEFT", 2, 2,
-                              { style = "modern", tank = true, healer = true, dps = false, hideInCombat = false,
+                              { style = "gravity", tank = true, healer = true, dps = false, hideInCombat = false,
+                                color = "role",   -- GravityUI icons / letters: role | white | accent | custom
                                 text = false,   -- letters T / H / D instead of icons
+                                -- custom colors (color = "custom")
                                 tankColor = { 0.23, 0.51, 0.96 }, healerColor = { 0.13, 0.79, 0.59 },
                                 dpsColor = { 0.94, 0.39, 0.21 } }),
             leader     = Icon(true, 12, "TOPLEFT", 2, 6, { assist = true, hideInCombat = false }),
@@ -435,6 +437,23 @@ function PR:Validate()
         end
     end
     UpgradeHealth(db)
+    -- role icon colors (once): letter colors changed by the user stay in use
+    if type(db.general) == "table" and not db.general.roleIconModel then
+        local D = { { 0.23, 0.51, 0.96 }, { 0.13, 0.79, 0.59 }, { 0.94, 0.39, 0.21 } }
+        for _, sec in pairs(db) do
+            local rc = type(sec) == "table" and type(sec.icons) == "table" and sec.icons.role
+            if type(rc) == "table" then
+                for i, key in ipairs({ "tankColor", "healerColor", "dpsColor" }) do
+                    local c = rc[key]
+                    if type(c) == "table" and (math.abs((c[1] or 0) - D[i][1]) > 0.01 or math.abs((c[2] or 0) - D[i][2]) > 0.01
+                        or math.abs((c[3] or 0) - D[i][3]) > 0.01) then
+                        rc.color = "custom"
+                    end
+                end
+            end
+        end
+        db.general.roleIconModel = 1
+    end
     for _, kind in ipairs(self.KINDS) do
         local l = db[kind]
         l.width = U.Clamp(tonumber(l.width) or 100, 20, 400)

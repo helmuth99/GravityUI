@@ -93,6 +93,10 @@ local function UnitDefaults(w, h, o)
         portrait = { mode = "none", side = "LEFT", gap = 1 },
         raidMarker = Indicator(true, 18, "TOP", 0, 1),
         leader = Indicator(true, 14, "TOPLEFT", 8, 1),
+        -- group role (shared icon styles, GUI.Colors); only shown in groups
+        role = { enabled = false, size = 14, point = "TOPRIGHT", x = -10, y = 1,
+                 style = "gravity", color = "role", tank = true, healer = true, dps = true, hideInCombat = false,
+                 tankColor = { 0.23, 0.51, 0.96 }, healerColor = { 0.13, 0.79, 0.59 }, dpsColor = { 0.94, 0.39, 0.21 } },
         debuffs = Auras(false, 24, 8, "TOP", true),
         buffs = Auras(false, 22, 8, "BOTTOM", false),
         aliases = {},
@@ -123,6 +127,7 @@ local targetDefaults = UnitDefaults(260, 44, {
     debuffs = Auras(true, 26, 16, "TOP", true),
 })
 targetDefaults.border.classification = true
+targetDefaults.role.enabled = true      -- role of the targeted group member
 
 local totDefaults = UnitDefaults(130, 26, {
     texts = { left = Text("name", 6, 0, "class", 11), right = Text("none", -6, 0, "white", 11), center = Text("none", 0, 0, "white", 11) },
@@ -146,6 +151,7 @@ petDefaults.castbar.enabled = false
 petDefaults.castbar.name.size = 10
 petDefaults.castbar.time.size = 10
 focusDefaults.border.classification = true
+focusDefaults.role.enabled = true
 
 local UF = GUI:NewModule("UnitFrames", {
     label = "Unit Frames",
@@ -308,8 +314,8 @@ function UF:OnEnable()
     self:EnableFocusSound()
     GUI:On("THEME_CHANGED", self, function() UF:RefreshAll() end)
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked) UF:SetTestMode(unlocked) end)
-    self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF:UpdateOOCFade() end)
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF:UpdateOOCFade() end)
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
     self:RegisterEvent("PLAYER_TARGET_CHANGED", function() UF:UpdateOOCFade() end)
 end
 

@@ -336,10 +336,9 @@ function PR:PaintPreview(f)
     -- icons
     local ic = l.icons
     local I = d.icons
-    local atl = self.ROLE_ATLAS[ic.role.style] or self.ROLE_ATLAS.modern
     local idx = (e.role == "TANK" and 1) or (e.role == "HEALER" and 2) or 3
     local showRole = ic.role.enabled and ((idx == 1 and ic.role.tank) or (idx == 2 and ic.role.healer) or (idx == 3 and ic.role.dps))
-    I.role:SetAtlas(atl[idx])
+    self.PaintRoleIcon(I.role, ic.role, idx)
     I.role:SetShown((showRole and not ic.role.text) and true or false)
     if showRole and ic.role.text then self.PaintRoleText(d.roleText, ic.role, idx) else d.roleText:Hide() end
     -- ping sample on one member

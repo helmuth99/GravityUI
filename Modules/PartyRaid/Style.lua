@@ -23,18 +23,16 @@ local LVL_HEALTH, LVL_ABSORB, LVL_DISPEL, LVL_BORDER, LVL_TEXT, LVL_ICON, LVL_HL
 local LVL_NAMEBAR, LVL_STRIP, LVL_TEXT_HIGH, LVL_PING = 2, 13, 20, 22   -- high texts sit above the aura band
 PR.LVL_TEXT_HIGH = LVL_TEXT_HIGH
 
-local ROLE_ATLAS = {
-    modern = { "UI-LFG-RoleIcon-Tank-Micro-Raid", "UI-LFG-RoleIcon-Healer-Micro-Raid", "UI-LFG-RoleIcon-DPS-Micro-Raid" },
-    circle = { "UI-LFG-RoleIcon-Tank", "UI-LFG-RoleIcon-Healer", "UI-LFG-RoleIcon-DPS" },
-    micro  = { "UI-LFG-RoleIcon-Tank-Micro-GroupFinder", "UI-LFG-RoleIcon-Healer-Micro-GroupFinder", "UI-LFG-RoleIcon-DPS-Micro-GroupFinder" },
-    tiny   = { "roleicon-tiny-tank", "roleicon-tiny-healer", "roleicon-tiny-dps" },
-    gm     = { "GM-icon-role-tank", "GM-icon-role-healer", "GM-icon-role-dps" },
-}
+-- role icon styles + atlases are shared with the Unit Frames (GUI.Colors)
+local ROLE_ATLAS = GUI.Colors.ROLE_ATLAS
 PR.ROLE_ATLAS = ROLE_ATLAS
-PR.ROLE_STYLES = {
-    { value = "modern", text = "Modern" }, { value = "circle", text = "Circle" },
-    { value = "micro", text = "Group finder" }, { value = "tiny", text = "Tiny" }, { value = "gm", text = "Flat" },
-}
+PR.ROLE_STYLES = GUI.Colors.ROLE_STYLES
+
+-- paint a role icon (idx 1 tank / 2 healer / 3 damage) with a role icon config
+function PR.PaintRoleIcon(tex, rc, idx)
+    GUI.Colors:ApplyRoleIcon(tex, idx, rc.style, rc.color,
+        { rc.tankColor, rc.healerColor, rc.dpsColor })
+end
 
 local TEXT_SLOTS = { "name", "level", "health", "health2", "power", "status", "healAbsorb",
                      "custom1", "custom2", "custom3", "custom4" }
@@ -724,7 +722,7 @@ function PR:LayoutButton(frame)
         if key == "summon" or key == "resurrect" then cfg = ic[key] end
         if cfg then PlaceIcon(region, anchor, cfg) end
     end
-    local atl = ROLE_ATLAS[ic.role.style] or ROLE_ATLAS.modern
+    local atl = ROLE_ATLAS[ic.role.style] or ROLE_ATLAS.modern   -- (secret-role fallback path of oUF)
     local roleEl = d.icons.role
     roleEl.tankAtlas, roleEl.healerAtlas, roleEl.damageAtlas = atl[1], atl[2], atl[3]
     local rt = d.roleText
@@ -1025,9 +1023,8 @@ end
 local ROLE_COLOR_KEY = { "tankColor", "healerColor", "dpsColor" }
 
 function PR.PaintRoleText(fs, rc, idx)
-    local c = rc[ROLE_COLOR_KEY[idx]] or { 1, 1, 1 }
     fs:SetText(PR.ROLE_LETTERS[idx])
-    fs:SetTextColor(c[1], c[2], c[3])
+    fs:SetTextColor(GUI.Colors:RoleColor(idx, rc.color, { rc[ROLE_COLOR_KEY[1]], rc[ROLE_COLOR_KEY[2]], rc[ROLE_COLOR_KEY[3]] }))
     fs:Show()
 end
 
@@ -1401,7 +1398,6 @@ function PR:Style(frame)
             return
         end
         local rc = PR:L(PR:FD(frame).kind).icons.role
-        local atl = ROLE_ATLAS[rc.style] or ROLE_ATLAS.modern
         local idx, show
         if role == Enum.LFGRole.Tank then idx, show = 1, rc.tank
         elseif role == Enum.LFGRole.Healer then idx, show = 2, rc.healer
@@ -1411,7 +1407,7 @@ function PR:Style(frame)
             PR.PaintRoleText(rt, rc, idx)
         elseif idx and show then
             rt:Hide()
-            el:SetAtlas(atl[idx])
+            PR.PaintRoleIcon(el, rc, idx)
             el:Show()
         else
             rt:Hide()

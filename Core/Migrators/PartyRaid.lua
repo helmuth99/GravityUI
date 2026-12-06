@@ -774,8 +774,10 @@ local function ConvertNameBar(S, l, rep)
     rep.Lossy("topNameBarDividerMatchColor", "divider keeps its own color")
 end
 
-local ROLE_STYLE = { modern = "modern", modernCircle = "circle", styled = "circle", classicCircle = "micro",
-                     classic = "tiny", blizzDefault = "gm", blizzLight = "modern", pixels = "modern" }
+-- the suite's own flat role artwork (modern / blizzLight / pixels) maps to our
+-- own GravityUI icon set in role colors; Blizzard atlas styles map 1:1
+local ROLE_STYLE = { modern = "gravity", modernCircle = "circle", styled = "circle", classicCircle = "micro",
+                     classic = "tiny", blizzDefault = "gm", blizzLight = "gravity", pixels = "gravity" }
 local ROLE_EXACT = { modernCircle = true, classicCircle = true, classic = true, blizzDefault = true }
 
 local function PlaceIcon(ic, get, prefix, size, rep)
@@ -814,6 +816,17 @@ local function ConvertIcons(S, l, rep)
     role.enabled = style ~= "none" and rp ~= nil
     role.tankColor, role.healerColor, role.dpsColor =
         RoleColor("roleTextTankColor"), RoleColor("roleTextHealerColor"), RoleColor("roleTextDPSColor")
+    -- the letter colors were the suite's own picks: keep them as custom colors
+    -- (they also tint our GravityUI icons then)
+    local function Differs(k)
+        local c, d = role[k], DEF[({ tankColor = "roleTextTankColor", healerColor = "roleTextHealerColor",
+            dpsColor = "roleTextDPSColor" })[k]]
+        if type(d) ~= "table" then return false end
+        local dr, dg, db = d[1], d[2], d[3]
+        if dr > 1 or dg > 1 or db > 1 then dr, dg, db = dr / 255, dg / 255, db / 255 end
+        return math.abs(c[1] - dr) > 0.01 or math.abs(c[2] - dg) > 0.01 or math.abs(c[3] - db) > 0.01
+    end
+    role.color = (Differs("tankColor") or Differs("healerColor") or Differs("dpsColor")) and "custom" or "role"
     -- leader / assist
     local ld = ic.leader
     local lp = PlaceIcon(ld, get, "leaderIcon", get("leaderIconSize"), rep)
