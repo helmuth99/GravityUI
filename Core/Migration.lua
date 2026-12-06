@@ -689,3 +689,77 @@ GUI:On("GUI_READY", M, function()
     if M:IsDone() then return end
     C_Timer.After(2, function() M:ShowWelcome() end)
 end)
+
+-------------------------------------------------------------------------------
+-- Dev / transition helper: import ONE module's settings of the external suite
+-- into the ACTIVE profile (hidden slash: /gui2 import <key> [undo]).
+-- Backs up every section + mover it touches; nothing is disabled.
+-------------------------------------------------------------------------------
+function M:ImportableKeys()
+    local out = {}
+    for _, def in ipairs(self.migrators) do
+        if def.fromEUI and IsAvailable(def) then out[#out + 1] = def.key end
+    end
+    table.sort(out)
+    return out
+end
+
+function M:ImportIntoActive(key)
+    if not self:EUIDB() then
+        return false, "Enable the addon 'EllesmereUI' (base only) for one reload, then run the command again."
+    end
+    local out, ctx, errors = self:RunSingle(key)
+    if not out then
+        return false, ("Nothing to import for '%s' (%s)."):format(tostring(key), tostring(ctx))
+    end
+    local profile = GUI.db.profile
+    local backup = { time = date and date("%Y-%m-%d %H:%M") or "", profile = GUI.db.profileName,
+                     sections = {}, movers = {} }
+    local touched = 0
+    for k, v in pairs(out) do
+        if k == "movers" then
+            profile.movers = profile.movers or {}
+            for mk, pos in pairs(v) do
+                backup.movers[mk] = profile.movers[mk] and U.DeepCopy(profile.movers[mk]) or false
+                profile.movers[mk] = U.DeepCopy(pos)
+                touched = touched + 1
+            end
+        elseif k ~= "modules" and type(v) == "table" then
+            backup.sections[k] = profile[k] and U.DeepCopy(profile[k]) or false
+            profile[k] = U.DeepCopy(v)
+            local d = GUI.defaults.profile[k]
+            if type(d) == "table" then U.MergeDefaults(profile[k], d) end
+            touched = touched + 1
+        end
+    end
+    if touched == 0 then return false, ("The source has no settings for '%s'."):format(key) end
+    GUI.db.global.importBackup = GUI.db.global.importBackup or {}
+    GUI.db.global.importBackup[key] = backup
+    GUI:Fire("PROFILE_CHANGED", GUI.db.profileName)
+    local rep = ctx.report and ctx.report[key] or { mapped = {}, unmapped = {} }
+    return true, ("'%s' imported into profile '%s': %d groups mapped, %d not mapped%s."):format(
+        key, GUI.db.profileName, #(rep.mapped or {}), #(rep.unmapped or {}),
+        (#errors > 0) and (", " .. #errors .. " errors") or ""), rep.unmapped
+end
+
+function M:UndoImportInto(key)
+    local all = GUI.db.global.importBackup
+    local b = all and all[key]
+    if type(b) ~= "table" then return false, "Nothing to undo." end
+    if b.profile ~= GUI.db.profileName then
+        return false, ("The backup belongs to profile '%s'. Switch to it first."):format(tostring(b.profile))
+    end
+    local profile = GUI.db.profile
+    for k, v in pairs(b.sections or {}) do
+        profile[k] = v and U.DeepCopy(v) or nil
+        local d = GUI.defaults.profile[k]
+        if profile[k] == nil and type(d) == "table" then profile[k] = U.DeepCopy(d) end
+    end
+    profile.movers = profile.movers or {}
+    for mk, pos in pairs(b.movers or {}) do
+        profile.movers[mk] = pos and U.DeepCopy(pos) or nil
+    end
+    all[key] = nil
+    GUI:Fire("PROFILE_CHANGED", GUI.db.profileName)
+    return true, ("'%s' restored (backup of %s)."):format(key, tostring(b.time))
+end

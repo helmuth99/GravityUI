@@ -59,6 +59,27 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
             for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. u) end
             GUI:Print("Undo with |cFF30D1FF/gui2 import nameplates undo|r")
         end
+    elseif cmd == "import" then
+        -- hidden (dev / transition): import ONE module's settings of the
+        -- external suite into the active profile; "undo" restores the backup
+        local M = GUI.Migration
+        if not (M and M.ImportIntoActive) then return end
+        local key, undo = rest:lower():match("^(%S*)%s*(%S*)$")
+        if not key or key == "" then
+            GUI:Print("Usage: |cFF30D1FF/gui2 import <module> [undo]|r - modules: " .. table.concat(M:ImportableKeys(), ", "))
+            return
+        end
+        local ok, text, unmapped
+        if undo == "undo" then
+            ok, text = M:UndoImportInto(key)
+        else
+            ok, text, unmapped = M:ImportIntoActive(key)
+        end
+        GUI:Print(text)
+        if ok and type(unmapped) == "table" then
+            for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. tostring(u)) end
+            GUI:Print("Undo with |cFF30D1FF/gui2 import " .. key .. " undo|r")
+        end
     elseif cmd == "test" then
         -- Dev helper (M0): a themed demo frame registered with the mover system
         if not GUI._demo then
