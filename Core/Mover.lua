@@ -930,7 +930,7 @@ local function BuildPanel(bar)
 
     local function LayoutTabs(m)
         for _, b in ipairs(tabBar.buttons) do b:Hide() end
-        local x = 0
+        local x, row = 0, 0
         local tabs = TabsFor(m)
         for i, tab in ipairs(tabs) do
             local b = tabBar.buttons[i]
@@ -952,11 +952,18 @@ local function BuildPanel(bar)
             b.tab = tab
             b.text:SetText(tab.label)
             b:SetWidth(math.max(64, b.text:GetUnboundedStringWidth() + 24))
+            -- too many tabs for one line: wrap into further rows
+            local avail = tabBar:GetWidth()
+            if not avail or avail < 100 then avail = (p:GetWidth() or 760) - 12 end
+            if x > 0 and x + b:GetWidth() > avail then
+                x, row = 0, row + 1
+            end
             b:ClearAllPoints()
-            b:SetPoint("BOTTOMLEFT", x, 0)
+            b:SetPoint("TOPLEFT", x, -row * 28)
             b:Show()
             x = x + b:GetWidth() + 2
         end
+        tabBar:SetHeight(28 * (row + 1))
         local want = p.lastTab[m.key]
         local tab = tabs[1]
         for _, t in ipairs(tabs) do if t.key == want then tab = t end end
