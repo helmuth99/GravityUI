@@ -180,7 +180,11 @@ local function StyleBar(b)
         fs:SetShown(cfg.show and true or false)
     end
     Txt(b.name, db.nameText, b.sb, "LEFT")
-    b.name:SetWidth(math.max(20, (b.sb:GetWidth() or w) * 0.7))
+    -- width from the settings, not from b.sb:GetWidth(): a freshly anchored
+    -- bar reports 0 until the next layout pass, which cut names to "D..."
+    local barW = w - (iconOn and (h + gap) or 0)
+    local timeRoom = (db.timeText.show and math.max(28, (db.timeText.size or 12) * 3)) or 6
+    b.name:SetWidth(math.max(20, barW - math.abs(db.nameText.x or 0) - timeRoom))
     b.name:SetJustifyH("LEFT")
     Txt(b.time, db.timeText, b.sb, "RIGHT")
     Txt(b.stacks, db.stackText, iconOn and b.iconFrame or b.sb, "CENTER")
