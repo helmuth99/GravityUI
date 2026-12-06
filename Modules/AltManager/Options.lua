@@ -71,6 +71,10 @@ local DENSITY = {
     { value = "comfortable", text = "Comfortable" },
     { value = "compact",     text = "Compact" },
 }
+local LAYOUT = {
+    { value = "columns", text = "Characters as columns" },
+    { value = "rows",    text = "Characters as rows" },
+}
 
 local function TextSection(L, title, which)
     local ref = function() return P().fonts[which] end
@@ -104,6 +108,8 @@ local function BuildGeneral(content, width)
         "When your own keystone changes (new key, upgrade after a run) the link is posted to party / raid / instance chat. Waits while chat is locked down.")
 
     S_ = L:Section("Window")
+    S_:Dropdown("Layout", LAYOUT, Get(P, "layout"), Set(P, "layout"),
+        "Characters as columns: characters side by side at the top, the data as rows below (v1 style; drag a character to reorder).\nCharacters as rows: one row per character, the data as sortable columns.")
     S_:Dropdown("Row density", DENSITY, Get(P, "density"), Set(P, "density"))
     S_:Slider("Scale", 0.6, 1.5, 0.05, Get(P, "scale"), Set(P, "scale", WindowChanged), nil, "%.2f")
     S_:Toggle("Logged-in character on top", Get(P, "pinCurrent"), Set(P, "pinCurrent"))
@@ -152,7 +158,7 @@ local function BuildColumns(content, width)
         local any = false
         for _, t in ipairs(Cols.TOGGLES) do if t.group == g.key then any = true break end end
         if any then
-            local sec = L:Section(g.label .. " columns")
+            local sec = L:Section(g.label .. " data")
             for _, t in ipairs(Cols.TOGGLES) do
                 if t.group == g.key then
                     local tog = sec:Toggle(t.label, GetOn(columns, t.key), SetOn(columns, t.key))
@@ -175,7 +181,7 @@ local function BuildColumns(content, width)
     local sort = Sub("sort")
     S_ = L:Section("Sorting")
     S_:Dropdown("Sort by", Cols.SORT_ITEMS, Get(sort, "key"), Set(sort, "key"),
-        "Click any column header of the dashboard to sort by it; click again to reverse.")
+        "Click a column header (characters as rows) or a row label (characters as columns) to sort by it; click again to reverse.")
     S_:Toggle("Descending", Get(sort, "desc"), Set(sort, "desc"))
     return L
 end

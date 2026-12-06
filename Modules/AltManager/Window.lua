@@ -1,18 +1,21 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Alt Manager: dashboard window
 --
--- Layout (rows = characters, columns = data):
---   title bar   title, subtitle (characters / weekly reset), icon buttons
---   body        sticky header (category band + sortable column headers),
---               sticky name column, data canvas that scrolls sideways
---               (Shift + mouse wheel, header wheel, slim bar) - rows scroll
---               by mouse wheel / slim bar (only the visible rows exist)
---   footer      totals and hints, resize grip
+-- Two layouts (option "Layout"):
+--   columns (default, v1 style)  characters side by side in a sticky header
+--               (class colored name, spec icon, item level), data as rows
+--               below grouped in sections (Character, Great Vault, Prey,
+--               Delves, Mythic+, Raids, Currencies) with a sticky label
+--               column. Drag a character header to reorder.
+--   rows        one row per character, data as sortable columns.
+-- Both: horizontal scroll (Shift + wheel, header wheel, slim bar), vertical
+-- scroll by rows (only the visible rows exist), per-cell tooltips, title bar
+-- buttons, footer with totals, resize grip.
 --
 -- Dungeon teleports: a single SecureActionButton parented to UIParent is laid
--- over the hovered dungeon header out of combat (right-click = teleport,
--- left-click = sort). It is never a child of / anchored to the dashboard, so
--- the window stays a plain frame (closable with Escape in combat).
+-- over the hovered dungeon header / label out of combat (right-click =
+-- teleport, left-click = sort). It is never a child of / anchored to the
+-- dashboard, so the window stays a plain frame (closable with Escape in combat).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local AM = GUI:GetModule("AltManager")
@@ -23,17 +26,21 @@ local T = GUI.Theme
 local Cols = AM.Columns
 local floor, max, min = math.floor, math.max, math.min
 
-local Win = { rows = {}, headers = {}, caps = {}, seps = {}, offset = 0, scrollX = 0, fontVer = 1 }
+local Win = { rows = {}, headers = {}, caps = {}, seps = {}, crows = {}, cheads = {}, colbgs = {},
+              lines = {}, offset = 0, scrollX = 0, fontVer = 1 }
 AM.Window = Win
 
 local ICON = GUI.mediaPath .. "DamageMeter\\"
-local NAME_W, PAD, BAR = 176, 10, 5
+local NAME_W, LABEL_W, PAD, BAR = 176, 196, 10, 5
 local GROUP_H, HEAD_H, TITLE_H, FOOT_H = 18, 26, 44, 30
 local f
 
 local function DB() return AM:DB() end
 local function RowH() return DB().density == "compact" and 20 or 27 end
 local function HeaderH() return (DB().groupBand and GROUP_H or 0) + HEAD_H end
+local function Mode() return DB().layout == "rows" and "rows" or "columns" end
+local function CharW() return DB().density == "compact" and 104 or 124 end
+local function CHeadH() return DB().density == "compact" and 36 or 44 end
 
 -------------------------------------------------------------------------------
 -- Fonts (per-text overrides; applied before any SetText)
@@ -251,12 +258,13 @@ Win.Confirm = Confirm
 function Win:CharMenu(c)
     if not c then return end
     local key = c.key
+    local cols = Mode() == "columns"
     local items = {
         { header = true, text = AM.ClassName(c) .. " |cff8a8f99- " .. (c.realm or "") .. "|r" },
         { text = c.hidden and "Show on the dashboard" or "Hide from the dashboard",
           fn = function() AM:SetHidden(key, not c.hidden) end },
-        { text = "Move up (custom order)", fn = function() AM:MoveCharacter(key, -1) end },
-        { text = "Move down (custom order)", fn = function() AM:MoveCharacter(key, 1) end },
+        { text = cols and "Move left" or "Move up", fn = function() AM:MoveCharacter(key, -1) end },
+        { text = cols and "Move right" or "Move down", fn = function() AM:MoveCharacter(key, 1) end },
         { text = "Remove character data", danger = true, fn = function()
             Confirm(("Remove all Alt Manager data of %s?\nThe character is added again when you log in on it."):format(c.name or key),
                 function() AM:RemoveCharacter(key) end)
@@ -317,7 +325,8 @@ function Win:ShowTeleport(header)
     local col = header.col
     if not (col and col.teleport) or InCombatLockdown() then return false end
     local l, b, w, h = header:GetLeft(), header:GetBottom(), header:GetWidth(), header:GetHeight()
-    local cl, cr = self.colClip:GetLeft(), self.colClip:GetRight()
+    local clip = header.clip or self.colClip
+    local cl, cr = clip:GetLeft(), clip:GetRight()
     if not (l and b and cl and cr) then return false end
     local left, right = max(l, cl), min(l + w, cr)
     if right - left < 6 then return false end
@@ -370,9 +379,18 @@ function Win:Build()
         GUI:NotifySettingsChanged()
     end)
     density:SetPoint("RIGHT", settings, "LEFT", -2, 0)
+    local layout = IconButton(f.titleBar, "menu", function()
+        return Mode() == "columns" and "Characters as rows" or "Characters as columns"
+    end, function()
+        local d = DB()
+        d.layout = (Mode() == "columns") and "rows" or "columns"
+        Win:Refresh(true)
+        GUI:NotifySettingsChanged()
+    end)
+    layout:SetPoint("RIGHT", density, "LEFT", -2, 0)
     local announce = IconButton(f.titleBar, "report", "Announce the keystones of all characters\n(group chat, else printed here)",
         function() if AM.Collect then AM.Collect:AnnounceAll() end end)
-    announce:SetPoint("RIGHT", density, "LEFT", -2, 0)
+    announce:SetPoint("RIGHT", layout, "LEFT", -2, 0)
     local refresh = IconButton(f.titleBar, "reset", "Refresh this character's data", function()
         if AM.Collect and AM:IsEnabled() then AM.Collect:QueueAll(0, true) end
         AM:Refresh()
@@ -425,6 +443,33 @@ function Win:Build()
     nh:SetScript("OnLeave", function(self) Win:HeaderHover(self, false); GameTooltip:Hide() end)
     self.nameHeader = nh
 
+    -- characters-as-columns layout: top-left corner + drop marker for dragging
+    local corner = CreateFrame("Frame", nil, nameClip)
+    corner:SetPoint("TOPLEFT")
+    corner:SetPoint("TOPRIGHT")
+    corner:EnableMouse(true)
+    corner.bg = W:Tex(corner, "BACKGROUND")
+    corner.bg:SetAllPoints()
+    corner.fs = NewText(corner, "header", "LEFT")
+    corner.fs:SetPoint("TOPLEFT", 10, -8)
+    corner.fs:SetPoint("RIGHT", -6, 0)
+    corner.sub = W:Text(corner, 10, "textDim")
+    corner.sub:SetPoint("TOPLEFT", corner.fs, "BOTTOMLEFT", 0, -4)
+    corner.sub:SetPoint("RIGHT", -6, 0)
+    corner:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("Characters", 1, 1, 1)
+        GameTooltip:AddLine("Drag a character header to change the order (custom order).", 0.85, 0.87, 0.9, true)
+        GameTooltip:AddLine("Right-click a character: hide, remove, move left / right.", 0.85, 0.87, 0.9, true)
+        GameTooltip:AddLine("Left-click a row label: sort the characters by it.", 0.85, 0.87, 0.9, true)
+        GameTooltip:Show()
+    end)
+    corner:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    corner:Hide()
+    self.corner = corner
+    self.dropLine = W:Tex(canvas, "OVERLAY")
+    self.dropLine:SetWidth(2)
+    self.dropLine:Hide()
     -- header separators
     self.headLine = W:Tex(body, "OVERLAY")
     self.headLine:SetHeight(1)
@@ -487,6 +532,8 @@ function Win:Build()
         Win.headLine:SetVertexColor(r, g, b, 0.45)
         Win.nameLine:SetVertexColor(1, 1, 1, 0.06)
         nh.bg:SetVertexColor(pr, pg, pb, 0.9)
+        corner.bg:SetVertexColor(pr, pg, pb, 0.9)
+        Win.dropLine:SetVertexColor(r, g, b, 1)
         Win.fontVer = Win.fontVer + 1
         if f:IsShown() and Win.ctx then Win:Refresh(true) end
     end, "altmanager")
@@ -667,7 +714,13 @@ end
 
 function Win:PaintRow(r)
     local db = DB()
-    if self.hoverRow == r and r.char then
+    if r.isHeader then
+        local pr, pg, pb = T:Color("panel")
+        r.nbg:SetVertexColor(pr, pg, pb, 0.95)
+        r.dbg:SetVertexColor(1, 1, 1, 0.035)
+        return
+    end
+    if self.hoverRow == r and (r.char or r.col) then
         local cr, cg, cb = T:Accent()
         r.nbg:SetVertexColor(cr, cg, cb, 0.14)
         r.dbg:SetVertexColor(cr, cg, cb, 0.14)
@@ -683,10 +736,12 @@ end
 -------------------------------------------------------------------------------
 -- Layout: column positions, header, row pool, scroll ranges
 -------------------------------------------------------------------------------
-function Win:Layout()
+function Win:RowsLayout()
     local cols = self.cols or {}
     local rowH, headH = RowH(), HeaderH()
     local groupBand = DB().groupBand
+    self.nameClip:SetWidth(NAME_W)
+    self.nameHeader:Show()
 
     -- columns
     local x = 0
@@ -825,7 +880,7 @@ function Win:Layout()
 end
 
 function Win:UpdateBars()
-    local count = #(self.list or {})
+    local count = Mode() == "columns" and #self.lines or #(self.list or {})
     self.vbar:Set(self.offset, self.maxOffset or 0, (self.visible or 1) / max(1, count))
     local clipW = self.colClip:GetWidth() or 1
     self.hbar:Set(self.scrollX, self.maxX or 0, clipW / max(1, self.totalW or 1))
@@ -839,7 +894,7 @@ local function ClassIcon(c)
     return "Interface\\Icons\\ClassIcon_" .. (c.class or "WARRIOR")
 end
 
-function Win:Render()
+function Win:RowsRender()
     if not (f and self.ctx) then return end
     local ctx = self.ctx
     local db = DB()
@@ -929,6 +984,11 @@ function Win:UpdateTexts()
     parts[#parts + 1] = "Gold " .. Cols.Hex(Cols.COLORS.gold, AM.Money(gold))
     if warband then parts[#parts + 1] = "Warband " .. Cols.Hex(Cols.COLORS.gold, AM.Money(warband)) end
     self.footL:SetText(table.concat(parts, "  ·  "))
+    if Mode() == "columns" then
+        self.footR:SetText("Drag a character to reorder  ·  Right-click: options  ·  Shift + wheel: scroll sideways")
+    else
+        self.footR:SetText("Right-click a name: options  ·  Shift + wheel: scroll sideways")
+    end
     local reset = AM:Data().weeklyReset or 0
     local now = time()
     if reset > now then
@@ -936,6 +996,425 @@ function Win:UpdateTexts()
     else
         self.subtitle:SetText("")
     end
+end
+
+-------------------------------------------------------------------------------
+-- Characters as columns (v1 style)
+-------------------------------------------------------------------------------
+local function NewCRow(i)
+    local r = { index = i, cells = {} }
+    local lb = CreateFrame("Button", nil, Win.nameClip)
+    lb:RegisterForClicks("LeftButtonUp")
+    lb.clip = Win.nameClip
+    r.label = lb
+    r.nbg = W:Tex(lb, "BACKGROUND")
+    r.nbg:SetAllPoints()
+    r.line = W:Tex(lb, "ARTWORK")
+    r.line:SetHeight(1)
+    r.line:SetPoint("BOTTOMLEFT", 6, 0)
+    r.line:SetPoint("BOTTOMRIGHT", -6, 0)
+    r.icon = lb:CreateTexture(nil, "ARTWORK")
+    r.icon:SetSize(15, 15)
+    r.icon:SetPoint("LEFT", 8, 0)
+    r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    r.fs = NewText(lb, "header", "LEFT")
+    r.arrow = Chevron(lb)
+    r.arrow:SetPoint("RIGHT", -8, 0)
+    lb:SetScript("OnClick", function()
+        if r.col then Win:SortBy(r.col.key) end
+    end)
+    lb:SetScript("OnEnter", function(self)
+        if not r.col then return end
+        Win:Hover(r, true)
+        lb.col = r.col
+        if r.col.teleport and Win:ShowTeleport(lb) then return end
+        HeaderTooltip(self, r.col)
+    end)
+    lb:SetScript("OnLeave", function()
+        Win:Hover(r, false)
+        GameTooltip:Hide()
+    end)
+    local data = CreateFrame("Frame", nil, Win.canvas)
+    r.data = data
+    r.dbg = W:Tex(data, "BACKGROUND")
+    r.dbg:SetAllPoints()
+    Win.crows[i] = r
+    return r
+end
+
+local function CCell(r, j)
+    local b = r.cells[j]
+    if b then return b end
+    b = CreateFrame("Button", nil, r.data)
+    b:RegisterForClicks("RightButtonUp")
+    b.fs = NewText(b, "cell", "CENTER")
+    b.fs:SetPoint("LEFT", 4, 0)
+    b.fs:SetPoint("RIGHT", -4, 0)
+    b.pips = {}
+    b:SetScript("OnEnter", function(self)
+        Win:Hover(r, true)
+        if r.col and self.char then Tooltip(self, r.col.tip, self.char, Win.ctx) end
+    end)
+    b:SetScript("OnLeave", function()
+        Win:Hover(r, false)
+        GameTooltip:Hide()
+    end)
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then Win:CharMenu(self.char) end
+    end)
+    r.cells[j] = b
+    return b
+end
+
+-- boss pips (raid rows): true = killed
+local PIP, PIP_GAP = 7, 3
+local function SetPips(cell, list)
+    local n = list and #list or 0
+    local w = cell:GetWidth() or 0
+    local total = n * PIP + max(0, n - 1) * PIP_GAP
+    local ok = n > 0 and total <= w - 8
+    for i, p in ipairs(cell.pips) do
+        if not ok or i > n then p:Hide() end
+    end
+    if not ok then return false end
+    local x0 = floor((w - total) / 2)
+    for i = 1, n do
+        local p = cell.pips[i]
+        if not p then
+            p = W:Tex(cell, "ARTWORK")
+            cell.pips[i] = p
+        end
+        p:SetSize(PIP, PIP)
+        p:ClearAllPoints()
+        p:SetPoint("LEFT", x0 + (i - 1) * (PIP + PIP_GAP), 0)
+        if list[i] then p:SetVertexColor(0.29, 0.87, 0.5, 1) else p:SetVertexColor(1, 1, 1, 0.13) end
+        p:Show()
+    end
+    return true
+end
+
+local function CharHead(j)
+    local h = Win.cheads[j]
+    if h then return h end
+    h = CreateFrame("Button", nil, Win.canvas)
+    h:RegisterForClicks("RightButtonUp")
+    h:RegisterForDrag("LeftButton")
+    h:EnableMouseWheel(true)
+    h.bg = W:Tex(h, "BACKGROUND")
+    h.bg:SetAllPoints()
+    h.bar = W:Tex(h, "ARTWORK")
+    h.bar:SetHeight(2)
+    h.bar:SetPoint("TOPLEFT")
+    h.bar:SetPoint("TOPRIGHT")
+    h.icon = h:CreateTexture(nil, "ARTWORK")
+    h.icon:SetSize(16, 16)
+    h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    h.fs = NewText(h, "name", "LEFT")
+    h.sub = W:Text(h, 10, "textDim")
+    h.sub:SetJustifyH("CENTER")
+    h:SetScript("OnEnter", function(self)
+        if Win.dragKey then return end
+        self.bg:SetVertexColor(1, 1, 1, 0.06)
+        if self.char then Tooltip(self, Cols.CharTip, self.char, Win.ctx) end
+    end)
+    h:SetScript("OnLeave", function(self)
+        Win:PaintHead(self)
+        GameTooltip:Hide()
+    end)
+    h:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then Win:CharMenu(self.char) end
+    end)
+    h:SetScript("OnMouseWheel", function(_, d) Win:ScrollX(-d * CharW()) end)
+    h:SetScript("OnDragStart", function(self)
+        if not self.char then return end
+        GameTooltip:Hide()
+        Win.dragKey = self.char.key
+        self:SetScript("OnUpdate", function() Win:UpdateDrop() end)
+    end)
+    h:SetScript("OnDragStop", function(self)
+        self:SetScript("OnUpdate", nil)
+        Win:FinishDrop()
+    end)
+    Win.cheads[j] = h
+    return h
+end
+
+local function ColBg(j)
+    local c = Win.colbgs[j]
+    if c then return c end
+    c = { tint = W:Tex(Win.canvas, "BACKGROUND", 1), sep = W:Tex(Win.canvas, "ARTWORK") }
+    c.sep:SetWidth(1)
+    Win.colbgs[j] = c
+    return c
+end
+
+function Win:PaintHead(h)
+    local c = h.char
+    local cur = c and self.ctx and c.key == self.ctx.current
+    if cur then
+        local r, g, b = T:Accent()
+        h.bg:SetVertexColor(r, g, b, 0.14)
+        h.bar:SetVertexColor(r, g, b, 1)
+        h.bar:Show()
+    else
+        local pr, pg, pb = T:Color("panel")
+        h.bg:SetVertexColor(pr, pg, pb, 0.9)
+        h.bar:Hide()
+    end
+end
+
+-- drag & drop of a character header: insertion index under the cursor
+function Win:DropIndex()
+    local left = self.canvas:GetLeft()
+    if not left then return nil end
+    local x = GetCursorPosition() / self.canvas:GetEffectiveScale() - left
+    local n = #(self.list or {})
+    return math.max(1, math.min(n + 1, floor(x / CharW() + 0.5) + 1))
+end
+
+function Win:UpdateDrop()
+    local idx = self:DropIndex()
+    if not idx then return end
+    local d = self.dropLine
+    d:ClearAllPoints()
+    d:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", (idx - 1) * CharW() - 1, 0)
+    d:SetHeight(max(10, (self.colClip:GetHeight() or 0)))
+    d:Show()
+end
+
+function Win:FinishDrop()
+    local key = self.dragKey
+    self.dragKey = nil
+    self.dropLine:Hide()
+    if not key then return end
+    local idx = self:DropIndex()
+    local pos
+    for i, c in ipairs(self.list or {}) do if c.key == key then pos = i break end end
+    if not (idx and pos) then return end
+    if idx > pos then idx = idx - 1 end
+    if idx ~= pos then AM:MoveCharacterTo(key, idx) end
+end
+
+function Win:ColsLayout()
+    local rowH, headH, cw = RowH(), CHeadH(), CharW()
+    local chars = self.list or {}
+    self.nameClip:SetWidth(LABEL_W)
+    local total = #chars * cw
+    self.totalW = total
+    self.canvas:SetWidth(max(total, 10))
+    local clipW = self.colClip:GetWidth() or 0
+    local clipH = self.colClip:GetHeight() or 0
+    self.canvas:SetHeight(max(clipH, 10))
+    self.maxX = max(0, total - clipW)
+    self.scrollX = math.min(self.scrollX, self.maxX)
+    self.canvas:ClearAllPoints()
+    self.canvas:SetPoint("TOPLEFT", self.colClip, "TOPLEFT", -self.scrollX, 0)
+
+    self.corner:SetHeight(headH)
+    self.corner:Show()
+    self.headLine:ClearAllPoints()
+    self.headLine:SetPoint("TOPLEFT", self.body, "TOPLEFT", 1, -headH - 1)
+    self.headLine:SetPoint("TOPRIGHT", self.body, "TOPRIGHT", -1, -headH - 1)
+    self.vbar:ClearAllPoints()
+    self.vbar:SetPoint("TOPRIGHT", self.body, "TOPRIGHT", -2, -headH - 4)
+    self.vbar:SetPoint("BOTTOMRIGHT", self.body, "BOTTOMRIGHT", -2, BAR + 4)
+
+    -- character headers + column tint / separators
+    for j = 1, #chars do
+        local h = CharHead(j)
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", (j - 1) * cw, 0)
+        h:SetSize(cw, headH)
+        h.icon:ClearAllPoints()
+        h.fs:ClearAllPoints()
+        h.sub:ClearAllPoints()
+        h.icon:SetPoint("TOPLEFT", 6, -6)
+        h.fs:SetPoint("LEFT", h.icon, "RIGHT", 4, 0)
+        h.fs:SetPoint("RIGHT", h, "RIGHT", -4, 0)
+        h.sub:SetPoint("BOTTOMLEFT", 4, 5)
+        h.sub:SetPoint("BOTTOMRIGHT", -4, 5)
+        h:Show()
+        local bg = ColBg(j)
+        bg.tint:ClearAllPoints()
+        bg.tint:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", (j - 1) * cw, -headH)
+        bg.tint:SetPoint("BOTTOMLEFT", self.canvas, "BOTTOMLEFT", (j - 1) * cw, 0)
+        bg.tint:SetWidth(cw)
+        bg.sep:ClearAllPoints()
+        bg.sep:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", j * cw - 1, 0)
+        bg.sep:SetPoint("BOTTOMLEFT", self.canvas, "BOTTOMLEFT", j * cw - 1, 0)
+        bg.sep:SetVertexColor(1, 1, 1, 0.05)
+        bg.sep:Show()
+    end
+    for j = #chars + 1, #self.cheads do self.cheads[j]:Hide() end
+    for j = #chars + 1, #self.colbgs do
+        self.colbgs[j].tint:Hide()
+        self.colbgs[j].sep:Hide()
+    end
+
+    -- rows
+    local avail = max(0, clipH - headH - 2)
+    local visible = max(1, floor(avail / rowH))
+    self.visible = visible
+    self.maxOffset = max(0, #self.lines - visible)
+    self.offset = math.min(self.offset, self.maxOffset)
+    for i = 1, visible do
+        local r = self.crows[i] or NewCRow(i)
+        local y = -(headH + 2) - (i - 1) * rowH
+        r.label:ClearAllPoints()
+        r.label:SetPoint("TOPLEFT", self.nameClip, "TOPLEFT", 0, y)
+        r.label:SetSize(LABEL_W, rowH)
+        r.data:ClearAllPoints()
+        r.data:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", 0, y)
+        r.data:SetSize(max(total, 10), rowH)
+        for j = 1, #chars do
+            local cell = CCell(r, j)
+            cell:ClearAllPoints()
+            cell:SetPoint("TOPLEFT", r.data, "TOPLEFT", (j - 1) * cw, 0)
+            cell:SetSize(cw, rowH)
+        end
+        for j = #chars + 1, #r.cells do r.cells[j]:Hide() end
+    end
+    for i = visible + 1, #self.crows do
+        self.crows[i].label:Hide()
+        self.crows[i].data:Hide()
+    end
+    self:UpdateBars()
+end
+
+function Win:ColsRender()
+    if not (f and self.ctx) then return end
+    local ctx = self.ctx
+    local db = DB()
+    local chars = self.list or {}
+    local ar, ag, ab = T:Accent()
+    local sortKey = db.sort.key
+
+    local corner = self.corner
+    EnsureFont(corner.fs, "header")
+    corner.fs:SetText(("Characters  |cff8a8f99%d|r"):format(#chars))
+    corner.sub:SetText(sortKey == "custom" and "custom order - drag to reorder" or "drag to reorder")
+
+    for j, c in ipairs(chars) do
+        local h = self.cheads[j]
+        h.char = c
+        EnsureFont(h.fs, "name")
+        h.icon:SetTexture(ClassIcon(c))
+        h.icon:SetDesaturated(c.hidden and true or false)
+        h.fs:SetText(Cols.NameText(c))
+        local il = c.ilvl and ("%.1f"):format(c.ilvl.equipped or 0) or "-"
+        h.sub:SetText(il .. "  ·  " .. (c.realm or ""))
+        h:SetAlpha(c.hidden and 0.55 or 1)
+        self:PaintHead(h)
+        local bg = self.colbgs[j]
+        if c.key == ctx.current then
+            bg.tint:SetVertexColor(ar, ag, ab, 0.05)
+            bg.tint:Show()
+        else
+            bg.tint:Hide()
+        end
+    end
+
+    for i = 1, self.visible or 0 do
+        local r = self.crows[i]
+        local line = self.lines[self.offset + i]
+        r.col = line and line.col or nil
+        r.isHeader = line and line.header or nil
+        r.char = nil
+        if not line then
+            r.label:Hide()
+            r.data:Hide()
+        else
+            r.label:Show()
+            r.data:Show()
+            EnsureFont(r.fs, "header")
+            r.fs:ClearAllPoints()
+            if line.header then
+                r.icon:Hide()
+                r.arrow:Hide()
+                r.fs:SetPoint("LEFT", 8, 0)
+                r.fs:SetPoint("RIGHT", -6, 0)
+                r.fs:SetText(line.label)
+                r.fs:SetTextColor(ar, ag, ab)
+                r.line:SetVertexColor(ar, ag, ab, 0.35)
+                r.line:Show()
+                for j = 1, #chars do r.cells[j]:Hide() end
+            else
+                local col = line.col
+                r.line:Hide()
+                if col.icon then
+                    r.icon:SetTexture(col.icon)
+                    r.icon:Show()
+                    r.fs:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+                else
+                    r.icon:Hide()
+                    r.fs:SetPoint("LEFT", 14, 0)
+                end
+                r.fs:SetPoint("RIGHT", -18, 0)
+                r.fs:SetText(col.long or col.label or "")
+                if col.key == sortKey then
+                    r.fs:SetTextColor(ar, ag, ab)
+                    r.arrow:SetDir(db.sort.desc)
+                    r.arrow:SetColor(ar, ag, ab)
+                    r.arrow:Show()
+                else
+                    r.fs:SetTextColor(T:Color("text"))
+                    r.arrow:Hide()
+                end
+                for j, c in ipairs(chars) do
+                    local cell = r.cells[j]
+                    cell.char = c
+                    EnsureFont(cell.fs, "cell")
+                    local pips = col.pips and select(2, pcall(col.pips, c, ctx))
+                    if type(pips) == "table" and SetPips(cell, pips) then
+                        cell.fs:SetText("")
+                    else
+                        SetPips(cell, nil)
+                        local ok, txt = pcall(col.text, c, ctx)
+                        cell.fs:SetText(ok and txt or Cols.DASH)
+                    end
+                    cell:SetAlpha(c.hidden and 0.55 or 1)
+                    cell:Show()
+                end
+            end
+        end
+        self:PaintRow(r)
+    end
+
+    if #chars == 0 then
+        local n = Cols:Totals(ctx)
+        self.empty:SetText(n == 0 and "No characters recorded yet.\nLog in on your characters to fill the dashboard."
+            or "Every character is filtered out.\nSee Alt Manager > Columns & Filters.")
+        self.empty:Show()
+    else
+        self.empty:Hide()
+    end
+    self:UpdateBars()
+    self:UpdateTexts()
+end
+
+-- frames of the layout that is not active
+function Win:HideOtherLayout()
+    if Mode() == "columns" then
+        self.nameHeader:Hide()
+        for _, r in ipairs(self.rows) do r.name:Hide(); r.data:Hide() end
+        for _, h in ipairs(self.headers) do h:Hide() end
+        for _, c in ipairs(self.caps) do c:Hide() end
+        for _, s in ipairs(self.seps) do s:Hide() end
+    else
+        self.corner:Hide()
+        self.dropLine:Hide()
+        for _, r in ipairs(self.crows) do r.label:Hide(); r.data:Hide() end
+        for _, h in ipairs(self.cheads) do h:Hide() end
+        for _, c in ipairs(self.colbgs) do c.tint:Hide(); c.sep:Hide() end
+    end
+end
+
+function Win:Layout()
+    if Mode() == "columns" then self:ColsLayout() else self:RowsLayout() end
+end
+
+function Win:Render()
+    if Mode() == "columns" then self:ColsRender() else self:RowsRender() end
 end
 
 -------------------------------------------------------------------------------
@@ -993,6 +1472,25 @@ function Win:Refresh()
     self.ctx = ctx
     self.cols = Cols:Build(ctx)
     self.list, self.hidden = Cols:List(ctx)
+    -- characters-as-columns: data fields become rows, grouped with section headers
+    local lines = {}
+    local group
+    for _, col in ipairs(self.cols) do
+        if col.group ~= group then
+            group = col.group
+            local label = group
+            for _, g in ipairs(Cols.GROUPS) do if g.key == group then label = g.label end end
+            lines[#lines + 1] = { header = true, label = label }
+        end
+        lines[#lines + 1] = { col = col }
+    end
+    self.lines = lines
+    if self.mode ~= Mode() then
+        self.mode = Mode()
+        self.offset, self.scrollX = 0, 0
+        self:HideTeleport()
+    end
+    self:HideOtherLayout()
     self:Layout()
     self:Render()
 end

@@ -289,6 +289,34 @@ local function RaidText(key)
     end
 end
 
+-- one pip per season boss (killed true / false) for the characters-as-columns
+-- layout; nil when nothing is known about the season's raids
+local function RaidPips(key)
+    return function(c, ctx)
+        local list = RaidLockouts(c, ctx, key)
+        local byName = {}
+        for _, l in ipairs(list) do byName[l.name] = l end
+        local out = {}
+        local enc = c.vault and c.vault.encounters
+        if type(enc) == "table" and #enc > 0 then
+            local idx, inst = 0, nil
+            for _, e in ipairs(enc) do
+                if e.instanceName ~= inst then inst, idx = e.instanceName, 0 end
+                idx = idx + 1
+                local l = byName[inst or ""]
+                local b = l and l.bosses and l.bosses[idx]
+                out[#out + 1] = (b and b.killed) and true or false
+            end
+        else
+            for _, l in ipairs(list) do
+                for _, b in ipairs(l.bosses or {}) do out[#out + 1] = b.killed and true or false end
+            end
+        end
+        if #out == 0 then return nil end
+        return out
+    end
+end
+
 local function RaidSort(key)
     return function(c, ctx)
         local killed = RaidCounts(c, ctx, key)
@@ -642,6 +670,7 @@ for _, col in ipairs(STATIC.prey) do
     col.headerTip = Tip("Prey hunts completed this week (" .. S.PREY_LABEL[key] .. ").")
 end
 for _, col in ipairs(STATIC.raids) do
+    col.pips = RaidPips(col.diff)
     col.text = RaidText(col.diff)
     col.sort = RaidSort(col.diff)
     col.tip = RaidTip(col.diff)
@@ -649,6 +678,14 @@ for _, col in ipairs(STATIC.raids) do
 end
 
 -- every key that can be toggled in the options (label, group)
+local LONG = {
+    ilvl = "Item level", rating = "Mythic+ rating", lastSeen = "Last seen",
+    delve_map = "Bounty maps", delve_companion = "Companion level",
+}
+for _, list in pairs(STATIC) do
+    for _, col in ipairs(list) do col.long = LONG[col.key] or col.label end
+end
+
 Cols.TOGGLES = {}
 for _, g in ipairs(GROUPS) do
     for _, col in ipairs(STATIC[g.key] or {}) do
@@ -698,7 +735,7 @@ function Cols:Build(ctx)
                 for _, map in ipairs(ctx.pool) do
                     local sid = S.Teleport(map)
                     Add({
-                        key = "dungeon_" .. map, label = S.DungeonShort(map), width = 50, map = map,
+                        key = "dungeon_" .. map, label = S.DungeonShort(map), long = S.DungeonName(map), width = 50, map = map,
                         icon = S.DungeonIcon(map),
                         text = DungeonText(map), sort = DungeonSort(map), tip = DungeonTip(map),
                         headerTip = DungeonHeaderTip(map),
@@ -709,7 +746,7 @@ function Cols:Build(ctx)
                 for _, t in ipairs(ctx.tracked) do
                     if not db.hiddenCurrencies[t.id] then
                         Add({
-                            key = "currency_" .. t.id, label = "", width = 60, icon = t.icon, iconOnly = true,
+                            key = "currency_" .. t.id, label = "", long = t.name, width = 60, icon = t.icon, iconOnly = true,
                             text = CurrencyText(t.id), sort = CurrencySort(t.id), tip = CurrencyTip(t.id),
                             headerTip = CurrencyHeaderTip(t.id), currency = t.id,
                         }, g.key)

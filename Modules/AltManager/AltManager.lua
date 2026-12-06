@@ -43,6 +43,7 @@ local AM = GUI:NewModule("AltManager", {
     defaults = {
         openOnRightClick = true,        -- GravityUI minimap button: right-click opens the dashboard
         announceKeystone = true,        -- new / changed own keystone -> group chat
+        layout    = "columns",          -- "columns": characters side by side (v1) | "rows": one row per character
         density   = "comfortable",      -- "compact" | "comfortable"
         scale     = 1,
         pinCurrent = true,              -- logged-in character always on top
@@ -63,7 +64,7 @@ local AM = GUI:NewModule("AltManager", {
         filters = { onlyMaxLevel = false, showZeroRated = true, showHidden = false },
         sort = { key = "lastSeen", desc = true },
         customOrder = {},               -- ["Name-Realm"] = position
-        window = { point = "CENTER", relPoint = "CENTER", x = 0, y = 40, width = 1000, height = 460 },
+        window = { point = "CENTER", relPoint = "CENTER", x = 0, y = 40, width = 960, height = 620 },
         fonts = {
             header = { font = "", outline = "global", size = 11 },
             cell   = { font = "", outline = "global", size = 12 },
@@ -370,12 +371,11 @@ function AM:ResetAllData()
     self:DataChanged()
 end
 
--- move a character one step up (-1) or down (+1) in the custom order
-function AM:MoveCharacter(key, delta)
-    local db = self:DB()
+-- current order: what the dashboard shows (visible characters), then the
+-- rest in the stored custom order
+local function OrderList(self)
     local list = self:SortedKeys(true)
-    -- first move while another sort is active: start from what the dashboard shows
-    local shown = db.sort.key ~= "custom" and self.Window and self.Window.list
+    local shown = self.Window and self.Window.list
     if shown and #shown > 0 then
         local seen, seeded = {}, {}
         for _, c in ipairs(shown) do
@@ -386,19 +386,38 @@ function AM:MoveCharacter(key, delta)
         end
         list = seeded
     end
-    local pos
-    for i, k in ipairs(list) do
-        if k == key then pos = i break end
-    end
+    return list
+end
+
+local function IndexOf(list, key)
+    for i, k in ipairs(list) do if k == key then return i end end
+    return nil
+end
+
+-- move a character to position `target` of the custom order (drag & drop)
+function AM:MoveCharacterTo(key, target)
+    local db = self:DB()
+    local list = OrderList(self)
+    local pos = IndexOf(list, key)
     if not pos then return end
-    local target = pos + delta
-    if target < 1 or target > #list then return end
-    list[pos], list[target] = list[target], list[pos]
+    target = math.max(1, math.min(#list, target))
+    table.remove(list, pos)
+    table.insert(list, target, key)
     wipe(db.customOrder)
     for i, k in ipairs(list) do db.customOrder[k] = i end
     db.sort.key = "custom"
     db.sort.desc = false
     self:Refresh()
+end
+
+-- move a character one step up / left (-1) or down / right (+1)
+function AM:MoveCharacter(key, delta)
+    local list = OrderList(self)
+    local pos = IndexOf(list, key)
+    if not pos then return end
+    local target = pos + delta
+    if target < 1 or target > #list then return end
+    self:MoveCharacterTo(key, target)
 end
 
 -- every character key in the current custom order (missing ones by name)
