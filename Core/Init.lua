@@ -13,6 +13,7 @@ if GUI.version:find("@") then GUI.version = "dev" end
 
 GUI.mediaPath   = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 GUI.slash       = "/gui2"
+GUI.DISCORD_URL = "https://discord.gg/nBwzzHc"
 
 -- Client flags (v2 targets Retail; Forever support comes later)
 local _, _, _, tocVersion = GetBuildInfo()

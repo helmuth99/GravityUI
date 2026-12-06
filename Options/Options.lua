@@ -745,6 +745,47 @@ function O:Build()
     local close = W:Button(footer, "Close", 130, 28, function() f:Hide() end, "primary")
     close:SetPoint("RIGHT", -20, 0)
 
+    -- Discord: icon button left of Close, click opens a copy box
+    do
+        local link = GUI.DISCORD_URL
+        StaticPopupDialogs["GRAVITYUIV2_COPY_LINK"] = StaticPopupDialogs["GRAVITYUIV2_COPY_LINK"] or {
+            text = "%s", button1 = CLOSE or "Close",
+            hasEditBox = true, editBoxWidth = 280,
+            OnShow = function(self, data)
+                local eb = (self.GetEditBox and self:GetEditBox()) or self.editBox or self.EditBox
+                if eb then
+                    eb:SetText(data or "")
+                    eb:HighlightText()
+                    eb:SetFocus()
+                end
+            end,
+            EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
+            EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        local dc = CreateFrame("Button", nil, footer)
+        dc:SetSize(28, 28)
+        dc:SetPoint("RIGHT", close, "LEFT", -16, 0)
+        local icon = dc:CreateTexture(nil, "ARTWORK")
+        icon:SetAllPoints()
+        icon:SetTexture(GUI.Media.tex.discord)
+        dc:SetScript("OnEnter", function(self)
+            icon:SetVertexColor(T:Accent())
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Join our Discord", T:Accent())
+            GameTooltip:AddLine("Click to copy the link: " .. T:AccentText(link), 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        dc:SetScript("OnLeave", function()
+            icon:SetVertexColor(1, 1, 1, 1)
+            GameTooltip:Hide()
+        end)
+        dc:SetScript("OnClick", function()
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            StaticPopup_Show("GRAVITYUIV2_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+        end)
+    end
+
     f:SetScript("OnShow", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPEN)
         O.sideFoot:SetText(("GravityUI %s  ·  Profile: %s"):format(GUI.version, GUI:GetProfileName()))

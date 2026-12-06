@@ -25,6 +25,7 @@ M.tex = {
     logoS    = P .. "Logo\\mark_small",
     wordmark = P .. "Logo\\wordmark",
     icon     = P .. "Logo\\icon",
+    discord  = P .. "Icons\\discord",
 }
 
 -- Default names used by Theme defaults
