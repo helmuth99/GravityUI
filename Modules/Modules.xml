@@ -193,6 +193,15 @@
     <Script file="AFKScreen\Screen.lua"/>
     <Script file="AFKScreen\Notify.lua"/>
     <Script file="AFKScreen\Options.lua"/>
+    <!-- Bags (own bag + bank windows replacing Blizzard's container frames) -->
+    <Script file="Bags\Bags.lua"/>
+    <Script file="Bags\Data.lua"/>
+    <Script file="Bags\Categories.lua"/>
+    <Script file="Bags\Slots.lua"/>
+    <Script file="Bags\Frame.lua"/>
+    <Script file="Bags\Inventory.lua"/>
+    <Script file="Bags\Bank.lua"/>
+    <Script file="Bags\Options.lua"/>
     <!-- Extras (small standalone features with own switches: Liquid Luster bar) -->
     <Script file="Extras\Extras.lua"/>
     <Script file="Extras\LiquidLuster.lua"/>

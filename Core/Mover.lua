@@ -317,7 +317,7 @@ local EDIT_PRESETS = {
     { key = "all",    label = "All" },
     { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding", "Combat Alerts", "Extras" } },
     { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter", "Group Trackers" } },
-    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "AFK Screen", "UI Styling", "Other" } },
+    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "Bags", "AFK Screen", "UI Styling", "Other" } },
 }
 
 local function FilterDB()

@@ -11,6 +11,8 @@
 --
 -- With a bag addon loaded (Baganator, Bagnon, AdiBags, ArkInventory,
 -- BetterBags) the skin does nothing: those replace the Blizzard bags.
+-- The same goes for GravityUI's own Bags module while it is active (it
+-- hides the Blizzard bags); toggling that module re-applies this skin.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
@@ -24,6 +26,7 @@ local pcall, type, ipairs, pairs = pcall, type, ipairs, pairs
 local function G(name) return rawget(_G, name) end
 
 local BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags" }
+local OWN_BAGS = "GravityUI Bags"
 local ZOOM = 0.08
 
 local BagsSkin
@@ -31,8 +34,10 @@ local done = U.WeakTable()               -- item button -> true (skinned)
 local hidden = U.WeakTable()             -- empty-slot icon -> true (alpha set to 0 by us)
 local noticeShown = false
 
--- loaded bag addon (name) or nil
+-- loaded bag addon (name) or nil; our own Bags module counts as one while active
 local function Conflict()
+    local own = GUI:GetModule("Bags")
+    if own and own:IsEnabled() and not own.conflict then return OWN_BAGS end
     local A = rawget(_G, "C_AddOns")
     if not (A and A.IsAddOnLoaded) then return nil end
     for _, name in ipairs(BAG_ADDONS) do
@@ -135,7 +140,7 @@ end
 local function Apply(skin)
     local conflict = Conflict()
     if conflict then
-        Notice(conflict)
+        if conflict ~= OWN_BAGS then Notice(conflict) end
         return
     end
     skin:SecureHook("ContainerFrame_GenerateFrame", OnGenerate, "bags-generate")
@@ -189,7 +194,9 @@ BagsSkin = US:RegisterSkin({
         end
         local S = L:Section("Bags")
         local conflict = Conflict()
-        if conflict then
+        if conflict == OWN_BAGS then
+            H.Note(S, "|cffffaa00GravityUI's Bags module is active:|r it replaces the Blizzard bags, so this skin stays inactive.")
+        elseif conflict then
             H.Note(S, ("|cffffaa00%s is loaded:|r it replaces the Blizzard bags, so this skin stays inactive."):format(conflict))
         end
         S:Toggle("Empty slot art", H.Get(ref, "emptySlotArt"), H.Set(ref, "emptySlotArt", Reskin),
@@ -197,6 +204,11 @@ BagsSkin = US:RegisterSkin({
         S:Toggle("Hide bag portrait", H.Get(ref, "hidePortrait"), H.Set(ref, "hidePortrait", Reskin),
             "The round bag icon in the corner (it opens the bag settings menu when clicked).")
     end,
-    note = "Inactive while Baganator, Bagnon, AdiBags, ArkInventory or BetterBags is loaded. "
+    note = "Inactive while GravityUI's Bags module, Baganator, Bagnon, AdiBags, ArkInventory or BetterBags handles the bags. "
         .. "The currency tracker below the backpack keeps Blizzard's look.",
 })
+
+-- GravityUI Bags switched on / off live: style the Blizzard bags it handed back
+GUI:On("BAGS_MODULE_CHANGED", BagsSkin, function()
+    if BagsSkin:IsActive() then US:Call(BagsSkin, "apply") end
+end)

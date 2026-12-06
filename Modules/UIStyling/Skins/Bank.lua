@@ -8,6 +8,8 @@
 --
 -- With a bag addon loaded (Baganator, Bagnon, AdiBags, ArkInventory,
 -- BetterBags) the skin does nothing: those replace the Blizzard bank.
+-- The same goes for GravityUI's own Bags module while it is active (it has
+-- its own bank window); toggling that module re-applies this skin.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
@@ -22,11 +24,14 @@ local pcall, type, ipairs, pairs = pcall, type, ipairs, pairs
 local function G(name) return rawget(_G, name) end
 
 local BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags" }
+local OWN_BAGS = "GravityUI Bags"
 
 local BankSkin
 local done = U.WeakTable()               -- item button -> true (skinned)
 
 local function Conflict()
+    local own = GUI:GetModule("Bags")
+    if own and own:IsEnabled() and not own.conflict then return OWN_BAGS end
     local A = rawget(_G, "C_AddOns")
     if not (A and A.IsAddOnLoaded) then return nil end
     for _, name in ipairs(BAG_ADDONS) do
@@ -198,11 +203,19 @@ BankSkin = US:RegisterSkin({
     restore = Restore,
     options = function(L, _, H)
         local conflict = Conflict()
-        if conflict then
+        if conflict == OWN_BAGS then
+            local S = L:Section("Bank")
+            H.Note(S, "|cffffaa00GravityUI's Bags module is active:|r it has its own bank window, so this skin stays inactive.")
+        elseif conflict then
             local S = L:Section("Bank")
             H.Note(S, ("|cffffaa00%s is loaded:|r it replaces the Blizzard bank, so this skin stays inactive."):format(conflict))
         end
     end,
-    note = "Inactive while Baganator, Bagnon, AdiBags, ArkInventory or BetterBags is loaded. "
+    note = "Inactive while GravityUI's Bags module, Baganator, Bagnon, AdiBags, ArkInventory or BetterBags handles the bank. "
         .. "The tab settings popup (icon picker) keeps Blizzard's look.",
 })
+
+-- GravityUI Bags switched on / off live: style the Blizzard bank it handed back
+GUI:On("BAGS_MODULE_CHANGED", BankSkin, function()
+    if BankSkin:IsActive() then US:Call(BankSkin, "apply") end
+end)
