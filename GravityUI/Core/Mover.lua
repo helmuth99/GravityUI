@@ -1,0 +1,1847 @@
+-------------------------------------------------------------------------------
+-- GravityUI - Edit Mode (movers)
+--
+-- Every movable element is anchored to a "holder" owned by the mover system:
+--   local holder = GUI:CreateMover("UF_player", "Player Frame", 240, 48,
+--                                  { "BOTTOM", "BOTTOM", -280, 220 })
+--   myFrame:SetPoint("CENTER", holder)
+--   GUI:SetMoverSize("UF_player", w, h)     -- keep holder in sync with content
+--
+-- Positions (profile.movers[key]):
+--   { point, rel, relPoint, x, y, auto }
+--   rel  = "UIParent" | "mover:<key>" (another GravityUI element) | global frame name
+--   auto = true -> anchor point is picked by screen region after dragging
+--
+-- Edit Mode: drag, magnetic snapping (frames / screen center), arrow keys
+-- (1 physical pixel, Shift = 10), and a properties panel with exact X/Y,
+-- anchor point, relative point and "anchor to" another frame.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local U = GUI.Utils
+local T = GUI.Theme
+
+local movers = {}      -- key -> mover object
+local moverOrder = {}
+local unlocked = false
+local selected
+
+local GRID_SIZE = 16
+local SNAP_DIST = 8
+
+GUI.MOVER_POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+
+-------------------------------------------------------------------------------
+-- Position data
+-------------------------------------------------------------------------------
+local function Normalize(pos)
+    if not pos then return nil end
+    if pos.point then return pos end
+    -- legacy / default array form { point, relPoint, x, y }
+    return { point = pos[1], relPoint = pos[2], x = pos[3] or 0, y = pos[4] or 0, rel = "UIParent", auto = true }
+end
+
+local function GetPos(m)
+    local stored = GUI.db and GUI.db.profile.movers[m.key]
+    if stored and not stored.point then
+        stored = Normalize(stored)
+        GUI.db.profile.movers[m.key] = stored
+    end
+    return stored or Normalize(m.default)
+end
+
+-- Offsets are stored in UI units but always land on the physical pixel grid,
+-- so elements stay crisp and Edit Mode can show/edit whole pixels.
+local function PixelSize()
+    return GUI:Pixel(UIParent)
+end
+
+local function SnapToPixel(v)
+    local px = PixelSize()
+    return U.Round(U.Round((v or 0) / px) * px, 4)
+end
+
+local function SetPos(m, pos)
+    pos.x = SnapToPixel(pos.x)
+    pos.y = SnapToPixel(pos.y)
+    GUI.db.profile.movers[m.key] = pos
+end
+
+-- does following the anchor chain from 'relKey' lead back to mover 'm'?
+local function CreatesCycle(m, rel)
+    local seen = {}
+    while rel and rel:sub(1, 6) == "mover:" do
+        local key = rel:sub(7)
+        if key == m.key or seen[key] then return true end
+        seen[key] = true
+        local other = movers[key]
+        if not other then return false end
+        rel = GetPos(other).rel
+    end
+    return false
+end
+
+local function ResolveRel(m, pos)
+    local rel = pos.rel or "UIParent"
+    if rel == "UIParent" then return UIParent, true end
+    if rel:sub(1, 6) == "mover:" then
+        local other = movers[rel:sub(7)]
+        if other and other ~= m and not CreatesCycle(m, rel) then return other.holder, true end
+        return UIParent, false
+    end
+    local f = _G[rel]
+    if type(f) == "table" and f.GetObjectType and f.GetRect and f ~= m.holder then
+        return f, true
+    end
+    return UIParent, false
+end
+
+local function ApplyPosition(m)
+    local pos = GetPos(m)
+    GUI:RunOOC(function()
+        local relFrame, ok = ResolveRel(m, pos)
+        m.holder:ClearAllPoints()
+        if ok then
+            m.holder:SetPoint(pos.point, relFrame, pos.relPoint, pos.x, pos.y)
+            -- optional: follow the width of the anchor frame (e.g. castbar under its unit frame)
+            if pos.matchWidth and m.onResize and relFrame ~= UIParent then
+                local w = relFrame:GetWidth()
+                if w and w > 1 then m.onResize(U.Round(w)) end
+                if not m.sizeHooked or m.sizeHooked ~= relFrame then
+                    m.sizeHooked = relFrame
+                    relFrame:HookScript("OnSizeChanged", function(rf)
+                        local p = GetPos(m)
+                        if p.matchWidth and m.onResize and m.sizeHooked == rf then
+                            local nw = rf:GetWidth()
+                            if nw and nw > 1 then m.onResize(U.Round(nw)) end
+                        end
+                    end)
+                end
+            end
+        else
+            -- target not available (yet): fall back to the screen but keep the setting
+            m.holder:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            m.pendingRel = true
+        end
+    end, "mover:" .. m.key)
+end
+
+-- coordinates of a frame's anchor point in UIParent units
+local function PointXY(frame, point)
+    local l, b, w, h = frame:GetRect()
+    if not l then return nil end
+    local s = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    l, b, w, h = l * s, b * s, w * s, h * s
+    local x = (point:find("LEFT") and l) or (point:find("RIGHT") and (l + w)) or (l + w / 2)
+    local y = (point:find("TOP") and (b + h)) or (point:find("BOTTOM") and b) or (b + h / 2)
+    return x, y
+end
+
+-- Pick an anchor point by screen region (thirds)
+local function RegionPoint(frame)
+    local cx, cy = frame:GetCenter()
+    if not cx then return "CENTER" end
+    local s = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    cx, cy = cx * s, cy * s
+    local uw, uh = UIParent:GetSize()
+    local horiz = (cx < uw / 3 and "LEFT") or (cx > uw * 2 / 3 and "RIGHT") or ""
+    local vert = (cy < uh / 3 and "BOTTOM") or (cy > uh * 2 / 3 and "TOP") or ""
+    local p = vert .. horiz
+    return p == "" and "CENTER" or p
+end
+
+-- Recalculate offsets for the holder's current screen position, keeping the anchor
+local function CapturePosition(m)
+    local pos = U.DeepCopy(GetPos(m))
+    if pos.auto and (pos.rel or "UIParent") == "UIParent" then
+        local p = RegionPoint(m.holder)
+        pos.point, pos.relPoint = p, p
+    end
+    local relFrame = ResolveRel(m, pos)
+    local hx, hy = PointXY(m.holder, pos.point)
+    local tx, ty = PointXY(relFrame, pos.relPoint)
+    if not (hx and tx) then return pos end
+    pos.x, pos.y = hx - tx, hy - ty
+    return pos
+end
+
+-------------------------------------------------------------------------------
+-- Magnetic snapping (applied on drop)
+-------------------------------------------------------------------------------
+local function Edges(frame)
+    local l, b, w, h = frame:GetRect()
+    if not l then return nil end
+    local s = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    l, b, w, h = l * s, b * s, w * s, h * s
+    return { l, l + w / 2, l + w }, { b, b + h / 2, b + h }
+end
+
+local function SnapDelta(m)
+    local xs, ys = Edges(m.holder)
+    if not xs then return 0, 0 end
+    local uw, uh = UIParent:GetSize()
+    local candX, candY = { 0, uw / 2, uw }, { 0, uh / 2, uh }
+    for _, o in ipairs(moverOrder) do
+        if o ~= m and not o.disabled and o.holder:IsShown() then
+            local ox, oy = Edges(o.holder)
+            if ox then
+                for i = 1, 3 do candX[#candX + 1] = ox[i]; candY[#candY + 1] = oy[i] end
+            end
+        end
+    end
+    local bestX, bestY = SNAP_DIST + 1, SNAP_DIST + 1
+    local dx, dy = 0, 0
+    for _, v in ipairs(xs) do
+        for _, c in ipairs(candX) do
+            local d = c - v
+            if math.abs(d) < math.abs(bestX) then bestX, dx = d, d end
+        end
+    end
+    for _, v in ipairs(ys) do
+        for _, c in ipairs(candY) do
+            local d = c - v
+            if math.abs(d) < math.abs(bestY) then bestY, dy = d, d end
+        end
+    end
+    if math.abs(bestX) > SNAP_DIST then dx = 0 end
+    if math.abs(bestY) > SNAP_DIST then dy = 0 end
+    return dx, dy
+end
+
+-------------------------------------------------------------------------------
+-- Overlay (visible in Edit Mode only)
+-------------------------------------------------------------------------------
+local panel  -- properties panel (forward)
+
+local function UpdateOverlayColors(m)
+    local r, g, b = T:Accent()
+    local isSel = (selected == m)
+    GUI:SetBackdropColor(m.overlay, r, g, b, isSel and 0.45 or 0.2)
+    GUI:SetBorderColor(m.overlay, isSel and 1 or r, isSel and 1 or g, isSel and 1 or b, isSel and 1 or 0.8)
+end
+
+local function Select(m)
+    local prev = selected
+    selected = m
+    if prev and prev.overlay then UpdateOverlayColors(prev) end
+    if m and m.overlay then UpdateOverlayColors(m) end
+    if panel then panel:Refresh() end
+end
+
+local function Moved(m)
+    if panel and selected == m then panel:Refresh() end
+    GUI:Fire("MOVER_MOVED", m.key)
+    GUI:NotifySettingsChanged()
+end
+
+local function Nudge(m, dx, dy)
+    local pos = U.DeepCopy(GetPos(m))
+    pos.x, pos.y = pos.x + dx, pos.y + dy
+    SetPos(m, pos)
+    ApplyPosition(m)
+    Moved(m)
+end
+
+local function CreateOverlay(m)
+    local o = CreateFrame("Button", nil, m.holder)
+    o:SetAllPoints(m.holder)
+    o:SetFrameStrata("DIALOG")
+    o:SetFrameLevel(100)
+    o:RegisterForClicks("AnyUp")
+    o:RegisterForDrag("LeftButton")
+    GUI:CreateBackdrop(o)
+
+    local label = o:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(label, 11, "OUTLINE")
+    label:SetPoint("CENTER")
+    label:SetText(m.label)
+    o.label = label
+
+    o:SetScript("OnDragStart", function()
+        if InCombatLockdown() then return end
+        Select(m)
+        m.holder:SetMovable(true)
+        m.holder:StartMoving()
+    end)
+    o:SetScript("OnDragStop", function()
+        m.holder:StopMovingOrSizing()
+        m.holder:SetUserPlaced(false)
+        local pos = CapturePosition(m)
+        if GUI.db.global.moverSnap ~= false then
+            local dx, dy = SnapDelta(m)
+            pos.x, pos.y = pos.x + dx, pos.y + dy
+        end
+        SetPos(m, pos)
+        ApplyPosition(m)
+        Moved(m)
+    end)
+    o:SetScript("OnClick", function() Select(m) end)
+    o:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(m.label, 1, 1, 1)
+        GameTooltip:AddLine("Click: select  ·  Drag: move", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Arrow keys: 1 pixel  ·  Shift: 10 pixels", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    o:SetScript("OnLeave", GameTooltip_Hide)
+
+    m.overlay = o
+    UpdateOverlayColors(m)
+    o:Hide()
+end
+
+-------------------------------------------------------------------------------
+-- Public API
+-------------------------------------------------------------------------------
+-- Edit Mode filter groups: derived from the module folder that created the
+-- mover (no change needed in the modules), resources split off by label.
+local GROUP_OF_FOLDER = {
+    UnitFrames = "Unit Frames", PartyRaid = "Party & Raid", ActionBars = "Action Bars",
+    CooldownManager = "Cooldown Manager", DamageMeter = "Damage Meter", MythicPlus = "Mythic+",
+    BuffReminder = "Buff Reminder", WorldMarks = "World Marks", DataPanels = "Data Panels",
+    Minimap = "Minimap", QuestTracker = "Quest Tracker", Auras = "Buffs & Debuffs",
+    Skyriding = "Skyriding", Cursor = "Cursor", AltManager = "Alt Manager",
+    GroupTrackers = "Group Trackers",
+    CombatAlerts = "Combat Alerts",
+    AFKScreen = "AFK Screen", Chat = "Chat", Tooltip = "Tooltip", Mail = "Mail",
+    UIStyling = "UI Styling",
+    Extras = "Extras", QualityOfLife = "Quality of Life",
+}
+local function DetectGroup(label)
+    if type(label) == "string" and label:find("^Resources:") then return "Resources" end
+    local stack = debugstack and debugstack(3, 2, 0) or ""
+    local folder = stack:match("Modules[/\\]([%w_]+)[/\\]")
+    return (folder and (GROUP_OF_FOLDER[folder] or folder)) or "Other"
+end
+
+local EDIT_PRESETS = {
+    { key = "all",    label = "All" },
+    { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding", "Combat Alerts", "Extras" } },
+    { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter", "Group Trackers" } },
+    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "Bags", "AFK Screen", "UI Styling", "Other" } },
+}
+
+-- global.editFilter (account-wide):
+--   hidden   = { [group] = true }     categories switched off
+--   elements = { [moverKey] = true }  single elements hidden ("Hide in Edit Mode")
+--   preset   = key of the last preset / "custom"
+local function FilterDB()
+    local g = GUI.db and GUI.db.global
+    if not g then return { hidden = {}, elements = {} } end
+    g.editFilter = g.editFilter or { hidden = {} }
+    g.editFilter.hidden = g.editFilter.hidden or {}
+    g.editFilter.elements = g.editFilter.elements or {}
+    return g.editFilter
+end
+
+local function IsElementHidden(m)
+    return m and FilterDB().elements[m.key] and true or false
+end
+
+-- shown in Edit Mode only if its category is on AND the element is not hidden
+local function IsFiltered(m)
+    if not m then return false end
+    local db = FilterDB()
+    return ((m.group and db.hidden[m.group]) or db.elements[m.key]) and true or false
+end
+
+-- registered, active elements hidden one by one
+local function HiddenElementCount()
+    local n = 0
+    for _, m in ipairs(moverOrder) do
+        if not m.disabled and IsElementHidden(m) then n = n + 1 end
+    end
+    return n
+end
+
+local function AnyFiltered()
+    for _, m in ipairs(moverOrder) do
+        if IsFiltered(m) then return true end
+    end
+    return false
+end
+
+-------------------------------------------------------------------------------
+-- Filter: element content
+-- Many elements parent their content to UIParent and only ANCHOR it to the
+-- holder, so fading the holder alone leaves the content (and its Edit Mode
+-- preview) on screen. While Edit Mode is open, everything that belongs to a
+-- filtered element is faded to alpha 0:
+--   * the holder (its children inherit the alpha)
+--   * frames registered with GUI:SetMoverContent(key, ...)
+--   * frames anchored to a holder / registered content, found by a scan that
+--     follows anchor chains a few levels deep. A frame anchored to several
+--     elements stays visible as long as one of them is shown.
+-- Alpha only: no Hide/Show/SetParent/EnableMouse, so secure frames (unit
+-- frames, action bars, group headers) and Blizzard frames are never touched
+-- beyond their alpha. State lives in weak tables, never as fields on frames.
+-- A SetAlpha post-hook keeps hidden frames at 0 and remembers the value the
+-- module asked for meanwhile; that value is restored on Done / filter off.
+-------------------------------------------------------------------------------
+local issecret = issecretvalue or function() return false end
+local fHidden = setmetatable({}, { __mode = "k" })  -- frame -> true while forced to 0
+local fAlpha  = setmetatable({}, { __mode = "k" })  -- frame -> alpha to restore
+local fHooked = setmetatable({}, { __mode = "k" })  -- frame -> SetAlpha hook installed
+local holderOf = setmetatable({}, { __mode = "k" }) -- holder -> mover
+local alphaGuard = false
+local SCAN_DEPTH, SCAN_RECHECK = 4, 0.75
+local scanF, scanFirst, scanRel = {}, {}, {}        -- reused scan buffers
+local scanOwner, scanWant, scanInherit = {}, {}, {}  -- reused result buffers
+local contentQueued
+local contentEvents = {}                            -- owner for GUI:On
+
+local function OnSetAlpha(f, a)
+    if alphaGuard or not fHidden[f] then return end
+    if a ~= nil and not issecret(a) then fAlpha[f] = a end
+    alphaGuard = true
+    pcall(f.SetAlpha, f, 0)
+    alphaGuard = false
+end
+
+local function HideContent(f)
+    if fHidden[f] then
+        -- alpha changed through a path the hook does not see (e.g. a base
+        -- widget method): take it as the value to restore, force 0 again
+        local ok, a = pcall(f.GetAlpha, f)
+        if ok and a ~= nil and not issecret(a) and a > 0 then
+            fAlpha[f] = a
+            alphaGuard = true
+            pcall(f.SetAlpha, f, 0)
+            alphaGuard = false
+        end
+        return
+    end
+    local ok, a = pcall(f.GetAlpha, f)
+    if not ok or a == nil or issecret(a) then return end
+    if not fHooked[f] then
+        if not pcall(hooksecurefunc, f, "SetAlpha", OnSetAlpha) then return end
+        fHooked[f] = true
+    end
+    fAlpha[f] = a
+    fHidden[f] = true
+    alphaGuard = true
+    pcall(f.SetAlpha, f, 0)
+    alphaGuard = false
+end
+
+local function RestoreContent(f)
+    if not fHidden[f] then return end
+    local a = fAlpha[f]
+    fHidden[f], fAlpha[f] = nil, nil
+    alphaGuard = true
+    pcall(f.SetAlpha, f, a or 1)
+    alphaGuard = false
+end
+
+local function RestoreAllContent()
+    for f in pairs(fHidden) do RestoreContent(f) end
+end
+
+-- frames worth looking at: not forbidden, no tooltips, not another element's
+-- holder (that one follows its own filter state), not a child of a holder
+-- (inherits the holder's alpha anyway)
+local function Scannable(f)
+    if holderOf[f] then return false end
+    if f.IsForbidden and f:IsForbidden() then return false end
+    local okT, ot = pcall(f.GetObjectType, f)
+    if not okT or ot == "GameTooltip" then return false end
+    local okP, parent = pcall(f.GetParent, f)
+    if okP and parent ~= nil and not issecret(parent) and holderOf[parent] then return false end
+    return true
+end
+
+-- frame -> owning mover for every holder, registered content and every frame
+-- anchored (directly or through a short chain) to one of them
+local function CollectOwners()
+    local owner = scanOwner
+    wipe(owner)
+    for _, m in ipairs(moverOrder) do
+        owner[m.holder] = m
+    end
+    for _, m in ipairs(moverOrder) do
+        if m.content and not m.disabled then
+            for _, f in ipairs(m.content) do
+                if owner[f] == nil then owner[f] = m end
+            end
+        end
+    end
+    if not EnumerateFrames then return owner end
+
+    -- one pass over all frames: remember their (non-secret) anchor targets
+    local nf, nr = 0, 0
+    local f = EnumerateFrames()
+    while f do
+        if owner[f] == nil and Scannable(f) then
+            local okN, n = pcall(f.GetNumPoints, f)
+            if okN and not issecret(n) and type(n) == "number" and n > 0 then
+                local first = nr + 1
+                for i = 1, n do
+                    local ok, _, rel = pcall(f.GetPoint, f, i)
+                    if ok and rel ~= nil and not issecret(rel) and type(rel) == "table" and rel ~= UIParent then
+                        nr = nr + 1
+                        scanRel[nr] = rel
+                    end
+                end
+                if nr >= first then
+                    nf = nf + 1
+                    scanF[nf], scanFirst[nf] = f, first
+                end
+            end
+        end
+        f = EnumerateFrames(f)
+    end
+    scanFirst[nf + 1] = nr + 1
+
+    -- follow anchor chains; prefer a shown owner over a filtered one
+    for _ = 1, SCAN_DEPTH do
+        local changed = false
+        for i = 1, nf do
+            local fr = scanF[i]
+            if owner[fr] == nil then
+                local pick
+                for k = scanFirst[i], scanFirst[i + 1] - 1 do
+                    local o = owner[scanRel[k]]
+                    if o and (pick == nil or (IsFiltered(pick) and not IsFiltered(o))) then pick = o end
+                end
+                if pick then
+                    owner[fr] = pick
+                    changed = true
+                end
+            end
+        end
+        if not changed then break end
+    end
+    for i = 1, nf + 1 do scanF[i], scanFirst[i] = nil, nil end
+    for i = 1, nr do scanRel[i] = nil end
+    return owner
+end
+
+local function RefreshContent()
+    if not (unlocked and AnyFiltered()) then
+        RestoreAllContent()
+        return
+    end
+    -- event driven only (filter / unlock / settings / SetMoverContent);
+    -- previews created later are caught by the one-shot re-checks
+    local want, inherit = scanWant, scanInherit
+    wipe(want)
+    wipe(inherit)
+    for f, m in pairs(CollectOwners()) do
+        if IsFiltered(m) then want[f] = true end
+    end
+    wipe(scanOwner)
+    -- children of faded frames inherit the alpha: leave them alone
+    for f in pairs(want) do
+        local ok, parent = pcall(f.GetParent, f)
+        if ok and parent ~= nil and not issecret(parent) and want[parent] then inherit[f] = true end
+    end
+    for f in pairs(inherit) do want[f] = nil end
+    for f in pairs(fHidden) do
+        if not want[f] then RestoreContent(f) end
+    end
+    for f in pairs(want) do HideContent(f) end
+    wipe(want)
+    wipe(inherit)
+end
+
+local function QueueRefreshContent(delay)
+    if contentQueued or not unlocked then return end
+    contentQueued = true
+    C_Timer.After(delay or 0, function()
+        contentQueued = false
+        RefreshContent()
+    end)
+end
+
+-- settings changes can rebuild / re-anchor previews
+GUI:On("SETTINGS_CHANGED", contentEvents, function()
+    if unlocked and AnyFiltered() then QueueRefreshContent(0.25) end
+end)
+
+-- overlays of filtered elements are hidden, their content faded out (see
+-- above); modules with own preview logic react to EDITMODE_FILTER_CHANGED.
+-- Everything returns on Done.
+local hiddenHintRefresh  -- set by the Edit Mode bar ("N hidden")
+
+local function ApplyFilter()
+    for _, m in ipairs(moverOrder) do
+        if m.overlay then m.overlay:SetShown(unlocked and not m.disabled and not IsFiltered(m)) end
+    end
+    if selected and IsFiltered(selected) then Select(nil) end
+    if hiddenHintRefresh then hiddenHintRefresh() end
+    GUI:Fire("EDITMODE_FILTER_CHANGED")
+    RefreshContent()
+    -- previews built in reaction to the filter change: one re-check
+    if unlocked and AnyFiltered() then QueueRefreshContent(SCAN_RECHECK) end
+end
+
+-- Frames that belong to an element but are NOT anchored to its holder (e.g.
+-- Blizzard frames positioned by coordinates, content anchored elsewhere).
+-- They are faded out together with the element while it is filtered in Edit
+-- Mode (alpha only). Additive; nil / non-frame arguments are ignored.
+function GUI:SetMoverContent(key, ...)
+    local m = movers[key]
+    if not m then return end
+    m.content = m.content or {}
+    for i = 1, select("#", ...) do
+        local f = select(i, ...)
+        if type(f) == "table" and f.SetAlpha and f.GetAlpha then
+            local dup = false
+            for _, g in ipairs(m.content) do
+                if g == f then dup = true break end
+            end
+            if not dup then m.content[#m.content + 1] = f end
+        end
+    end
+    if unlocked then QueueRefreshContent() end
+end
+
+function GUI:IsMoverFiltered(key)
+    return unlocked and IsFiltered(movers[key]) or false
+end
+
+-- Hide / show ONE element in Edit Mode (overlay + preview / content, like the
+-- category filter). Saved account-wide, nothing changes outside Edit Mode.
+function GUI:SetMoverHidden(key, hidden)
+    if type(key) ~= "string" then return end
+    local db = FilterDB()
+    hidden = hidden and true or nil
+    if db.elements[key] == hidden then return end
+    db.elements[key] = hidden
+    ApplyFilter()
+end
+
+function GUI:IsMoverHidden(key)
+    return FilterDB().elements[key] and true or false
+end
+
+function GUI:GetHiddenMoverCount()
+    return HiddenElementCount()
+end
+
+-------------------------------------------------------------------------------
+-- Optional elements: movers that only exist while a module setting is on
+-- ("Custom position", "Move with GravityUI", "Own position", ...). Modules
+-- register them, so the Edit Mode lists them and switches them on / off
+-- directly (no searching through option pages):
+--   GUI:RegisterOptionalMover({
+--       key = "Alerts",                 -- mover key
+--       label = "Alerts", desc = "...", -- list text / tooltip
+--       category = "UI Styling",        -- optional, default: module folder
+--       isEnabled = function() return db.customPosition end,
+--       setEnabled = function(on) ... end,   -- the module's own setter (applies live)
+--       isAvailable = function() return ok, "Module X is off" end,  -- optional
+--       page = "uistyling", tab = nil,  -- options page behind the "Options" button
+--   })
+-- Callbacks run protected; a failing getter counts as "not available".
+-------------------------------------------------------------------------------
+local optional, optionalOrder = {}, {}
+
+local function OptCall(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b = pcall(fn, ...)
+    if not ok then return nil end
+    return a, b
+end
+
+-- available, enabled, reason
+local function OptionalState(o)
+    local avail, reason = true, nil
+    if o.isAvailable then
+        local a, r = OptCall(o.isAvailable)
+        avail = a and true or false
+        if type(r) == "string" then reason = r end
+    end
+    local on = OptCall(o.isEnabled) and true or false
+    return avail, on, reason
+end
+
+function GUI:RegisterOptionalMover(def)
+    if type(def) ~= "table" or type(def.key) ~= "string" then return end
+    local o = optional[def.key]
+    if not o then
+        o = {}
+        optional[def.key] = o
+        optionalOrder[#optionalOrder + 1] = o
+    end
+    for k, v in pairs(def) do o[k] = v end
+    o.label = o.label or def.key
+    o.category = o.category or DetectGroup(o.label)
+    if hiddenHintRefresh then hiddenHintRefresh() end
+end
+
+function GUI:GetOptionalMover(key)
+    return optional[key]
+end
+
+-- switch an optional element on (it appears right away and gets selected) or
+-- off (the module puts the frame back to its default position)
+function GUI:SetOptionalMoverEnabled(key, on)
+    local o = optional[key]
+    if not o or InCombatLockdown() then return end
+    on = on and true or false
+    if on and not (OptionalState(o)) then return end
+    OptCall(o.setEnabled, on)
+    GUI:NotifySettingsChanged()
+    if on then
+        -- make sure it is not filtered away
+        local db = FilterDB()
+        db.elements[key] = nil
+        local m = movers[key]
+        local g = (m and m.group) or o.category
+        if g and db.hidden[g] then
+            db.hidden[g] = nil
+            db.preset = "custom"
+        end
+        ApplyFilter()
+        -- the module may create / enable the mover a moment later
+        local tries = 0
+        local function Pick()
+            local mm = movers[key]
+            if unlocked and mm and not mm.disabled and not IsFiltered(mm) then
+                Select(mm)
+                if hiddenHintRefresh then hiddenHintRefresh() end
+                return
+            end
+            tries = tries + 1
+            if tries < 6 and unlocked then C_Timer.After(0.15, Pick) end
+        end
+        Pick()
+    else
+        if selected and selected.key == key then Select(nil) end
+        ApplyFilter()
+    end
+end
+
+function GUI:CreateMover(key, label, width, height, default)
+    local m = movers[key]
+    if m then return m.holder end
+    m = { key = key, label = label or key, default = default or { "CENTER", "CENTER", 0, 0 } }
+    m.group = DetectGroup(label)
+    local holder = CreateFrame("Frame", "GravityUI_Mover_" .. key, UIParent)
+    holder:SetSize(width or 100, height or 30)
+    holder:SetClampedToScreen(true)
+    if holder.SetDontSavePosition then holder:SetDontSavePosition(true) end
+    m.holder = holder
+    holderOf[holder] = m
+    movers[key] = m
+    moverOrder[#moverOrder + 1] = m
+
+    CreateOverlay(m)
+    if self.db then ApplyPosition(m) end
+    if unlocked then ApplyFilter() end
+    return holder
+end
+
+function GUI:SetMoverSize(key, width, height)
+    local m = movers[key]
+    if not m then return end
+    GUI:RunOOC(function()
+        m.holder:SetSize(width, height)
+        if panel and selected == m then panel:Refresh() end
+    end, "moversize:" .. key)
+end
+
+function GUI:GetMover(key)
+    return movers[key] and movers[key].holder
+end
+
+-- Elements whose width can follow their anchor frame register a resize handler
+function GUI:SetMoverResizeHandler(key, fn)
+    local m = movers[key]
+    if m then
+        m.onResize = fn
+        if self.db then ApplyPosition(m) end
+    end
+end
+
+function GUI:SetMoverEnabled(key, enabled)
+    local m = movers[key]
+    if not m then return end
+    m.disabled = not enabled
+    if m.overlay then m.overlay:SetShown(unlocked and enabled and not IsFiltered(m)) end
+    if not enabled and selected == m then Select(nil) end
+    if unlocked and hiddenHintRefresh and IsElementHidden(m) then hiddenHintRefresh() end
+end
+
+-- Rename an element (e.g. a user-named bar); updates the overlay and the panel
+function GUI:SetMoverLabel(key, label)
+    local m = movers[key]
+    if not m or not label or m.label == label then return end
+    m.label = label
+    if m.overlay and m.overlay.label then m.overlay.label:SetText(label) end
+    if panel and panel:IsShown() then panel:Refresh() end
+end
+
+function GUI:ResetMover(key)
+    local m = movers[key]
+    if not m then return end
+    GUI.db.profile.movers[key] = nil
+    ApplyPosition(m)
+    Moved(m)
+end
+
+function GUI:ResetAllMovers()
+    wipe(GUI.db.profile.movers)
+    for _, m in ipairs(moverOrder) do
+        ApplyPosition(m)
+        GUI:Fire("MOVER_MOVED", m.key)
+    end
+    if panel then panel:Refresh() end
+    GUI:NotifySettingsChanged()
+end
+
+function GUI:IsUnlocked()
+    return unlocked
+end
+
+function GUI:ApplyAllMovers()
+    for _, m in ipairs(moverOrder) do ApplyPosition(m) end
+end
+
+
+-------------------------------------------------------------------------------
+-- Edit Mode panel - attached below the Edit Mode bar.
+-- Tabs: "Position" (anchor / offsets) + element tabs registered by the owning
+-- module via GUI:SetMoverSettings(key, tabs). Modules pass the SAME builders
+-- they use in the options window, so both always edit the same values.
+-------------------------------------------------------------------------------
+function GUI:SetMoverSettings(key, tabs)
+    local m = movers[key]
+    if m then m.settingsTabs = tabs end
+end
+
+local function MoverItems()
+    local out = {}
+    for _, m in ipairs(moverOrder) do
+        if not m.disabled and not (unlocked and IsFiltered(m)) then out[#out + 1] = { value = m.key, text = m.label } end
+    end
+    table.sort(out, function(a, b) return a.text < b.text end)
+    return out
+end
+
+local function PointItems()
+    local out = {}
+    for _, p in ipairs(GUI.MOVER_POINTS) do out[#out + 1] = { value = p, text = p:sub(1, 1) .. p:sub(2):lower() } end
+    return out
+end
+
+local function AnchorItemsFor(m)
+    return function()
+        local out = { { value = "UIParent", text = "Screen" } }
+        for _, o in ipairs(moverOrder) do
+            local rel = "mover:" .. o.key
+            if o ~= m and not o.disabled and not CreatesCycle(m, rel) then
+                out[#out + 1] = { value = rel, text = o.label }
+            end
+        end
+        local pos = GetPos(m)
+        if pos.rel and pos.rel ~= "UIParent" and pos.rel:sub(1, 6) ~= "mover:" then
+            out[#out + 1] = { value = pos.rel, text = pos.rel .. " (custom)" }
+        end
+        return out
+    end
+end
+
+-- values shown/entered in Edit Mode are physical pixels
+local function Fmt(v)
+    return tostring(U.Round((v or 0) / PixelSize()))
+end
+
+-- change the anchor while keeping the element where it is on screen
+local function Reanchor(m, fn)
+    local pos = U.DeepCopy(GetPos(m))
+    fn(pos)
+    pos.auto = false
+    local relFrame = ResolveRel(m, pos)
+    local hx, hy = PointXY(m.holder, pos.point)
+    local tx, ty = PointXY(relFrame, pos.relPoint)
+    if hx and tx then pos.x, pos.y = hx - tx, hy - ty end
+    SetPos(m, pos)
+    ApplyPosition(m)
+    Moved(m)
+end
+
+local function Update(m, fn)
+    local pos = U.DeepCopy(GetPos(m))
+    fn(pos)
+    SetPos(m, pos)
+    ApplyPosition(m)
+    Moved(m)
+end
+
+-- "Position" tab for one element
+local function PositionTab(m)
+    return function(content, width)
+        local W = GUI.Widgets
+        local L = W:Layout(content, width)
+
+        local S = L:Section("Anchor")
+        S:Dropdown("Anchor to", AnchorItemsFor(m),
+            function() return GetPos(m).rel or "UIParent" end,
+            function(v) Reanchor(m, function(pos) pos.rel = v end) end,
+            "Screen or another element. The element stays where it is; the offsets are recalculated.")
+
+        -- custom frame name (frame of another addon)
+        local custom = CreateFrame("Frame", nil, S)
+        custom:SetSize(206, 24)
+        local eb = W:EditBox(custom, nil, 136, function() return "" end, nil)
+        eb:SetPoint("LEFT")
+        local ph = W:Text(eb.editBox, 11, "textDim")
+        ph:SetPoint("LEFT", 8, 0)
+        ph:SetText("Frame name…")
+        eb.editBox:HookScript("OnTextChanged", function(self) ph:SetShown(self:GetText() == "") end)
+        local go = W:Button(custom, "Anchor", 64, 24, function()
+            local name = U.Trim(eb.editBox:GetText() or "")
+            if name == "" then return end
+            if type(_G[name]) ~= "table" or not _G[name].GetRect then
+                GUI:Print("Frame not found:", name)
+                return
+            end
+            Reanchor(m, function(pos) pos.rel = name end)
+            eb.editBox:SetText("")
+        end)
+        go:SetPoint("LEFT", eb, "RIGHT", 6, 0)
+        S:Custom("Other addon frame", custom, true, "Anchor to any frame by its global name, e.g. a frame of another addon.")
+
+        -- picking a point snaps the element onto it (offsets back to 0), so the
+        -- choice is visible right away; fine-tune with X/Y or nudge afterwards
+        local function SnapToPoints(fn)
+            return function(v)
+                Update(m, function(pos) fn(pos, v); pos.x, pos.y, pos.auto = 0, 0, false end)
+            end
+        end
+        S:Dropdown("Point", PointItems,
+            function() return GetPos(m).point end,
+            SnapToPoints(function(pos, v) pos.point = v end),
+            "Point of this element that is attached. The element jumps onto the chosen points (offsets reset to 0).")
+        S:Dropdown("Relative point", PointItems,
+            function() return GetPos(m).relPoint end,
+            SnapToPoints(function(pos, v) pos.relPoint = v end),
+            "Point of the anchor frame it attaches to. The element jumps onto the chosen points (offsets reset to 0).")
+        local match = S:Toggle("Match anchor width",
+            function() return GetPos(m).matchWidth or false end,
+            function(v) Update(m, function(pos) pos.matchWidth = v and true or nil end) end,
+            "Only for elements that support it (e.g. castbars) while anchored to another frame.")
+        S:Button(nil, "Snap below anchor", function()
+            if (GetPos(m).rel or "UIParent") == "UIParent" then
+                GUI:Print("Choose an \"Anchor to\" frame first.")
+                return
+            end
+            Update(m, function(pos)
+                pos.point, pos.relPoint, pos.x, pos.y, pos.auto = "TOP", "BOTTOM", 0, -GUI:Pixel(UIParent) * 4, false
+                if m.onResize then pos.matchWidth = true end
+            end)
+        end)
+
+        S = L:Section("Offset")
+        local function Commit(axis)
+            return function(text)
+                local v = tonumber(text)
+                if not v then GUI:NotifySettingsChanged() return end
+                Update(m, function(pos) pos[axis] = v * PixelSize(); pos.auto = false end)
+            end
+        end
+        S:Edit("X (pixels)", function() return Fmt(GetPos(m).x) end, Commit("x"))
+        S:Edit("Y (pixels)", function() return Fmt(GetPos(m).y) end, Commit("y"))
+
+        local function Step() return GUI:Pixel(UIParent) * (IsShiftKeyDown() and 10 or 1) end
+        local nudge = CreateFrame("Frame", nil, S)
+        nudge:SetSize(4 * 40 + 3 * 4, 24)
+        for i, n in ipairs({ { "<", -1, 0 }, { ">", 1, 0 }, { "^", 0, 1 }, { "v", 0, -1 } }) do
+            local b = W:Button(nudge, n[1], 40, 24, function() Nudge(m, n[2] * Step(), n[3] * Step()) end)
+            b:SetPoint("LEFT", (i - 1) * 44, 0)
+        end
+        S:Custom("Nudge", nudge, false, "1 physical pixel per click, 10 with Shift. Arrow keys work too.")
+
+        local tools = CreateFrame("Frame", nil, S)
+        tools:SetSize(3 * 80 + 2 * 6, 24)
+        local cx = W:Button(tools, "Center X", 80, 24, function()
+            Reanchor(m, function(pos) pos.rel, pos.point, pos.relPoint = "UIParent", "CENTER", "CENTER" end)
+            Update(m, function(pos) pos.x = 0 end)
+        end)
+        cx:SetPoint("LEFT")
+        local cy = W:Button(tools, "Center Y", 80, 24, function()
+            Reanchor(m, function(pos) pos.rel, pos.point, pos.relPoint = "UIParent", "CENTER", "CENTER" end)
+            Update(m, function(pos) pos.y = 0 end)
+        end)
+        cy:SetPoint("LEFT", cx, "RIGHT", 6, 0)
+        local rs = W:Button(tools, "Reset", 80, 24, function() GUI:ResetMover(m.key) end, "danger")
+        rs:SetPoint("LEFT", cy, "RIGHT", 6, 0)
+        S:Custom(nil, tools, true)
+
+        local base = L.Refresh
+        function L:Refresh()
+            base(self)
+            local canMatch = m.onResize and (GetPos(m).rel or "UIParent") ~= "UIParent"
+            W:SetEnabled(match, canMatch and true or false)
+        end
+        return L
+    end
+end
+
+local PANEL_H, PANEL_EMPTY_H = 520, 44
+
+-- settings area height: as tall as PANEL_H, but never past the screen bottom
+local function PanelHeight(p)
+    local bar = p:GetParent()
+    local bottom = bar and bar:GetBottom()
+    if not bottom then return PANEL_H end
+    return math.floor(math.max(240, math.min(PANEL_H, bottom - 4 - 8)))
+end
+
+local function BuildPanel(bar)
+    local W = GUI.Widgets
+    local p = CreateFrame("Frame", "GravityUI_EditPanel", bar)
+    p:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -4)
+    p:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -4)
+    p:SetHeight(PANEL_EMPTY_H)
+    p:EnableMouse(true)
+    GUI:Style(p, "window")
+
+    -- header: element picker + size / anchor info
+    local picker = W:Dropdown(p, nil, 230, MoverItems,
+        function() return selected and selected.key end,
+        function(v) Select(movers[v]) end)
+    picker:SetPoint("TOPLEFT", 10, -10)
+    -- collapse / expand the settings area (remembered); collapsed = only the
+    -- header row, for when you just want to move things around
+    local collapse = W:Button(p, "", 92, 22, function()
+        GUI.db.global.editPanelCollapsed = not GUI.db.global.editPanelCollapsed
+        p.forceRebuild = true
+        p:Refresh()
+    end)
+    collapse:SetPoint("TOPRIGHT", -10, -11)
+    -- hide this one element while editing (category filter, per element)
+    local hideBtn = W:Button(p, "Hide", 64, 22, function()
+        if selected then GUI:SetMoverHidden(selected.key, true) end
+    end)
+    hideBtn:SetPoint("RIGHT", collapse, "LEFT", -6, 0)
+    W:SetTooltip(hideBtn, "Hide in Edit Mode",
+        "Hides this element (frame and preview) while editing. The element itself stays unchanged in the game. Show it again under \"Show\" > Elements.")
+    -- optional elements ("Custom position" etc.): switch moving off again
+    local offBtn = W:Button(p, "Disable moving", 110, 22, function()
+        if selected then GUI:SetOptionalMoverEnabled(selected.key, false) end
+    end, "danger")
+    offBtn:SetPoint("RIGHT", hideBtn, "LEFT", -6, 0)
+    W:SetTooltip(offBtn, "Disable moving",
+        "Turns the element's own position off: the frame goes back to its default (Blizzard) position. Enable it again under \"Show\" > Elements.")
+    offBtn:Hide()
+    local info = W:Text(p, 11, "textDim")
+    info:SetPoint("LEFT", picker, "RIGHT", 12, 0)
+    info:SetPoint("RIGHT", offBtn, "LEFT", -10, 0)
+    info:SetJustifyH("RIGHT")
+
+    local empty = W:Text(p, 12, "textDim")
+    empty:SetPoint("LEFT", picker, "RIGHT", 12, 0)
+    empty:SetText("Click an element on screen or pick it from the list.")
+
+    -- tab bar
+    local tabBar = CreateFrame("Frame", nil, p)
+    tabBar:SetPoint("TOPLEFT", 6, -42)
+    tabBar:SetPoint("TOPRIGHT", -6, -42)
+    tabBar:SetHeight(28)
+    local tabLine = W:Tex(tabBar, "BACKGROUND")
+    tabLine:SetPoint("BOTTOMLEFT")
+    tabLine:SetPoint("BOTTOMRIGHT")
+    tabLine:SetHeight(1)
+    tabLine:SetVertexColor(1, 1, 1, 0.07)
+    tabBar.buttons = {}
+
+    local area = CreateFrame("Frame", nil, p)
+    area:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -4)
+    area:SetPoint("BOTTOMRIGHT", -6, 6)
+
+    p.cache = {}       -- [moverKey .. ":" .. tabKey] = { scroll, layout }
+    p.lastTab = {}     -- [moverKey] = tabKey
+
+    local function TabsFor(m)
+        local tabs = { { key = "position", label = "Position", build = PositionTab(m) } }
+        for _, t in ipairs(m.settingsTabs or {}) do tabs[#tabs + 1] = t end
+        return tabs
+    end
+
+    local current   -- holder currently shown
+
+    local function ShowTab(m, tab)
+        if current then current.scroll:Hide() end
+        local key = m.key .. ":" .. tab.key
+        local h = p.cache[key]
+        if not h then
+            local sf, child = W:ScrollArea(area)
+            sf:SetAllPoints(area)
+            local w = area:GetWidth()
+            if not w or w < 100 then w = p:GetWidth() - 12 end
+            child:SetWidth(w)
+            h = { scroll = sf }
+            local ok, res = pcall(tab.build, child, w - 10)
+            if not ok then geterrorhandler()(res) else h.layout = res end
+            if res and res.CloseSection then res:CloseSection() end
+            p.cache[key] = h
+        end
+        h.scroll:Show()
+        if h.layout and h.layout.Refresh then h.layout:Refresh() end
+        current = h
+        p.lastTab[m.key] = tab.key
+        local r, g, b = T:Accent()
+        for _, btn in ipairs(tabBar.buttons) do
+            local active = btn:IsShown() and btn.tab.key == tab.key
+            btn.line:SetVertexColor(r, g, b, 1)
+            btn.line:SetShown(active)
+            if active then btn.text:SetTextColor(1, 1, 1) else btn.text:SetTextColor(T:Color("textDim")) end
+        end
+    end
+
+    local function LayoutTabs(m)
+        for _, b in ipairs(tabBar.buttons) do b:Hide() end
+        local x, row = 0, 0
+        local tabs = TabsFor(m)
+        for i, tab in ipairs(tabs) do
+            local b = tabBar.buttons[i]
+            if not b then
+                b = CreateFrame("Button", nil, tabBar)
+                b:SetHeight(28)
+                b.text = W:Text(b, 12)
+                b.text:SetPoint("CENTER", 0, 1)
+                b.line = W:Tex(b, "ARTWORK")
+                b.line:SetHeight(2)
+                b.line:SetPoint("BOTTOMLEFT", 4, 0)
+                b.line:SetPoint("BOTTOMRIGHT", -4, 0)
+                b:SetScript("OnClick", function(self)
+                    PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+                    if selected then ShowTab(selected, self.tab) end
+                end)
+                tabBar.buttons[i] = b
+            end
+            b.tab = tab
+            b.text:SetText(tab.label)
+            b:SetWidth(math.max(64, b.text:GetUnboundedStringWidth() + 24))
+            -- too many tabs for one line: wrap into further rows
+            local avail = tabBar:GetWidth()
+            if not avail or avail < 100 then avail = (p:GetWidth() or 760) - 12 end
+            if x > 0 and x + b:GetWidth() > avail then
+                x, row = 0, row + 1
+            end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, -row * 28)
+            b:Show()
+            x = x + b:GetWidth() + 2
+        end
+        tabBar:SetHeight(28 * (row + 1))
+        local want = p.lastTab[m.key]
+        local tab = tabs[1]
+        for _, t in ipairs(tabs) do if t.key == want then tab = t end end
+        return tab
+    end
+
+    local shownFor
+    function p:Refresh()
+        picker:Refresh()
+        local m = selected
+        if not m then
+            if current then current.scroll:Hide(); current = nil end
+            shownFor = nil
+            tabBar:Hide()
+            info:Hide()
+            collapse:Hide()
+            hideBtn:Hide()
+            offBtn:Hide()
+            empty:Show()
+            self:SetHeight(PANEL_EMPTY_H)
+            return
+        end
+        empty:Hide()
+        info:Show()
+        collapse:Show()
+        hideBtn:Show()
+        offBtn:SetShown(optional[m.key] ~= nil)
+        local collapsed = GUI.db.global.editPanelCollapsed
+        collapse.text:SetText(collapsed and "Settings +" or "Settings -")
+        if collapsed then
+            if current then current.scroll:Hide(); current = nil end
+            shownFor = nil
+            tabBar:Hide()
+            self:SetHeight(PANEL_EMPTY_H)
+        else
+            tabBar:Show()
+            self:SetHeight(PanelHeight(self))
+        end
+        local w, h = m.holder:GetSize()
+        local pos = GetPos(m)
+        local relText = (pos.rel == "UIParent" or not pos.rel) and "Screen"
+            or (pos.rel:sub(1, 6) == "mover:" and (movers[pos.rel:sub(7)] and movers[pos.rel:sub(7)].label or pos.rel))
+            or pos.rel
+        info:SetText(("%d × %d   ·   %s → %s %s   ·   X %s  Y %s"):format(w + 0.5, h + 0.5,
+            pos.point:lower(), relText, pos.relPoint:lower(), Fmt(pos.x), Fmt(pos.y)))
+        if collapsed then return end
+        if shownFor ~= m or self.forceRebuild then
+            self.forceRebuild = nil
+            shownFor = m
+            ShowTab(m, LayoutTabs(m))
+        elseif current and current.layout and current.layout.Refresh then
+            current.layout:Refresh()
+        end
+    end
+
+    -- values changed anywhere (options window, other tab, drag) -> re-read
+    GUI:On("SETTINGS_CHANGED", p, function() if p:IsShown() then p:Refresh() end end)
+    return p
+end
+
+-------------------------------------------------------------------------------
+-- Programmatic positioning (used by module options, e.g. "attach castbar")
+-------------------------------------------------------------------------------
+function GUI:GetMoverPosition(key)
+    local m = movers[key]
+    return m and U.DeepCopy(GetPos(m)) or nil
+end
+
+function GUI:SetMoverPosition(key, pos)
+    local m = movers[key]
+    if not m then return end
+    SetPos(m, pos)
+    ApplyPosition(m)
+    Moved(m)
+end
+
+function GUI:AttachMover(key, targetKey, point, relPoint, x, y, matchWidth)
+    local m = movers[key]
+    if not m or not movers[targetKey] then return end
+    local pos = {
+        point = point or "TOP", relPoint = relPoint or "BOTTOM",
+        rel = "mover:" .. targetKey, x = x or 0, y = y or 0,
+        matchWidth = (matchWidth and m.onResize) and true or nil, auto = false,
+    }
+    if CreatesCycle(m, pos.rel) then return end
+    self:SetMoverPosition(key, pos)
+end
+
+function GUI:DetachMover(key)
+    local m = movers[key]
+    if not m then return end
+    Reanchor(m, function(pos)
+        pos.rel = "UIParent"
+        pos.matchWidth = nil
+    end)
+    local pos = U.DeepCopy(GetPos(m))
+    pos.auto = true
+    SetPos(m, pos)
+end
+
+-------------------------------------------------------------------------------
+-- Edit Mode chrome: grid + top bar + key handling
+-------------------------------------------------------------------------------
+local grid, bar, keyCatcher
+
+local function BuildGrid()
+    grid = CreateFrame("Frame", nil, UIParent)
+    grid:SetAllPoints(UIParent)
+    grid:SetFrameStrata("BACKGROUND")
+    grid.lines = {}
+    grid:Hide()
+end
+
+local function LayoutGrid()
+    for _, l in ipairs(grid.lines) do l:Hide() end
+    local w, h = UIParent:GetSize()
+    local i = 0
+    local function Line()
+        i = i + 1
+        local l = grid.lines[i]
+        if not l then
+            l = grid:CreateTexture(nil, "BACKGROUND")
+            l:SetTexture(GUI.Media.tex.white)
+            grid.lines[i] = l
+        end
+        l:ClearAllPoints()
+        l:Show()
+        return l
+    end
+    local px = GUI:Pixel(grid)
+    local r, g, b = T:Accent()
+    local cx, cy = w / 2, h / 2
+    for x = 0, w, GRID_SIZE * 2 do
+        for _, xx in ipairs({ cx + x, cx - x }) do
+            if xx >= 0 and xx <= w then
+                local l = Line()
+                l:SetPoint("TOPLEFT", grid, "TOPLEFT", xx, 0)
+                l:SetPoint("BOTTOMLEFT", grid, "BOTTOMLEFT", xx, 0)
+                l:SetWidth(px)
+                if x == 0 then l:SetVertexColor(r, g, b, 0.6) else l:SetVertexColor(1, 1, 1, 0.07) end
+            end
+        end
+    end
+    for y = 0, h, GRID_SIZE * 2 do
+        for _, yy in ipairs({ cy + y, cy - y }) do
+            if yy >= 0 and yy <= h then
+                local l = Line()
+                l:SetPoint("BOTTOMLEFT", grid, "BOTTOMLEFT", 0, yy)
+                l:SetPoint("BOTTOMRIGHT", grid, "BOTTOMRIGHT", 0, yy)
+                l:SetHeight(px)
+                if y == 0 then l:SetVertexColor(r, g, b, 0.6) else l:SetVertexColor(1, 1, 1, 0.07) end
+            end
+        end
+    end
+end
+
+local function BuildBar()
+    local W = GUI.Widgets
+    bar = CreateFrame("Frame", "GravityUI_EditModeBar", UIParent)
+    bar:SetSize(640, 44)
+    bar:SetPoint("TOP", 0, -30)
+    bar:SetFrameStrata("FULLSCREEN_DIALOG")
+    bar:SetClampedToScreen(true)
+    bar:EnableMouse(true)
+    bar:SetMovable(true)
+    bar:RegisterForDrag("LeftButton")
+    bar:SetScript("OnDragStart", bar.StartMoving)
+    bar:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing(); self:SetUserPlaced(false)
+        -- the settings area grows/shrinks with the space below the bar
+        local p = _G.GravityUI_EditPanel
+        if p and p.Refresh and p:IsShown() then p:Refresh() end
+    end)
+    GUI:Style(bar, "window")
+
+    local logo = bar:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(GUI.Media.tex.logoS)
+    logo:SetSize(28, 28)
+    logo:SetPoint("LEFT", 10, 0)
+
+    local title = W:AccentText(bar, 14)
+    title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+    title:SetText("Edit Mode")
+
+    local done = W:Button(bar, "Done", 86, 26, function() GUI:SetUnlocked(false) end, "primary")
+    done:SetPoint("RIGHT", -10, 0)
+
+    local snap = W:Toggle(bar, "Snap", function() return GUI.db.global.moverSnap ~= false end,
+        function(v) GUI.db.global.moverSnap = v end, "Snap to other elements and the screen center when dropping.")
+    snap:SetPoint("RIGHT", done, "LEFT", -16, 0)
+
+    local gridT = W:Toggle(bar, "Grid", function() return GUI.db.global.moverGrid ~= false end,
+        function(v)
+            GUI.db.global.moverGrid = v
+            grid:SetShown(unlocked and v)
+        end)
+    gridT:SetPoint("RIGHT", snap, "LEFT", -16, 0)
+
+    -- Show filter: presets + one switch per group, so a full screen stays editable
+    local filterPanel
+    local showBtn
+    local function FilterLabel()
+        local db = FilterDB()
+        if db.preset and db.preset ~= "custom" then
+            for _, p in ipairs(EDIT_PRESETS) do
+                if p.key == db.preset then return "Show: " .. p.label end
+            end
+        end
+        local any = next(db.hidden) ~= nil
+        return any and "Show: Custom" or "Show: All"
+    end
+    local function GroupsInUse()
+        local seen, out = {}, {}
+        for _, m in ipairs(moverOrder) do
+            if m.group and not seen[m.group] then
+                seen[m.group] = 0
+                out[#out + 1] = m.group
+            end
+            if m.group then seen[m.group] = seen[m.group] + 1 end
+        end
+        table.sort(out)
+        return out, seen
+    end
+
+    local TAB_H = 32
+    local ELEM_W, LIST_H, ROW_H, HEAD_H = 460, 340, 22, 22
+
+    -- "Elements" tab: every registered, active element with its own switch
+    -- (category AND element must be on for it to show in Edit Mode)
+    local function BuildElementsTab(fp)
+        local e = CreateFrame("Frame", nil, fp)
+        e:SetPoint("TOPLEFT", 0, -TAB_H)
+        e:SetSize(ELEM_W, 66 + LIST_H)
+        e.hiddenOnly = false
+        e.items = {}
+
+        local search = W:EditBox(e, nil, 170, nil, nil)
+        search:SetPoint("TOPLEFT", 12, -6)
+        local ph = W:Text(search.editBox, 11, "textDim")
+        ph:SetPoint("LEFT", 8, 0)
+        ph:SetText("Search…")
+        search.editBox:HookScript("OnTextChanged", function(self)
+            ph:SetShown((self:GetText() or "") == "")
+            e:RefreshList()
+        end)
+        e.search = search
+
+        local hiddenOnly = W:Toggle(e, "Hidden only", function() return e.hiddenOnly end,
+            function(v) e.hiddenOnly = v and true or false; e:RefreshList() end,
+            "List only the elements hidden one by one, to show them again quickly.")
+        hiddenOnly:SetPoint("LEFT", search, "RIGHT", 14, 0)
+        e.hiddenToggle = hiddenOnly
+
+        -- applies to the active elements of the current list (search / "Hidden only")
+        local function SetAll(hide)
+            local db = FilterDB()
+            for _, it in ipairs(e.items) do
+                if it.kind == "active" then db.elements[it.key] = hide and true or nil end
+            end
+            ApplyFilter()
+            e:RefreshList()
+        end
+        local showAll = W:Button(e, "Show all", 90, 22, function() SetAll(false) end)
+        showAll:SetPoint("TOPLEFT", 12, -38)
+        W:SetTooltip(showAll, "Show all", "Shows every element in the list below (search and \"Hidden only\" apply).")
+        local hideAll = W:Button(e, "Hide all", 90, 22, function() SetAll(true) end)
+        hideAll:SetPoint("LEFT", showAll, "RIGHT", 6, 0)
+        W:SetTooltip(hideAll, "Hide all", "Hides every element in the list below (search and \"Hidden only\" apply).")
+        local count = W:Text(e, 11, "textDim")
+        count:SetPoint("LEFT", hideAll, "RIGHT", 10, 0)
+        count:SetPoint("RIGHT", e, "RIGHT", -12, 0)
+        count:SetJustifyH("RIGHT")
+
+        local sf, child = W:ScrollArea(e)
+        sf:SetPoint("TOPLEFT", 6, -66)
+        sf:SetSize(ELEM_W - 12, LIST_H)
+        child:SetWidth(ELEM_W - 12)
+        local emptyText = W:Text(child, 12, "textDim")
+        emptyText:SetPoint("TOPLEFT", 10, -8)
+
+        -- pooled rows / headers: the list is rebuilt on every keystroke
+        local heads, rows = {}, {}
+        local function Head(i)
+            local h = heads[i]
+            if not h then
+                h = W:Text(child, 11, "textDim")
+                heads[i] = h
+            end
+            return h
+        end
+        -- one compact row: [visibility switch] label ........ note [button]
+        local function Row(i)
+            local r = rows[i]
+            if not r then
+                r = CreateFrame("Frame", nil, child)
+                r:SetSize(ELEM_W - 40, ROW_H)
+                r.toggle = W:Toggle(r, nil,
+                    function() return not (r and r.key and FilterDB().elements[r.key]) end,
+                    function(v) if r and r.key then GUI:SetMoverHidden(r.key, not v) end end)
+                r.toggle:SetPoint("LEFT", 0, 0)
+                r.btn = W:Button(r, "Enable", 70, 18, function() if r.onClick then r.onClick() end end)
+                r.btn:SetPoint("RIGHT", -2, 0)
+                r.btn:HookScript("OnEnter", function(self)
+                    if not r.tipTitle then return end
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:AddLine(r.tipTitle, 1, 1, 1)
+                    if r.tipText then GameTooltip:AddLine(r.tipText, 0.75, 0.77, 0.8, true) end
+                    GameTooltip:Show()
+                end)
+                r.btn:HookScript("OnLeave", GameTooltip_Hide)
+                r.note = W:Text(r, 10, "textDim")
+                r.note:SetPoint("RIGHT", r.btn, "LEFT", -6, 0)
+                r.note:SetJustifyH("RIGHT")
+                r.text = W:Text(r, 12)
+                r.text:SetPoint("LEFT", 42, 0)
+                r.text:SetPoint("RIGHT", r.note, "LEFT", -6, 0)
+                rows[i] = r
+            end
+            return r
+        end
+
+        local function OpenPage(o)
+            if o.page and GUI.Options and GUI.Options.Open then GUI.Options:Open(o.page, o.tab) end
+        end
+
+        -- fill a row for one list item
+        local function Fill(r, it)
+            local o = it.o
+            r.key, r.onClick, r.tipTitle, r.tipText = nil, nil, nil, nil
+            r.text:SetText(it.label)
+            r.note:SetText("")
+            if it.kind == "active" then
+                r.key = it.key
+                r.toggle:Show()
+                r.toggle:Refresh()
+                r.text:SetTextColor(T:Color("text"))
+                if o then
+                    r.btn.text:SetText("Off")
+                    r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
+                    r.tipTitle, r.tipText = "Disable moving", "Back to the default position. " .. (o.desc or "")
+                    r.btn:Show()
+                else
+                    r.btn:Hide()
+                end
+                return
+            end
+            -- optional element that is not active right now
+            r.toggle:Hide()
+            r.text:SetTextColor(T:Color("textDim"))
+            r.tipText = o.desc
+            if not it.avail then
+                r.note:SetText(it.reason or "Not available")
+                r.btn.text:SetText("Options")
+                r.tipTitle = o.page and "Open options" or nil
+                r.onClick = function() OpenPage(o) end
+                r.btn:SetShown(o.page ~= nil)
+            elseif it.on then
+                r.note:SetText("on, not shown now")
+                r.btn.text:SetText("Off")
+                r.tipTitle = "Disable moving"
+                r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
+                r.btn:Show()
+            else
+                r.btn.text:SetText("Enable")
+                r.tipTitle = "Move " .. it.label .. " with GravityUI"
+                r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, true) end
+                r.btn:Show()
+            end
+        end
+
+        function e:UpdateCount()
+            local n = HiddenElementCount()
+            count:SetText(n > 0 and ("%d hidden"):format(n) or "")
+        end
+
+        local function Matches(q, label, group)
+            return q == "" or tostring(label):lower():find(q, 1, true)
+                or tostring(group or ""):lower():find(q, 1, true)
+        end
+
+        -- items: active elements (visibility switch) + optional elements that
+        -- are not active right now (Enable / Options)
+        function e:RefreshList()
+            local db = FilterDB()
+            local q = (self.search.editBox:GetText() or ""):lower()
+            q = (q:gsub("^%s+", ""):gsub("%s+$", ""))
+            wipe(self.items)
+            local stats = {}   -- group -> { n, hidden, optional }
+            local function Stat(g)
+                local s = stats[g]
+                if not s then s = { 0, 0, 0 }; stats[g] = s end
+                return s
+            end
+            for _, m in ipairs(moverOrder) do
+                local g = m.group or "Other"
+                if not m.disabled and Matches(q, m.label, g) then
+                    local hid = db.elements[m.key] and true or false
+                    local s = Stat(g)
+                    s[1] = s[1] + 1
+                    if hid then s[2] = s[2] + 1 end
+                    if not self.hiddenOnly or hid then
+                        self.items[#self.items + 1] = { kind = "active", key = m.key, label = tostring(m.label),
+                                                        group = g, o = optional[m.key] }
+                    end
+                end
+            end
+            if not self.hiddenOnly then
+                for _, o in ipairs(optionalOrder) do
+                    local m = movers[o.key]
+                    local g = (m and m.group) or o.category or "Other"
+                    if not (m and not m.disabled) and Matches(q, o.label, g) then
+                        local avail, on, reason = OptionalState(o)
+                        Stat(g)[3] = Stat(g)[3] + 1
+                        self.items[#self.items + 1] = { kind = "optional", key = o.key, label = tostring(o.label),
+                                                        group = g, o = o, avail = avail, on = on, reason = reason }
+                    end
+                end
+            end
+            table.sort(self.items, function(a, b)
+                if a.group ~= b.group then return a.group < b.group end
+                if a.kind ~= b.kind then return a.kind == "active" end
+                return a.label < b.label
+            end)
+            for _, h in ipairs(heads) do h:Hide() end
+            for _, r in ipairs(rows) do r:Hide(); r.key = nil end
+            local y, nh, nr, lastGroup = -4, 0, 0, nil
+            for _, it in ipairs(self.items) do
+                local g = it.group
+                if g ~= lastGroup then
+                    lastGroup = g
+                    nh = nh + 1
+                    local h = Head(nh)
+                    local s = stats[g] or { 0, 0, 0 }
+                    local parts = { tostring(s[1]) }
+                    if s[2] > 0 then parts[#parts + 1] = s[2] .. " hidden" end
+                    if s[3] > 0 then parts[#parts + 1] = s[3] .. " optional" end
+                    if db.hidden[g] then parts[#parts + 1] = "category hidden" end
+                    h:ClearAllPoints()
+                    h:SetPoint("TOPLEFT", 8, y - 6)
+                    h:SetText(g .. "  |cFF808080" .. table.concat(parts, " \194\183 ") .. "|r")
+                    h:Show()
+                    y = y - HEAD_H
+                end
+                nr = nr + 1
+                local r = Row(nr)
+                Fill(r, it)
+                r:ClearAllPoints()
+                r:SetPoint("TOPLEFT", 14, y)
+                r:Show()
+                y = y - ROW_H
+            end
+            emptyText:SetText(self.hiddenOnly and "No hidden elements." or "No elements match.")
+            emptyText:SetShown(#self.items == 0)
+            child:SetHeight(math.max(1, -y + 4))
+            if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll() or 0) end
+            self:UpdateCount()
+        end
+        -- module settings changed elsewhere (options window, Enable / Off): re-read
+        GUI:On("SETTINGS_CHANGED", e, function() if e:IsVisible() then e:RefreshList() end end)
+        e:Hide()
+        return e
+    end
+
+    local function TabButton(fp, label, key, x)
+        local b = CreateFrame("Button", nil, fp)
+        b:SetSize(100, 26)
+        b:SetPoint("TOPLEFT", x, -4)
+        b.text = W:Text(b, 12)
+        b.text:SetPoint("CENTER", 0, 1)
+        b.text:SetText(label)
+        b.line = W:Tex(b, "ARTWORK")
+        b.line:SetHeight(2)
+        b.line:SetPoint("BOTTOMLEFT", 6, 0)
+        b.line:SetPoint("BOTTOMRIGHT", -6, 0)
+        b.key = key
+        b:SetScript("OnClick", function()
+            PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+            fp.tab = key
+            fp:Rebuild()
+        end)
+        return b
+    end
+    local function BuildFilterPanel()
+        filterPanel = CreateFrame("Frame", nil, bar)
+        filterPanel:SetFrameStrata("FULLSCREEN_DIALOG")
+        filterPanel:SetFrameLevel(bar:GetFrameLevel() + 30)
+        filterPanel:EnableMouse(true)
+        GUI:Style(filterPanel, "window")
+        filterPanel.rows = {}
+        filterPanel.tab = "categories"
+        filterPanel.tabs = {
+            TabButton(filterPanel, "Categories", "categories", 8),
+            TabButton(filterPanel, "Elements", "elements", 110),
+        }
+        local tabLine = W:Tex(filterPanel, "BACKGROUND")
+        tabLine:SetPoint("TOPLEFT", 6, -TAB_H + 2)
+        tabLine:SetPoint("TOPRIGHT", -6, -TAB_H + 2)
+        tabLine:SetHeight(1)
+        tabLine:SetVertexColor(1, 1, 1, 0.07)
+        function filterPanel:Rebuild()
+            for _, r in ipairs(self.rows) do r:Hide() end
+            wipe(self.rows)
+            local ar, ag, ab = T:Accent()
+            for _, tb in ipairs(self.tabs) do
+                local active = tb.key == self.tab
+                tb.line:SetVertexColor(ar, ag, ab, 1)
+                tb.line:SetShown(active)
+                if active then tb.text:SetTextColor(1, 1, 1) else tb.text:SetTextColor(T:Color("textDim")) end
+            end
+            if self.tab == "elements" then
+                if self.head then self.head:Hide() end
+                if self.sub then self.sub:Hide() end
+                self.elements = self.elements or BuildElementsTab(self)
+                self.elements:Show()
+                self.elements:RefreshList()
+                self:SetSize(ELEM_W, TAB_H + 66 + LIST_H + 8)
+                showBtn.text:SetText(FilterLabel())
+                return
+            end
+            if self.elements then self.elements:Hide() end
+            local db = FilterDB()
+            local y = -10 - TAB_H
+            local head = self.head or W:Text(self, 11, "textDim")
+            self.head = head
+            head:Show()
+            head:SetPoint("TOPLEFT", 12, y)
+            head:SetText("Presets")
+            y = y - 18
+            local x = 12
+            for _, p in ipairs(EDIT_PRESETS) do
+                local b = W:Button(self, p.label, 96, 22, function()
+                    wipe(db.hidden)
+                    if p.groups then
+                        local keep = {}
+                        for _, g in ipairs(p.groups) do keep[g] = true end
+                        for _, g in ipairs((GroupsInUse())) do
+                            if not keep[g] then db.hidden[g] = true end
+                        end
+                    end
+                    db.preset = p.key
+                    ApplyFilter()
+                    self:Rebuild()
+                end, (db.preset == p.key or (p.key == "all" and not db.preset and next(db.hidden) == nil)) and "primary" or nil)
+                b:SetPoint("TOPLEFT", x, y)
+                self.rows[#self.rows + 1] = b
+                x = x + 100
+            end
+            y = y - 32
+            local sub = self.sub or W:Text(self, 11, "textDim")
+            self.sub = sub
+            sub:Show()
+            sub:SetPoint("TOPLEFT", 12, y)
+            sub:SetText("Elements")
+            y = y - 20
+            local groups, counts = GroupsInUse()
+            local colW = 200
+            for i, g in ipairs(groups) do
+                local col = (i - 1) % 2
+                local row = math.floor((i - 1) / 2)
+                local t = W:Toggle(self, ("%s  |cFF808080(%d)|r"):format(g, counts[g] or 0),
+                    function() return not db.hidden[g] end,
+                    function(v)
+                        db.hidden[g] = (not v) or nil
+                        db.preset = "custom"
+                        ApplyFilter()
+                        showBtn.text:SetText(FilterLabel())
+                    end)
+                t:SetPoint("TOPLEFT", 12 + col * colW, y - row * 26)
+                self.rows[#self.rows + 1] = t
+            end
+            local rows = math.ceil(#groups / 2)
+            self:SetSize(math.max(420, 24 + 2 * colW), -y + rows * 26 + 12)
+            showBtn.text:SetText(FilterLabel())
+        end
+        filterPanel:Hide()
+    end
+    local function OpenFilter(tab, hiddenOnly)
+        if not filterPanel then BuildFilterPanel() end
+        if tab then filterPanel.tab = tab end
+        if tab == "elements" and hiddenOnly ~= nil then
+            filterPanel.elements = filterPanel.elements or BuildElementsTab(filterPanel)
+            filterPanel.elements.hiddenOnly = hiddenOnly and true or false
+            filterPanel.elements.hiddenToggle:Refresh()
+        end
+        filterPanel:ClearAllPoints()
+        filterPanel:SetPoint("TOPRIGHT", showBtn, "BOTTOMRIGHT", 0, -6)
+        filterPanel:Rebuild()
+        filterPanel:Show()
+    end
+    showBtn = W:Button(bar, "Show: All", 132, 26, function()
+        if filterPanel and filterPanel:IsShown() then filterPanel:Hide() return end
+        OpenFilter()
+    end)
+    showBtn:SetPoint("RIGHT", gridT, "LEFT", -16, 0)
+    W:SetTooltip(showBtn, "Show elements", "Hide groups of elements or single elements while editing (e.g. only the combat HUD). Nothing changes outside Edit Mode.")
+
+    -- "N hidden": elements hidden one by one; click lists them to show them again
+    local hint = W:Button(bar, "Hidden", 76, 22, function() OpenFilter("elements", true) end)
+    hint:SetPoint("RIGHT", showBtn, "LEFT", -8, 0)
+    W:SetTooltip(hint, "Hidden elements", "Elements hidden one by one in Edit Mode. Click to list them and show them again.")
+    hint:Hide()
+    hiddenHintRefresh = function()
+        local n = HiddenElementCount()
+        hint.text:SetText(("%d hidden"):format(n))
+        hint:SetShown(n > 0)
+        showBtn.text:SetText(FilterLabel())
+        if filterPanel and filterPanel:IsShown() and filterPanel.tab == "elements" and filterPanel.elements then
+            filterPanel.elements:RefreshList()
+        end
+    end
+    bar:HookScript("OnShow", function()
+        showBtn.text:SetText(FilterLabel())
+        hiddenHintRefresh()
+    end)
+    bar:HookScript("OnHide", function() if filterPanel then filterPanel:Hide() end end)
+    W:SetTooltip(bar, "Edit Mode", "Drag the bar to move this window.")
+    bar:Hide()
+
+    panel = BuildPanel(bar)
+
+    -- Arrow keys nudge the selected element by one physical pixel
+    keyCatcher = CreateFrame("Frame", nil, bar)
+    keyCatcher:EnableKeyboard(true)
+    keyCatcher:SetPropagateKeyboardInput(true)
+    keyCatcher:SetScript("OnKeyDown", function(self, key)
+        if InCombatLockdown() then return end
+        if GetCurrentKeyBoardFocus() then
+            self:SetPropagateKeyboardInput(true)
+            return
+        end
+        local step = GUI:Pixel(UIParent) * (IsShiftKeyDown() and 10 or 1)
+        local d = ({ UP = { 0, step }, DOWN = { 0, -step }, LEFT = { -step, 0 }, RIGHT = { step, 0 } })[key]
+        if d and selected then
+            self:SetPropagateKeyboardInput(false)
+            Nudge(selected, d[1], d[2])
+        elseif key == "ESCAPE" then
+            self:SetPropagateKeyboardInput(false)
+            GUI:SetUnlocked(false)
+        else
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+end
+
+function GUI:SetUnlocked(state)
+    if state and InCombatLockdown() then
+        self:Print("Edit Mode is not available in combat.")
+        return
+    end
+    if not grid then BuildGrid() end
+    if not bar then BuildBar() end
+    unlocked = state and true or false
+    if unlocked then LayoutGrid() end
+    grid:SetShown(unlocked and self.db.global.moverGrid ~= false)
+    bar:SetShown(unlocked)
+    if unlocked then
+        ApplyFilter()
+        for _, m in ipairs(moverOrder) do
+            if m.overlay then UpdateOverlayColors(m) end
+        end
+    else
+        for _, m in ipairs(moverOrder) do
+            if m.overlay then m.overlay:Hide() end
+        end
+        -- filter only applies in Edit Mode: restore every faded alpha BEFORE the
+        -- modules hear UNLOCK_CHANGED (they hide their previews in the same frame)
+        RefreshContent()
+    end
+    if not unlocked then Select(nil) else panel:Refresh() end
+    self:Fire("UNLOCK_CHANGED", unlocked)
+    if unlocked then
+        -- previews built in reaction to UNLOCK_CHANGED: catch them right away
+        RefreshContent()
+        QueueRefreshContent(0.5)
+    end
+end
+
+function GUI:ToggleUnlocked()
+    self:SetUnlocked(not unlocked)
+end
+
+-- Leave Edit Mode automatically when combat starts
+GUI:RegisterEvent("PLAYER_REGEN_DISABLED", movers, function()
+    if unlocked then GUI:SetUnlocked(false) end
+end)
+
+-- Frames of other addons may appear later: retry pending custom anchors
+GUI:RegisterEvent("PLAYER_ENTERING_WORLD", moverOrder, function()
+    C_Timer.After(2, function()
+        for _, m in ipairs(moverOrder) do
+            if m.pendingRel then
+                m.pendingRel = nil
+                ApplyPosition(m)
+            end
+        end
+    end)
+end)
+
+GUI:On("PROFILE_CHANGED", movers, function() GUI:ApplyAllMovers() end)
+
+-- UI scale / resolution changed: saved offsets were on the old pixel grid.
+-- Re-snap them to the new one (moves by less than one pixel) and re-apply.
+GUI:On("PIXEL_SCALE_CHANGED", movers, function()
+    if not GUI.db then return end
+    local stored = GUI.db.profile.movers
+    for _, m in ipairs(moverOrder) do
+        local pos = stored[m.key]
+        if pos and pos.point then SetPos(m, pos) end
+        ApplyPosition(m)
+    end
+    if panel and panel:IsShown() then panel:Refresh() end
+end)
+GUI:On("THEME_CHANGED", movers, function()
+    for _, m in ipairs(moverOrder) do
+        if m.overlay then UpdateOverlayColors(m) end
+    end
+    if unlocked and grid then LayoutGrid() end
+end)

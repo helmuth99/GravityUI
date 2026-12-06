@@ -1,0 +1,356 @@
+-------------------------------------------------------------------------------
+-- GravityUI - Client compatibility (Retail / WoW Forever)
+--
+-- WoW Forever ("camelot") runs the Retail engine with classic content:
+-- Interface 16xxx, WOW_PROJECT_CAMELOT, one specialization per class (dual
+-- spec through talent groups), character names with a surname instead of a
+-- realm, no Mythic+, Delves, Warband bank, Skyriding, Housing ...
+--
+-- On Retail every wrapper here returns exactly what the code used before.
+--
+--   GUI.isForever / GUI.isRetail / GUI.game ("retail" | "forever")
+--   GUI:ClientSupports(def)        def.clients = { retail = true, forever = false } | def.retailOnly
+--   GUI:HasFeature(name)           "mplus", "delves", "warbank", "skyriding", "housing", "vault",
+--                                  "extraActionBar", "bloodlust", "battleres", "swingTimer", ...
+--   GUI.UNSUPPORTED_TEXT           "Not available in WoW Forever"
+--
+--   Compat.CharKey()               SavedVariables key of this character
+--   Compat.CharName()              display name (Forever: "Name Surname"), realm (nil on Forever)
+--   Compat.GetSpecIndex() / GetSpecID() / GetSpecInfo(idx) / GetSpecName()
+--   Compat.GetRole()               "TANK" | "HEALER" | "DAMAGER" | nil
+--   Compat.GetTalentGroup() / GetNumTalentGroups()
+--   Compat.ProfileSpecKey()        key of per-spec profiles (Retail: spec ID, Forever: talent group)
+--   Compat.ProfileSpecList()       { { id, name, icon }, ... } for that key
+--   Compat.GetGCDSpell()           reference spell of the global cooldown
+--   Compat.IsTalentSwapping() / OnTalentSwapDone(fn)   (Forever dual-spec switch guard)
+-------------------------------------------------------------------------------
+local _, GUI = ...
+
+local C = {}
+GUI.Compat = C
+
+local type, pcall, tonumber = type, pcall, tonumber
+
+-------------------------------------------------------------------------------
+-- Client detection
+-------------------------------------------------------------------------------
+local toc = tonumber(GUI.tocVersion) or 0
+local camelot = rawget(_G, "WOW_PROJECT_CAMELOT")
+GUI.isForever = (toc >= 16000 and toc < 20000)
+    or (camelot ~= nil and WOW_PROJECT_ID == camelot) or false
+if GUI.isForever then GUI.isRetail = false end
+GUI.game = GUI.isForever and "forever" or "retail"
+
+GUI.UNSUPPORTED_TEXT = "Not available in WoW Forever"
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+local function Plain(v)
+    if v ~= nil and issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+C.Plain = Plain
+
+local function SafeCall(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c, d, e, f = pcall(fn, ...)
+    if ok then return a, b, c, d, e, f end
+    return nil
+end
+C.SafeCall = SafeCall
+
+-------------------------------------------------------------------------------
+-- Client gating (modules, skins, sub-features, migrators)
+--   def.retailOnly = true            -> off on Forever
+--   def.clients = { retail = true }  -> only the listed clients (value true)
+-------------------------------------------------------------------------------
+function GUI:ClientSupports(def)
+    if type(def) ~= "table" then return true end
+    if def.retailOnly and self.game ~= "retail" then return false end
+    if type(def.clients) == "table" then
+        return def.clients[self.game] == true
+    end
+    return true
+end
+
+-- Retail content (Mythic+, Delves, Warband bank, Skyriding, Housing, Great
+-- Vault, extra action bar, bloodlust / battle res tracking, pandemic, hero
+-- talents, assisted combat, mastery / versatility) does not exist on Forever.
+-- On Retail every feature is reported as present (no behavior change there).
+-- Forever-only features: "swingTimer".
+local FOREVER_ONLY = { swingTimer = true }
+
+function GUI:HasFeature(name)
+    if self.isForever then
+        if name == "swingTimer" then return rawget(_G, "C_SwingTimer") ~= nil end
+        return false
+    end
+    return not FOREVER_ONLY[name]
+end
+
+-------------------------------------------------------------------------------
+-- Character key / names
+-- Retail: "Name - Realm" (unchanged). Forever: same rule as AceDB-3.0 (so the
+-- keys match GravityUI v1): with regional unique names "Name Surname".
+-------------------------------------------------------------------------------
+local function ForeverUniqueNames()
+    local fn = rawget(_G, "RegionalUniqueNamesEnabled")
+    return type(fn) == "function" and SafeCall(fn) == true
+end
+
+local function ForeverName()
+    local fn = rawget(_G, "UnitNameUnmodified") or UnitName
+    local name, surname = SafeCall(fn, "player")
+    name, surname = Plain(name), Plain(surname)
+    if type(name) ~= "string" or name == "" then
+        name = Plain(UnitName("player"))
+    end
+    return name, surname
+end
+
+function C.CharKey()
+    if GUI.isForever and ForeverUniqueNames() then
+        local name, surname = ForeverName()
+        name = name or "Unknown"
+        if type(surname) == "string" and surname ~= "" then
+            return name .. " " .. surname
+        end
+        return name
+    end
+    local name = UnitName("player")
+    local realm = GetRealmName() or ""
+    return (name or "Unknown") .. " - " .. realm
+end
+
+-- display name + realm of this character (realm nil on Forever: no realms)
+function C.CharName()
+    if GUI.isForever and ForeverUniqueNames() then
+        local name, surname = ForeverName()
+        if type(surname) == "string" and surname ~= "" then name = (name or "?") .. " " .. surname end
+        return name, nil
+    end
+    return Plain(UnitName("player")), Plain(GetRealmName())
+end
+
+-- stable "realm" of this character: GetRealmName() on Retail; on Forever
+-- (no realms, GetRealmName names the current server) the rule set, the
+-- same value AceDB-3.0 uses as realm key: "PvE", "PvP", "RP", "RP-PvP", "Hardcore"
+function C.RealmName()
+    if not (GUI.isForever and ForeverUniqueNames()) then return Plain(GetRealmName()) end
+    local GR, E = rawget(_G, "C_GameRules"), rawget(_G, "Enum")
+    local R = E and E.GameRule
+    local function On(rule)
+        return GR and GR.IsGameRuleActive and rule ~= nil and SafeCall(GR.IsGameRuleActive, rule) == true
+    end
+    if R then
+        if On(R.HardcoreRuleset) then return "Hardcore" end
+        local rp, pvp = On(R.RPRuleset), On(R.PvPRuleset)
+        if rp and pvp then return "RP-PvP" end
+        if rp then return "RP" end
+        if pvp then return "PvP" end
+    end
+    return "PvE"
+end
+
+-------------------------------------------------------------------------------
+-- Specializations / roles / talent groups
+-- Forever: C_SpecializationInfo exists, but every class has exactly one
+-- (starter) spec; roles come from the group role the player picked.
+-------------------------------------------------------------------------------
+local function SI() return rawget(_G, "C_SpecializationInfo") end
+
+function C.GetSpecIndex()
+    local si = SI()
+    local idx = si and SafeCall(si.GetSpecialization)
+    if idx == nil then idx = SafeCall(rawget(_G, "GetSpecialization")) end
+    idx = tonumber(Plain(idx))
+    if idx and idx > 0 then return idx end
+    return nil
+end
+
+function C.GetSpecInfo(idx, ...)
+    if not idx then return nil end
+    local si = SI()
+    local fn = (si and si.GetSpecializationInfo) or rawget(_G, "GetSpecializationInfo")
+    return SafeCall(fn, idx, ...)
+end
+
+function C.GetSpecID()
+    local idx = C.GetSpecIndex()
+    if not idx then return nil end
+    local id = tonumber(Plain((C.GetSpecInfo(idx))))
+    if id and id > 0 then return id end
+    return nil
+end
+
+function C.GetSpecName()
+    local idx = C.GetSpecIndex()
+    if not idx then return nil end
+    local _, name = C.GetSpecInfo(idx)
+    return Plain(name)
+end
+
+local function GroupRole()
+    local role = Plain(SafeCall(rawget(_G, "UnitGroupRolesAssigned"), "player"))
+    if role == "TANK" or role == "HEALER" or role == "DAMAGER" then return role end
+    return nil
+end
+C.GroupRole = GroupRole
+
+function C.GetRole()
+    if GUI.isForever then return GroupRole() end
+    local idx = C.GetSpecIndex()
+    if not idx then return nil end
+    local si = SI()
+    local fn = rawget(_G, "GetSpecializationRole") or (si and si.GetSpecializationRole)
+    local role = Plain(SafeCall(fn, idx))
+    if role == nil then role = Plain(select(5, C.GetSpecInfo(idx))) end
+    return role
+end
+
+-- active talent group; nil while the client does not know it yet
+local function RawTalentGroup()
+    local si = SI()
+    local g = si and SafeCall(si.GetActiveSpecGroup)
+    if g == nil then g = SafeCall(rawget(_G, "GetActiveSpecGroup")) end
+    if g == nil then g = SafeCall(rawget(_G, "GetActiveTalentGroup")) end
+    g = tonumber(Plain(g))
+    if g and g > 0 then return g end
+    return nil
+end
+
+function C.GetTalentGroup()
+    return RawTalentGroup() or 1
+end
+
+function C.GetNumTalentGroups()
+    local n = SafeCall(rawget(_G, "GetNumSpecGroups"))
+    if n == nil then n = SafeCall(rawget(_G, "GetNumTalentGroups")) end
+    n = tonumber(Plain(n))
+    if n and n > 0 then return n end
+    return 1
+end
+
+local function TalentGroupName(i)
+    if i == 1 then return rawget(_G, "TALENT_SPEC_PRIMARY") or "Primary Talents" end
+    if i == 2 then return rawget(_G, "TALENT_SPEC_SECONDARY") or "Secondary Talents" end
+    return "Talent Group " .. i
+end
+C.TalentGroupName = TalentGroupName
+
+-- Key of per-spec profiles: spec ID on Retail, talent group (1 / 2) on
+-- Forever (spec IDs and talent groups never collide). nil = not known yet.
+function C.ProfileSpecKey()
+    if GUI.isForever then return RawTalentGroup() end
+    return C.GetSpecID()
+end
+
+-- the choices for that key (Forever: both talent groups, even before dual
+-- spec is learned, so they can be set up in advance)
+function C.ProfileSpecList()
+    local out = {}
+    if GUI.isForever then
+        for i = 1, math.max(2, C.GetNumTalentGroups()) do
+            out[#out + 1] = { id = i, name = TalentGroupName(i) }
+        end
+        return out
+    end
+    local n = tonumber(Plain(SafeCall(rawget(_G, "GetNumSpecializations")))) or 0
+    for i = 1, n do
+        local id, name, _, icon = C.GetSpecInfo(i)
+        id = tonumber(Plain(id))
+        if id and id > 0 then out[#out + 1] = { id = id, name = Plain(name) or ("Spec " .. i), icon = Plain(icon) } end
+    end
+    return out
+end
+
+-------------------------------------------------------------------------------
+-- Global cooldown reference spell
+-- Retail: 61304. Forever reports nothing on 61304; the first candidate the
+-- client knows is used (checked through C_Spell.GetSpellInfo).
+-------------------------------------------------------------------------------
+local GCD_RETAIL = 61304
+local GCD_FOREVER = { 29515, 1283885, 61304 }
+local gcdSpell
+
+function C.GetGCDSpell()
+    if not GUI.isForever then return GCD_RETAIL end
+    if gcdSpell then return gcdSpell end
+    local CS = rawget(_G, "C_Spell")
+    if CS and CS.GetSpellInfo then
+        for _, id in ipairs(GCD_FOREVER) do
+            local info = SafeCall(CS.GetSpellInfo, id)
+            if info then
+                gcdSpell = id
+                return id
+            end
+        end
+    end
+    return GCD_FOREVER[1]   -- not cached: the spell data may still be loading
+end
+
+-------------------------------------------------------------------------------
+-- Forever dual-spec switch guard. The client rebuilds action slots, spells
+-- and forms during the switch; heavy queries in that window crashed it.
+-- Retail: never "swapping".
+-------------------------------------------------------------------------------
+do
+    local swapping, token = false, 0
+    local done = {}
+
+    function C.IsTalentSwapping() return swapping end
+
+    function C.OnTalentSwapDone(fn)
+        if type(fn) == "function" then done[#done + 1] = fn end
+    end
+
+    if GUI.isForever then
+        local function Finish(my)
+            if my ~= token then return end
+            swapping = false
+            for _, fn in ipairs(done) do
+                local ok, err = pcall(fn)
+                if not ok then geterrorhandler()(err) end
+            end
+        end
+        local function Begin(settle)
+            swapping = true
+            token = token + 1
+            local my = token
+            C_Timer.After(settle, function() Finish(my) end)
+        end
+        local DUAL_SPEC_SPELLS = { [63644] = true, [63645] = true }
+        -- the API calls the talent UI uses to switch groups (whichever exist):
+        -- the window opens before the first slot event of the switch
+        local function HookSwitch(tbl, name)
+            if type(tbl) == "table" and type(tbl[name]) == "function" then
+                pcall(hooksecurefunc, tbl, name, function() Begin(10) end)
+            end
+        end
+        HookSwitch(_G, "SetActiveTalentGroup")
+        HookSwitch(_G, "SetActiveSpecGroup")
+        HookSwitch(rawget(_G, "C_SpecializationInfo"), "SetActiveSpecGroup")
+        HookSwitch(rawget(_G, "C_SpecializationInfo"), "SetActiveTalentGroup")
+        HookSwitch(rawget(_G, "C_Talent"), "SetActiveTalentGroup")
+        local f = CreateFrame("Frame")
+        pcall(f.RegisterEvent, f, "ACTIVE_TALENT_GROUP_CHANGED")
+        for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
+            pcall(f.RegisterUnitEvent, f, e, "player")
+        end
+        f:SetScript("OnEvent", function(_, event, _, _, spellID)
+            if event == "ACTIVE_TALENT_GROUP_CHANGED" then
+                Begin(1.5)
+                return
+            end
+            spellID = Plain(spellID)
+            if spellID and DUAL_SPEC_SPELLS[spellID] then
+                if event == "UNIT_SPELLCAST_START" then
+                    Begin(15)
+                elseif swapping then
+                    Begin(2)
+                end
+            end
+        end)
+    end
+end

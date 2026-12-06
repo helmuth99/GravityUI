@@ -1,0 +1,107 @@
+## Interface: 120107, 120105, 120100, 16001
+## Title: |cFF30D1FFGravity|r|cFFFFFFFFUI|r
+## Notes: Modern, modular complete UI for World of Warcraft
+## Author: Gravity
+## Version: @project-version@
+## IconTexture: Interface\AddOns\GravityUI\Media\Logo\icon
+## SavedVariables: GravityUIDB, GravityUI_DB
+## AddonCompartmentFunc: GravityUI_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: GravityUI_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: GravityUI_OnCompartmentLeave
+## X-License: GPLv3
+## X-Website: https://Gravity-Guild.eu
+## X-Curse-Project-ID: 1102290
+## X-Wago-ID: 96E7e8Gg
+
+# Libraries
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+Libs\LibSharedMedia-3.0\lib.xml
+Libs\LibCustomGlow-1.0\LibCustomGlow-1.0.xml
+Libs\oUF\oUF.xml
+
+# Core
+Core\Init.lua
+Core\Compat.lua
+Core\Changelog.lua
+Core\Utils.lua
+Core\Events.lua
+Core\Ticker.lua
+Core\CombatQueue.lua
+Core\Media.lua
+Core\Sounds.lua
+Core\DB.lua
+Core\Theme.lua
+Core\Colors.lua
+Core\Pixel.lua
+Core\Modules.lua
+Core\Serialize.lua
+Core\Profiles.lua
+Core\Mover.lua
+Core\CVars.lua
+Core\Scale.lua
+Core\Performance.lua
+Core\Combat.lua
+Core\Migration.lua
+Core\Legacy.lua
+Core\Migrators\LegacyLayout.lua
+Core\Migrators\Global.lua
+Core\Migrators\UnitFrames.lua
+Core\Migrators\ActionBars.lua
+Core\Migrators\CooldownManager.lua
+Core\Migrators\Resources.lua
+Core\Migrators\Nameplates.lua
+Core\Migrators\PartyRaid.lua
+Core\Migrators\DamageMeter.lua
+Core\Migrators\MythicPlus.lua
+Core\Migrators\GroupTrackers.lua
+Core\Migrators\BuffReminder.lua
+Core\Migrators\QualityOfLife.lua
+Core\Migrators\DataPanels.lua
+Core\Migrators\Minimap.lua
+Core\Migrators\QuestTracker.lua
+Core\Migrators\GuildTools.lua
+Core\Migrators\ColorPicker.lua
+Core\Migrators\WorldMarks.lua
+Core\Migrators\AltManager.lua
+Core\Migrators\Skyriding.lua
+Core\Migrators\FrameMover.lua
+Core\Migrators\Cursor.lua
+Core\Migrators\CombatAlerts.lua
+Core\Migrators\SoundAlerts.lua
+Core\Migrators\Mail.lua
+Core\Migrators\AFKScreen.lua
+Core\Migrators\Tooltip.lua
+Core\Migrators\Chat.lua
+Core\Migrators\UIStyling.lua
+Core\Migrators\Bags.lua
+Core\Migrators\Extras.lua
+
+# Community profiles (shipped with the addon, see Profiles\README.md)
+Profiles\Profiles.xml
+
+# Widgets
+Widgets\Base.lua
+Widgets\Controls.lua
+Widgets\Section.lua
+Widgets\Window.lua
+Widgets\ColorPicker.lua
+
+# Options
+Options\Options.lua
+Options\Pages\Info.lua
+Options\Pages\Scale.lua
+Options\Pages\Performance.lua
+Options\Pages\Combat.lua
+Options\Pages\Auras.lua
+Options\Pages\General.lua
+Options\Pages\ProfilesCommunity.lua
+Options\Pages\Profiles.lua
+Options\Welcome.lua
+
+# Modules
+Modules\Modules.xml
+
+# Boot (must be last)
+Core\Slash.lua
+Core\Boot.lua

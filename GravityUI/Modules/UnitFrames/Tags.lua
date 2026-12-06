@@ -1,0 +1,143 @@
+-------------------------------------------------------------------------------
+-- GravityUI - Unit frame tags
+-- Each tag returns ONE (possibly secret) value; oUF joins multiple tags via
+-- SetFormattedText, so secret numbers/strings are never concatenated,
+-- compared or sliced in Lua.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local oUF = GUI.oUF
+
+local Methods, Events = oUF.Tags.Methods, oUF.Tags.Events
+
+local OFFLINE = PLAYER_OFFLINE or "Offline"
+local DEAD    = DEAD or "Dead"
+local GHOST   = "Ghost"
+
+-- Non-secret status checks (connection / death flags are never secret)
+local function Status(u)
+    if not UnitIsConnected(u) then return OFFLINE end
+    if UnitIsGhost(u) then return GHOST end
+    if UnitIsDead(u) then return DEAD end
+end
+
+Methods["gui:name"] = function(u, r)
+    return UnitName(r or u)
+end
+Events["gui:name"] = "UNIT_NAME_UPDATE"
+
+-- Color prefix: class color for players, reaction color for NPCs.
+-- Returns nothing when the class is secret (name then stays white).
+Methods["gui:namecolor"] = function(u)
+    local c
+    if UnitIsPlayer(u) then
+        local _, class = UnitClass(u)
+        if class and not (issecretvalue and issecretvalue(class)) then
+            c = oUF.colors.class[class] or C_ClassColor.GetClassColor(class)
+        end
+    else
+        local reaction = UnitReaction(u, "player")
+        if reaction and not (issecretvalue and issecretvalue(reaction)) then
+            c = oUF.colors.reaction[reaction]
+        end
+    end
+    if c then
+        local r, g, b = c:GetRGB()
+        return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
+    end
+end
+Events["gui:namecolor"] = "UNIT_NAME_UPDATE UNIT_FACTION"
+
+Methods["gui:hp"] = function(u)
+    local s = Status(u)
+    if s then return s end
+    return AbbreviateNumbers(UnitHealth(u, true))
+end
+Events["gui:hp"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
+
+Methods["gui:perhp"] = function(u)
+    if Status(u) then return nil end
+    return string.format("%d%%", UnitHealthPercent(u, true, CurveConstants.ScaleTo100))
+end
+Events["gui:perhp"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
+
+Methods["gui:missinghp"] = function(u)
+    local s = Status(u)
+    if s then return s end
+    -- TruncateWhenZero is secret-safe and returns "" at full health
+    return C_StringUtil.TruncateWhenZero(UnitHealthMissing(u, true))
+end
+Events["gui:missinghp"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
+
+Methods["gui:power"] = function(u)
+    if Status(u) then return nil end
+    return AbbreviateNumbers(UnitPower(u))
+end
+Events["gui:power"] = "UNIT_POWER_UPDATE UNIT_MAXPOWER UNIT_DISPLAYPOWER"
+
+Methods["gui:maxhp"] = function(u)
+    if Status(u) then return nil end
+    return AbbreviateNumbers(UnitHealthMax(u))
+end
+Events["gui:maxhp"] = "UNIT_MAXHEALTH UNIT_CONNECTION"
+
+Methods["gui:perpp"] = function(u)
+    if Status(u) then return nil end
+    return string.format("%d%%", UnitPowerPercent(u, nil, true, CurveConstants.ScaleTo100))
+end
+Events["gui:perpp"] = "UNIT_POWER_UPDATE UNIT_MAXPOWER UNIT_DISPLAYPOWER"
+
+Methods["gui:maxpower"] = function(u)
+    if Status(u) then return nil end
+    return AbbreviateNumbers(UnitPowerMax(u))
+end
+Events["gui:maxpower"] = "UNIT_MAXPOWER UNIT_DISPLAYPOWER"
+
+Methods["gui:status"] = function(u)
+    local s = Status(u)
+    if s then return s end
+    if UnitIsAFK(u) then return "AFK" end
+    if UnitIsDND(u) then return "DND" end
+end
+Events["gui:status"] = "UNIT_HEALTH UNIT_CONNECTION UNIT_FLAGS PLAYER_FLAGS_CHANGED"
+
+local CLASSIFICATION_TEXT = {
+    worldboss = "|cffff4040Boss|r", rareelite = "|cffd0d0ffRare Elite|r",
+    elite = "|cffffc733Elite|r", rare = "|cffd0d0ffRare|r",
+}
+Methods["gui:classification"] = function(u)
+    return CLASSIFICATION_TEXT[UnitClassification(u) or ""]
+end
+Events["gui:classification"] = "UNIT_CLASSIFICATION_CHANGED"
+
+-- power color prefix (for "Power color" text mode)
+Methods["gui:powercolor"] = function(u)
+    local _, token = UnitPowerType(u)
+    local c = token and oUF.colors.power[token]
+    if c and c.GetRGB then
+        local r, g, b = c:GetRGB()
+        return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
+    end
+end
+Events["gui:powercolor"] = "UNIT_DISPLAYPOWER"
+
+local CLASSIFICATION = {
+    worldboss = "|cffff4040B|r",
+    rareelite = "|cffd0d0ff+R|r",
+    elite     = "+",
+    rare      = "|cffd0d0ffR|r",
+}
+
+Methods["gui:level"] = function(u)
+    local level = UnitLevel(u)
+    if issecretvalue and issecretvalue(level) then return level end
+    local suffix = CLASSIFICATION[UnitClassification(u) or ""] or ""
+    if not level or level <= 0 then
+        return "|cffff4040??|r"
+    end
+    local c = GetCreatureDifficultyColor(level)
+    if UnitIsPlayer(u) or not c then
+        return level .. suffix
+    end
+    return ("|cff%02x%02x%02x%d|r%s"):format(c.r * 255, c.g * 255, c.b * 255, level, suffix)
+end
+Events["gui:level"] = "UNIT_LEVEL PLAYER_LEVEL_UP UNIT_CLASSIFICATION_CHANGED"

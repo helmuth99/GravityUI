@@ -1,0 +1,456 @@
+-------------------------------------------------------------------------------
+-- GravityUI - Unit frame elements: indicators, portrait, class power, auras
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local UF = GUI:GetModule("UnitFrames")
+local T = GUI.Theme
+
+local function Place(region, frame, cfg)
+    region:ClearAllPoints()
+    region:SetSize(cfg.size, cfg.size)
+    region:SetPoint("CENTER", frame, cfg.point, cfg.x, cfg.y)
+end
+
+-------------------------------------------------------------------------------
+-- Indicators
+-------------------------------------------------------------------------------
+function UF:CreateIndicators(frame, unit)
+    local udb = self:UnitDB(unit)
+    local layer = frame.TextLayer
+
+    local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+    frame.GUIRaid = raid
+    if udb.raidMarker.enabled then frame.RaidTargetIndicator = raid end
+
+    if unit == "player" or unit == "target" or unit == "focus" then
+        local leader = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+        frame.GUILeader = leader
+        if udb.leader.enabled then frame.LeaderIndicator = leader end
+    end
+
+    -- group role (shared icon styles + colors, GUI.Colors). oUF passes the
+    -- role as Enum.LFGRole, nil when it is secret or none -> hidden
+    if udb.role and unit ~= "pet" then
+        local role = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+        role:Hide()
+        role.PostUpdate = function(el, r)
+            local cfg = UF:UnitDB(unit).role
+            local idx = GUI.Colors:RoleIndex(r)
+            local show = idx and ((idx == 1 and cfg.tank) or (idx == 2 and cfg.healer) or (idx == 3 and cfg.dps))
+            if show then
+                GUI.Colors:ApplyRoleIcon(el, idx, cfg.style, cfg.color, { cfg.tankColor, cfg.healerColor, cfg.dpsColor })
+                el:Show()
+            elseif idx then
+                el:Hide()
+            end
+        end
+        frame.GUIRole = role
+        if udb.role.enabled then frame.GroupRoleIndicator = role end
+    end
+
+    if unit == "player" then
+        -- combat: blizzard atlas or a soft colored dot (same texture object)
+        local combat = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+        frame.GUICombat = combat
+        if udb.combat.enabled then frame.CombatIndicator = combat end
+
+        -- resting: modern pulsing "zzz" text or the blizzard texture.
+        -- Both widgets exist so the style can be switched live.
+        local rcfg = udb.resting
+        local holder = CreateFrame("Frame", nil, layer)
+        holder:SetSize(30, 16)
+        local fs = holder:CreateFontString(nil, "OVERLAY")
+        fs:SetPoint("CENTER")
+        T:ApplyFont(fs, rcfg.size, "OUTLINE")   -- font must exist before SetText
+        fs:SetText("zzz")
+        holder.text = fs
+        local ag = holder:CreateAnimationGroup()
+        ag:SetLooping("BOUNCE")
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1)
+        a:SetToAlpha(0.35)
+        a:SetDuration(1.1)
+        a:SetSmoothing("IN_OUT")
+        holder.pulse = ag
+        holder:SetScript("OnShow", function(self) if UF:UnitDB("player").resting.pulse then self.pulse:Play() end end)
+        holder:SetScript("OnHide", function(self) self.pulse:Stop() end)
+        holder:Hide()
+        frame.GUIRestingText = holder
+        local tex = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+        tex:SetTexture([[Interface\CharacterFrame\UI-StateIcon]])
+        tex:SetTexCoord(0, 0.5, 0, 0.421875)
+        tex:Hide()
+        frame.GUIRestingTex = tex
+        frame.GUIResting = (rcfg.style == "text") and holder or tex
+        if rcfg.enabled then frame.RestingIndicator = frame.GUIResting end
+
+        -- stance / form text (StanceText.lua)
+        if self.CreateStanceText then self:CreateStanceText(frame) end
+    end
+end
+
+local function ToggleElement(frame, element, widgetKey, widget, enabled)
+    if enabled then
+        if not frame[element] then frame[element] = widget end
+        if frame.guiStyled and not frame:IsElementEnabled(element) then frame:EnableElement(element) end
+    else
+        if frame:IsElementEnabled(element) then frame:DisableElement(element) end
+        if widget then widget:Hide() end
+    end
+end
+
+-- role icon "hide in combat": alpha only (no protected calls)
+function UF:UpdateRoleCombat(frame, unit)
+    if not frame then
+        for u, f in pairs(self.frames) do self:UpdateRoleCombat(f, u) end
+        return
+    end
+    local tex = frame.GUIRole
+    local cfg = tex and self:UnitDB(unit).role
+    if not cfg then return end
+    tex:SetAlpha((cfg.hideInCombat and self.inCombat) and 0 or 1)
+end
+
+function UF:LayoutIndicators(frame, unit)
+    local udb = self:UnitDB(unit)
+
+    Place(frame.GUIRaid, frame, udb.raidMarker)
+    ToggleElement(frame, "RaidTargetIndicator", nil, frame.GUIRaid, udb.raidMarker.enabled)
+
+    if frame.GUILeader then
+        Place(frame.GUILeader, frame, udb.leader)
+        ToggleElement(frame, "LeaderIndicator", nil, frame.GUILeader, udb.leader.enabled)
+    end
+
+    if frame.GUIRole then
+        local rc = udb.role
+        Place(frame.GUIRole, frame, rc)
+        -- the oUF secret-role fallback path reads these atlases
+        local atl = GUI.Colors.ROLE_ATLAS[rc.style] or GUI.Colors.ROLE_ATLAS.modern
+        frame.GUIRole.tankAtlas, frame.GUIRole.healerAtlas, frame.GUIRole.damageAtlas = atl[1], atl[2], atl[3]
+        ToggleElement(frame, "GroupRoleIndicator", nil, frame.GUIRole, rc.enabled)
+        if rc.enabled and frame.guiStyled and frame:IsElementEnabled("GroupRoleIndicator") and frame.GUIRole.ForceUpdate then
+            frame.GUIRole:ForceUpdate()
+        end
+        self:UpdateRoleCombat(frame, unit)
+    end
+
+    if frame.GUICombat then
+        local c = udb.combat
+        Place(frame.GUICombat, frame, c)
+        if c.style == "dot" then
+            frame.GUICombat:SetTexture(GUI.Media.tex.glow)
+            frame.GUICombat:SetVertexColor(c.color[1], c.color[2], c.color[3], 1)
+        else
+            frame.GUICombat:SetAtlas("UI-HUD-UnitFrame-Player-CombatIcon")
+            frame.GUICombat:SetVertexColor(1, 1, 1, 1)
+        end
+        ToggleElement(frame, "CombatIndicator", nil, frame.GUICombat, c.enabled)
+    end
+
+    if frame.GUIRestingText then
+        local r = udb.resting
+        local want = (r.style == "text") and frame.GUIRestingText or frame.GUIRestingTex
+        -- live style switch: swap the widget behind the oUF element
+        if frame.GUIResting ~= want then
+            if frame:IsElementEnabled("RestingIndicator") then frame:DisableElement("RestingIndicator") end
+            frame.GUIResting:Hide()
+            frame.GUIResting = want
+            frame.RestingIndicator = nil
+        end
+        local w = frame.GUIResting
+        w:ClearAllPoints()
+        w:SetPoint("CENTER", frame, r.point, r.x, r.y)
+        if w.text then
+            T:ApplyFont(w.text, r.size, "OUTLINE")
+            w.text:SetTextColor(r.color[1], r.color[2], r.color[3])
+            w:SetSize(r.size * 2.4, r.size + 4)
+            if w:IsShown() then
+                if r.pulse then w.pulse:Play() else w.pulse:Stop(); w:SetAlpha(1) end
+            end
+        else
+            w:SetSize(r.size, r.size)
+        end
+        ToggleElement(frame, "RestingIndicator", nil, w, r.enabled)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Portrait (2D / 3D / class icon) - attached next to the frame
+-------------------------------------------------------------------------------
+function UF:CreatePortrait(frame, unit)
+    local mode = self:UnitDB(unit).portrait.mode
+    if mode == "none" then return end
+    local holder = CreateFrame("Frame", nil, frame)
+    GUI:CreateBackdrop(holder)
+    T:Bind(holder, function(h, th)
+        GUI:SetBackdropColor(h, th:Color("panel"))
+        GUI:SetBorderColor(h, th:Color("border"))
+    end, "style")
+    local p
+    if mode == "3d" then
+        p = CreateFrame("PlayerModel", nil, holder)
+    else
+        p = holder:CreateTexture(nil, "ARTWORK")
+        if mode == "class" then p.showClass = true end
+    end
+    p:SetPoint("TOPLEFT", 1, -1)
+    p:SetPoint("BOTTOMRIGHT", -1, 1)
+    if p.SetTexCoord then p:SetTexCoord(0.12, 0.88, 0.12, 0.88) end
+    frame.Portrait = p
+    frame.GUIPortraitHolder = holder
+    frame.GUIPortraitMode = mode
+end
+
+-- live portrait mode change: drop the old widget, build the new one
+function UF:RebuildPortrait(frame, unit)
+    local mode = self:UnitDB(unit).portrait.mode
+    if (frame.GUIPortraitMode or "none") == mode then return end
+    if frame.GUIPortraitHolder then
+        if frame:IsElementEnabled("Portrait") then frame:DisableElement("Portrait") end
+        frame.GUIPortraitHolder:Hide()
+        frame.GUIPortraitHolder = nil
+        frame.Portrait = nil
+    end
+    frame.GUIPortraitMode = "none"
+    self:CreatePortrait(frame, unit)
+    if frame.Portrait then
+        self:LayoutPortrait(frame, unit)
+        frame:EnableElement("Portrait")
+    end
+end
+
+function UF:LayoutPortrait(frame, unit)
+    local holder = frame.GUIPortraitHolder
+    if not holder then return end
+    local pcfg = self:UnitDB(unit).portrait
+    local size = self:UnitDB(unit).height
+    holder:ClearAllPoints()
+    holder:SetSize(size, size)
+    if pcfg.side == "RIGHT" then
+        holder:SetPoint("LEFT", frame, "RIGHT", pcfg.gap, 0)
+    else
+        holder:SetPoint("RIGHT", frame, "LEFT", -pcfg.gap, 0)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Class power (combo points, holy power, chi, shards, essence) / DK runes
+-------------------------------------------------------------------------------
+local function ClassPowerColor(element)
+    local cfg = UF:UnitDB("player").classPower
+    if cfg.colorMode == "power" then return end
+    local r, g, b
+    if cfg.colorMode == "accent" then r, g, b = T:Accent()
+    elseif cfg.colorMode == "class" then r, g, b = UF:UnitClassColor("player")
+    else r, g, b = cfg.customColor[1], cfg.customColor[2], cfg.customColor[3] end
+    if not r then return end
+    for i = 1, #element do element[i]:SetStatusBarColor(r, g, b) end
+end
+
+function UF:CreateClassPower(frame)
+    local _, class = UnitClass("player")
+    local isDK = (class == "DEATHKNIGHT")
+    local container = CreateFrame("Frame", nil, frame)
+    container:SetHeight(8)
+    local count = isDK and 6 or 10
+    local bars = {}
+    for i = 1, count do
+        local bar = self:Bar(container)
+        GUI:CreateBackdrop(bar)
+        GUI:SetBackdropColor(bar, 0.06, 0.06, 0.07, 0.9)
+        T:Bind(bar, function(b, th) GUI:SetBorderColor(b, th:Color("border")) end, "style")
+        bars[i] = bar
+    end
+    bars.PostUpdateColor = ClassPowerColor
+    if isDK then
+        bars.colorSpec = true
+        bars.sortOrder = "asc"
+        if self:UnitDB("player").classPower.enabled then frame.Runes = bars end
+        frame.GUIClassPowerElement = "Runes"
+    else
+        bars.PostUpdate = function(element, cur, max, hasCurChanged, hasMaxChanged)
+            if hasMaxChanged and max and max > 0 then UF:LayoutClassPower(frame, max) end
+        end
+        if self:UnitDB("player").classPower.enabled then frame.ClassPower = bars end
+        frame.GUIClassPowerElement = "ClassPower"
+    end
+    frame.GUIClassPower = bars
+    frame.GUIClassPowerContainer = container
+end
+
+function UF:LayoutClassPower(frame, visibleMax)
+    local cfg = self:UnitDB("player").classPower
+    local bars = frame.GUIClassPower
+    local container = frame.GUIClassPowerContainer
+    local width = self:UnitDB("player").width
+    local n = visibleMax or bars.guiMax or (frame.GUIClassPowerElement == "Runes" and 6 or 5)
+    if not issecretvalue or not issecretvalue(n) then bars.guiMax = n end
+    n = bars.guiMax or 5
+    if n < 1 then n = 1 end
+    container:ClearAllPoints()
+    container:SetHeight(cfg.height)
+    if cfg.position == "BOTTOM" then
+        container:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -cfg.offset)
+        container:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -cfg.offset)
+    else
+        container:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, cfg.offset)
+        container:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, cfg.offset)
+    end
+    local bw = (width - cfg.spacing * (n - 1)) / n
+    for i = 1, #bars do
+        local bar = bars[i]
+        bar:ClearAllPoints()
+        bar:SetSize(bw, cfg.height)
+        bar:SetPoint("LEFT", container, "LEFT", (i - 1) * (bw + cfg.spacing), 0)
+    end
+
+    local element = frame.GUIClassPowerElement
+    if cfg.enabled then
+        if not frame[element] then frame[element] = bars end
+        if frame.guiStyled and not frame:IsElementEnabled(element) then frame:EnableElement(element) end
+        container:Show()
+    else
+        if frame:IsElementEnabled(element) then frame:DisableElement(element) end
+        container:Hide()
+    end
+    ClassPowerColor(bars)
+end
+
+-------------------------------------------------------------------------------
+-- Auras (Blizzard aura containers via oUF; secret-safe by design)
+-------------------------------------------------------------------------------
+-- small inset from the icon edge, pointing inwards (CENTER: none)
+local function PlaceIconText(fs, point)
+    point = point or "CENTER"
+    local x = point:find("LEFT") and 1 or point:find("RIGHT") and -1 or 0
+    local y = point:find("TOP") and -1 or point:find("BOTTOM") and 1 or 0
+    fs:ClearAllPoints()
+    fs:SetPoint(point, x, y)
+    fs:SetJustifyH(point:find("LEFT") and "LEFT" or point:find("RIGHT") and "RIGHT" or "CENTER")
+end
+
+local function StyleAuraButton(element, button)
+    if button.Icon then button.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+    GUI:CreateBackdrop(button)
+    GUI:SetBackdropColor(button, 0, 0, 0, 1)
+    GUI:SetBorderColor(button, 0, 0, 0, 1)
+    local cfg = element.guiCfg
+    -- Blizzard's own countdown numbers ("Show numbers for cooldowns" CVar)
+    -- ignore our font settings: our Duration text replaces them when it is
+    -- on; when it is off, Blizzard's numbers stay as the fallback
+    if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
+        button.Cooldown:SetHideCountdownNumbers(cfg.duration and true or false)
+    end
+    if button.Count then
+        T:ApplyTextFont(button.Count, cfg, cfg.stackSize, "OUTLINE")
+        PlaceIconText(button.Count, cfg.stackPoint or "BOTTOMRIGHT")
+    end
+    if button.Time then
+        T:ApplyTextFont(button.Time, cfg, cfg.durationSize, "OUTLINE")
+        PlaceIconText(button.Time, cfg.durationPoint or "TOPLEFT")
+    end
+end
+
+local function NewAuraElement(self, frame, unit, cfg, filter)
+    local top = cfg.anchor ~= "BOTTOM"
+    local left = cfg.growth == "LEFT"
+    local initial = (top and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT")
+    local ok, auras = pcall(frame.CreateAurasElement, frame, {
+        initialAnchor = initial,
+        growthX = left and "LEFT" or "RIGHT",
+        growthY = top and "UP" or "DOWN",
+        layoutLimit = self:UnitDB(unit).width,
+    })
+    if not ok or not auras then
+        GUI:Debug("Auras unavailable:", tostring(auras))
+        return
+    end
+    auras.guiCfg = cfg
+    auras.size = cfg.size
+    auras.elementSpacing = cfg.spacing
+    auras.lineSpacing = cfg.spacing
+    auras.showCount = true
+    auras.showDuration = cfg.duration
+    auras.durationFormatter = GUI.AuraDurationFormatter(cfg.durationFormat)
+    auras.tooltipAnchor = "ANCHOR_TOP"
+    auras.PostCreateButton = StyleAuraButton
+    auras:AddGroup(filter, { maxFrameCount = cfg.max })
+    return auras
+end
+
+function UF:CreateAuras(frame, unit)
+    local udb = self:UnitDB(unit)
+    if udb.debuffs.enabled then
+        frame.GUIDebuffs = NewAuraElement(self, frame, unit, udb.debuffs,
+            udb.debuffs.onlyPlayer and "HARMFUL|PLAYER" or "HARMFUL")
+    end
+    if udb.buffs.enabled then
+        frame.GUIBuffs = NewAuraElement(self, frame, unit, udb.buffs,
+            udb.buffs.onlyPlayer and "HELPFUL|PLAYER" or "HELPFUL")
+    end
+end
+
+-- Retire an aura container: oUF keeps a reference, so make it inert instead
+local function KillAuras(auras)
+    if not auras then return end
+    pcall(auras.SetEnabled, auras, false)
+    auras:Hide()
+    auras:ClearAllPoints()
+    local noop = function() end
+    auras.SetUnit, auras.ForceUpdate, auras.SetEnabled, auras.PostUpdate = noop, noop, noop, nil
+    auras.GetUnit = function() return nil end
+end
+
+-- Aura settings change live: debounced rebuild (no reload needed)
+local rebuildTimers = {}
+function UF:QueueAuraRebuild(unit)
+    if rebuildTimers[unit] then rebuildTimers[unit]:Cancel() end
+    rebuildTimers[unit] = C_Timer.NewTimer(0.35, function()
+        rebuildTimers[unit] = nil
+        GUI:RunOOC(function() UF:RebuildAuras(unit) end, "uf-auras-" .. unit)
+    end)
+end
+
+function UF:RebuildAuras(unit)
+    local frame = self.frames[unit]
+    if not frame then return end
+    KillAuras(frame.GUIDebuffs)
+    KillAuras(frame.GUIBuffs)
+    frame.GUIDebuffs, frame.GUIBuffs = nil, nil
+    self:CreateAuras(frame, unit)
+    self:LayoutAuras(frame, unit)
+    local u = self:FrameUnit(frame)
+    for _, a in ipairs({ frame.GUIDebuffs or false, frame.GUIBuffs or false }) do
+        if a then
+            pcall(a.SetEnabled, a, true)
+            if u then pcall(a.SetUnit, a, u) end
+        end
+    end
+    -- oUF only activates the Auras element when a container existed at spawn
+    if (frame.GUIDebuffs or frame.GUIBuffs) and frame.guiStyled and not frame:IsElementEnabled("Auras") then
+        frame:EnableElement("Auras")
+    end
+end
+
+local function PlaceAuras(auras, frame, cfg, width)
+    if not auras then return end
+    -- row wrap follows the frame width live
+    if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(width) end
+    local top = cfg.anchor ~= "BOTTOM"
+    auras:ClearAllPoints()
+    if top then
+        auras:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", cfg.x, 6 + cfg.y)
+        auras:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", cfg.x, 6 + cfg.y)
+    else
+        auras:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", cfg.x, -6 + cfg.y)
+        auras:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", cfg.x, -6 + cfg.y)
+    end
+    auras:SetHeight(cfg.size)
+end
+
+function UF:LayoutAuras(frame, unit)
+    local udb = self:UnitDB(unit)
+    PlaceAuras(frame.GUIDebuffs, frame, udb.debuffs, udb.width)
+    PlaceAuras(frame.GUIBuffs, frame, udb.buffs, udb.width)
+end

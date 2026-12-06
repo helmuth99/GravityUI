@@ -1,0 +1,29 @@
+package-as: GravityUI
+
+ignore:
+  - ".git"
+  - ".github"
+  - ".gitignore"
+  - "*.md"
+  - "*.textile"
+  - "Makefile"
+  - "Tools"
+
+# No required dependencies. Optional: shown as "optional" on CurseForge.
+# (CurseForge slugs - check if needed: big-wigs, northern-sky-raid-tools)
+optional-dependencies:
+  - big-wigs
+  - northern-sky-raid-tools
+
+# Libraries are fetched fresh by the packager on every release (like v1).
+# oUF: the latest tagged release (our Libs/oUF is an unmodified upstream copy,
+# 14.3.1 at the time of writing). Tools/update-libs.ps1 refreshes the local
+# copy for testing before a release.
+externals:
+  Libs/oUF:
+    url: https://github.com/oUF-wow/oUF
+    tag: latest
+  Libs/LibStub: https://repos.curseforge.com/wow/libstub/trunk
+  Libs/CallbackHandler-1.0: https://repos.curseforge.com/wow/callbackhandler/trunk/CallbackHandler-1.0
+  Libs/LibSharedMedia-3.0: https://repos.curseforge.com/wow/libsharedmedia-3-0/trunk/LibSharedMedia-3.0
+  Libs/LibCustomGlow-1.0: https://github.com/Stanzilla/LibCustomGlow

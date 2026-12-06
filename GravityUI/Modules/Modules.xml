@@ -1,0 +1,271 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\FrameXML\UI.xsd">
+    <!-- M1: Unit Frames -->
+    <Script file="UnitFrames\UnitFrames.lua"/>
+    <Script file="UnitFrames\Tags.lua"/>
+    <Script file="UnitFrames\Style.lua"/>
+    <Script file="UnitFrames\Elements.lua"/>
+    <Script file="UnitFrames\Castbar.lua"/>
+    <Script file="UnitFrames\StanceText.lua"/>
+    <Script file="UnitFrames\Options.lua"/>
+    <!-- Party & Raid -->
+    <Script file="PartyRaid\PartyRaid.lua"/>
+    <Script file="PartyRaid\Tags.lua"/>
+    <Script file="PartyRaid\Style.lua"/>
+    <Script file="PartyRaid\Headers.lua"/>
+    <Script file="PartyRaid\Disposal.lua"/>
+    <Script file="PartyRaid\Preview.lua"/>
+    <Script file="PartyRaid\Auras.lua"/>
+    <Script file="PartyRaid\Portrait.lua"/>
+    <Script file="PartyRaid\Pets.lua"/>
+    <Script file="PartyRaid\Targets.lua"/>
+    <Script file="PartyRaid\Boss.lua"/>
+    <Script file="PartyRaid\HealerMana.lua"/>
+    <Script file="PartyRaid\ExtraFrames.lua"/>
+    <Script file="PartyRaid\ClickCast.lua"/>
+    <Script file="PartyRaid\AurasOptions.lua"/>
+    <Script file="PartyRaid\ExtrasOptions.lua"/>
+    <Script file="PartyRaid\ClickCastOptions.lua"/>
+    <Script file="PartyRaid\Options.lua"/>
+    <!-- M2: Action Bars -->
+    <Script file="ActionBars\ActionBars.lua"/>
+    <Script file="ActionBars\Disposal.lua"/>
+    <Script file="ActionBars\Buttons.lua"/>
+    <Script file="ActionBars\Dispatch.lua"/>
+    <Script file="ActionBars\Bars.lua"/>
+    <Script file="ActionBars\Extra.lua"/>
+    <Script file="ActionBars\Totem.lua"/>
+    <Script file="ActionBars\Options.lua"/>
+    <!-- M3: Cooldown Manager -->
+    <Script file="CooldownManager\CooldownManager.lua"/>
+    <Script file="CooldownManager\Store.lua"/>
+    <Script file="CooldownManager\Viewers.lua"/>
+    <Script file="CooldownManager\Icons.lua"/>
+    <Script file="CooldownManager\Bars.lua"/>
+    <Script file="CooldownManager\Entries.lua"/>
+    <Script file="CooldownManager\Reanchor.lua"/>
+    <Script file="CooldownManager\TrackingBars.lua"/>
+    <Script file="CooldownManager\Rotation.lua"/>
+    <Script file="CooldownManager\BarGlows.lua"/>
+    <Script file="CooldownManager\Movement.lua"/>
+    <Script file="CooldownManager\OptionsWidgets.lua"/>
+    <!-- Cooldown Manager: Resources (own files, tab handed over via CDM.extraTabs) -->
+    <Script file="CooldownManager\Resources.lua"/>
+    <Script file="CooldownManager\ResourceTypes.lua"/>
+    <Script file="CooldownManager\ResourceExtras.lua"/>
+    <Script file="CooldownManager\ResourceGCD.lua"/>
+    <Script file="CooldownManager\ResourceTotems.lua"/>
+    <Script file="CooldownManager\ResourceOptions.lua"/>
+    <Script file="CooldownManager\Options.lua"/>
+    <!-- M4: Nameplates -->
+    <Script file="Nameplates\Nameplates.lua"/>
+    <Script file="Nameplates\Style.lua"/>
+    <Script file="Nameplates\Colors.lua"/>
+    <Script file="Nameplates\Castbar.lua"/>
+    <Script file="Nameplates\Auras.lua"/>
+    <Script file="Nameplates\Extras.lua"/>
+    <Script file="Nameplates\Options.lua"/>
+    <!-- Damage Meter -->
+    <Script file="DamageMeter\DamageMeter.lua"/>
+    <Script file="DamageMeter\Menu.lua"/>
+    <Script file="DamageMeter\Window.lua"/>
+    <Script file="DamageMeter\Views.lua"/>
+    <Script file="DamageMeter\Breakdown.lua"/>
+    <Script file="DamageMeter\Extras.lua"/>
+    <Script file="DamageMeter\Options.lua"/>
+    <!-- Mythic+ (timer + kick tracker) -->
+    <Script file="MythicPlus\MythicPlus.lua"/>
+    <Script file="MythicPlus\Timer.lua"/>
+    <Script file="MythicPlus\KickData.lua"/>
+    <Script file="MythicPlus\KickEngine.lua"/>
+    <Script file="MythicPlus\KickBars.lua"/>
+    <Script file="MythicPlus\KickPlates.lua"/>
+    <Script file="MythicPlus\Dungeons.lua"/>
+    <Script file="MythicPlus\Teleports.lua"/>
+    <Script file="MythicPlus\Keys.lua"/>
+    <Script file="MythicPlus\Reminder.lua"/>
+    <Script file="MythicPlus\Options.lua"/>
+    <!-- Group Trackers (healer mana, battle res, bloodlust) -->
+    <Script file="GroupTrackers\GroupTrackers.lua"/>
+    <Script file="GroupTrackers\HealerMana.lua"/>
+    <Script file="GroupTrackers\Icons.lua"/>
+    <Script file="GroupTrackers\Options.lua"/>
+    <!-- Buff Reminder (reminders, ready check consumables, raid status) -->
+    <Script file="BuffReminder\BuffReminder.lua"/>
+    <Script file="BuffReminder\Data.lua"/>
+    <Script file="BuffReminder\Collect.lua"/>
+    <Script file="BuffReminder\Icons.lua"/>
+    <Script file="BuffReminder\ReadyCheck.lua"/>
+    <Script file="BuffReminder\RaidStatus.lua"/>
+    <Script file="BuffReminder\Options.lua"/>
+    <!-- Minimap + Icon Catcher -->
+    <Script file="Minimap\Minimap.lua"/>
+    <Script file="Minimap\Elements.lua"/>
+    <Script file="Minimap\Info.lua"/>
+    <Script file="Minimap\Catcher.lua"/>
+    <Script file="Minimap\Drawer.lua"/>
+    <Script file="Minimap\Options.lua"/>
+    <!-- Data Panels (minimap panel + own panels with data texts) -->
+    <Script file="DataPanels\DataPanels.lua"/>
+    <Script file="DataPanels\Texts.lua"/>
+    <Script file="DataPanels\TextsExtra.lua"/>
+    <Script file="DataPanels\Popup.lua"/>
+    <Script file="DataPanels\Options.lua"/>
+    <!-- Quality of Life (General + Autohide) -->
+    <Script file="QualityOfLife\QualityOfLife.lua"/>
+    <Script file="QualityOfLife\Looting.lua"/>
+    <Script file="QualityOfLife\Social.lua"/>
+    <Script file="QualityOfLife\Dialogs.lua"/>
+    <Script file="QualityOfLife\Interface.lua"/>
+    <Script file="QualityOfLife\Autohide.lua"/>
+    <Script file="QualityOfLife\Options.lua"/>
+    <!-- Combat Logging -->
+    <Script file="CombatLogging\CombatLogging.lua"/>
+    <Script file="CombatLogging\Options.lua"/>
+    <!-- Quest Tracker (Blizzard objective tracker) -->
+    <Script file="QuestTracker\QuestTracker.lua"/>
+    <Script file="QuestTracker\Skin.lua"/>
+    <Script file="QuestTracker\Position.lua"/>
+    <Script file="QuestTracker\Visibility.lua"/>
+    <Script file="QuestTracker\Extras.lua"/>
+    <Script file="QuestTracker\Options.lua"/>
+    <!-- Chat (chat box, tabs, input box, message extras, bubbles) -->
+    <Script file="Chat\Chat.lua"/>
+    <Script file="Chat\Frames.lua"/>
+    <Script file="Chat\Tabs.lua"/>
+    <Script file="Chat\EditBox.lua"/>
+    <Script file="Chat\Messages.lua"/>
+    <Script file="Chat\Position.lua"/>
+    <Script file="Chat\Options.lua"/>
+    <!-- Guild Tools (rank invites /guiinv + raid assistants) -->
+    <Script file="GuildTools\GuildTools.lua"/>
+    <Script file="GuildTools\Invite.lua"/>
+    <Script file="GuildTools\Assist.lua"/>
+    <Script file="GuildTools\Options.lua"/>
+    <!-- World Marks (marker bar, pull / break timers, raid tools, raid & dungeon marks) -->
+    <Script file="WorldMarks\WorldMarks.lua"/>
+    <Script file="WorldMarks\Widgets.lua"/>
+    <Script file="WorldMarks\Bar.lua"/>
+    <Script file="WorldMarks\Timers.lua"/>
+    <Script file="WorldMarks\Tools.lua"/>
+    <Script file="WorldMarks\Setup.lua"/>
+    <Script file="WorldMarks\PlayerMarks.lua"/>
+    <Script file="WorldMarks\Options.lua"/>
+    <!-- Alt Manager (account-wide character dashboard, /guialt) -->
+    <Script file="AltManager\AltManager.lua"/>
+    <Script file="AltManager\Season.lua"/>
+    <Script file="AltManager\Collect.lua"/>
+    <Script file="AltManager\Columns.lua"/>
+    <Script file="AltManager\Window.lua"/>
+    <Script file="AltManager\Options.lua"/>
+    <!-- Skyriding (charges, Second Wind, speed, ability cooldowns) -->
+    <Script file="Skyriding\Skyriding.lua"/>
+    <Script file="Skyriding\Bar.lua"/>
+    <Script file="Skyriding\Options.lua"/>
+    <!-- Frame Mover (move Blizzard windows) -->
+    <Script file="FrameMover\FrameMover.lua"/>
+    <Script file="FrameMover\Windows.lua"/>
+    <Script file="FrameMover\Engine.lua"/>
+    <Script file="FrameMover\Options.lua"/>
+    <!-- Cursor & Crosshair (cursor ring, trail, crosshair) -->
+    <Script file="Cursor\Cursor.lua"/>
+    <Script file="Cursor\Ring.lua"/>
+    <Script file="Cursor\Trail.lua"/>
+    <Script file="Cursor\Crosshair.lua"/>
+    <Script file="Cursor\Options.lua"/>
+    <!-- Combat Alerts (pet warnings, combat status text, death announcer, raid warnings, gateway usable) -->
+    <Script file="CombatAlerts\CombatAlerts.lua"/>
+    <Script file="CombatAlerts\Pet.lua"/>
+    <Script file="CombatAlerts\CombatStatus.lua"/>
+    <Script file="CombatAlerts\Deaths.lua"/>
+    <Script file="CombatAlerts\RaidWarnings.lua"/>
+    <Script file="CombatAlerts\Gateway.lua"/>
+    <Script file="CombatAlerts\Options.lua"/>
+    <!-- Sound Alerts (own sounds in Blizzard's Cooldown Manager alerts) -->
+    <Script file="SoundAlerts\SoundAlerts.lua"/>
+    <Script file="SoundAlerts\Options.lua"/>
+    <!-- Mail (Open All, address book, gold report, expiry warning) -->
+    <Script file="Mail\Mail.lua"/>
+    <Script file="Mail\OpenAll.lua"/>
+    <Script file="Mail\AddressBook.lua"/>
+    <Script file="Mail\Extras.lua"/>
+    <Script file="Mail\Options.lua"/>
+    <!-- AFK Screen (cinematic away screen + notifications while away) -->
+    <Script file="AFKScreen\AFKScreen.lua"/>
+    <Script file="AFKScreen\Screen.lua"/>
+    <Script file="AFKScreen\Notify.lua"/>
+    <Script file="AFKScreen\Options.lua"/>
+    <!-- Bags (own bag + bank windows replacing Blizzard's container frames) -->
+    <Script file="Bags\Bags.lua"/>
+    <Script file="Bags\Data.lua"/>
+    <Script file="Bags\Categories.lua"/>
+    <Script file="Bags\Slots.lua"/>
+    <Script file="Bags\Frame.lua"/>
+    <Script file="Bags\Inventory.lua"/>
+    <Script file="Bags\Bank.lua"/>
+    <Script file="Bags\Options.lua"/>
+    <!-- Extras (small standalone features with own switches: Liquid Luster bar, Quick Salvage, Flight Timer) -->
+    <Script file="Extras\Extras.lua"/>
+    <Script file="Extras\LiquidLuster.lua"/>
+    <Script file="Extras\QuickSalvage.lua"/>
+    <Script file="Extras\FlightTimer.lua"/>
+    <Script file="Extras\Options.lua"/>
+    <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->
+    <Script file="PerfMonitor\PerfMonitor.lua"/>
+    <Script file="PerfMonitor\Options.lua"/>
+    <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
+    <Script file="Tooltip\Tooltip.lua"/>
+    <Script file="Tooltip\Style.lua"/>
+    <Script file="Tooltip\Units.lua"/>
+    <Script file="Tooltip\IDs.lua"/>
+    <Script file="Tooltip\Preview.lua"/>
+    <Script file="Tooltip\Options.lua"/>
+    <!-- UI Styling (Blizzard window skins, popups & menus, chat bubbles) -->
+    <Script file="UIStyling\UIStyling.lua"/>
+    <Script file="UIStyling\Kit.lua"/>
+    <Script file="UIStyling\PopupTimer.lua"/>
+    <Script file="UIStyling\Menus.lua"/>
+    <Script file="UIStyling\Popups.lua"/>
+    <Script file="UIStyling\Bubbles.lua"/>
+    <Script file="UIStyling\Skins\GameMenu.lua"/>
+    <Script file="UIStyling\Skins\ReadyCheck.lua"/>
+    <Script file="UIStyling\Skins\Loot.lua"/>
+    <Script file="UIStyling\Skins\Mail.lua"/>
+    <Script file="UIStyling\Skins\CharacterLayout.lua"/>
+    <Script file="UIStyling\Skins\Character.lua"/>
+    <Script file="UIStyling\Skins\CharacterForever.lua"/>
+    <Script file="UIStyling\Skins\Inspect.lua"/>
+    <Script file="UIStyling\Skins\Merchant.lua"/>
+    <Script file="UIStyling\Skins\Trade.lua"/>
+    <Script file="UIStyling\Skins\Quest.lua"/>
+    <Script file="UIStyling\Skins\ItemText.lua"/>
+    <Script file="UIStyling\Skins\PowerBar.lua"/>
+    <Script file="UIStyling\Skins\Elements.lua"/>
+    <Script file="UIStyling\Skins\TalkingHead.lua"/>
+    <Script file="UIStyling\Skins\Alerts.lua"/>
+    <Script file="UIStyling\Skins\StatusBars.lua"/>
+    <Script file="UIStyling\Skins\GroupFinder.lua"/>
+    <Script file="UIStyling\Skins\AdventureGuide.lua"/>
+    <Script file="UIStyling\Skins\GreatVault.lua"/>
+    <Script file="UIStyling\Skins\PlayerSpells.lua"/>
+    <Script file="UIStyling\Skins\Collections.lua"/>
+    <Script file="UIStyling\Skins\Achievements.lua"/>
+    <Script file="UIStyling\Skins\Professions.lua"/>
+    <Script file="UIStyling\Skins\Friends.lua"/>
+    <Script file="UIStyling\Skins\Communities.lua"/>
+    <Script file="UIStyling\Skins\Calendar.lua"/>
+    <Script file="UIStyling\Skins\Bank.lua"/>
+    <Script file="UIStyling\Skins\GuildBank.lua"/>
+    <Script file="UIStyling\Skins\Bags.lua"/>
+    <Script file="UIStyling\Skins\WorldMap.lua"/>
+    <Script file="UIStyling\Skins\Settings.lua"/>
+    <Script file="UIStyling\Skins\AuctionHouse.lua"/>
+    <Script file="UIStyling\Skins\Trainer.lua"/>
+    <Script file="UIStyling\Skins\Transmog.lua"/>
+    <Script file="UIStyling\Skins\ItemUpgrades.lua"/>
+    <Script file="UIStyling\Skins\Delves.lua"/>
+    <Script file="UIStyling\Skins\Misc.lua"/>
+    <Script file="UIStyling\Skins\HUDBars.lua"/>
+    <Script file="UIStyling\Options.lua"/>
+    <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
+    <Script file="Auras\Auras.lua"/>
+</Ui>

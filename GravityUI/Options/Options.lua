@@ -1,0 +1,1158 @@
+-------------------------------------------------------------------------------
+-- GravityUI - Options window
+--
+--   GUI.Options:RegisterPage({
+--       key = "unitframes", label = "Unit Frames", group = "Modules", order = 10,
+--       desc = "...", module = "UnitFrames",       -- module = power toggle in sidebar
+--       quick = true,                              -- listed in the top quick section
+--       tabs = { { key = "general", label = "General", build = fn }, ... },
+--       -- or a single build = function(content, width) return layout end
+--   })
+-- Tabs/pages are built lazily; the returned layout (anything with :Refresh)
+-- is refreshed whenever it is shown.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local W = GUI.Widgets
+local T = GUI.Theme
+
+local O = { pages = {} }
+
+-- sidebar footer: only the version ("v2.0.0"; development checkouts: "dev")
+function O.VersionText()
+    local v = tostring(GUI.version or "dev")
+    if v:match("^%d") then v = "v" .. v end
+    return v
+end
+GUI.Options = O
+
+local WIDTH, HEIGHT = 1060, 720
+local SIDEBAR_W, TITLE_H, FOOTER_H = 230, 52, 52
+local GROUP_ORDER = { "Frames & Bars", "Combat & Cooldowns", "Group & Mythic+", "Interface", "Utilities",
+                      "Modules", "Combat", "Tools", "Quality of Life" }
+
+-- Sidebar categories for module pages (central, so modules need no change).
+-- Pages not listed here keep their own group (default "Modules").
+local CATEGORY = {
+    unitframes = "Frames & Bars", partyraid = "Frames & Bars", actionbars = "Frames & Bars",
+    nameplates = "Frames & Bars",
+    cooldownmanager = "Combat & Cooldowns", damagemeter = "Combat & Cooldowns",
+    buffreminder = "Combat & Cooldowns", cursor = "Combat & Cooldowns", combatalerts = "Combat & Cooldowns",
+    soundalerts = "Combat & Cooldowns",
+    mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
+    combatlogging = "Group & Mythic+", grouptrackers = "Group & Mythic+",
+    minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface", chat = "Interface",
+    tooltip = "Interface", uistyling = "Interface", bags = "Interface",
+    qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
+    afkscreen = "Utilities", extras = "Utilities", perfmonitor = "Utilities",
+}
+local function PageGroup(p)
+    if p.group == "Modules" and CATEGORY[p.key] then return CATEGORY[p.key] end
+    return p.group
+end
+
+function O:RegisterPage(page)
+    assert(page.key and (page.build or page.tabs), "Options page needs key + build or tabs")
+    page.order = page.order or 100
+    page.group = page.group or "Modules"
+    self.pages[page.key] = page
+    if self.frame then self:BuildNav() end
+end
+
+-------------------------------------------------------------------------------
+-- Sidebar
+-------------------------------------------------------------------------------
+local function MatchesFilter(p, filter)
+    if not filter or filter == "" then return true end
+    filter = filter:lower()
+    if p.label:lower():find(filter, 1, true) then return true end
+    if p.desc and p.desc:lower():find(filter, 1, true) then return true end
+    if p.keywords and p.keywords:lower():find(filter, 1, true) then return true end
+    return false
+end
+
+local function SortedGroups(filter)
+    local groups = {}
+    for _, p in pairs(O.pages) do
+        if not p.quick and MatchesFilter(p, filter) then
+            local g = PageGroup(p)
+            groups[g] = groups[g] or {}
+            table.insert(groups[g], p)
+        end
+    end
+    for _, list in pairs(groups) do
+        table.sort(list, function(a, b)
+            if a.order ~= b.order then return a.order < b.order end
+            return a.label < b.label
+        end)
+    end
+    local out, seen = {}, {}
+    for _, g in ipairs(GROUP_ORDER) do
+        if groups[g] then out[#out + 1] = { group = g, pages = groups[g] }; seen[g] = true end
+    end
+    for g, list in pairs(groups) do
+        if not seen[g] then out[#out + 1] = { group = g, pages = list } end
+    end
+    return out
+end
+
+local function QuickPages()
+    local list = {}
+    for _, p in pairs(O.pages) do if p.quick then list[#list + 1] = p end end
+    table.sort(list, function(a, b) return a.order < b.order end)
+    return list
+end
+
+-- read access for pages that list other pages (Info -> feature overview)
+function O:GetGroups() return SortedGroups() end
+O.PageGroup = PageGroup
+
+-- small pill on a sidebar entry (e.g. "NEW"); text = nil hides it
+local function SetNavBadge(b, text)
+    if not text then
+        if b.badge then b.badge:Hide() end
+        return
+    end
+    local bd = b.badge
+    if not bd then
+        bd = CreateFrame("Frame", nil, b)
+        bd:SetPoint("RIGHT", -12, 0)
+        bd.bg = bd:CreateTexture(nil, "ARTWORK")
+        bd.bg:SetTexture(GUI.Media.tex.pill)
+        bd.bg:SetAllPoints()
+        bd.text = bd:CreateFontString(nil, "OVERLAY")
+        bd.text:SetPoint("CENTER", 0, 0)
+        T:Bind(bd.text, function(fs, th)
+            th:ApplyFont(fs, 9)
+            local r, g, bl = th:Accent()
+            bd.bg:SetVertexColor(r, g, bl, 0.95)
+            -- dark text on bright accents, white on dark ones
+            if r * 0.299 + g * 0.587 + bl * 0.114 > 0.6 then
+                fs:SetTextColor(0.06, 0.07, 0.09)
+            else
+                fs:SetTextColor(1, 1, 1)
+            end
+            fs:SetShadowOffset(0, 0)
+            bd:SetSize(math.ceil(fs:GetUnboundedStringWidth() or 18) + 12, 15)
+        end, "font")
+        b.badge = bd
+    end
+    bd.text:SetText(text)
+    bd:SetSize(math.ceil(bd.text:GetUnboundedStringWidth() or 18) + 12, 15)
+    bd:Show()
+end
+
+-- Edit Mode: the main action of the sidebar (accent card with icon)
+local EDIT_H = 32
+local function EditModeButton(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(EDIT_H)
+    GUI:CreateBackdrop(b)
+    -- icon: four corner brackets around a dot (a frame being placed)
+    local icon = CreateFrame("Frame", nil, b)
+    icon:SetSize(14, 14)
+    icon:SetPoint("LEFT", 12, 0)
+    b.iconParts = {}
+    for _, corner in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
+        local h = W:Tex(icon, "ARTWORK")
+        h:SetSize(5, 2)
+        h:SetPoint(corner)
+        local v = W:Tex(icon, "ARTWORK")
+        v:SetSize(2, 5)
+        v:SetPoint(corner)
+        b.iconParts[#b.iconParts + 1] = h
+        b.iconParts[#b.iconParts + 1] = v
+    end
+    local dot = icon:CreateTexture(nil, "ARTWORK")
+    dot:SetTexture(GUI.Media.tex.circle)
+    dot:SetSize(4, 4)
+    dot:SetPoint("CENTER")
+    b.iconParts[#b.iconParts + 1] = dot
+    b.text = W:Text(b, 13)
+    b.text:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+    b:SetScript("OnEnter", function(self)
+        self.hover = true
+        O:UpdateEditButton()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Edit Mode", 1, 1, 1)
+        GameTooltip:AddLine("Unlock every GravityUI element to move it. The options come back when you leave Edit Mode.", 0.75, 0.77, 0.8, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hover = nil
+        O:UpdateEditButton()
+        GameTooltip:Hide()
+    end)
+    b:SetScript("OnMouseDown", function(self) self.text:SetPoint("LEFT", icon, "RIGHT", 10, -1) end)
+    b:SetScript("OnMouseUp", function(self) self.text:SetPoint("LEFT", icon, "RIGHT", 10, 0) end)
+    b:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+        GUI:ToggleUnlocked()
+    end)
+    T:Bind(b, function() O:UpdateEditButton() end, "style")
+    return b
+end
+
+function O:UpdateEditButton()
+    local b = self.nav and self.nav.editBtn
+    if not b then return end
+    local r, g, bl = T:Accent()
+    local on = GUI:IsUnlocked()
+    GUI:SetBackdropColor(b, r, g, bl, on and 0.40 or (b.hover and 0.28 or 0.17))
+    GUI:SetBorderColor(b, r, g, bl, (on or b.hover) and 0.95 or 0.50)
+    for _, t in ipairs(b.iconParts) do t:SetVertexColor(r, g, bl, 1) end
+    b.text:SetText(on and "Edit Mode  ·  active" or "Edit Mode")
+    b.text:SetTextColor(1, 1, 1)
+end
+
+-- divider between the top block and the module categories (fades out to both sides)
+local function NavDivider(parent)
+    local d = CreateFrame("Frame", nil, parent)
+    d:SetHeight(1)
+    local l = W:Tex(d, "ARTWORK")
+    l:SetPoint("TOPLEFT")
+    l:SetPoint("BOTTOMRIGHT", d, "BOTTOM")
+    local r = W:Tex(d, "ARTWORK")
+    r:SetPoint("TOPLEFT", d, "TOP")
+    r:SetPoint("BOTTOMRIGHT")
+    T:Bind(d, function(_, th)
+        local cr, cg, cb = th:Accent()
+        l:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0), CreateColor(cr, cg, cb, 0.45))
+        r:SetGradient("HORIZONTAL", CreateColor(cr, cg, cb, 0.45), CreateColor(cr, cg, cb, 0))
+    end, "accent")
+    return d
+end
+
+-- Power icon (module on/off) - circle with accent fill when enabled.
+-- Nav buttons are reused by index, so the module is read from b.moduleName
+-- (updated by BuildNav), never captured.
+local function PowerToggle(parent, moduleName)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(16, 16)
+    b.moduleName = moduleName
+    local ring = b:CreateTexture(nil, "ARTWORK")
+    ring:SetTexture(GUI.Media.tex.circle)
+    ring:SetAllPoints()
+    local core = b:CreateTexture(nil, "OVERLAY")
+    core:SetTexture(GUI.Media.tex.circle)
+    core:SetSize(8, 8)
+    core:SetPoint("CENTER")
+    function b:Refresh()
+        local m = GUI:GetModule(self.moduleName)
+        local on = m and m:IsEnabledInProfile()
+        local r, g, bl = T:Accent()
+        if m and not m:IsSupported() then
+            ring:SetVertexColor(1, 1, 1, 0.05)
+            core:SetVertexColor(0.2, 0.2, 0.22, 1)
+        elseif on then
+            ring:SetVertexColor(r, g, bl, 0.35)
+            core:SetVertexColor(r, g, bl, 1)
+        else
+            ring:SetVertexColor(1, 1, 1, 0.12)
+            core:SetVertexColor(0.35, 0.36, 0.4, 1)
+        end
+    end
+    b:SetScript("OnClick", function(self)
+        local m = GUI:GetModule(self.moduleName)
+        if not m or not m:IsSupported() then return end
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        GUI:SetModuleEnabled(self.moduleName, not m:IsEnabledInProfile())
+        self:Refresh()
+    end)
+    b:SetScript("OnEnter", function(self)
+        local m = GUI:GetModule(self.moduleName)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(m and m.info.label or self.moduleName, 1, 1, 1)
+        if m and not m:IsSupported() then
+            GameTooltip:AddLine(GUI.UNSUPPORTED_TEXT, 0.6, 0.6, 0.62)
+        else
+            GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    return b
+end
+
+local function NavButton(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(28)
+    b.hl = W:Tex(b, "BACKGROUND")
+    b.hl:SetAllPoints()
+    b.hl:Hide()
+    b.bar = W:Tex(b, "ARTWORK")
+    b.bar:SetWidth(3)
+    b.bar:SetPoint("TOPLEFT")
+    b.bar:SetPoint("BOTTOMLEFT")
+    b.bar:Hide()
+    b.text = W:Text(b, 13)
+    b.text:SetPoint("LEFT", 18, 0)
+    b:SetScript("OnEnter", function(self)
+        if O.current ~= self.page then
+            self.hl:SetVertexColor(1, 1, 1, 0.05)
+            self.hl:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        if O.current ~= self.page then self.hl:Hide() end
+    end)
+    b:SetScript("OnClick", function(self)
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+        if self.action then self.action() else O:Select(self.page.key) end
+    end)
+    return b
+end
+
+function O:BuildNav()
+    local nav = self.nav
+    nav.buttons = nav.buttons or {}
+    nav.labels = nav.labels or {}
+    nav.powers = nav.powers or {}
+    for _, b in ipairs(nav.buttons) do b:Hide() end
+    for _, l in ipairs(nav.labels) do l:Hide() end
+    for _, p in pairs(nav.powers) do p:Hide() end
+
+    local y, bi, li = -6, 0, 0
+    local filtering = self.filter and self.filter ~= ""
+    local function Collapsed(group)
+        local g = GUI.db and GUI.db.global
+        return (not filtering) and g and g.navCollapsed and g.navCollapsed[group] or false
+    end
+    -- category header: click to collapse / expand (remembered account-wide)
+    local function Label(text, count)
+        li = li + 1
+        local h = nav.labels[li]
+        if not h then
+            h = CreateFrame("Button", nil, nav.child)
+            h:SetHeight(26)
+            h.text = W:AccentText(h, 12)
+            h.text:SetPoint("LEFT", 16, 0)
+            h.count = W:Text(h, 10, "textDim")
+            h.count:SetPoint("LEFT", h.text, "RIGHT", 6, 0)
+            h.arrow = W:Text(h, 11, "textDim")
+            h.arrow:SetPoint("RIGHT", -14, 0)
+            h:SetScript("OnEnter", function(self) self.arrow:SetTextColor(1, 1, 1) end)
+            h:SetScript("OnLeave", function(self) self.arrow:SetTextColor(T:Color("textDim")) end)
+            h:SetScript("OnClick", function(self)
+                if O.filter and O.filter ~= "" then return end
+                local g = GUI.db.global
+                g.navCollapsed = g.navCollapsed or {}
+                g.navCollapsed[self.group] = not g.navCollapsed[self.group] or nil
+                PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+                O:BuildNav()
+            end)
+            nav.labels[li] = h
+        end
+        h.group = text
+        h.text:SetText(text)
+        h.count:SetText(count and ("(" .. count .. ")") or "")
+        h.arrow:SetText(Collapsed(text) and "+" or "-")
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", 0, y - 4)
+        h:SetPoint("TOPRIGHT", 0, y - 4)
+        h:Show()
+        y = y - 30
+    end
+    local function Button(text, page, action)
+        bi = bi + 1
+        local b = nav.buttons[bi] or NavButton(nav.child)
+        nav.buttons[bi] = b
+        b.page, b.action = page, action
+        b.text:SetText(text)
+        SetNavBadge(b, page and page.badge and page.badge() or nil)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 0, y)
+        b:SetPoint("TOPRIGHT", 0, y)
+        b:Show()
+        y = y - 28
+        return b
+    end
+
+    -- top block (no header): pinned pages (Info), Edit Mode, quick pages,
+    -- then a divider above the module categories
+    if not self.filter or self.filter == "" then
+        local quick = QuickPages()
+        for _, p in ipairs(quick) do if p.pinTop then Button(p.label, p) end end
+        y = y - 4
+        local eb = nav.editBtn or EditModeButton(nav.child)
+        nav.editBtn = eb
+        eb:ClearAllPoints()
+        eb:SetPoint("TOPLEFT", 10, y)
+        eb:SetPoint("TOPRIGHT", -10, y)
+        eb:Show()
+        y = y - EDIT_H - 6
+        for _, p in ipairs(quick) do if not p.pinTop then Button(p.label, p) end end
+        y = y - 9
+        local sep = nav.sep or NavDivider(nav.child)
+        nav.sep = sep
+        sep:ClearAllPoints()
+        sep:SetPoint("TOPLEFT", 14, y)
+        sep:SetPoint("TOPRIGHT", -14, y)
+        sep:Show()
+        y = y - 9
+    else
+        if nav.editBtn then nav.editBtn:Hide() end
+        if nav.sep then nav.sep:Hide() end
+    end
+
+    for _, entry in ipairs(SortedGroups(self.filter)) do
+        Label(entry.group, #entry.pages)
+        local collapsed = Collapsed(entry.group)
+        for _, p in ipairs(entry.pages) do
+            -- the open page stays visible even inside a collapsed category
+            if not collapsed or self.current == p then
+            local b = Button(p.label, p)
+            if p.module then
+                local pw = nav.powers[b] or PowerToggle(b, p.module)
+                nav.powers[b] = pw
+                pw.moduleName = p.module
+                pw:ClearAllPoints()
+                pw:SetPoint("RIGHT", -12, 0)
+                pw:Show()
+                pw:Refresh()
+            end
+            end
+        end
+        y = y - 4
+    end
+    nav.child:SetHeight(-y + 8)
+    self:UpdateNavState()
+end
+
+function O:UpdateNavState()
+    local r, g, b = T:Accent()
+    for _, btn in ipairs(self.nav.buttons or {}) do
+        if btn:IsShown() then
+            local active = btn.page and (self.current == btn.page)
+            btn.bar:SetVertexColor(r, g, b, 1)
+            btn.bar:SetShown(active)
+            btn.hl:SetVertexColor(r, g, b, 0.12)
+            btn.hl:SetShown(active)
+            if active then
+                btn.text:SetTextColor(1, 1, 1)
+            elseif btn.page and btn.page.module and not GUI:IsModuleSupported(btn.page.module) then
+                btn.text:SetTextColor(T:Color("textDim"))
+            else
+                btn.text:SetTextColor(T:Color("text"))
+            end
+            if btn.page and btn.page.badge then SetNavBadge(btn, btn.page.badge()) end
+        end
+    end
+    self:UpdateEditButton()
+    for _, pw in pairs(self.nav.powers or {}) do
+        if pw:IsShown() then pw:Refresh() end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Tabs + sub-tabs
+-------------------------------------------------------------------------------
+local function TabButton(parent, small, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(small and 28 or 34)
+    b.small = small
+    b.text = W:Text(b, small and 12 or 13)
+    b.text:SetPoint("CENTER", 0, small and 0 or 1)
+    b.text:SetJustifyH("CENTER")
+    if small then
+        -- pill style for the second row
+        b.bg = b:CreateTexture(nil, "BACKGROUND")
+        b.bg:SetTexture(GUI.Media.tex.pill)
+        b.bg:SetPoint("TOPLEFT", 0, -3)
+        b.bg:SetPoint("BOTTOMRIGHT", 0, 3)
+        b.bg:Hide()
+    else
+        b.line = W:Tex(b, "ARTWORK")
+        b.line:SetHeight(2)
+        b.line:SetPoint("BOTTOMLEFT", 6, 0)
+        b.line:SetPoint("BOTTOMRIGHT", -6, 0)
+        b.line:Hide()
+    end
+    b:SetScript("OnEnter", function(self) if not self.active then self.text:SetTextColor(1, 1, 1) end end)
+    b:SetScript("OnLeave", function(self) if not self.active then self.text:SetTextColor(T:Color("textDim")) end end)
+    b:SetScript("OnClick", function(self)
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+        onClick(self.tabKey)
+    end)
+    return b
+end
+
+local function LayoutBar(bar, list, small, onClick)
+    bar.buttons = bar.buttons or {}
+    for _, b in ipairs(bar.buttons) do b:Hide() end
+    if not list then bar:Hide() return 1 end
+    bar:Show()
+    -- sub-tabs wrap into further rows when they don't fit the width
+    local avail = bar:GetWidth()
+    if not avail or avail < 100 then avail = WIDTH - SIDEBAR_W - 38 end
+    local x, row = 0, 0
+    for i, tab in ipairs(list) do
+        local b = bar.buttons[i] or TabButton(bar, small, onClick)
+        bar.buttons[i] = b
+        b.tabKey = tab.key
+        b.text:SetText(tab.label)
+        b:SetWidth(math.max(small and 56 or 70, b.text:GetUnboundedStringWidth() + (small and 26 or 28)))
+        if small and x > 0 and x + b:GetWidth() > avail then
+            x, row = 0, row + 1
+        end
+        b:ClearAllPoints()
+        if small then
+            b:SetPoint("TOPLEFT", x, -2 - row * 28)
+        else
+            b:SetPoint("BOTTOMLEFT", x, 0)
+        end
+        b:Show()
+        x = x + b:GetWidth() + (small and 6 or 2)
+    end
+    if small then bar:SetHeight(32 + row * 28) end
+    return row + 1
+end
+
+local function BarState(bar, activeKey)
+    local r, g, b = T:Accent()
+    for _, btn in ipairs(bar.buttons or {}) do
+        if btn:IsShown() then
+            btn.active = (btn.tabKey == activeKey)
+            if btn.line then
+                btn.line:SetVertexColor(r, g, b, 1)
+                btn.line:SetShown(btn.active)
+            else
+                btn.bg:SetVertexColor(r, g, b, 0.22)
+                btn.bg:SetShown(btn.active)
+            end
+            if btn.active then btn.text:SetTextColor(1, 1, 1) else btn.text:SetTextColor(T:Color("textDim")) end
+        end
+    end
+end
+
+function O:UpdateTabState()
+    local page = self.current
+    if not page or not page.tabs then return end
+    BarState(self.tabBar, page.currentTab)
+    BarState(self.subBar, page.currentSub and page.currentSub[page.currentTab])
+end
+
+local function FindTab(page, key)
+    for _, t in ipairs(page.tabs or {}) do if t.key == key then return t end end
+    return page.tabs and page.tabs[1]
+end
+
+local function FindSub(tab, key)
+    for _, s in ipairs(tab.subtabs or {}) do if s.key == key then return s end end
+    return tab.subtabs and tab.subtabs[1]
+end
+
+-------------------------------------------------------------------------------
+-- Content holders (one scroll area per page / tab / sub-tab, built lazily)
+-- While building, every settings row registers itself in O.index for search.
+-------------------------------------------------------------------------------
+O.index = {}
+O.holders = {}     -- [pageKey:tabKey:subKey] = { scroll, layout }
+
+local function HolderKey(pageKey, tabKey, subKey)
+    return pageKey .. ":" .. (tabKey or "") .. ":" .. (subKey or "")
+end
+
+-- page of a module the running client does not support (WoW Forever)
+local function Unsupported(page)
+    return page.module and not GUI:IsModuleSupported(page.module)
+end
+
+local function UnsupportedBuild(content, width, page)
+    local L = W:Layout(content, width)
+    L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r The settings of this module are kept in the profile.")
+    -- WoW Forever: modules with an experimental Forever path can be opted in
+    local m = page and page.module and GUI:GetModule(page.module)
+    if m and m.HasForeverBeta and m:HasForeverBeta() then
+        L:Text("This module has a WoW Forever mode that is still being tested. Turn it on to try it "
+            .. "(reload required). Turn off other addons that replace the same frames first.")
+        local S = L:Section("WoW Forever (experimental)")
+        S:Button(nil, "Enable on WoW Forever", function() GUI:SetForeverBeta(page.module, true) end, "primary")
+    end
+    return L
+end
+
+local function BuildHolder(page, tab, sub)
+    local key = HolderKey(page.key, tab and tab.key, sub and sub.key)
+    local h = O.holders[key]
+    if h then return h end
+    h = { page = page.key, tab = tab and tab.key, sub = sub and sub.key }
+    local build = (sub and sub.build) or (tab and tab.build) or page.build
+    if Unsupported(page) then build = function(c, w) return UnsupportedBuild(c, w, page) end end
+    local sf, child = W:ScrollArea(O.content)
+    sf:SetAllPoints(O.content)
+    local w = O.content:GetWidth()
+    if not w or w < 100 then w = WIDTH - SIDEBAR_W - 40 end
+    child:SetWidth(w)
+    h.scroll, h.child = sf, child
+    O.buildCtx = {
+        holder = h,
+        path = { page.label, tab and tab.label or nil, sub and sub.label or nil },
+    }
+    local ok, res = pcall(build, child, w - 16)
+    O.buildCtx = nil
+    if not ok then
+        geterrorhandler()(res)
+    else
+        h.layout = res
+        if res and res.CloseSection then res:CloseSection() end
+    end
+    sf:Hide()
+    O.holders[key] = h
+    return h
+end
+
+local function ShowHolder(h, keepScroll)
+    if O.currentHolder and O.currentHolder ~= h then O.currentHolder.scroll:Hide() end
+    O.currentHolder = h
+    h.scroll:Show()
+    if not keepScroll then h.scroll:ScrollTo(0) end
+    if h.layout and h.layout.Refresh then h.layout:Refresh() end
+end
+
+function O:HideCurrent()
+    if self.currentHolder then self.currentHolder.scroll:Hide() end
+end
+
+function O:Select(key, tabKey, subKey)
+    local page = self.pages[key]
+    if not page then return end
+    self:HideCurrent()
+    local prev = self.current
+    if prev ~= page then
+        if prev and prev.onLeave then prev.onLeave(prev) end
+        if page.onEnter then page.onEnter(page) end
+    end
+    self.current = page
+    -- a page inside a collapsed category must still show its sidebar entry
+    if self.nav and prev ~= page then
+        local gdb = GUI.db and GUI.db.global
+        if gdb and gdb.navCollapsed and (gdb.navCollapsed[PageGroup(page)] or (prev and gdb.navCollapsed[PageGroup(prev)])) then
+            self:BuildNav()
+        end
+    end
+    self.pageTitle:SetText(page.label)
+    self.pageDesc:SetText(page.desc or "")
+    local blocked = Unsupported(page)
+    LayoutBar(self.tabBar, (not blocked) and page.tabs or nil, false, function(k) O:SelectTab(k) end)
+
+    if page.tabs and not blocked then
+        page.currentSub = page.currentSub or {}
+        self:SelectTab(tabKey or page.currentTab or page.tabs[1].key, subKey)
+    else
+        self.subBar:Hide()
+        self:PlaceContent(false, false)
+        ShowHolder(BuildHolder(page))
+    end
+    self:UpdateNavState()
+    GUI.db.global.lastOptionsPage = key
+end
+
+function O:PlaceContent(hasTabs, hasSubs, subRows)
+    local y = hasSubs and (-136 - ((subRows or 1) - 1) * 28) or (hasTabs and -102 or -70)
+    self.content:ClearAllPoints()
+    self.content:SetPoint("TOPLEFT", self.side, "TOPRIGHT", 22, y)
+    self.content:SetPoint("BOTTOMRIGHT", -14, FOOTER_H + 6)
+end
+
+function O:SelectTab(tabKey, subKey)
+    local page = self.current
+    if not page or not page.tabs then return end
+    local tab = FindTab(page, tabKey)
+    page.currentTab = tab.key
+    if tab.subtabs then
+        local rows = LayoutBar(self.subBar, tab.subtabs, true, function(k) O:SelectSub(k) end)
+        self:PlaceContent(true, true, rows)
+        self:SelectSub(subKey or page.currentSub[tab.key] or tab.subtabs[1].key)
+    else
+        self.subBar:Hide()
+        self:PlaceContent(true, false)
+        ShowHolder(BuildHolder(page, tab))
+        self:UpdateTabState()
+    end
+end
+
+function O:SelectSub(subKey)
+    local page = self.current
+    if not page then return end
+    local tab = FindTab(page, page.currentTab)
+    local sub = FindSub(tab, subKey)
+    page.currentSub[tab.key] = sub.key
+    ShowHolder(BuildHolder(page, tab, sub))
+    self:UpdateTabState()
+end
+
+function O:RefreshCurrent()
+    local h = self.currentHolder
+    if h and h.layout and h.layout.Refresh then h.layout:Refresh() end
+    self:UpdateNavState()
+end
+
+-- Frames can't be destroyed: drop the theme bindings of a discarded page so
+-- its closures are freed and no longer run on every theme change
+local function UnbindTree(f)
+    T:Unbind(f)
+    if f.GetRegions then
+        for _, r in ipairs({ f:GetRegions() }) do T:Unbind(r) end
+    end
+    if f.GetChildren then
+        for _, c in ipairs({ f:GetChildren() }) do UnbindTree(c) end
+    end
+end
+
+-- After a profile switch every built page is rebuilt (values/structure may differ)
+function O:InvalidatePages()
+    for _, h in pairs(self.holders) do
+        h.scroll:Hide()
+        UnbindTree(h.scroll)
+    end
+    wipe(self.holders)
+    wipe(self.index)
+    self.indexComplete = false
+    self.currentHolder = nil
+    if self.current and self.frame and self.frame:IsShown() then
+        local p = self.current
+        local key, tab = p.key, p.currentTab
+        local sub = tab and p.currentSub and p.currentSub[tab]
+        self.current = nil
+        self:Select(key, tab, sub)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Settings search: indexes every row of every page (built hidden on first use)
+-- and jumps straight to the setting, flashing it in the accent color.
+-------------------------------------------------------------------------------
+function O:RegisterRow(label, sectionTitle, cell)
+    local ctx = self.buildCtx
+    if not ctx or not label or label == "" then return end
+    local path = {}
+    for _, p in ipairs(ctx.path) do path[#path + 1] = p end
+    if sectionTitle and sectionTitle ~= "" then path[#path + 1] = sectionTitle end
+    local entry = {
+        label = label, path = table.concat(path, "  ›  "),
+        haystack = (label .. " " .. table.concat(path, " ")):lower(),
+        cell = cell, holder = ctx.holder,
+    }
+    self.index[#self.index + 1] = entry
+end
+
+function O:EnsureIndex()
+    if self.indexComplete then return end
+    for _, page in pairs(self.pages) do
+        if page.tabs then
+            for _, tab in ipairs(page.tabs) do
+                if tab.subtabs then
+                    for _, sub in ipairs(tab.subtabs) do BuildHolder(page, tab, sub) end
+                else
+                    BuildHolder(page, tab)
+                end
+            end
+        else
+            BuildHolder(page)
+        end
+    end
+    if self.currentHolder then self.currentHolder.scroll:Show() end
+    self.indexComplete = true
+end
+
+function O:Search(text)
+    local out = {}
+    text = (text or ""):lower()
+    if #text < 2 then return out end
+    self:EnsureIndex()
+    local words = {}
+    for w in text:gmatch("%S+") do words[#words + 1] = w end
+    for _, e in ipairs(self.index) do
+        local ok = true
+        for _, w in ipairs(words) do
+            if not e.haystack:find(w, 1, true) then ok = false break end
+        end
+        if ok then
+            local score = e.label:lower():find(words[1], 1, true) and 0 or 1
+            out[#out + 1] = { e = e, score = score }
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.score ~= b.score then return a.score < b.score end
+        return a.e.label < b.e.label
+    end)
+    return out
+end
+
+local function Flash(cell)
+    if not cell.guiFlash then
+        local t = cell:CreateTexture(nil, "BACKGROUND", nil, 3)
+        t:SetTexture(GUI.Media.tex.white)
+        t:SetAllPoints()
+        local ag = t:CreateAnimationGroup()
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(0.45)
+        a:SetToAlpha(0)
+        a:SetDuration(1.6)
+        a:SetSmoothing("IN")
+        ag:SetScript("OnFinished", function() t:Hide() end)
+        cell.guiFlash, cell.guiFlashAnim = t, ag
+    end
+    local r, g, b = T:Accent()
+    cell.guiFlash:SetVertexColor(r, g, b, 1)
+    cell.guiFlash:Show()
+    cell.guiFlashAnim:Stop()
+    cell.guiFlashAnim:Play()
+end
+
+function O:Jump(entry)
+    if not (entry and entry.holder) then return end
+    local h = entry.holder
+    self:Select(h.page, h.tab, h.sub)
+    -- scroll so the row sits near the top, then flash it
+    C_Timer.After(0, function()
+        local top = h.child:GetTop()
+        local cellTop = entry.cell:GetTop()
+        if top and cellTop then
+            h.scroll:ScrollTo(top - cellTop - 40)
+        end
+        Flash(entry.cell)
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Main frame
+-------------------------------------------------------------------------------
+function O:Build()
+    if self.frame then return end
+    local f = W:Window("GravityUI_Options", WIDTH, HEIGHT)
+    self.frame = f
+    f.titleBar:SetHeight(TITLE_H)
+
+    -- brand
+    local logo = f.titleBar:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(GUI.Media.tex.logoS)
+    logo:SetSize(32, 32)
+    logo:SetPoint("LEFT", 14, 0)
+    local word = f.titleBar:CreateTexture(nil, "ARTWORK")
+    word:SetTexture(GUI.Media.tex.wordmark)
+    word:SetTexCoord(0.28, 0.955, 0.33, 0.68)
+    word:SetSize(162, 21)
+    word:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+
+    -- window scale (title bar, right)
+    local scale = W:Slider(f.titleBar, nil, 0.7, 1.5, 0.05,
+        function() return GUI.db.global.optionsScale or 1 end,
+        function(v)
+            GUI.db.global.optionsScale = v
+            f:SetScale(v)
+        end, 170, "%.2f")
+    scale:SetPoint("RIGHT", f.close, "LEFT", -16, 0)
+    local scaleLbl = W:Text(f.titleBar, 11, "textDim")
+    scaleLbl:SetPoint("RIGHT", scale, "LEFT", -10, 0)
+    scaleLbl:SetText("Window scale")
+    self.scaleSlider = scale
+
+    -- sidebar
+    local side = CreateFrame("Frame", nil, f)
+    side:SetPoint("TOPLEFT", 0, -TITLE_H)
+    side:SetPoint("BOTTOMLEFT", 0, 0)
+    side:SetWidth(SIDEBAR_W)
+    local sideBg = W:Tex(side, "BACKGROUND", 1)
+    sideBg:SetAllPoints()
+    local sideLine = W:Tex(side, "ARTWORK")
+    sideLine:SetPoint("TOPRIGHT")
+    sideLine:SetPoint("BOTTOMRIGHT")
+    sideLine:SetWidth(1)
+    T:Bind(side, function(_, th)
+        local r, g, b = th:Color("panel")
+        sideBg:SetVertexColor(r, g, b, 0.75)
+        sideLine:SetVertexColor(th:Color("border"))
+    end, "style")
+    self.side = side
+
+    local search = W:EditBox(side, nil, SIDEBAR_W - 24, function() return O.filter or "" end, nil)
+    search:SetPoint("TOPLEFT", 12, -12)
+    local placeholder = W:Text(search.editBox, 12, "textDim")
+    placeholder:SetPoint("LEFT", 8, 0)
+    placeholder:SetText("Search settings…")
+    self.searchBox = search
+
+    -- search results popup (individual settings, click = jump there)
+    local results = CreateFrame("Frame", nil, f)
+    results:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -4)
+    results:SetWidth(430)
+    results:SetFrameStrata("DIALOG")
+    results:EnableMouse(true)
+    GUI:Style(results, "window")
+    results.rows = {}
+    results:Hide()
+    local MAX_RESULTS = 12
+    local function ResultRow(i)
+        local r = results.rows[i]
+        if r then return r end
+        r = CreateFrame("Button", nil, results)
+        r:SetHeight(36)
+        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 36)
+        r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * 36)
+        r.hl = W:Tex(r, "BACKGROUND")
+        r.hl:SetAllPoints()
+        r.hl:Hide()
+        r.label = W:Text(r, 12)
+        r.label:SetPoint("TOPLEFT", 10, -4)
+        r.label:SetPoint("RIGHT", -10, 0)
+        r.path = W:Text(r, 10, "textDim")
+        r.path:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -3)
+        r.path:SetPoint("RIGHT", -10, 0)
+        r:SetScript("OnEnter", function(self)
+            local cr, cg, cb = T:Accent()
+            self.hl:SetVertexColor(cr, cg, cb, 0.16)
+            self.hl:Show()
+        end)
+        r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+        r:SetScript("OnClick", function(self)
+            if not self.entry then return end   -- "No settings found" row
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+            results:Hide()
+            search.editBox:ClearFocus()
+            O:Jump(self.entry)
+        end)
+        results.rows[i] = r
+        return r
+    end
+    local function ShowResults(text)
+        local list = O:Search(text)
+        if #text < 2 then results:Hide() return end
+        local n = math.min(#list, MAX_RESULTS)
+        for i = 1, MAX_RESULTS do
+            local r = results.rows[i]
+            if i <= n then
+                r = ResultRow(i)
+                r.entry = list[i].e
+                r.label:SetText(list[i].e.label)
+                r.path:SetText(list[i].e.path)
+                r:Show()
+            elseif r then
+                r:Hide()
+            end
+        end
+        if n == 0 then
+            local r = ResultRow(1)
+            r.entry = nil
+            r.label:SetText("No settings found")
+            r.path:SetText("Try another word, e.g. \"castbar\", \"border\" or \"font\".")
+            r:Show()
+            n = 1
+        end
+        results.first = list[1] and list[1].e
+        results:SetHeight(n * 36 + 8)
+        results:Show()
+    end
+
+    search.editBox:HookScript("OnTextChanged", function(self)
+        local t = self:GetText()
+        placeholder:SetShown(t == "")
+        ShowResults(t)
+    end)
+    search.editBox:HookScript("OnEnterPressed", function()
+        if results:IsShown() and results.first then
+            results:Hide()
+            O:Jump(results.first)
+        end
+    end)
+    search.editBox:HookScript("OnEscapePressed", function(self)
+        self:SetText("")
+        results:Hide()
+    end)
+    search.editBox:HookScript("OnEditFocusGained", function(self) ShowResults(self:GetText() or "") end)
+    search.editBox:HookScript("OnEditFocusLost", function()
+        -- give a click on a result row time to register
+        C_Timer.After(0.25, function()
+            if not results:IsMouseOver() then results:Hide() end
+        end)
+    end)
+
+    local navScroll, navChild = W:ScrollArea(side)
+    navScroll:SetPoint("TOPLEFT", 0, -46)
+    navScroll:SetPoint("BOTTOMRIGHT", -1, 34)
+    self.nav = { scroll = navScroll, child = navChild }
+
+    local foot = W:Text(side, 10, "textDim")
+    foot:SetPoint("BOTTOMLEFT", 14, 12)
+    foot:SetText(O.VersionText())
+    self.sideFoot = foot
+
+    -- page header + tab bar
+    local header = CreateFrame("Frame", nil, f)
+    header:SetPoint("TOPLEFT", side, "TOPRIGHT", 24, -14)
+    header:SetPoint("RIGHT", -24, 0)
+    header:SetHeight(48)
+    self.pageTitle = W:Text(header, 22)
+    self.pageTitle:SetPoint("TOPLEFT")
+    self.pageDesc = W:Text(header, 12, "textDim")
+    self.pageDesc:SetPoint("TOPLEFT", self.pageTitle, "BOTTOMLEFT", 0, -5)
+    -- one line inside the window; a cut-off description shows in full on hover
+    self.pageDesc:SetPoint("RIGHT", header, "RIGHT", 0, 0)
+    self.pageDesc:SetJustifyH("LEFT")
+    self.pageDesc:SetWordWrap(false)
+    self.pageDesc:SetMaxLines(1)
+    header:EnableMouse(true)
+    header:SetScript("OnEnter", function(h)
+        local fs = O.pageDesc
+        if not (fs and fs:IsTruncated()) then return end
+        GameTooltip:SetOwner(h, "ANCHOR_BOTTOMLEFT", 0, 0)
+        GameTooltip:SetText(fs:GetText() or "", 0.85, 0.87, 0.9, 1, true)
+        GameTooltip:Show()
+    end)
+    header:SetScript("OnLeave", function() GameTooltip_Hide() end)
+
+    local tabBar = CreateFrame("Frame", nil, f)
+    tabBar:SetPoint("TOPLEFT", side, "TOPRIGHT", 18, -64)
+    tabBar:SetPoint("RIGHT", -18, 0)
+    tabBar:SetHeight(34)
+    local tabLine = W:Tex(tabBar, "BACKGROUND")
+    tabLine:SetPoint("BOTTOMLEFT")
+    tabLine:SetPoint("BOTTOMRIGHT")
+    tabLine:SetHeight(1)
+    T:Bind(tabBar, function() tabLine:SetVertexColor(1, 1, 1, 0.07) end, "style")
+    self.tabBar = tabBar
+
+    local subBar = CreateFrame("Frame", nil, f)
+    subBar:SetPoint("TOPLEFT", side, "TOPRIGHT", 20, -100)
+    subBar:SetPoint("RIGHT", -18, 0)
+    subBar:SetHeight(32)
+    subBar:Hide()
+    self.subBar = subBar
+
+    local content = CreateFrame("Frame", nil, f)
+    self.content = content
+
+    -- footer
+    local footer = CreateFrame("Frame", nil, f)
+    footer:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 0, 0)
+    footer:SetPoint("BOTTOMRIGHT")
+    footer:SetHeight(FOOTER_H)
+    local footLine = W:Tex(footer, "ARTWORK")
+    footLine:SetPoint("TOPLEFT")
+    footLine:SetPoint("TOPRIGHT")
+    footLine:SetHeight(1)
+    T:Bind(footer, function(_, th) footLine:SetVertexColor(th:Color("border")) end, "style")
+    local reload = W:Button(footer, "Reload UI", 130, 28, function() ReloadUI() end)
+    reload:SetPoint("LEFT", 20, 0)
+    local close = W:Button(footer, "Close", 130, 28, function() f:Hide() end, "primary")
+    close:SetPoint("RIGHT", -20, 0)
+
+    -- Discord: icon button left of Close, click opens a copy box
+    do
+        local link = GUI.DISCORD_URL
+        StaticPopupDialogs["GRAVITYUI_COPY_LINK"] = StaticPopupDialogs["GRAVITYUI_COPY_LINK"] or {
+            text = "%s", button1 = CLOSE or "Close",
+            hasEditBox = true, editBoxWidth = 280,
+            OnShow = function(self, data)
+                local eb = (self.GetEditBox and self:GetEditBox()) or self.editBox or self.EditBox
+                if eb then
+                    eb:SetText(data or "")
+                    eb:HighlightText()
+                    eb:SetFocus()
+                end
+            end,
+            EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
+            EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        local dc = CreateFrame("Button", nil, footer)
+        dc:SetSize(28, 28)
+        dc:SetPoint("RIGHT", close, "LEFT", -16, 0)
+        local icon = dc:CreateTexture(nil, "ARTWORK")
+        icon:SetAllPoints()
+        icon:SetTexture(GUI.Media.tex.discord)
+        dc:SetScript("OnEnter", function(self)
+            icon:SetVertexColor(T:Accent())
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("Join our Discord", T:Accent())
+            GameTooltip:AddLine("Click to copy the link: " .. T:AccentText(link), 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        dc:SetScript("OnLeave", function()
+            icon:SetVertexColor(1, 1, 1, 1)
+            GameTooltip:Hide()
+        end)
+        dc:SetScript("OnClick", function()
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+        end)
+    end
+
+    -- closing the window counts as leaving the page (Info: "NEW" badge ends)
+    f:HookScript("OnHide", function()
+        local p = O.current
+        if p and p.onLeave then p.onLeave(p) end
+    end)
+
+    f:SetScript("OnShow", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPEN)
+        O.sideFoot:SetText(O.VersionText())
+        O.scaleSlider:Refresh()
+        O:RefreshCurrent()
+    end)
+
+    self:BuildNav()
+    GUI:On("THEME_CHANGED", self, function() O:UpdateNavState(); O:UpdateTabState() end)
+    GUI:On("PROFILE_CHANGED", self, function()
+        O.sideFoot:SetText(O.VersionText())
+        O:InvalidatePages()
+    end)
+    GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked)
+        -- step out of the way while editing, come back afterwards
+        if unlocked and f:IsShown() then
+            O.reopenAfterEdit = true
+            f:Hide()
+        elseif not unlocked and O.reopenAfterEdit then
+            O.reopenAfterEdit = nil
+            if not InCombatLockdown() then f:Show() end
+        end
+        O:UpdateNavState()
+    end)
+    GUI:On("MODULE_ENABLED", self, function() O:UpdateNavState() end)
+    GUI:On("MODULE_DISABLED", self, function() O:UpdateNavState() end)
+    -- keep the visible page in sync with changes made in the Edit Mode panel / by dragging
+    GUI:On("SETTINGS_CHANGED", self, function()
+        if O.frame and O.frame:IsShown() then O:RefreshCurrent() end
+    end)
+end
+
+function O:Open(key, tab)
+    if InCombatLockdown() then
+        GUI:Print("Options will open after combat.")
+        GUI:RunOOC(function() O:Open(key, tab) end, "options-open")
+        return
+    end
+    self:Build()
+    self.frame:SetScale(GUI.db.global.optionsScale or 1)
+    self.frame:Show()
+    -- no page requested: current page > start page (Info after an update /
+    -- on the very first visit) > last visited page
+    local target = key or (self.current and self.current.key)
+        or (self.StartPage and self:StartPage()) or GUI.db.global.lastOptionsPage
+    if not (target and self.pages[target]) then
+        local q = QuickPages()[1]
+        target = q and q.key
+    end
+    if target then self:Select(target, tab) end
+end
+
+-- /gui reset window, /gravityreset: default size, centered, scale 1
+function O:ResetWindow()
+    GUI.db.global.optionsScale = nil
+    local f = self.frame
+    if not f then return end
+    f:StopMovingOrSizing()
+    f:ClearAllPoints()
+    f:SetPoint("CENTER")
+    f:SetSize(WIDTH, HEIGHT)
+    f:SetScale(1)
+    if self.scaleSlider and self.scaleSlider.Refresh then self.scaleSlider:Refresh() end
+end
+
+function O:Toggle()
+    if self.frame and self.frame:IsShown() then
+        self.frame:Hide()
+    else
+        self:Open()
+    end
+end
