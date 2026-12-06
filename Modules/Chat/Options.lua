@@ -101,6 +101,9 @@ O.builders = B
 -------------------------------------------------------------------------------
 function B.General(L)
     local S = L:Section("Chat")
+    if CH:Blocked() then
+        Note(S, "|cffff5555" .. CH.V1_NOTE .. "|r")
+    end
     S:Toggle("Enable GUI chatbox", function() return CH:IsEnabledInProfile() end,
         function(v) GUI:SetModuleEnabled("Chat", v) end,
         "Restyles Blizzard's chat windows. Turning it off returns the chat to Blizzard's look (a /reload clears every trace).")
@@ -189,9 +192,10 @@ function B.TabBehaviour(L)
         "Tabs fade out and show again while the mouse is over the chat.")
     S:Toggle("Disable tab blink on new message", Get(ref, "noFlash"), Set(ref, "noFlash"),
         "No unread marker on tabs with new messages (Blizzard's own blinking is never shown on docked tabs).")
-    S:Slider("Tab spacing", 0, 6, 1, Get(ref, "gap"), Set(ref, "gap"), "Gap on each side of a tab.", "%d")
-    Note(S, "Click, drag, right-click and docking stay Blizzard's: the tabs keep their size and position, "
-        .. "GravityUI draws them. Floating windows keep their own tab, drawn the same way.")
+    S:Slider("Tab spacing", 0, 6, 1, Get(ref, "gap"), Set(ref, "gap"), "Space between the docked tabs.", "%d")
+    Note(S, "Docked tabs sit compact and left aligned on the chat box. Click, drag, right-click and docking stay "
+        .. "Blizzard's: GravityUI only places Blizzard's (invisible) tabs under its own tab faces. Floating windows keep "
+        .. "their own tab, drawn the same way.")
 end
 
 function B.TabText(L)

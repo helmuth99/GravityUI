@@ -1,40 +1,52 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Chat: tabs
 --
--- Blizzard's tabs keep working untouched (select, drag, right-click menu,
--- docking): the docked tab strip is only made transparent (its dock frame's
--- alpha), floating tabs get their art at alpha 0. The visible tabs are own
--- frames ("faces") anchored to Blizzard's tabs, so the skin follows every
--- Blizzard layout without moving or resizing a tab (tab widths of whisper
--- tabs are secret in 12.x and are never measured here).
+-- The visible tabs are own frames ("faces"); Blizzard's tabs stay the click
+-- targets (select, drag, right-click menu, docking stay Blizzard's secure
+-- hardware events) and are made invisible:
+--   * every texture region of a tab at alpha 0, its text at alpha 0; the
+--     new-message glow and the flash frame play alpha animations, so their
+--     texture files are cleared instead (restored later)
+--   * the dock frame itself keeps its alpha: Blizzard parents the combat log
+--     filter bar (CombatLogQuickButtonFrame_Custom) to the combat log tab
+--
+-- Compact layout (like v1): docked tabs sit flush on the chat box, left
+-- aligned, as wide as their text plus padding. The poll loop - own
+-- execution, never inside Blizzard's dock code - re-anchors each docked tab
+-- relative to the main chat window and sizes it to its face. Tabs have no
+-- size scripts, so this runs no Blizzard code; Blizzard's own dock layout
+-- (on selection / docking) is simply corrected again a tick later, while
+-- the tabs are invisible anyway. Nothing is hooked, no field is written.
+-- Whisper tabs carry secret names: their text is shown but never measured
+-- (fixed width, like Blizzard does).
 --
 -- Styles:
---   modern   flat dark tabs, an accent line on the active tab (default)
+--   modern   flat dark tabs, an accent line over the active tab (default)
 --   button   boxed tabs, the active one bordered in the active color
 --   blizzard Blizzard's own tabs
---
--- The poll loop reads selection (FCFDock_GetSelectedWindow), hover
--- (IsMouseOver), unread state (ChatFrameUtil.IsTabAlerting) and the tab text
--- (shown even when secret, never compared then).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local CH = GUI:GetModule("Chat")
 if not CH then return end
 
 local U = GUI.Utils
-local T = GUI.Theme
 local DB = CH.DB
 local issecretvalue = CH.issecretvalue
 
-local root, clip          -- own containers: all faces / faces of scrolling dock tabs
-local faces = U.WeakTable()      -- Blizzard tab -> face
-local regionsHidden = U.WeakTable()   -- Blizzard tab region -> true
-local dockAlpha               -- dock alpha before we changed it
-local overflowFace
+local PAD = 12               -- text padding on each side
+local MIN_W, SECRET_W = 40, 90
+local TAB_Y = 2              -- tab bottom = chat box top (box is 2 above the window)
+local BOX_X = -8             -- box left edge relative to the window
+
+local root, clip             -- own containers: all faces / faces of scrolling dock tabs
+local faces = U.WeakTable()          -- Blizzard tab -> face
+local regionsHidden = U.WeakTable()  -- region -> true (alpha set to 0)
+local texCleared = U.WeakTable()     -- texture -> { file } | { atlas }
+local moved = U.WeakTable()          -- Blizzard tab -> { w = original width }
 local tabsAlpha, autoAlpha = 1, 1
 
 local function Style()
-    if not CH:IsEnabled() then return "blizzard" end
+    if not CH:IsEnabled() or CH:Blocked() then return "blizzard" end
     return DB().tabs.style or "modern"
 end
 
@@ -62,14 +74,15 @@ local function PlaceClip()
     local sf = dock and dock.scrollFrame
     clip:ClearAllPoints()
     if sf then
-        clip:SetAllPoints(sf)
+        clip:SetPoint("TOPLEFT", sf, "TOPLEFT", 0, 12)
+        clip:SetPoint("BOTTOMRIGHT", sf, "BOTTOMRIGHT", 0, -8)
     else
         clip:SetAllPoints(root)
     end
 end
 
 -------------------------------------------------------------------------------
--- Faces
+-- Faces: box (background / border) below, text + accent line above it
 -------------------------------------------------------------------------------
 local function NewFace()
     local f = CreateFrame("Frame", nil, root)
@@ -77,9 +90,15 @@ local function NewFace()
     f.box = CreateFrame("Frame", nil, f)
     f.box:EnableMouse(false)
     GUI:CreateBackdrop(f.box)
-    f.line = f:CreateTexture(nil, "OVERLAY", nil, 6)
+    -- child frames draw above their parent: text and line get their own
+    -- frame above the box, or the box background would cover them
+    f.top = CreateFrame("Frame", nil, f)
+    f.top:EnableMouse(false)
+    f.top:SetAllPoints(f)
+    f.top:SetFrameLevel(f.box:GetFrameLevel() + 2)
+    f.line = f.top:CreateTexture(nil, "OVERLAY", nil, 6)
     f.line:SetTexture(GUI.Media.tex.white)
-    f.text = f:CreateFontString(nil, "OVERLAY")
+    f.text = f.top:CreateFontString(nil, "OVERLAY")
     f.text:SetJustifyH("CENTER")
     f.text:SetJustifyV("MIDDLE")
     f.text:SetWordWrap(false)
@@ -88,31 +107,30 @@ end
 
 local function Layout(face, tab)
     local d = DB().tabs
-    local gap = math.max(0, d.gap or 0)
-    -- Blizzard leaves 1 px between docked tabs: closed in the flat design
-    local join = (gap == 0 and d.style ~= "button") and 1 or 0
     face:ClearAllPoints()
-    face:SetPoint("TOPLEFT", tab, "TOPLEFT", gap, 0)
-    face:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -gap + join, 0)
+    face:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, 0)
+    face:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+    face.top:SetFrameLevel(face.box:GetFrameLevel() + 2)
     face.box:ClearAllPoints()
     face.box:SetPoint("TOPLEFT", face, "TOPLEFT", 0, -4)
     face.box:SetPoint("BOTTOMRIGHT", face, "BOTTOMRIGHT", 0, 0)
     face.text:ClearAllPoints()
-    face.text:SetPoint("LEFT", face, "LEFT", 4, -5)
-    face.text:SetPoint("RIGHT", face, "RIGHT", -4, -5)
+    face.text:SetPoint("LEFT", face.box, "LEFT", 4, 0)
+    face.text:SetPoint("RIGHT", face.box, "RIGHT", -4, 0)
     local px = GUI:Pixel(face) * math.max(1, d.line.size or 2)
     face.line:ClearAllPoints()
     if d.line.position == "bottom" then
-        face.line:SetPoint("BOTTOMLEFT", face.box, "BOTTOMLEFT", 2, 0)
-        face.line:SetPoint("BOTTOMRIGHT", face.box, "BOTTOMRIGHT", -2, 0)
+        face.line:SetPoint("BOTTOMLEFT", face.box, "BOTTOMLEFT", 0, 0)
+        face.line:SetPoint("BOTTOMRIGHT", face.box, "BOTTOMRIGHT", 0, 0)
     else
-        face.line:SetPoint("TOPLEFT", face.box, "TOPLEFT", 2, 0)
-        face.line:SetPoint("TOPRIGHT", face.box, "TOPRIGHT", -2, 0)
+        face.line:SetPoint("TOPLEFT", face.box, "TOPLEFT", 0, 0)
+        face.line:SetPoint("TOPRIGHT", face.box, "TOPRIGHT", 0, 0)
     end
     face.line:SetHeight(px)
     local path, size, flags = CH.Font(d.font)
     face.text:SetFont(path, size, flags)
-    face.text:SetShadowOffset(0, 0)
+    face.text:SetShadowColor(0, 0, 0, 0.9)
+    face.text:SetShadowOffset(1, -1)
     face.state = nil
 end
 
@@ -122,8 +140,17 @@ local function TabText(tab)
     return nil
 end
 
--- Blizzard's art of a tab: alpha 0 (floating tabs are not in the dock)
-local function HideRegions(tab)
+-------------------------------------------------------------------------------
+-- Blizzard's tab art: invisible (alpha 0; animated parts: texture cleared)
+-------------------------------------------------------------------------------
+local function ClearTexture(tex)
+    if not tex or texCleared[tex] or not tex.GetTexture then return end
+    local atlas = tex.GetAtlas and tex:GetAtlas()
+    texCleared[tex] = atlas and { atlas = atlas } or { file = tex:GetTexture() }
+    tex:SetTexture(nil)
+end
+
+local function HideTabArt(tab)
     for _, r in ipairs({ tab:GetRegions() }) do
         if r.SetAlpha and r:GetAlpha() > 0 then
             regionsHidden[r] = true
@@ -135,28 +162,25 @@ local function HideRegions(tab)
         regionsHidden[fs] = true
         fs:SetAlpha(0)
     end
+    -- alpha animations would show these again
+    ClearTexture(tab.glow)
+    local flash = _G[(tab:GetName() or "") .. "Flash"]
+    if flash and flash.GetRegions then
+        for _, r in ipairs({ flash:GetRegions() }) do
+            if r.GetObjectType and r:GetObjectType() == "Texture" then ClearTexture(r) end
+        end
+    end
 end
 
-local function ShowRegions()
+local function ShowTabArt()
     for r in pairs(regionsHidden) do
         regionsHidden[r] = nil
         r:SetAlpha(1)
     end
-end
-
-local function HideDock()
-    local dock = CH.Dock()
-    if not dock then return end
-    if dockAlpha == nil then dockAlpha = dock:GetAlpha() end
-    if dock:GetAlpha() > 0 then dock:SetAlpha(0) end
-end
-
-local function ShowDock()
-    local dock = CH.Dock()
-    if dock and dockAlpha ~= nil then
-        dock:SetAlpha(dockAlpha > 0 and dockAlpha or 1)
+    for tex, o in pairs(texCleared) do
+        texCleared[tex] = nil
+        if o.atlas then tex:SetAtlas(o.atlas) elseif o.file then tex:SetTexture(o.file) end
     end
-    dockAlpha = nil
 end
 
 -------------------------------------------------------------------------------
@@ -205,7 +229,7 @@ local function Paint(face, selected, hover, alert, pulse)
         GUI:SetBorderSize(box, borderA > 0 and 1 or 0)
         GUI:SetBorderColor(box, br, bgc, bb, borderA)
     else
-        -- modern: dark flat tabs, accent line on the active one
+        -- modern: dark flat tabs, accent line over the active one
         local r, g, b = CH.Color(d.bg, { 0.08, 0.08, 0.10 })
         local bgA
         face:SetAlpha(1)
@@ -251,15 +275,20 @@ local function IsAlerting(tab)
     return false
 end
 
-local function UpdateTab(cf, now)
-    local tab = CH.TabOf(cf)
-    if not tab then return end
+local function FaceOf(tab)
     local face = faces[tab]
     if not face then
         face = NewFace()
         faces[tab] = face
         Layout(face, tab)
     end
+    return face
+end
+
+local function UpdateTab(cf, now)
+    local tab = CH.TabOf(cf)
+    if not tab then return end
+    local face = FaceOf(tab)
     -- dynamic dock tabs scroll (clipped like Blizzard's), the rest is free
     local docked = CH.IsDocked(cf)
     local parent = (docked and not cf.isStaticDocked) and clip or root
@@ -267,7 +296,7 @@ local function UpdateTab(cf, now)
         face:SetParent(parent)
         Layout(face, tab)
     end
-    if not docked then HideRegions(tab) end
+    HideTabArt(tab)
 
     if not tab:IsVisible() then
         if face:IsShown() then face:Hide() end
@@ -275,14 +304,18 @@ local function UpdateTab(cf, now)
     end
     if not face:IsShown() then face:Show() end
 
-    -- text: secret names (whisper tabs) are shown, never compared
+    -- text: secret names (whisper tabs) are shown, never compared / measured
     local text = TabText(tab)
     if text ~= nil and issecretvalue(text) then
         face.text:SetText(text)
         face.lastText = nil
-    elseif face.lastText ~= text then
-        face.lastText = text
-        face.text:SetText(text or "")
+        face.secret = true
+    else
+        face.secret = false
+        if face.lastText ~= text then
+            face.lastText = text
+            face.text:SetText(text or "")
+        end
     end
 
     local selected = CH.IsSelected(cf)
@@ -292,32 +325,76 @@ local function UpdateTab(cf, now)
     Paint(face, selected, hover, alert, pulse)
 end
 
-local function UpdateOverflow()
+-- width of a face: text + padding (fixed for secret names)
+local function FaceWidth(face)
+    if face.secret then return SECRET_W end
+    local fs = face.text
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    w = CH.Num(w) or 0
+    return math.max(MIN_W, math.ceil(w + PAD * 2))
+end
+
+-- docked tabs: compact, left aligned, flush on the chat box
+local function LayoutDocked()
+    local dock, main = CH.Dock(), CH.Main()
+    local list = dock and dock.DOCKED_CHAT_FRAMES
+    if not (main and type(list) == "table") then return end
+    local d = DB().tabs
+    local spacing = math.max(0, d.gap or 0) + (d.style == "button" and 2 or 0)
+    local x = BOX_X
+    for _, cf in ipairs(list) do
+        local tab = CH.TabOf(cf)
+        if tab and tab:IsShown() then
+            local face = FaceOf(tab)
+            local w = FaceWidth(face)
+            if not moved[tab] then moved[tab] = { w = CH.Num(tab:GetWidth()) } end
+            local p, rel, rp, px, py = tab:GetPoint(1)
+            if tab:GetNumPoints() ~= 1 or p ~= "BOTTOMLEFT" or rel ~= main or rp ~= "TOPLEFT"
+                or math.abs((CH.Num(px) or 0) - x) > 0.05 or math.abs((CH.Num(py) or 0) - TAB_Y) > 0.05 then
+                tab:ClearAllPoints()
+                tab:SetPoint("BOTTOMLEFT", main, "TOPLEFT", x, TAB_Y)
+            end
+            local cw = CH.Num(tab:GetWidth())
+            if not cw or math.abs(cw - w) > 0.5 then tab:SetWidth(w) end
+            x = x + w + spacing
+        end
+    end
+end
+
+-- back to the way Blizzard chains its dock tabs (until its next dock pass)
+local function RestoreLayout()
     local dock = CH.Dock()
-    local ob = dock and dock.overflowButton
-    if not ob then return end
-    if not overflowFace then
-        overflowFace = CreateFrame("Frame", nil, root)
-        overflowFace:EnableMouse(false)
-        GUI:CreateBackdrop(overflowFace)
-        overflowFace.text = overflowFace:CreateFontString(nil, "OVERLAY")
-        overflowFace.text:SetFontObject(GameFontNormalSmall)   -- a font before any SetText
-        overflowFace.text:SetPoint("CENTER", 0, -2)
-        overflowFace.text:SetText(">>")
+    local list = dock and dock.DOCKED_CHAT_FRAMES
+    if type(list) ~= "table" then
+        wipe(moved)
+        return
     end
-    local want = ob:IsVisible() and not DB().buttons.hide
-    if want then
-        overflowFace:ClearAllPoints()
-        overflowFace:SetPoint("TOPLEFT", ob, "TOPLEFT", 2, -4)
-        overflowFace:SetPoint("BOTTOMRIGHT", ob, "BOTTOMRIGHT", -2, 2)
-        local r, g, b = CH.Color(DB().tabs.bg, { 0.08, 0.08, 0.10 })
-        GUI:SetBackdropColor(overflowFace, r, g, b, 0.8)
-        GUI:SetBorderSize(overflowFace, 0)
-        local path, size, flags = CH.Font(DB().tabs.font)
-        overflowFace.text:SetFont(path, size, flags)
-        overflowFace.text:SetTextColor(ActiveColor())
+    local sc = dock.scrollFrame and dock.scrollFrame.GetScrollChild and dock.scrollFrame:GetScrollChild()
+    local lastStatic, lastDyn
+    for _, cf in ipairs(list) do
+        local tab = CH.TabOf(cf)
+        if tab then
+            local o = moved[tab]
+            if o then
+                moved[tab] = nil
+                tab:ClearAllPoints()
+                if cf.isStaticDocked then
+                    if lastStatic then
+                        tab:SetPoint("LEFT", lastStatic, "RIGHT", 1, 0)
+                    else
+                        tab:SetPoint("BOTTOMLEFT", dock, "BOTTOMLEFT", 0, 0)
+                    end
+                elseif lastDyn then
+                    tab:SetPoint("LEFT", lastDyn, "RIGHT", 1, 0)
+                elseif sc then
+                    tab:SetPoint("LEFT", sc, "LEFT", 0, -1)
+                end
+                if o.w and o.w > 0 then tab:SetWidth(o.w) end
+            end
+            if cf.isStaticDocked then lastStatic = tab else lastDyn = tab end
+        end
     end
-    overflowFace:SetShown(want)
+    wipe(moved)
 end
 
 local function ApplyRootAlpha()
@@ -331,6 +408,12 @@ function CH:SetTabsAlpha(a)
     ApplyRootAlpha()
 end
 
+local function UpdateAll()
+    local now = GetTime()
+    CH.EachFrame(function(cf) UpdateTab(cf, now) end)
+    LayoutDocked()
+end
+
 function CH:SkinTabs()
     if not Active() then
         self:RestoreTabs()
@@ -339,28 +422,22 @@ function CH:SkinTabs()
     EnsureRoot()
     PlaceClip()
     root:Show()
-    HideDock()
     for tab, face in pairs(faces) do Layout(face, tab) end
-    local now = GetTime()
-    self.EachFrame(function(cf) UpdateTab(cf, now) end)
-    UpdateOverflow()
+    UpdateAll()
 end
 
 function CH:RestoreTabs()
-    ShowDock()
-    ShowRegions()
+    ShowTabArt()
+    RestoreLayout()
     if root then root:Hide() end
 end
 
 -------------------------------------------------------------------------------
--- Poll: state of every tab, auto hide, keep the dock transparent
+-- Poll: state + layout of every tab, auto hide
 -------------------------------------------------------------------------------
 CH:OnPoll("tabs", function(self, dt)
     if not Active() or not root then return end
-    HideDock()
-    local now = GetTime()
-    self.EachFrame(function(cf) UpdateTab(cf, now) end)
-    UpdateOverflow()
+    UpdateAll()
     -- auto hide: tabs show while the mouse is over the chat
     local target = 1
     if DB().tabs.autoHide and not self:MouseOverChat() then target = 0 end

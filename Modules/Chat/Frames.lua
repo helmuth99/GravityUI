@@ -126,6 +126,25 @@ local function TopAnchor(cf)
     return CH.TabOf(cf) or cf
 end
 
+-- the combat log's filter bar sits above the window (Blizzard parents it to
+-- the combat log tab and moves the window down by its height)
+local function QuickBar(cf)
+    local q = cf.CombatLogQuickButtonFrame
+    if type(q) == "table" and q.IsShown and q:IsShown() then return q end
+    return nil
+end
+CH.QuickBar = QuickBar
+
+local quickArt = U.WeakTable()       -- filter bar background texture -> true
+
+local function StyleQuickBar(q)
+    local tex = _G[(q:GetName() or "") .. "Texture"]
+    if tex and tex.SetAlpha and tex:GetAlpha() > 0 then
+        quickArt[tex] = true
+        tex:SetAlpha(0)
+    end
+end
+
 local function StyleBox(cf)
     local cfg = DB().background
     local box = boxes[cf]
@@ -137,8 +156,17 @@ local function StyleBox(cf)
         boxes[cf] = box
     end
     box:ClearAllPoints()
+    local quick = QuickBar(cf)
+    if quick then StyleQuickBar(quick) end
     if cfg.behindTabs then
-        box:SetPoint("TOPLEFT", TopAnchor(cf), "TOPLEFT", -8, 0)
+        -- docked tabs sit 2 above the main window, 28 high (see Tabs.lua)
+        if CH.IsDocked(cf) and CH.Main() then
+            box:SetPoint("TOPLEFT", CH.Main(), "TOPLEFT", -8, 30)
+        else
+            box:SetPoint("TOPLEFT", TopAnchor(cf), "TOPLEFT", -8, -4)
+        end
+    elseif quick then
+        box:SetPoint("TOPLEFT", quick, "TOPLEFT", -8, -1)
     else
         box:SetPoint("TOPLEFT", cf, "TOPLEFT", -8, 2)
     end
@@ -354,6 +382,10 @@ end
 function CH:RestoreFrames()
     RevealAll()
     ShowArt()
+    for tex in pairs(quickArt) do
+        quickArt[tex] = nil
+        tex:SetAlpha(1)
+    end
     for cf in pairs(skinned) do
         RestoreFont(cf)
         RestoreFade(cf)
@@ -406,6 +438,7 @@ CH:OnPoll("frames", function(self)
     end)
 end)
 
+local quickShown = U.WeakTable()
 CH:OnScan("frames", function(self)
     local fresh = false
     self.EachFrame(function(cf)
@@ -414,6 +447,10 @@ CH:OnScan("frames", function(self)
         local name = cf:GetName()
         local bg = name and _G[name .. "Background"]
         if bg and bg:IsShown() then fresh = true end
+        -- the combat log filter bar was switched on / off
+        local q = QuickBar(cf) and true or false
+        if quickShown[cf] ~= nil and quickShown[cf] ~= q then fresh = true end
+        quickShown[cf] = q
     end)
     if fresh then self:Queue() end
 end)

@@ -39,6 +39,7 @@ Core\Scale.lua
 Core\Performance.lua
 Core\Combat.lua
 Core\Migration.lua
+Core\Legacy.lua
 Core\Migrators\LegacyLayout.lua
 Core\Migrators\Global.lua
 Core\Migrators\UnitFrames.lua
