@@ -181,7 +181,8 @@ GUI:RegisterMigrator("theme", {
         ctx:Mapped("theme", "general.useClassColorTheme", "theme.useClassAccent")
         ctx:Mapped("theme", "general.font/fontSize/fontOutline", "theme.font/fontSize/fontOutline")
         ctx:Unmapped("theme", "general.themeBgColor", "v1 options window background, v2 keeps its own")
-        ctx:Unmapped("theme", "general.castbarTicks", "no castbar ticks in v2 yet")
+        -- general.castbarTicks -> player castbar channel ticks: mapped by the
+        -- unit frames migrator (runs after the external unit frames import)
     end,
 })
 

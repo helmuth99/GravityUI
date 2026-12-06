@@ -147,6 +147,10 @@ local petDefaults = UnitDefaults(130, 26, {
     texts = { left = Text("name", 6, 0, "class", 11), right = Text("perc", -6, 0, "white", 11), center = Text("none", 0, 0, "white", 11) },
     castbar = Castbar(130, 14),
 })
+-- channel ticks (Castbar.lua): player castbar only
+playerDefaults.castbar.ticks = true
+playerDefaults.castbar.tickColor = { 1, 1, 1, 0.6 }
+playerDefaults.castbar.tickWidth = 1                 -- pixels
 petDefaults.power.height = 4
 petDefaults.castbar.enabled = false
 petDefaults.castbar.name.size = 10

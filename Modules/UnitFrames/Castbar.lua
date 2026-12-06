@@ -50,6 +50,137 @@ local function ColorCastbar(element, unit, notInterruptible)
     end
 end
 
+-------------------------------------------------------------------------------
+-- Channel ticks (player castbar only)
+-- Thin marks that split a channel into its damage / heal intervals. Haste
+-- shortens duration and interval alike, so the tick count stays fixed and the
+-- marks sit at i/n of the configured bar width: no time value is ever read.
+-- The marks are symmetric, so the channel running backwards (oUF counts the
+-- remaining time) and "Reverse fill" need no special handling.
+--   n = intervals between the marks (n - 1 marks)
+--       ticks at the end of every interval      -> n = ticks
+--       first hit at the cast, last at the end  -> n = hits - 1
+--   [spellID] = n  or  { n, talentSpellID, n with talent }
+-- Only real channels with a fixed count: empowers (Fire Breath, Eternity
+-- Surge, ...) show oUF's stage pips instead; channels whose tick count grows
+-- with haste (Eye Beam, Void Ray) or varies (Convoke) are left out.
+-------------------------------------------------------------------------------
+local CHANNEL_TICKS = {
+    -- Priest
+    [15407]  = 6,                   -- Mind Flay
+    [391403] = 4,                   -- Mind Flay: Insanity
+    [263165] = 3,                   -- Void Torrent
+    [64843]  = 4,                   -- Divine Hymn
+    [47757]  = { 2, 193134, 3 },    -- Penance (heal): 3 bolts, first at the cast; Castigation +1
+    [47758]  = { 2, 193134, 3 },    -- Penance (damage)
+    [373129] = { 2, 193134, 3 },    -- Dark Reprimand (damage)
+    [400171] = { 2, 193134, 3 },    -- Dark Reprimand (heal)
+    -- Mage
+    [5143]   = { 4, 236628, 6 },    -- Arcane Missiles: 5 missiles, first at the cast; Amplification +2
+    [205021] = 5,                   -- Ray of Frost
+    [314791] = 4,                   -- Shifting Power
+    [12051]  = 6,                   -- Evocation
+    -- Hunter
+    [257044] = { 6, 459794, 9 },    -- Rapid Fire: 7 shots, first at the cast; Quick Draw +3
+    -- Warlock
+    [234153] = 5,                   -- Drain Life
+    [198590] = 5,                   -- Drain Soul
+    [755]    = 5,                   -- Health Funnel
+    -- Evoker
+    [356995] = { 3, 1219723, 4 },   -- Disintegrate: hit at the cast + 3 intervals; Azure Celerity 4
+    -- Monk
+    [113656] = 4,                   -- Fists of Fury
+    [117952] = 4,                   -- Crackling Jade Lightning
+    [115175] = 12,                  -- Soothing Mist
+    [443028] = 4,                   -- Celestial Conduit
+    -- Druid
+    [740]    = 4,                   -- Tranquility
+    -- Demon Hunter
+    [212084] = 10,                  -- Fel Devastation
+    -- Death Knight
+    [206931] = 3,                   -- Blooddrinker
+    -- Racial
+    [291944] = 6,                   -- Regeneratin' (Zandalari Troll)
+}
+UF.CHANNEL_TICKS = CHANNEL_TICKS
+
+local DEFAULT_TICK_COLOR = { 1, 1, 1, 0.6 }
+local PREVIEW_TICKS = 5   -- test cast / Edit Mode preview
+
+local function Known(id)
+    if not IsPlayerSpell then return false end
+    local ok, v = pcall(IsPlayerSpell, id)
+    if not ok or (issecretvalue and issecretvalue(v)) then return false end
+    return v and true or false
+end
+
+local function TickCount(spellID)
+    local d = CHANNEL_TICKS[spellID]
+    if type(d) == "table" then
+        return Known(d[2]) and d[3] or d[1]
+    end
+    return d
+end
+
+-- n = intervals (nil hides). Kept on the bar so option changes re-layout live.
+local function LayoutTicks(cb, n)
+    cb.guiTickCount = n
+    local ticks = cb.guiTicks
+    local cdb = UF:UnitDB(cb.guiUnit).castbar
+    if not (n and n >= 2 and cdb.enabled and cdb.ticks ~= false) then
+        if ticks then
+            for i = 1, #ticks do ticks[i]:Hide() end
+        end
+        return
+    end
+    if not ticks then
+        ticks = {}
+        cb.guiTicks = ticks
+    end
+    -- bar width from the config (mover width minus the icon), never GetWidth
+    local px = GUI:Pixel(cb)
+    local width = cdb.width - (cdb.icon and (cdb.height + px) or 0)
+    if width <= 0 then return end
+    local c = cdb.tickColor or DEFAULT_TICK_COLOR
+    local tw = math.max(1, math.floor((tonumber(cdb.tickWidth) or 1) + 0.5))
+    local half = math.floor(tw / 2) * px
+    for i = 1, n - 1 do
+        local t = ticks[i]
+        if not t then
+            -- above the bar texture + latency zone, below spark and texts
+            t = cb:CreateTexture(nil, "OVERLAY", nil, -1)
+            ticks[i] = t
+        end
+        local x = math.floor(width * i / n / px + 0.5) * px - half
+        t:SetColorTexture(c[1], c[2], c[3], c[4] or 0.6)
+        t:SetWidth(tw * px)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", cb, "TOPLEFT", x, 0)
+        t:SetPoint("BOTTOMLEFT", cb, "BOTTOMLEFT", x, 0)
+        t:Show()
+    end
+    for i = n, #ticks do ticks[i]:Hide() end
+end
+
+local function HideTicks(cb)
+    if cb.guiTicks or cb.guiTickCount then LayoutTicks(cb, nil) end
+end
+
+-- channel start: spell ID straight from the event (never compared when secret);
+-- casts / empowers starting replace the channel and clear the marks. Stops are
+-- handled by oUF's castID-matched PostCastStop / Interrupted / Fail and OnHide.
+local tickOwner = {}
+local function OnPlayerCastStart(_, event, _, _, spellID)
+    local cb = UF.castbars.player
+    if not cb then return end
+    if event ~= "UNIT_SPELLCAST_CHANNEL_START" or (issecretvalue and issecretvalue(spellID))
+        or type(spellID) ~= "number" then
+        HideTicks(cb)
+        return
+    end
+    LayoutTicks(cb, TickCount(spellID))
+end
+
 local function PostCastStart(element, unit, _, notInterruptible)
     if element.TimeText then element.TimeText:SetAlpha(1) end
     ColorCastbar(element, unit, notInterruptible)
@@ -62,6 +193,7 @@ end
 -- "Interrupted" / "Failed": red bar for the hold time, without the frozen
 -- remaining-time number (it reappears with the next cast)
 local function PostCastFail(element)
+    HideTicks(element)
     element:SetStatusBarColor(Colors(element).failed:GetRGBA())
     if element.TimeText then element.TimeText:SetAlpha(0) end
 end
@@ -120,6 +252,13 @@ function UF:CreateCastbar(frame, unit)
         safe:SetVertexColor(1, 0.2, 0.2, 0.35)
         cb.SafeZone = safe
         cb.guiSafeZone = safe
+
+        -- channel ticks: events only, no OnUpdate
+        cb.PostCastStop = HideTicks
+        cb:HookScript("OnHide", HideTicks)
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", tickOwner, OnPlayerCastStart, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", tickOwner, OnPlayerCastStart, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_EMPOWER_START", tickOwner, OnPlayerCastStart, "player")
     end
 
     cb.timeToHold = 0.6
@@ -224,6 +363,8 @@ function UF:LayoutCastbar(cb, unit, frame)
     cb.TimeText:SetShown(t.show)
 
     UpdateColors(cb, unit)
+    -- running channel / preview: follow tick options + width live
+    if cb.guiTickCount then LayoutTicks(cb, cb.guiTickCount) end
 
     if frame and frame.guiStyled then
         if cdb.enabled and not frame:IsElementEnabled("Castbar") then
@@ -247,6 +388,7 @@ function UF:ShowTestCast(cb, unit)
     cb.Text:SetText(self.INFO[unit].label .. " Cast")
     cb.TimeText:SetText("1.4")
     cb.Icon:SetTexture(136243)   -- generic spell icon
+    if unit == "player" then LayoutTicks(cb, PREVIEW_TICKS) end
     cb:Show()
 end
 

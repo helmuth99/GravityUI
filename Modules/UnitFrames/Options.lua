@@ -400,6 +400,14 @@ function B.Castbar(L, unit)
             function() local c = cb.latencyColor or { 1, 0.2, 0.2, 0.35 } return c[1], c[2], c[3], c[4] or 0.35 end,
             function(r, g, b, a) cb.latencyColor = { r, g, b, a or 0.35 }; R() end,
             true)
+        S:Toggle("Channel ticks", function() return cb.ticks ~= false end, Set(cb, "ticks", R),
+            "Thin marks that split channeled spells (Mind Flay, Drain Life, Fists of Fury, ...) into their ticks.")
+        S:Color("Tick color",
+            function() local c = cb.tickColor or { 1, 1, 1, 0.6 } return c[1], c[2], c[3], c[4] or 0.6 end,
+            function(r, g, b, a) cb.tickColor = { r, g, b, a or 0.6 }; R() end,
+            true)
+        S:Slider("Tick width", 1, 4, 1, function() return cb.tickWidth or 1 end, Set(cb, "tickWidth", R),
+            "In physical pixels.", "%d px")
     end
 
     S = L:Section("Castbar Texts")
