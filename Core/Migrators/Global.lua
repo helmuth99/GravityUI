@@ -233,7 +233,10 @@ GUI:RegisterMigrator("auras", {
         local themeFont = out.theme and out.theme.font or "Gravity"
         local outline = b.fontOutline or "OUTLINE"
         a.duration = { style = b.enableStyling and true or false, size = H.Num(b.fontSize, 11),
-                       font = (font and font ~= themeFont) and font or "", outline = outline }
+                       font = (font and font ~= themeFont) and font or "", outline = outline,
+                       -- v1 painted the duration in one color (white by default) while styling was on
+                       colorMode = b.enableStyling and "custom" or "blizzard",
+                       color = H.Color(b.fontColor, true), expiringColor = H.Color(b.fontColor, true) }
         a.count = { style = b.enableStyling and true or false, size = H.Num(b.countFontSize, 12),
                     font = (font and font ~= themeFont) and font or "", outline = outline,
                     color = H.Color(b.countColor, true) }

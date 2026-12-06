@@ -114,7 +114,12 @@ function B.Duration(L)
     S:Dropdown("Position", DURATION_POS, Get(ref, "pos"), Set(ref, "pos"))
     S:Slider("Offset", -10, 10, 1, Get(ref, "offset"), Set(ref, "offset"),
         "Distance from the icon (next to the icon) or vertical shift (on the icon).")
-    Note(S, "The duration color (white / yellow when expiring) and the text itself come from Blizzard.")
+    S:Dropdown("Color", { { value = "custom", text = "Own colors" }, { value = "blizzard", text = "Blizzard (yellow / white)" } },
+        Get(ref, "colorMode"), Set(ref, "colorMode"))
+    S:Color("Duration color", CGet(ref, "color"), CSet(ref, "color"), false, "With \"Own colors\".")
+    S:Color("Expiring color", CGet(ref, "expiringColor"), CSet(ref, "expiringColor"), false,
+        "With \"Own colors\": the last seconds before an aura runs out (Blizzard's warning time).")
+    Note(S, "The duration text itself comes from Blizzard; \"Blizzard\" keeps its yellow (white when expiring).")
 end
 
 function B.Count(L)

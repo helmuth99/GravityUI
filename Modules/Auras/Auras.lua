@@ -39,7 +39,8 @@ local A = GUI:NewModule("Auras", {
         tempBorder   = { 0.60, 0.25, 0.90, 1 },  -- weapon enchants
         dispelArt    = true,                     -- keep Blizzard's dispel-type debuff border
         noBlink      = false,                    -- no fading of expiring auras
-        duration = { style = true, font = "", outline = "global", size = 11, pos = "below", offset = 0 },
+        duration = { style = true, font = "", outline = "global", size = 11, pos = "below", offset = 0,
+                     colorMode = "custom", color = { 1, 1, 1, 1 }, expiringColor = { 1, 1, 1, 1 } },
         count    = { style = true, font = "", outline = "global", size = 12, color = { 1, 1, 1, 1 },
                      point = "BOTTOMRIGHT", x = -1, y = 1 },
         move     = { buff = false, debuff = false },
@@ -130,6 +131,28 @@ end
 
 local function DefaultDurationFont()
     return _G.DEFAULT_AURA_DURATION_FONT or _G.GameFontNormalSmall
+end
+
+-- duration color: "blizzard" (yellow, white when expiring) or "custom"
+-- (own color + own expiring color). Blizzard re-colors on every duration
+-- update through SetVertexColor; the hook passes its (plain, constant) color,
+-- green 1 = Blizzard's "expiring" white, otherwise its normal yellow.
+local colorGuard = false
+local durExpiring = U.WeakTable()
+
+function A:ColorDuration(fs, r, g)
+    if g ~= nil then
+        if issecretvalue and issecretvalue(g) then return end
+        durExpiring[fs] = (type(g) == "number" and g > 0.95) and true or false
+    end
+    if not self:IsEnabled() then return end
+    local c = DB().duration
+    if c.colorMode ~= "custom" then return end
+    local col = durExpiring[fs] and c.expiringColor or c.color
+    if type(col) ~= "table" then return end
+    colorGuard = true
+    fs:SetVertexColor(col[1] or 1, col[2] or 1, col[3] or 1, col[4] or 1)
+    colorGuard = false
 end
 
 -- Blizzard's own duration anchor for the container's grow direction (read
@@ -248,6 +271,13 @@ function A:StyleButton(btn, frameKind)
             d.durHooked = true
             -- Blizzard resets the font object (Edit Mode examples, small-font thresholds)
             hooksecurefunc(dur, "SetFontObject", function(fs) A:ApplyDurationFont(fs) end)
+            -- Blizzard colors the duration yellow / white (expiring) on every
+            -- update; with a custom color we re-color right after. The color
+            -- Blizzard passes is one of its constant font colors (plain).
+            hooksecurefunc(dur, "SetVertexColor", function(fs, r, g)
+                if colorGuard then return end
+                A:ColorDuration(fs, r, g)
+            end)
             if _G.SMALLER_AURA_DURATION_FONT_MIN_THRESHOLD then
                 hooksecurefunc(dur, "SetPoint", function()
                     if not placeGuard and d.durPlaced then A:PlaceDuration(btn, d) end
@@ -262,6 +292,7 @@ function A:StyleButton(btn, frameKind)
             local fo = DefaultDurationFont()
             if fo then dur:SetFontObject(fo) end
         end
+        self:ColorDuration(dur)
         self:PlaceDuration(btn, d)
     end
 
