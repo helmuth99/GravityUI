@@ -49,6 +49,7 @@ Core\Migrators\Nameplates.lua
 Core\Migrators\PartyRaid.lua
 Core\Migrators\DamageMeter.lua
 Core\Migrators\MythicPlus.lua
+Core\Migrators\GroupTrackers.lua
 Core\Migrators\BuffReminder.lua
 Core\Migrators\QualityOfLife.lua
 Core\Migrators\DataPanels.lua

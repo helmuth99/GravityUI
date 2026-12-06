@@ -83,6 +83,10 @@
     <Script file="MythicPlus\Reminder.lua"/>
     <Script file="MythicPlus\Options.lua"/>
     <!-- Group Trackers (healer mana, battle res, bloodlust) -->
+    <Script file="GroupTrackers\GroupTrackers.lua"/>
+    <Script file="GroupTrackers\HealerMana.lua"/>
+    <Script file="GroupTrackers\Icons.lua"/>
+    <Script file="GroupTrackers\Options.lua"/>
     <!-- Buff Reminder (reminders, ready check consumables, raid status) -->
     <Script file="BuffReminder\BuffReminder.lua"/>
     <Script file="BuffReminder\Data.lua"/>
