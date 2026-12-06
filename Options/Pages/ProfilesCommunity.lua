@@ -284,13 +284,14 @@ local function BuildDetail(view, def, width, onBack)
         notes[#notes + 1] = "|cffffffffOther addons used by this profile:|r"
         for _, a in ipairs(def.addons) do
             local name = type(a) == "table" and a.name or a
-            local optional = type(a) == "table" and a.optional
+            local shown = type(a) == "table" and a.title or name
+            local tag = type(a) == "table" and (a.recommended and " |cff808080(recommended)|r" or a.optional and " |cff808080(optional)|r") or ""
             local s = AddonState(name)
             local status = (s == "loaded" and "|cff55dd55loaded|r")
                 or (s == "installed" and "|cffffcc33installed, not enabled|r")
                 or (s == "unknown" and "")
                 or "|cffff5555not installed|r"
-            notes[#notes + 1] = ("   •  %s%s  %s"):format(name, optional and " |cff808080(optional)|r" or "", status)
+            notes[#notes + 1] = ("   •  %s%s  %s"):format(shown, tag, status)
         end
     end
     if def.resolution or def.uiScale then

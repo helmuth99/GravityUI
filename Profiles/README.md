@@ -33,7 +33,7 @@ new profiles come in through our Discord.
    | `roles` | `"TANK"`, `"HEALER"`, `"DAMAGER"` (used by the filter) |
    | `images` | File names in the folder without extension; the first one is the card image (or set `thumb`) |
    | `imageAspect` | Width / height of the images (2 for 1024 × 512) |
-   | `addons` | Other addons the profile expects: `{ "Details", { name = "Plater", optional = true } }` |
+   | `addons` | Other addons the profile expects: `{ "Details", { name = "NorthernSkyRaidTools", title = "Northern Sky Raid Tools", recommended = true } }`. `name` = addon folder name (status check), `title` = shown name, `recommended` / `optional` = tag |
    | `resolution`, `uiScale` | The setup the profile was made for, e.g. `"2560x1440"`, `0.64` |
    | `string` | The export string `"!GUI2!..."`. If it is empty, the entry shows as *Coming soon* and cannot be imported. |
 
@@ -51,8 +51,15 @@ new profiles come in through our Discord.
 - `GUI.Profiles:ImportProfileString(name, str, opts)`: the general import, with
   backups of anything it overwrites.
 
-## Placeholder
+## Example
 
-`cronix_dk` is a placeholder. Its images were generated from the GravityUI logo and
-text. Replace them and fill in `string` once the real profile has been exported in
-the game.
+`cronix_dk` is a complete entry: export string, one banner image (`screen1.tga`,
+1024 × 512) and two recommended addons. Real UI screenshots can be added later as
+`screen2.tga`, ... (and listed in `images`).
+
+## Converting an image
+
+Any JPG/PNG can be cropped to 2:1 and turned into a 32-bit TGA with
+System.Drawing: scale it with high-quality bicubic interpolation to 1024 × 512, then
+write a TGA header (type 2, 32 bpp, descriptor 8) followed by the BGRA rows, bottom
+row first.
