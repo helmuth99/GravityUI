@@ -191,6 +191,10 @@
     <Script file="AFKScreen\Screen.lua"/>
     <Script file="AFKScreen\Notify.lua"/>
     <Script file="AFKScreen\Options.lua"/>
+    <!-- Extras (small standalone features with own switches: Liquid Luster bar) -->
+    <Script file="Extras\Extras.lua"/>
+    <Script file="Extras\LiquidLuster.lua"/>
+    <Script file="Extras\Options.lua"/>
     <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
     <Script file="Tooltip\Tooltip.lua"/>
     <Script file="Tooltip\Style.lua"/>

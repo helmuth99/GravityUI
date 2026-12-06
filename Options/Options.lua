@@ -36,7 +36,7 @@ local CATEGORY = {
     minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface", chat = "Interface",
     tooltip = "Interface", uistyling = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
-    afkscreen = "Utilities",
+    afkscreen = "Utilities", extras = "Utilities",
 }
 local function PageGroup(p)
     if p.group == "Modules" and CATEGORY[p.key] then return CATEGORY[p.key] end

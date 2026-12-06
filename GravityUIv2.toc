@@ -70,6 +70,7 @@ Core\Migrators\AFKScreen.lua
 Core\Migrators\Tooltip.lua
 Core\Migrators\Chat.lua
 Core\Migrators\UIStyling.lua
+Core\Migrators\Extras.lua
 
 # Widgets
 Widgets\Base.lua
