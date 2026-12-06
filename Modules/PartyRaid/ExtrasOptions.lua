@@ -166,16 +166,20 @@ local function PreviewOn()
     return (s.party or s.raid) and true or false
 end
 
-local function PreviewToggle(S)
+-- focus: the group of this tab previews (dimmed) even while it is disabled
+local function PreviewToggle(S, focus)
     S:Toggle("Show preview", PreviewOn, function(v)
         if not PR.TogglePreview then return end
         if v then
+            PR.previewFocus = focus
             PR:TogglePreview(IsInRaid() and "raid" or "party", true)
         else
+            PR.previewFocus = nil
             PR:TogglePreview("party", false)
             PR:TogglePreview("raid", false)
         end
-    end, "Shows sample frames (with the party or raid preview), so you can see these frames without a group. Closes in combat.")
+    end, "Shows sample frames (with the party or raid preview), so you can see these frames without a group. " ..
+        (focus and "While these frames are disabled, the samples are dimmed. " or "") .. "Closes in combat.")
 end
 
 function XB.Portrait(L, kind)
@@ -214,7 +218,7 @@ function XB.PetsFrame(L, kind)
         "Pets of your party members next to the party frames (own mover \"Pet Frames\" in Edit Mode).")
     S:Toggle("Show pets in raids", Get(l, "raid"), Set(l, "raid", RL), "Pets of every raid member.")
     S:Toggle("Include your own pet", Get(l, "includeOwn"), Set(l, "includeOwn", RL))
-    PreviewToggle(S)
+    PreviewToggle(S, "pets")
     FrameRows(S, l)
 
     S = L:Section("Pet Layout")
@@ -233,7 +237,7 @@ function XB.TargetsFrame(L, kind)
     local S = L:Section("Party Targets")
     S:Toggle("Enable party targets", Get(l, "enabled"), Set(l, "enabled", RL),
         "A small frame with the target of every party member. Shown with the party frames.")
-    PreviewToggle(S)
+    PreviewToggle(S, "targets")
     S:Toggle("Include your own target", Get(l, "includeOwn"), Set(l, "includeOwn", RL))
     S:Dropdown("Position", TARGET_MODES, Get(l, "mode"), Set(l, "mode", RL),
         "\"Own column\" places the frames in their own mover \"Party Target Frames\" (Edit Mode).")
@@ -254,7 +258,7 @@ function XB.BossFrame(L, kind)
     local l = LRef(kind)
     local S = L:Section("Boss Frames")
     S:Toggle("Enable boss frames", Get(l, "enabled"), Set(l, "enabled", RL))
-    PreviewToggle(S)
+    PreviewToggle(S, "boss")
     S:Dropdown("Show", DISPLAY, Get(l, "display"), Set(l, "display", function()
         RL()
         local t = l()
@@ -323,7 +327,7 @@ function XB.ExtraFrame(L, kind)
     local S = L:Section("Extra Frames")
     S:Toggle("Enable extra frames", Get(l, "enabled"), Set(l, "enabled", RL),
         "A second frame for the tanks and chosen players (own mover \"Extra Frames\" in Edit Mode).")
-    PreviewToggle(S)
+    PreviewToggle(S, "extra")
     S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL))
     S:Toggle("Tanks (assigned role)", Get(l, "tanks"), Set(l, "tanks", RL))
     S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),

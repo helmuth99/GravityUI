@@ -210,9 +210,10 @@ PR:AddHook("groupLayout", function() PR:LayoutBoss() end)
 -- Preview
 -------------------------------------------------------------------------------
 local PV = { pool = {} }
+-- reaction 5 = friendly (display "friendly" shows those three, "all" five)
 local BOSSES = {
     { "Captive Ancient", 46, 5 }, { "Wounded Sentinel", 81, 5 }, { "Gorvak the Sunderer", 63, 2 },
-    { "Ashen Colossus", 100, 2 }, { "Veiled Seer", 27, 2 },
+    { "Bound Lightwarden", 58, 5 }, { "Ashen Colossus", 100, 2 },
 }
 
 local function HidePreview()
@@ -222,20 +223,25 @@ end
 
 local function LayoutPreview()
     local l = PR:L(KIND)
-    local holder = GUI:GetMover(MOVER)
-    if not (X.PreviewWanted() and l.enabled and holder) then
+    local want, dim = X.PreviewMode(KIND, l.enabled)
+    if not want then
         HidePreview()
         return
     end
+    local w, h = X.Size(KIND)
+    local s = PR:SpacingOf(KIND)
+    local fw, fh = X.LineSize(COUNT, l.growth, w, h, s)
+    local holder = X.Holder(MOVER, LABEL, fw, fh, DEFAULT_POS)
     if not PV.root then
-        PV.root = X.PreviewRoot(B.container or holder)
+        PV.root = X.PreviewRoot()
         X.OnPreviewHide(HidePreview)
     end
     local root = PV.root
     X.SetStrata(root, KIND)
-    local w, h = X.Size(KIND)
+    local attached = X.PlaceRoot(root, holder, l, fw, fh)
+    X.PreviewCaption(root, LABEL, dim, attached)
     local corner = X.Corner(l.growth)
-    local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
+    local dx, dy = X.Step(l.growth, w, h, s)
     local used = 0
     for _, b in ipairs(BOSSES) do
         local friendly = b[3] >= 5

@@ -29,6 +29,7 @@ local CLASS_POWER = { WARRIOR = "RAGE", DEATHKNIGHT = "RUNIC", ROGUE = "ENERGY",
 PR.preview = { party = {}, raid = {} }   -- pools of preview frames
 PR.previewShown = {}                     -- [kind] = true (manual)
 PR.previewEdit = false                   -- Edit Mode wants previews
+PR.previewFocus = nil                    -- extra group whose tab switched the preview on
 
 -------------------------------------------------------------------------------
 -- Fake roster (stable per size)
@@ -544,6 +545,7 @@ function PR:TogglePreview(kind, on)
         return
     end
     self.previewShown[kind] = on and true or nil
+    if not (self.previewShown.party or self.previewShown.raid) then self.previewFocus = nil end
     self:LayoutPreview()
     GUI:NotifySettingsChanged()
 end
@@ -556,6 +558,7 @@ end
 function PR:HidePreviewForCombat()
     self.previewShown.party, self.previewShown.raid = nil, nil
     self.previewEdit = false
+    self.previewFocus = nil
     for _, kind in ipairs(self.KINDS) do
         local root = self.preview[kind].root
         if root then root:Hide() end

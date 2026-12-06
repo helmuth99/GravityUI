@@ -247,21 +247,27 @@ end
 
 local function LayoutPreview()
     local l = PR:L(KIND)
-    local holder = GUI:GetMover(MOVER)
-    if not (X.PreviewWanted() and l.enabled and holder) then
+    local want, dim = X.PreviewMode(KIND, l.enabled and true or false)
+    if not want then
         HidePreview()
         return
     end
+    local fw, fh = Footprint(l)
+    local holder = X.Holder(MOVER, LABEL, fw, fh, DEFAULT_POS)
     if not PV.root then
-        PV.root = X.PreviewRoot(E.container or holder)
+        PV.root = X.PreviewRoot()
         X.OnPreviewHide(HidePreview)
     end
     local root = PV.root
     X.SetStrata(root, KIND)
+    X.PlaceRoot(root, holder, l, fw, fh)       -- always free (own mover)
+    X.PreviewCaption(root, LABEL, dim, false)
     local w, h = X.Size(KIND)
     local list = {}
     if l.tanks then list[1], list[2] = FAKE[1], FAKE[2] end
     local nPlayers = math.min(#(type(l.players) == "table" and l.players or {}), 3)
+    -- nothing chosen yet: sample players, so the look can be set up
+    if #list == 0 and nPlayers == 0 then nPlayers = 3 end
     for i = 1, nPlayers do list[#list + 1] = FAKE[2 + i] end
     local per = Wrap(l, CAP_PLAYERS)
     local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)

@@ -481,10 +481,15 @@ local function GroupBlock(which)
 end
 
 -- free: the container covers its mover; attached: beside the group block.
+-- which: block for attachTo "auto" (previews: the one being previewed).
 -- Returns true when attached.
-function X.Anchor(c, holder, l, fw, fh)
+function X.Anchor(c, holder, l, fw, fh, which)
     local g, corner, w, h
-    if l.position == "attached" then g, corner, w, h = GroupBlock(l.attachTo) end
+    if l.position == "attached" then
+        local to = l.attachTo
+        if (to == nil or to == "auto") and which then to = which end
+        g, corner, w, h = GroupBlock(to)
+    end
     local d = PR:FD(c)
     if not g then
         if d.anchorSig ~= "free" then
@@ -627,12 +632,90 @@ function X.OnPreviewHide(fn)
     end
 end
 
+-- preview of one extra group: wanted, dimmed. A disabled group previews
+-- (dimmed) only when the preview was switched on on its own options tab.
+function X.PreviewMode(kind, enabled)
+    if not X.PreviewWanted() then return false, false end
+    if enabled then return true, false end
+    if PR.previewFocus == kind then return true, true end
+    return false, false
+end
+
+-- the mover of an extra group without its (secure) frames: disabled groups
+-- create no frames, their preview still needs a place. Stays disabled until
+-- the group's layout pass enables it.
+function X.Holder(key, label, w, h, pos)
+    local holder = GUI:GetMover(key)
+    if holder then return holder end
+    holder = GUI:CreateMover(key, label, w, h, pos)
+    GUI:SetMoverEnabled(key, false)
+    return holder
+end
+
+-- block an attached preview sits beside (attachTo "auto"): the previewed one
+function X.PreviewBlock()
+    if PR.previewEdit then return nil end
+    local s = PR.previewShown or {}
+    if s.raid and not s.party then return "raid" end
+    if s.party and not s.raid then return "party" end
+end
+
+-- plain root of a preview, positioned by X.PlaceRoot on every layout
 function X.PreviewRoot(holder)
     local root = CreateFrame("Frame", nil, UIParent)
-    root:SetAllPoints(holder or UIParent)
+    root:SetSize(1, 1)
+    if holder then root:SetAllPoints(holder) end
     root:SetFrameLevel(50)
     root:Hide()
     return root
+end
+
+-- the preview sits where the real frames would: in the mover (free) or
+-- beside the previewed party / raid block (attached). Independent of the
+-- secure container (it may not exist). Returns true when attached.
+function X.PlaceRoot(root, holder, l, fw, fh)
+    local attached = X.Anchor(root, holder, l, fw, fh, X.PreviewBlock())
+    if not attached then
+        -- free: the mover of a group without frames was never sized
+        local hw, hh = holder:GetSize()
+        if math.abs((hw or 0) - fw) > 0.5 or math.abs((hh or 0) - fh) > 0.5 then holder:SetSize(fw, fh) end
+    end
+    return attached
+end
+
+-- caption above a preview: what it is and why it has no mover of its own
+-- (attached / disabled); disabled previews are dimmed. Not shown in Edit
+-- Mode where the group's own mover overlay names it. anchor: frame the
+-- caption sits on (default: the root).
+function X.PreviewCaption(root, label, dim, attached, anchor)
+    local d = PR:FD(root)
+    local fs = d.caption
+    if not fs then
+        local hold = CreateFrame("Frame", nil, root)
+        hold:SetAllPoints(root)
+        hold:SetFrameLevel(root:GetFrameLevel() + 45)
+        fs = hold:CreateFontString(nil, "OVERLAY")
+        d.caption = fs
+    end
+    root:SetAlpha(dim and 0.45 or 1)
+    local text
+    if dim then
+        text = label .. " |cffff8080(disabled)|r"
+    elseif attached then
+        text = label .. " |cffaaaaaa(attached)|r"
+    elseif not PR.previewEdit then
+        text = label
+    end
+    if not text then
+        fs:Hide()
+        return
+    end
+    PR:ApplyFont(fs, { outline = "global" }, 10)
+    fs:SetTextColor(1, 1, 1, 0.9)
+    fs:SetText(text)
+    fs:ClearAllPoints()
+    fs:SetPoint("BOTTOMLEFT", anchor or root, "TOPLEFT", 0, 3)
+    fs:Show()
 end
 
 local function PreviewEnter(f)

@@ -225,40 +225,45 @@ end
 
 local function LayoutPreview()
     local l = PR:L(KIND)
-    local holder = GUI:GetMover(MOVER)
     local attached = l.mode ~= "free"
     local partyShown = PR:IsPreviewShown("party") and PR:L("party").enabled
-    local want = X.PreviewWanted() and l.enabled and holder and (partyShown or not attached)
-    if not want then
+    local want, dim = X.PreviewMode(KIND, l.enabled and true or false)
+    if not (want and (partyShown or not attached)) then
         HidePreview()
         return
     end
+    local w, h = X.Size(KIND)
+    local holder = X.Holder(MOVER, LABEL, w, h * 5, DEFAULT_POS)
     if not PV.root then
         PV.root = X.PreviewRoot(holder)
         X.OnPreviewHide(HidePreview)
     end
     local root = PV.root
     root:SetFrameStrata(attached and (PR:L("party").strata or "LOW") or (l.strata or "LOW"))
-    local used = 0
+    local used, first = 0, nil
     if attached then
         local p, rp, x, y = AttachPoint(l)
         for _, pf in ipairs(PR.preview and PR.preview.party or {}) do
             local e = pf:IsShown() and PR:FD(pf).fake
             if e and (l.includeOwn or not e.isPlayer) then
                 used = used + 1
-                X.Place(X.PreviewFrame(PV.pool, root, KIND, used), p, pf, rp, x, y, Mob(used))
+                local f = X.PreviewFrame(PV.pool, root, KIND, used)
+                X.Place(f, p, pf, rp, x, y, Mob(used))
+                first = first or f
             end
         end
     else
-        local w, h = X.Size(KIND)
         local corner = X.Corner(l.growth)
         local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
         local n = l.includeOwn and 5 or 4
+        local fw, fh = X.LineSize(n, l.growth, w, h, PR:SpacingOf(KIND))
+        X.PlaceRoot(root, holder, { position = "free" }, fw, fh)
         for i = 1, n do
             used = i
             X.Place(X.PreviewFrame(PV.pool, root, KIND, i), corner, root, corner, dx * (i - 1), dy * (i - 1), Mob(i))
         end
     end
+    X.PreviewCaption(root, LABEL, dim, attached, attached and first or nil)
     X.HidePool(PV.pool, used + 1)
     root:Show()
     if T.container then T.container:SetAlpha(0) end
