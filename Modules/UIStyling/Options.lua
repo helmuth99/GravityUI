@@ -303,6 +303,9 @@ local function BuildWindows(content, width)
     S:Toggle("Link color", Get(lc, "enabled"), Set(lc, "enabled"), "Colors links in styled texts (e.g. quest rewards).")
     S:Dropdown("Link color mode", COLOR3, Get(lc, "color"), Set(lc, "color"))
     S:Color("Custom link color", CGet(lc, "custom"), CSet(lc, "custom"))
+    S:Slider("Corner radius", 0, 16, 2, Get(r, "radius"), Set(r, "radius"),
+        "Rounded window corners (0 = square). Rounds the GravityUI background and border of windows, popups and "
+        .. "menus; Blizzard's own art inside stays square.")
     local f = Ref("fonts")
     S:Toggle("Theme font", Get(f, "enabled"), Set(f, "enabled"), "Titles, buttons and tabs of styled windows use the theme font.")
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(f, "font"), Set(f, "font"),

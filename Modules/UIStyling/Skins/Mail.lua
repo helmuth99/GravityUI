@@ -20,7 +20,7 @@ local Usable = US.Usable
 local NewTex = US.NewTex
 
 local pcall, type, pairs, ipairs, wipe = pcall, type, pairs, ipairs, wipe
-local max, min, rad = math.max, math.min, math.rad
+local max, min = math.max, math.min
 local issecretvalue = issecretvalue or function() return false end
 
 local function G(name) return rawget(_G, name) end
@@ -31,7 +31,6 @@ local BUTTON_INSET = { 1, 0, 1, 0 }      -- neighbouring panel buttons keep a ga
 local MailSkin                           -- the registered skin (set below)
 
 -- own state (weak, keyed by Blizzard objects)
-local chevrons = U.WeakTable()           -- page button -> { tex, tex }
 local stripes = U.WeakTable()            -- inbox row -> unread marker
 local cropped = U.WeakTable()            -- send attachment icon -> true
 local slotOf = U.WeakTable()             -- attachment IconBorder -> button
@@ -94,52 +93,11 @@ end
 -------------------------------------------------------------------------------
 -- Inbox
 -------------------------------------------------------------------------------
--- page arrows: flat box + own chevron (Blizzard's arrow art is faded)
-local function PaintChevron(btn, hover)
-    local c = chevrons[btn]
-    if not c then return end
-    local r, g, b, a
-    if not btn:IsEnabled() then
-        r, g, b = T:Color("textDim")
-        a = 0.4
-    elseif hover then
-        r, g, b = T:Accent()
-        a = 1
-    else
-        r, g, b = T:Color("text")
-        a = 1
-    end
-    c[1]:SetVertexColor(r, g, b, a)
-    c[2]:SetVertexColor(r, g, b, a)
-end
-local function ChevronEnter(btn) PaintChevron(btn, true) end
-local function ChevronLeave(btn) PaintChevron(btn, false) end
-local function ChevronState(btn) PaintChevron(btn, btn:IsMouseOver() and true or false) end
-
+-- page arrows: Kit:PageButton + theme font on the "Prev" / "Next" labels
 local function PageButton(skin, btn, prev)
     if not Usable(btn) then return end
-    skin:Button(btn, { noFont = true, inset = { 7, 7, 7, 7 } })
-    TextRegions(skin, btn)                       -- "Prev" / "Next" labels
-    local c = chevrons[btn]
-    if not c then
-        c = { NewTex(btn, "OVERLAY", 7), NewTex(btn, "OVERLAY", 7) }
-        chevrons[btn] = c
-        skin:HookScript(btn, "OnEnter", ChevronEnter)
-        skin:HookScript(btn, "OnLeave", ChevronLeave)
-        skin:HookScript(btn, "OnEnable", ChevronState)
-        skin:HookScript(btn, "OnDisable", ChevronState)
-    end
-    -- "<" = rising stroke on top, falling stroke below (">" mirrored)
-    local up, down = rad(45), rad(-45)
-    c[1]:SetRotation(prev and up or down)
-    c[2]:SetRotation(prev and down or up)
-    for i, tex in ipairs(c) do
-        tex:SetSize(6.5, max(GUI:Pixel(btn) * 2, 1.4))
-        tex:ClearAllPoints()
-        tex:SetPoint("CENTER", btn, "CENTER", 0, i == 1 and 2.2 or -2.2)
-        tex:Show()
-    end
-    ChevronState(btn)
+    skin:PageButton(btn, prev, { inset = { 7, 7, 7, 7 } })
+    TextRegions(skin, btn)
 end
 
 -- unread mails: accent line on the left of the row (read = desaturated icon)
@@ -443,7 +401,6 @@ local function ArmUndo(skin)
     undoArmed = true
     skin:OnRestore(function()
         undoArmed = false
-        for _, c in pairs(chevrons) do c[1]:Hide(); c[2]:Hide() end
         for _, t in pairs(stripes) do t:Hide() end
         for tex in pairs(cropped) do
             if Usable(tex) then pcall(tex.SetTexCoord, tex, 0, 1, 0, 1) end

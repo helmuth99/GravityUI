@@ -8,13 +8,10 @@ local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
 if not US then return end
 
-local U = GUI.Utils
 local T = GUI.Theme
 local Usable = US.Usable
-local NewTex = US.NewTex
 
 local pcall, type, pairs, ipairs, wipe = pcall, type, pairs, ipairs, wipe
-local max, rad = math.max, math.rad
 local issecretvalue = issecretvalue or function() return false end
 
 local function G(name) return rawget(_G, name) end
@@ -25,7 +22,6 @@ local PAGE_ART = { "ItemTextFramePageBg", "ItemTextMaterialTopLeft", "ItemTextMa
 
 local ItemTextSkin
 
-local chevrons = U.WeakTable()           -- page button -> { tex, tex }
 local saved = {}                         -- [tag] = Blizzard's color of the current page text
 
 local function IsFontString(r)
@@ -42,52 +38,12 @@ local function TextRegions(skin, frame)
 end
 
 -------------------------------------------------------------------------------
--- Page arrows (flat box + own chevron)
+-- Page arrows (Kit:PageButton + theme font on the "Prev" / "Next" labels)
 -------------------------------------------------------------------------------
-local function PaintChevron(btn, hover)
-    local c = chevrons[btn]
-    if not c then return end
-    local r, g, b, a
-    if not btn:IsEnabled() then
-        r, g, b = T:Color("textDim")
-        a = 0.4
-    elseif hover then
-        r, g, b = T:Accent()
-        a = 1
-    else
-        r, g, b = T:Color("text")
-        a = 1
-    end
-    c[1]:SetVertexColor(r, g, b, a)
-    c[2]:SetVertexColor(r, g, b, a)
-end
-local function ChevronEnter(btn) PaintChevron(btn, true) end
-local function ChevronLeave(btn) PaintChevron(btn, false) end
-local function ChevronState(btn) PaintChevron(btn, btn:IsMouseOver() and true or false) end
-
 local function PageButton(skin, btn, prev)
     if not Usable(btn) then return end
-    skin:Button(btn, { noFont = true, inset = { 7, 7, 7, 7 } })
+    skin:PageButton(btn, prev, { inset = { 7, 7, 7, 7 } })
     TextRegions(skin, btn)
-    local c = chevrons[btn]
-    if not c then
-        c = { NewTex(btn, "OVERLAY", 7), NewTex(btn, "OVERLAY", 7) }
-        chevrons[btn] = c
-        skin:HookScript(btn, "OnEnter", ChevronEnter)
-        skin:HookScript(btn, "OnLeave", ChevronLeave)
-        skin:HookScript(btn, "OnEnable", ChevronState)
-        skin:HookScript(btn, "OnDisable", ChevronState)
-    end
-    local up, down = rad(45), rad(-45)
-    c[1]:SetRotation(prev and up or down)
-    c[2]:SetRotation(prev and down or up)
-    for i, tex in ipairs(c) do
-        tex:SetSize(6.5, max(GUI:Pixel(btn) * 2, 1.4))
-        tex:ClearAllPoints()
-        tex:SetPoint("CENTER", btn, "CENTER", 0, i == 1 and 2.2 or -2.2)
-        tex:Show()
-    end
-    ChevronState(btn)
 end
 
 -------------------------------------------------------------------------------

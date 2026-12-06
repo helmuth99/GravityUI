@@ -1,4 +1,443 @@
--- GravityUI v2 - UI Styling: Quest skin (in progress)
+-------------------------------------------------------------------------------
+-- GravityUI v2 - UI Styling: Gossip + Quest skins
+--   gossip  GossipFrame (NPC dialog): window, greeting text, option / quest
+--           rows (pooled ScrollBox rows), Goodbye, scroll bar
+--   quest   QuestFrame (accept / progress / reward / greeting panels):
+--           window, panel backgrounds, texts, quest title buttons, required
+--           items and rewards, buttons, scroll bars
+-- Both replace the parchment with the flat background and switch the dark
+-- parchment texts to the light text color (like Blizzard's dark "quest text
+-- contrast" mode); "Keep parchment" leaves the page and its colors alone.
+--
+-- Text scale: Blizzard's quest font objects (QuestFont, QuestFontLeft,
+-- QuestFontNormalSmall, QuestTitleFont) are resized, so every text and every
+-- row height measured with them stays consistent. One setting (stored with
+-- the quest skin) for both windows; it also affects other users of these
+-- fonts (quest details in the world map, book pages).
+--
+-- QuestInfoFrame is shared with the world map quest details: its texts are
+-- only lightened while it is shown inside the QuestFrame and put back as soon
+-- as the map shows it.
+-------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
 if not US then return end
+
+local U = GUI.Utils
+local T = GUI.Theme
+local Usable = US.Usable
+
+local pcall, type, pairs, ipairs, wipe = pcall, type, pairs, ipairs, wipe
+local abs, max = math.abs, math.max
+local issecretvalue = issecretvalue or function() return false end
+
+local function G(name) return rawget(_G, name) end
+
+local QuestSkin, GossipSkin
+
+-------------------------------------------------------------------------------
+-- Light text (dark parchment colors -> light text color), revertible
+-------------------------------------------------------------------------------
+local lit = U.WeakTable()        -- font string -> { o = original rgba, set = rgb, fixed = bool, group = string }
+local DARK = 0.42                -- brightest channel below this = parchment ink
+
+local function Near(a, b) return abs(a - b) < 0.02 end
+
+local function Readable(r, g, b)
+    return type(r) == "number" and type(g) == "number" and type(b) == "number"
+        and not (issecretvalue(r) or issecretvalue(g) or issecretvalue(b))
+end
+
+local function LightColor(skin)
+    local r, g, b = US:TextColor(skin:DB())
+    if r then return { r, g, b } end
+    local tr, tg, tb = T:Color("text")
+    return { tr, tg, tb }
+end
+
+-- force: also bright texts, and a fixed color (inline |cff000000 codes of
+-- quest titles are ignored, like in Blizzard's dark mode)
+local function Lighten(fs, c, force, group)
+    if not Usable(fs) or type(fs.GetTextColor) ~= "function" then return end
+    local ok, r, g, b, a = pcall(fs.GetTextColor, fs)
+    if not ok or not Readable(r, g, b) then return end
+    a = (type(a) == "number" and not issecretvalue(a)) and a or 1
+    local e = lit[fs]
+    if e and Near(r, e.set[1]) and Near(g, e.set[2]) and Near(b, e.set[3]) then
+        -- still ours: follow theme / option changes
+        if force and not e.fixed then
+            pcall(fs.SetFixedColor, fs, true)
+            e.fixed = true
+        end
+        if not (Near(r, c[1]) and Near(g, c[2]) and Near(b, c[3])) then
+            fs:SetTextColor(c[1], c[2], c[3], a)
+            e.set = { c[1], c[2], c[3] }
+        end
+        return
+    end
+    if not force and max(r, g, b) >= DARK then
+        lit[fs] = nil                -- a real color (quality, red, white): Blizzard's
+        return
+    end
+    lit[fs] = { o = { r, g, b, a }, set = { c[1], c[2], c[3] }, fixed = force and true or false, group = group }
+    if force then pcall(fs.SetFixedColor, fs, true) end
+    fs:SetTextColor(c[1], c[2], c[3], a)
+end
+
+local function IsFontString(r)
+    local ok, kind = pcall(r.GetObjectType, r)
+    return ok and kind == "FontString"
+end
+
+local function LightenTree(frame, c, group, depth)
+    depth = depth or 0
+    if depth > 6 or not Usable(frame) or US.own[frame] then return end
+    -- the shared QuestInfoFrame has its own group (reverted for the world map)
+    if group ~= "info" and frame == G("QuestInfoFrame") then return end
+    local regions = { frame:GetRegions() }
+    for _, r in ipairs(regions) do
+        if IsFontString(r) then Lighten(r, c, false, group) end
+    end
+    local children = { frame:GetChildren() }
+    for _, ch in ipairs(children) do LightenTree(ch, c, group, depth + 1) end
+end
+
+-- back to Blizzard's color where the text still shows ours
+local function Revert(group)
+    for fs, e in pairs(lit) do
+        if e.group == group then
+            if Usable(fs) then
+                local ok, r, g, b = pcall(fs.GetTextColor, fs)
+                if ok and Readable(r, g, b) and Near(r, e.set[1]) and Near(g, e.set[2]) and Near(b, e.set[3]) then
+                    pcall(fs.SetTextColor, fs, e.o[1], e.o[2], e.o[3], e.o[4])
+                end
+                if e.fixed then pcall(fs.SetFixedColor, fs, false) end
+            end
+            lit[fs] = nil
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Text scale (quest font objects)
+-------------------------------------------------------------------------------
+local SCALE_FONTS = { "QuestFont", "QuestFontLeft", "QuestFontNormalSmall", "QuestTitleFont" }
+local base = {}                  -- [name] = { path, size, flags } (Blizzard's size)
+local lastSet = {}               -- [name] = size we set
+local scaled = false
+
+local function FontOf(name)
+    local fo = G(name)
+    if type(fo) == "table" and type(fo.GetFont) == "function" and type(fo.SetFont) == "function" then return fo end
+end
+
+local function ReadFont(fo)
+    local ok, path, size, flags = pcall(fo.GetFont, fo)
+    if ok and type(path) == "string" and type(size) == "number" and not issecretvalue(size) then
+        return path, size, flags or ""
+    end
+end
+
+local function SetScale(scale)
+    if type(scale) ~= "number" or abs(scale - 1) < 0.001 then
+        if scaled then
+            for name, b in pairs(base) do
+                local fo = FontOf(name)
+                if fo then pcall(fo.SetFont, fo, b[1], b[2], b[3]) end
+            end
+            scaled = false
+            wipe(lastSet)
+        end
+        return
+    end
+    for _, name in ipairs(SCALE_FONTS) do
+        local fo = FontOf(name)
+        if fo then
+            if not scaled or not base[name] then
+                local path, size, flags = ReadFont(fo)
+                if path then base[name] = { path, size, flags } end
+            end
+            local b = base[name]
+            if b then
+                local size = b[2] * scale
+                pcall(fo.SetFont, fo, b[1], size, b[3])
+                lastSet[name] = size
+            end
+        end
+    end
+    scaled = true
+end
+
+local function UpdateTextScale()
+    local active = (QuestSkin and QuestSkin:IsActive()) or (GossipSkin and GossipSkin:IsActive())
+    local scale = active and QuestSkin and QuestSkin:DB().textScale or 1
+    SetScale(scale)
+end
+
+-- Blizzard's own text size setting rewrites the font heights: take the new
+-- heights as base (only where they changed) and scale again
+local function OnBlizzardTextScale()
+    if not scaled then return end
+    for _, name in ipairs(SCALE_FONTS) do
+        local fo = FontOf(name)
+        if fo and lastSet[name] then
+            local path, size, flags = ReadFont(fo)
+            if path and abs(size - lastSet[name]) > 0.01 then base[name] = { path, size, flags } end
+        end
+    end
+    scaled = false
+    UpdateTextScale()
+end
+
+local scaleOwner = {}
+local scaleHooked = false
+local function HookBlizzardTextScale()
+    if scaleHooked then return end
+    scaleHooked = true
+    local reg = rawget(_G, "EventRegistry")
+    if reg and reg.RegisterCallback then
+        pcall(reg.RegisterCallback, reg, "TextSizeManager.OnTextScaleUpdated", OnBlizzardTextScale, scaleOwner)
+    end
+end
+
+local function TextScaleOption(S, H)
+    S:Slider("Text scale", 0.8, 1.6, 0.05,
+        function() return QuestSkin:DB().textScale or 1 end,
+        function(v)
+            QuestSkin:DB().textScale = v
+            UpdateTextScale()
+        end,
+        "Size of quest and gossip texts (Blizzard's quest fonts: also quest details in the world map and book pages). "
+            .. "Open dialogs pick up new row heights the next time they open.", "%.2f")
+    if H and H.Note then H.Note(S, "Shared by the Gossip and Quest windows.") end
+end
+
+-------------------------------------------------------------------------------
+-- Shared window helpers
+-------------------------------------------------------------------------------
+local function Window(skin, frame, keep, keepParchment)
+    skin:StripFrame(frame, { regions = true, keep = keep, insetBox = not keepParchment })
+    skin:Box(frame, { kind = "window" })
+    local name = frame.GetName and frame:GetName()
+    local tc = frame.TitleContainer
+    local title = (tc and tc.TitleText) or frame.TitleText or (name and G(name .. "TitleText"))
+    if title then skin:Title(title) end
+    local close = frame.CloseButton or (name and G(name .. "CloseButton"))
+    if close then skin:CloseButton(close) end
+end
+
+local function Buttons(skin, list)
+    for _, n in ipairs(list) do
+        local b = G(n)
+        if Usable(b) then skin:Button(b) end
+    end
+end
+
+-- structural options: undo everything of the skin, then skin again
+local function ReskinFn(skin, H, undo)
+    return function()
+        if skin:IsActive() then
+            undo()
+            skin:RestoreTracked()
+            US:Call(skin, "apply")
+        else
+            H.Refresh()
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Gossip
+-------------------------------------------------------------------------------
+local function GossipRow(row)
+    local skin = GossipSkin
+    if skin:DB().keepParchment then return end
+    local c = LightColor(skin)
+    if row.GreetingText then
+        Lighten(row.GreetingText, c, true, "gossip")
+    elseif type(row.GetFontString) == "function" then
+        local fs = row:GetFontString()
+        if fs then Lighten(fs, c, true, "gossip") end
+    end
+end
+
+-- UpdateTheme (end of every GossipFrame:Update) puts the parchment colors back
+local function OnGossipTheme(frame)
+    local panel = frame and frame.GreetingPanel
+    local box = panel and panel.ScrollBox
+    if Usable(box) and type(box.ForEachFrame) == "function" then
+        pcall(box.ForEachFrame, box, function(row) if Usable(row) then GossipSkin:Safe(GossipRow, row) end end)
+    end
+end
+
+local function GossipUndo()
+    Revert("gossip")
+    local gf = G("GossipFrame")
+    -- let Blizzard put its own theme colors back (only matters while it is open)
+    if Usable(gf) and gf:IsShown() and type(gf.UpdateTheme) == "function" then pcall(gf.UpdateTheme, gf) end
+end
+
+local function GossipApply(skin)
+    local gf = G("GossipFrame")
+    if not Usable(gf) then return end
+    local db = skin:DB()
+    local keep = db.keepParchment and gf.Background and { [gf.Background] = true } or nil
+    skin:Safe(Window, skin, gf, keep, db.keepParchment)
+    local panel = gf.GreetingPanel
+    if Usable(panel) then
+        if not db.keepParchment then skin:FadeRegions(panel) end        -- material corners
+        if Usable(panel.GoodbyeButton) then skin:Button(panel.GoodbyeButton) end
+        if Usable(panel.ScrollBar) then skin:ScrollBar(panel.ScrollBar) end
+        if Usable(panel.ScrollBox) then skin:EachRow(panel.ScrollBox, GossipRow) end
+    end
+    skin:SecureHook(gf, "UpdateTheme", OnGossipTheme, "gossip-theme")
+    UpdateTextScale()
+end
+
+-------------------------------------------------------------------------------
+-- Quest
+-------------------------------------------------------------------------------
+local PANELS = { "QuestFrameRewardPanel", "QuestFrameProgressPanel", "QuestFrameDetailPanel", "QuestFrameGreetingPanel" }
+local SCROLLS = { "QuestRewardScrollFrame", "QuestProgressScrollFrame", "QuestDetailScrollFrame", "QuestGreetingScrollFrame" }
+local QUEST_BUTTONS = { "QuestFrameCompleteQuestButton", "QuestFrameGoodbyeButton", "QuestFrameCompleteButton",
+                        "QuestFrameDeclineButton", "QuestFrameAcceptButton", "QuestFrameGreetingGoodbyeButton" }
+local REWARD_INSET = { 40, 1, 2, 1 }     -- name area right of the 39 px icon
+
+-- item buttons of rewards / required items (LargeItemButtonTemplate)
+local function RewardButton(skin, btn)
+    if not Usable(btn) then return end
+    if btn.NameFrame then skin:Fade(btn.NameFrame) end
+    skin:Box(btn, { kind = "panel", inset = REWARD_INSET })
+    skin:ItemButton(btn)
+end
+
+local function RewardButtons(skin)
+    local rf = G("QuestInfoRewardsFrame")
+    local list = rf and rf.RewardButtons
+    if type(list) ~= "table" then return end
+    for _, btn in ipairs(list) do RewardButton(skin, btn) end
+end
+
+local function IsQuestFrameInfo(parent)
+    return parent ~= nil and (parent == G("QuestDetailScrollChildFrame") or parent == G("QuestRewardScrollChildFrame"))
+end
+
+-- QuestInfo_Display(template, parentFrame, ...): QuestFrame or world map
+local function OnQuestInfo(_, parentFrame)
+    local skin = QuestSkin
+    if IsQuestFrameInfo(parentFrame) then
+        skin:Safe(RewardButtons, skin)
+        if not skin:DB().keepParchment then
+            LightenTree(G("QuestInfoFrame"), LightColor(skin), "info")
+        end
+    else
+        Revert("info")
+    end
+end
+
+-- panel OnShow (after Blizzard set the material colors)
+local function ColorPanel(panel)
+    local skin = QuestSkin
+    if not Usable(panel) or skin:DB().keepParchment then return end
+    local c = LightColor(skin)
+    LightenTree(panel, c, "quest")
+    -- quest title buttons of the greeting panel carry inline black color codes
+    local pool = panel.titleButtonPool
+    if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+        for btn in pool:EnumerateActive() do
+            local fs = Usable(btn) and btn.GetFontString and btn:GetFontString()
+            if fs then Lighten(fs, c, true, "quest") end
+        end
+    end
+end
+
+local function QuestUndo()
+    Revert("quest")
+    Revert("info")
+end
+
+local function QuestApply(skin)
+    local qf = G("QuestFrame")
+    if not Usable(qf) then return end
+    local db = skin:DB()
+    skin:Safe(Window, skin, qf, nil, db.keepParchment)
+    for _, n in ipairs(PANELS) do
+        local p = G(n)
+        if Usable(p) then
+            if not db.keepParchment then skin:FadeRegions(p) end      -- parchment, material, seal background
+            skin:HookScript(p, "OnShow", ColorPanel, "quest-panel")
+        end
+    end
+    for _, n in ipairs(SCROLLS) do
+        local sf = G(n)
+        if Usable(sf) and Usable(sf.ScrollBar) then skin:ScrollBar(sf.ScrollBar) end
+    end
+    local brk = G("QuestGreetingFrameHorizontalBreak")
+    if brk and not db.keepParchment then skin:Fade(brk) end
+    Buttons(skin, QUEST_BUTTONS)
+    for i = 1, 6 do skin:Safe(RewardButton, skin, G("QuestProgressItem" .. i)) end
+    skin:SecureHook("QuestInfo_Display", OnQuestInfo, "quest-info")
+
+    -- open right now: color what is shown
+    if qf:IsShown() then
+        for _, n in ipairs(PANELS) do
+            local p = G(n)
+            if Usable(p) and p:IsShown() then ColorPanel(p) end
+        end
+        local info = G("QuestInfoFrame")
+        if Usable(info) and IsQuestFrameInfo(info:GetParent()) then OnQuestInfo(nil, info:GetParent()) end
+    end
+    UpdateTextScale()
+end
+
+-------------------------------------------------------------------------------
+-- Registration
+-------------------------------------------------------------------------------
+GossipSkin = US:RegisterSkin({
+    key = "gossip", label = "Gossip", order = 45,
+    desc = "NPC dialog: greeting text, options and quest list.",
+    group = "windows",
+    default = "gravity",
+    defaults = {
+        keepParchment = false,    -- keep the parchment page and its dark text
+    },
+    setup = function() HookBlizzardTextScale() end,
+    apply = GossipApply,
+    restore = function()
+        GossipUndo()
+        UpdateTextScale()
+    end,
+    options = function(L, ref, H, skin)
+        local S = L:Section("Gossip")
+        S:Toggle("Keep parchment", H.Get(ref, "keepParchment"), H.Set(ref, "keepParchment", ReskinFn(skin, H, GossipUndo)),
+            "Blizzard's parchment page with its dark text instead of the flat background with light text.")
+        TextScaleOption(S, H)
+    end,
+    note = "Option and quest texts use one color without the parchment (like Blizzard's dark text contrast mode). "
+        .. "The friendship bar keeps Blizzard's look.",
+})
+
+QuestSkin = US:RegisterSkin({
+    key = "quest", label = "Quest", order = 46,
+    desc = "Quest dialog: accept, progress, rewards and the quest greeting.",
+    group = "windows",
+    default = "gravity",
+    defaults = {
+        keepParchment = false,    -- keep the parchment / material page and its dark text
+        textScale = 1,            -- quest font objects (shared with the gossip window)
+    },
+    setup = function() HookBlizzardTextScale() end,
+    apply = QuestApply,
+    restore = function()
+        QuestUndo()
+        UpdateTextScale()
+    end,
+    options = function(L, ref, H, skin)
+        local S = L:Section("Quest")
+        S:Toggle("Keep parchment", H.Get(ref, "keepParchment"), H.Set(ref, "keepParchment", ReskinFn(skin, H, QuestUndo)),
+            "Blizzard's parchment / material page with its dark text instead of the flat background with light text.")
+        TextScaleOption(S, H)
+    end,
+    note = "Reward buttons are shared with the quest details of the world map and keep the flat look there "
+        .. "(their texts are put back to Blizzard's colors). The NPC model frame keeps Blizzard's look.",
+})

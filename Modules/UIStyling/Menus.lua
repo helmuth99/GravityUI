@@ -29,21 +29,36 @@ local issecretvalue = issecretvalue or function() return false end
 local Usable = US.Usable
 local WHITE = GUI.Media.tex.white
 
--- Menu element regions are handed out by Blizzard's compositor, which replaces
--- the methods it forbids (SetFont, ...) with stubs that raise an error through
--- the error handler (pcall does not catch it). Only call a method when it is
--- still the engine's own one.
+-- Menu element regions are handed out by Blizzard's compositor: it swaps the
+-- region's metatable for one whose __index reports every forbidden key
+-- (SetFont, ...) through the error handler - even READING region.SetFont
+-- errors, and pcall does not catch it. So: regions that still carry the
+-- engine's own metatable get every call; compositor regions (foreign
+-- metatable) never get the font calls, and nothing forbidden is indexed.
 local probe = CreateFrame("Frame")
-local BASE = {
-    FontString = getmetatable(probe:CreateFontString()).__index,
-    Texture    = getmetatable(probe:CreateTexture()).__index,
-    Frame      = getmetatable(probe).__index,
+local BASE_MT = {
+    FontString = getmetatable(probe:CreateFontString()),
+    Texture    = getmetatable(probe:CreateTexture()),
+    Frame      = getmetatable(probe),
 }
+local RISKY = { SetFont = true, SetFontObject = true, SetFontHeight = true }
 local function Call(obj, kind, method, ...)
-    local base = BASE[kind]
-    local fn = obj and obj[method]
-    if not (base and fn) or fn ~= base[method] then return false end
-    return pcall(fn, obj, ...)
+    if not obj then return false end
+    if kind == "Frame" then   -- element frames (buttons): nothing forbidden we use
+        local fn = obj[method]
+        if type(fn) ~= "function" then return false end
+        return pcall(fn, obj, ...)
+    end
+    local base = BASE_MT[kind]
+    if not base then return false end
+    if getmetatable(obj) ~= base then
+        if RISKY[method] then return false end
+        -- other keys pass the compositor; still only the engine's own method
+        local fn = obj[method]
+        if type(fn) ~= "function" or fn ~= base.__index[method] then return false end
+        return pcall(fn, obj, ...)
+    end
+    return pcall(base.__index[method], obj, ...)
 end
 
 local skin

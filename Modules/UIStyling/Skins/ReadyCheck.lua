@@ -4,12 +4,9 @@
 -- Ready Check (ReadyCheckFrame / ReadyCheckListenerFrame)
 --   * Blizzard art faded, flat window box, theme fonts, flat Yes / No buttons
 --   * initiator portrait optional (hidden: text and buttons are centered)
---   * optional own position: Edit Mode element "Ready Check" (mover key
---     "ReadyCheck"); the frame is anchored to the element's holder
---   ReadyCheckFrame is a plain (not protected, not UIParent-managed) frame;
---   re-anchoring still waits for the end of combat should it ever become
---   protected. Nothing is written onto the frames, original anchors are kept
---   in weak tables and put back on restore.
+--   * the position of the window belongs to the Frame Mover module
+--   Nothing is written onto the frames; original anchors of re-anchored
+--   texts / buttons are kept in weak tables and put back on restore.
 --
 -- Keystone (ChallengesKeystoneFrame, Blizzard_ChallengesUI)
 --   * frame art, instruction strip, divider and slot ring faded (kept at 0
@@ -23,13 +20,7 @@ if not US then return end
 local U = GUI.Utils
 local T = GUI.Theme
 
-local type, ipairs, unpack = type, ipairs, unpack
-local issecretvalue = issecretvalue or function() return false end
-
-local function Num(v, fallback)
-    if type(v) ~= "number" or issecretvalue(v) then return fallback end
-    return v
-end
+local ipairs, unpack = ipairs, unpack
 
 -------------------------------------------------------------------------------
 -- Anchors of Blizzard regions (saved once, restored on restore / option off)
@@ -64,53 +55,10 @@ end
 -------------------------------------------------------------------------------
 -- Ready Check
 -------------------------------------------------------------------------------
-local MOVER = "ReadyCheck"
-local MOVER_DEFAULT = { "CENTER", "CENTER", 0, -10 }   -- Blizzard's own anchor
-
-local function RCFrame()
-    local f = _G.ReadyCheckFrame
-    if US.Usable(f) then return f end
-    return nil
-end
-
 local function Listener()
     local f = _G.ReadyCheckListenerFrame
     if US.Usable(f) then return f end
     return nil
-end
-
-local function WantCustom(skin)
-    return skin:IsActive() and skin:DB().customPosition and true or false
-end
-
--- Edit Mode element: created on first use only (no stray element otherwise)
-local function UpdateMover(skin)
-    local want = WantCustom(skin)
-    if not GUI:GetMover(MOVER) then
-        if not want then return end
-        local f = RCFrame()
-        local w, h = 323, 112
-        if f then w, h = Num(f:GetWidth(), w), Num(f:GetHeight(), h) end
-        if w < 10 then w = 323 end
-        if h < 10 then h = 112 end
-        GUI:CreateMover(MOVER, "Ready Check", w, h, MOVER_DEFAULT)
-    end
-    GUI:SetMoverEnabled(MOVER, want)
-end
-
-local function Position(skin)
-    local frame = RCFrame()
-    if not frame then return end
-    if InCombatLockdown() and frame:IsProtected() then
-        GUI:RunOOC(function() Position(skin) end, "uistyling-readycheck-pos")
-        return
-    end
-    local holder = GUI:GetMover(MOVER)
-    if WantCustom(skin) and holder then
-        SetPointOnce(frame, "CENTER", holder, "CENTER", 0, 0)
-    else
-        RestorePoints(frame)
-    end
 end
 
 -- text colors are always passed explicitly (override or a theme color), so
@@ -128,22 +76,14 @@ end
 
 US:RegisterSkin({
     key = "readycheck", label = "Ready Check", order = 20,
-    desc = "Ready check popup: flat window, flat buttons, optional own position.",
+    desc = "Ready check popup: flat window, flat buttons, theme fonts.",
     group = "windows",
     default = "gravity",
     defaults = {
         showPortrait   = false,      -- portrait of the player who started the check
-        customPosition = false,      -- own position (Edit Mode element "Ready Check")
     },
     v1 = "styling.skinReadyCheck", v1Default = true,
-    note = "Own position: turn on \"Custom position\" below, then move \"Ready Check\" in Edit Mode.",
-
-    setup = function(skin)
-        local frame = RCFrame()
-        if frame then
-            skin:HookScript(frame, "OnShow", function() Position(skin) end)
-        end
-    end,
+    note = "The position of the ready check is set in the Frame Mover module.",
 
     apply = function(skin)
         local lf = Listener()
@@ -185,12 +125,9 @@ US:RegisterSkin({
             SetPointOnce(yes, "BOTTOMRIGHT", lf, "BOTTOM", -4, 16)
             SetPointOnce(no, "BOTTOMLEFT", lf, "BOTTOM", 4, 16)
         end
-
-        UpdateMover(skin)
-        Position(skin)
     end,
 
-    restore = function(skin)
+    restore = function()
         local lf = Listener()
         if lf then
             RestorePoints(lf.TitleContainer and lf.TitleContainer.TitleText)
@@ -198,8 +135,6 @@ US:RegisterSkin({
             RestorePoints(lf.YesButton or _G.ReadyCheckFrameYesButton)
             RestorePoints(lf.NoButton or _G.ReadyCheckFrameNoButton)
         end
-        if GUI:GetMover(MOVER) then GUI:SetMoverEnabled(MOVER, false) end
-        Position(skin)       -- not active any more: original anchor
     end,
 
     options = function(L, ref, H)
@@ -207,17 +142,9 @@ US:RegisterSkin({
         S:Toggle("Show portrait", H.Get(ref, "showPortrait"), H.Set(ref, "showPortrait"),
             "Portrait of the player who started the ready check. Hidden: text and buttons are centered.")
         S = L:Section("Position")
-        S:Toggle("Custom position", H.Get(ref, "customPosition"), H.Set(ref, "customPosition"),
-            "Moves the ready check to its own Edit Mode element \"Ready Check\". Off: Blizzard's position.")
-        S:Button(nil, "Move in Edit Mode", function()
-            if GUI.SetUnlocked then GUI:SetUnlocked(true) end
-        end)
-        S:Button(nil, "Reset position", function()
-            if GUI:GetMover(MOVER) then
-                GUI:ResetMover(MOVER)
-            elseif GUI.db and GUI.db.profile.movers then
-                GUI.db.profile.movers[MOVER] = nil
-            end
+        H.Note(S, "Position: Frame Mover (window \"Ready Check\").")
+        S:Button(nil, "Open Frame Mover", function()
+            if GUI.Options and GUI.Options.Select then GUI.Options:Select("framemover") end
         end)
     end,
 })

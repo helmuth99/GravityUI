@@ -109,6 +109,8 @@ local V1_LOOTROLL = { enabled = true, growDirection = "DOWN", spacing = 6, maxFr
 local V1_LOOTRESULTS = { enabled = true, disableThemeColorBackground = false, customBackgroundColor = { 0.1, 0.1, 0.1, 0.95 },
                          disableThemeColorFont = false, customFontColor = { 1, 1, 1, 1 } }
 local ROLL_OUTLINE = { NONE = "", [""] = "", OUTLINE = "OUTLINE", THICKOUTLINE = "THICKOUTLINE" }
+local V1_INSTANCE = { enabled = true, disableThemeColorBackground = false, customBackgroundColor = { 0.1, 0.1, 0.1, 0.95 },
+                      disableThemeColorBorder = false, customBorderColor = { 1, 1, 1, 1 } }
 -- v1 uiimprovements.character defaults
 local V1_CHAR = {
     enabled = true, inspectEnabled = true, panelScale = 0.85, useThemeBackground = true,
@@ -220,6 +222,14 @@ local V1_WINDOWS = {
         w.style = s.enabled and "gravity" or "off"
         V1Override(w, s)
         ctx:Mapped(R, "styling.lootResults.*", "uistyling.windows.loothistory (style, overrides)")
+    end,
+    -- group finder (v1 "Instance Frames")
+    function(_, styling, us, ctx)
+        local s = WithDefaults(styling.instanceFrames, V1_INSTANCE)
+        local w = Win(us, "lfg")
+        w.style = s.enabled and "gravity" or "off"
+        V1Override(w, s)
+        ctx:Mapped(R, "styling.instanceFrames.*", "uistyling.windows.lfg (style, overrides)")
     end,
     -- character panel + inspect (v1: uiimprovements.character)
     function(v1, _, us, ctx)
@@ -416,7 +426,11 @@ local function FromEUI(eui, out, ctx)
         ctx:Mapped(R, "blizzWinBarFill", "uistyling.bar")
     end
     if root.blizzWinCornerRadius then
-        ctx:Unmapped(R, "blizzWinCornerRadius", "corner radius is not part of this version yet")
+        local rad = H.Clamp(root.blizzWinCornerRadius, 0, 16)
+        if rad then
+            us.radius = math.floor((rad + 1) / 2) * 2
+            ctx:Mapped(R, "blizzWinCornerRadius", "uistyling.radius (even steps)")
+        end
     end
 
     -- popups & menus

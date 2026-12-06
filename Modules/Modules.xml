@@ -223,6 +223,15 @@
     <Script file="UIStyling\Skins\Collections.lua"/>
     <Script file="UIStyling\Skins\Achievements.lua"/>
     <Script file="UIStyling\Skins\Professions.lua"/>
+    <Script file="UIStyling\Skins\Friends.lua"/>
+    <Script file="UIStyling\Skins\Communities.lua"/>
+    <Script file="UIStyling\Skins\Calendar.lua"/>
+    <Script file="UIStyling\Skins\Bank.lua"/>
+    <Script file="UIStyling\Skins\Bags.lua"/>
+    <Script file="UIStyling\Skins\WorldMap.lua"/>
+    <Script file="UIStyling\Skins\Settings.lua"/>
+    <Script file="UIStyling\Skins\AuctionHouse.lua"/>
+    <Script file="UIStyling\Skins\Trainer.lua"/>
     <Script file="UIStyling\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>

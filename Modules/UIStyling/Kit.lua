@@ -69,6 +69,45 @@ local function Num(v, fallback)
     return v
 end
 
+-- Regions handed out by Blizzard's menu compositor get a function __index
+-- and stubs for the methods it forbids (SetFont, ...): calling a stub reports
+-- an error through the error handler (pcall does not catch it). Method()
+-- returns the method only while it is the engine's own one.
+local probe = CreateFrame("Frame")
+local function IndexOf(o)
+    local m = o and getmetatable(o)
+    return type(m) == "table" and m.__index or nil
+end
+local BASES = { IndexOf(probe), IndexOf(probe:CreateTexture()), IndexOf(probe:CreateFontString()) }
+-- the compositor reports a forbidden key already when it is READ (its
+-- function __index calls the error handler; pcall does not stop that):
+-- never index these on a region with a function __index
+local FORBIDDEN_READ = { SetFont = true, SetFontObject = true, SetFontHeight = true }
+local function Method(obj, method)
+    if not obj then return nil end
+    local mt0 = getmetatable(obj)
+    if FORBIDDEN_READ[method] and type(mt0) == "table" and type(mt0.__index) == "function" then return nil end
+    local ok, fn = pcall(function() return obj[method] end)
+    if not ok or type(fn) ~= "function" then return nil end
+    local mt = getmetatable(obj)
+    if type(mt) == "table" and type(mt.__index) == "function" then
+        for _, base in ipairs(BASES) do
+            if type(base) == "table" and base[method] == fn then return fn end
+        end
+        return nil
+    end
+    return fn
+end
+US.Method = Method
+
+-- guarded method call: ok, results... (false when forbidden or failing)
+local function Call(obj, method, ...)
+    local fn = Method(obj, method)
+    if not fn then return false end
+    return pcall(fn, obj, ...)
+end
+US.SafeCall = Call
+
 local own = U.WeakTable()       -- textures / frames created by the kit (never faded)
 US.own = own
 
@@ -126,10 +165,10 @@ function Skin:Fade(region)
     if not Usable(region) or own[region] then return end
     local t = Track(self)
     if t.faded[region] == nil then
-        local ok, a = pcall(region.GetAlpha, region)
+        local ok, a = Call(region, "GetAlpha")
         t.faded[region] = Num(ok and a, 1)
     end
-    region:SetAlpha(0)
+    Call(region, "SetAlpha", 0)
 end
 
 -- region whose alpha Blizzard changes later (state textures, highlights)
@@ -138,6 +177,7 @@ local keepGuard = false
 function Skin:KeepFaded(region)
     if not Usable(region) or own[region] then return end
     self:Fade(region)
+    if not Method(region, "SetAlpha") then return end
     local list = keepHooked[region]
     if not list then
         list = {}
@@ -158,7 +198,7 @@ function Skin:KeepFaded(region)
 end
 
 local function IsTexture(region)
-    local ok, kind = pcall(region.GetObjectType, region)
+    local ok, kind = Call(region, "GetObjectType")
     return ok and kind == "Texture"
 end
 
@@ -169,7 +209,7 @@ function Skin:FadeRegions(frame, opts)
     for i = 1, select("#", frame:GetRegions()) do
         local r = select(i, frame:GetRegions())
         if r and IsTexture(r) and not own[r] and not (opts.keep and opts.keep[r]) then
-            local layer = r:GetDrawLayer()
+            local _, layer = Call(r, "GetDrawLayer")
             local ok = opts.layers and opts.layers[layer] or (not opts.layers and (layer ~= "HIGHLIGHT" or opts.highlight))
             if ok then
                 if opts.keepFaded then self:KeepFaded(r) else self:Fade(r) end
@@ -313,6 +353,57 @@ local function LayoutBox(box, frame, opts, size)
     box.shadow:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", -r + 8, b - 8)
 end
 
+local ROUND = GUI.mediaPath .. "Textures\\Round\\"
+
+-- corner radius of window boxes (own textures only, masked): 0 or 2..16 (even)
+local function Radius(kind, opts)
+    if kind ~= "window" or opts.square then return 0 end
+    local r = math.floor(((US:DB().radius or 0) + 1) / 2) * 2
+    if r < 2 then return 0 end
+    return math.min(16, r)
+end
+
+local function Round(box, frame, opts, rad, size, br, bgc, bb, ba)
+    local under, over = box.under or frame, box.over or frame
+    if rad <= 0 then
+        if box.masked then
+            pcall(box.bg.RemoveMaskTexture, box.bg, box.mask)
+            pcall(box.title.RemoveMaskTexture, box.title, box.mask)
+            box.masked = false
+        end
+        if box.ring then box.ring:Hide() end
+        return false
+    end
+    local ok = pcall(function()
+        if not box.mask then
+            box.mask = under:CreateMaskTexture(nil, "BACKGROUND")
+            box.ring = NewTex(over, "BORDER", 7)
+            box.ringMask = over:CreateMaskTexture(nil, "BORDER")
+            box.ring:AddMaskTexture(box.ringMask)
+        end
+        local target = opts.anchor or frame
+        local ins = opts.inset or {}
+        local l, t, r, b = ins[1] or 0, ins[2] or 0, ins[3] or 0, ins[4] or 0
+        for _, m in ipairs({ box.mask, box.ringMask, box.ring }) do Points(m, target, l, t, r, b) end
+        box.mask:SetTexture(ROUND .. "fill_" .. rad, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        box.mask:SetTextureSliceMargins(rad + 1, rad + 1, rad + 1, rad + 1)
+        box.mask:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+        local thick = (size or 1) >= 2 and 2 or 1
+        box.ringMask:SetTexture(ROUND .. "ring" .. thick .. "_" .. rad, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        box.ringMask:SetTextureSliceMargins(rad + 1, rad + 1, rad + 1, rad + 1)
+        box.ringMask:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+        if not box.masked then
+            box.bg:AddMaskTexture(box.mask)
+            box.title:AddMaskTexture(box.mask)
+            box.masked = true
+        end
+    end)
+    if not ok then return false end
+    box.ring:SetVertexColor(br, bgc, bb, ba)
+    box.ring:SetShown((size or 0) > 0)
+    return true
+end
+
 function Skin:Box(frame, opts)
     if not Usable(frame) then return nil end
     opts = opts or {}
@@ -339,9 +430,20 @@ function Skin:Box(frame, opts)
     LayoutBox(box, frame, opts, bs)
     box.bg:SetVertexColor(r, g, b, a)
     box.bg:Show()
+    local rad = Radius(kind, opts)
+    local rounded = Round(box, frame, opts, rad, bs, br, bgc, bb, ba)
     for _, tex in pairs(box.border) do
         tex:SetVertexColor(br, bgc, bb, ba)
-        tex:SetShown(bs > 0)
+        tex:SetShown(bs > 0 and not rounded)
+    end
+    if rounded then
+        -- keep the accent line inside the rounded corners
+        local target = opts.anchor or frame
+        local ins = opts.inset or {}
+        local px = GUI:Pixel(frame) * math.max(1, bs)
+        box.accent:ClearAllPoints()
+        box.accent:SetPoint("TOPLEFT", target, "TOPLEFT", (ins[1] or 0) + rad, -(ins[2] or 0) - px)
+        box.accent:SetPoint("TOPRIGHT", target, "TOPRIGHT", -(ins[3] or 0) - rad, -(ins[2] or 0) - px)
     end
     local isWindow = kind == "window"
     local win = WinDB(self)
@@ -387,6 +489,7 @@ end
 
 local function HideBox(box)
     box.bg:Hide(); box.title:Hide(); box.accent:Hide(); box.shadow:Hide()
+    if box.ring then box.ring:Hide() end
     for _, tex in pairs(box.border) do tex:Hide() end
     if box.under then box.under:Hide() end
     if box.over then box.over:Hide() end
@@ -397,13 +500,13 @@ end
 -- Fonts
 -------------------------------------------------------------------------------
 local function FontInfo(fs)
-    local ok, path, size, flags = pcall(fs.GetFont, fs)
+    local ok, path, size, flags = Call(fs, "GetFont")
     if not ok or type(path) ~= "string" then return nil end
     return path, Num(size, 12), flags or ""
 end
 
 function Skin:Text(fs, opts)
-    if not Usable(fs) then return end
+    if not Usable(fs) or not Method(fs, "SetFont") then return end
     opts = opts or {}
     local t = Track(self)
     local path, size, flags = FontInfo(fs)
@@ -421,8 +524,11 @@ function Skin:Text(fs, opts)
     end
     local c = opts.color
     if c then
-        if t.colors[fs] == nil then t.colors[fs] = { fs:GetTextColor() } end
-        fs:SetTextColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
+        if t.colors[fs] == nil then
+            local ok, r, g, b, a = Call(fs, "GetTextColor")
+            if ok then t.colors[fs] = { r, g, b, a } end
+        end
+        Call(fs, "SetTextColor", c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
     elseif t.colors[fs] then
         -- an override was turned off: back to the game's color
         local o = t.colors[fs]
@@ -801,6 +907,61 @@ local function StepArrow(skin, btn, up)
     for _, tex in ipairs(a) do tex:SetVertexColor(r, g, b, 1); tex:Show() end
 end
 
+-- page arrows (prev / next): flat box with an own chevron, dim while disabled
+local pageChevrons = U.WeakTable()
+local function PageColor(btn)
+    local c = pageChevrons[btn]
+    if not c then return end
+    local r, g, b, a
+    if btn.IsEnabled and not btn:IsEnabled() then
+        r, g, b = T:Color("textDim"); a = 0.4
+    elseif btn.IsMouseOver and btn:IsMouseOver() then
+        r, g, b = T:Accent(); a = 1
+    else
+        r, g, b = T:Color("text"); a = 1
+    end
+    c[1]:SetVertexColor(r, g, b, a); c[2]:SetVertexColor(r, g, b, a)
+end
+
+-- prev = true: chevron pointing left; opts.size (chevron length, default 7)
+function Skin:PageButton(btn, prev, opts)
+    if not Usable(btn) then return end
+    opts = opts or {}
+    FadeButtonTextures(self, btn)
+    self:FadeRegions(btn, { keepFaded = true })
+    self:Box(btn, { kind = "control", inset = opts.inset })
+    HoverBorder(self, btn)
+    local c = pageChevrons[btn]
+    if not c then
+        c = { NewTex(btn, "OVERLAY", 7), NewTex(btn, "OVERLAY", 7) }
+        pageChevrons[btn] = c
+        local skin = self
+        local function Upd(b) if skin:IsActive() then PageColor(b) end end
+        btn:HookScript("OnEnable", Upd)
+        btn:HookScript("OnDisable", Upd)
+        btn:HookScript("OnEnter", Upd)
+        btn:HookScript("OnLeave", Upd)
+        btn:HookScript("OnShow", Upd)
+    end
+    local len = opts.size or 7
+    local dx = prev and -1 or 1
+    for _, tex in ipairs(c) do
+        tex:SetSize(len, 1.5)
+        tex:ClearAllPoints()
+    end
+    -- two strokes meeting at the tip
+    c[1]:SetPoint("CENTER", btn, "CENTER", 0, len * 0.25)
+    c[2]:SetPoint("CENTER", btn, "CENTER", 0, -len * 0.25)
+    if dx < 0 then
+        c[1]:SetRotation(math.rad(45)); c[2]:SetRotation(math.rad(-45))
+    else
+        c[1]:SetRotation(math.rad(-45)); c[2]:SetRotation(math.rad(45))
+    end
+    Mark(self, c[1], c[2])
+    c[1]:Show(); c[2]:Show()
+    PageColor(btn)
+end
+
 function Skin:ScrollBar(sb)
     if not Usable(sb) then return end
     if sb.Backplate then self:Fade(sb.Backplate) end
@@ -973,14 +1134,14 @@ function Skin:RestoreTracked()
     local t = rawget(self, "_track")
     if not t then return end
     for region, a in pairs(t.faded) do
-        if Usable(region) then pcall(region.SetAlpha, region, a) end
+        if Usable(region) then Call(region, "SetAlpha", a) end
     end
     for _, box in pairs(t.boxes) do HideBox(box) end
     for fs, f in pairs(t.fonts) do
-        if Usable(fs) then pcall(fs.SetFont, fs, f[1], f[2], f[3]) end
+        if Usable(fs) then Call(fs, "SetFont", f[1], f[2], f[3]) end
     end
     for fs, c in pairs(t.colors) do
-        if Usable(fs) then pcall(fs.SetTextColor, fs, c[1], c[2], c[3], c[4]) end
+        if Usable(fs) then Call(fs, "SetTextColor", c[1], c[2], c[3], c[4]) end
     end
     for btn, list in pairs(t.fontObjects) do
         if Usable(btn) then
