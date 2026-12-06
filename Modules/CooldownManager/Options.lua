@@ -905,7 +905,7 @@ end)
 --
 -- Extra tabs from other files (e.g. Resources): before this file loads,
 --   CDM.extraTabs[#CDM.extraTabs + 1] = { key = "...", label = "...", build = fn }   -- or subtabs = {...}
--- or at any time later: CDM:AddOptionsTab(tabDef). Extra tabs sit before "Helpers".
+-- or at any time later: CDM:AddOptionsTab(tabDef). Extra tabs sit before "Mobility".
 -------------------------------------------------------------------------------
 CDM:RefreshOptionsBars()
 
@@ -913,27 +913,26 @@ local tabs = {
     { key = "overview",   label = "Overview",          build = BuildGeneral },
     { key = "groups",     label = "Icon Groups",       build = BuildGroupsTab },
     { key = "auratimers", label = "Aura Timers",       build = Tab(nil, B_TB.General, B_TB.Layout, B_TB.Style, B_TB.Text) },
-    { key = "highlights", label = "Action Highlights", build = BuildGlowsTab },
 }
 for _, t in ipairs(CDM.extraTabs or {}) do
     if type(t) == "table" and t.key and (t.build or t.subtabs) then tabs[#tabs + 1] = t end
 end
-local helpersTab = { key = "helpers", label = "Helpers", subtabs = {
-    { key = "rotation", label = "Rotation Helper", build = Tab(nil, BuildRotation) },
-    { key = "mobility", label = "Mobility",        build = BuildMovementTab },
-} }
-tabs[#tabs + 1] = helpersTab
+-- extra tabs (Resources) sit before Mobility; the two least used tabs go last
+local mobilityTab = { key = "mobility", label = "Mobility", build = BuildMovementTab }
+tabs[#tabs + 1] = mobilityTab
+tabs[#tabs + 1] = { key = "highlights", label = "Action Highlights", build = BuildGlowsTab }
+tabs[#tabs + 1] = { key = "rotation", label = "Rotation Helper", build = Tab(nil, BuildRotation) }
 
 local page = {
     key = "cooldownmanager", label = "Cooldown Manager", order = 30, group = "Modules",
     module = "CooldownManager",
-    desc = "Icon groups for your cooldowns and auras, aura timers, action highlights, resources and helpers.",
-    keywords = "cdm cooldown manager icon groups core utility auras aura timers tracked bars action highlights glow proc rotation helper mobility movement trinket racial potion healthstone keybind resources",
+    desc = "Icon groups for your cooldowns and auras, aura timers, action highlights, resources, mobility and the rotation helper.",
+    keywords = "cdm cooldown manager icon groups core utility auras aura timers tracked bars action highlights glow proc rotation helper mobility movement cooldown text trinket racial potion healthstone keybind resources",
     tabs = tabs,
 }
 GUI.Options:RegisterPage(page)
 
--- late extra tabs (inserted before "Helpers"; the open page re-lays its tabs)
+-- late extra tabs (inserted before "Mobility"; the open page re-lays its tabs)
 function CDM:AddOptionsTab(def)
     if type(def) ~= "table" or not def.key or not (def.build or def.subtabs) then return end
     for _, t in ipairs(tabs) do
@@ -941,7 +940,7 @@ function CDM:AddOptionsTab(def)
     end
     local at = #tabs
     for i, t in ipairs(tabs) do
-        if t == helpersTab then at = i break end
+        if t == mobilityTab then at = i break end
     end
     table.insert(tabs, at, def)
     local O = GUI.Options
