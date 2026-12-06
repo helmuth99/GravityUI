@@ -21,6 +21,7 @@ local U = GUI.Utils
 local T = GUI.Theme
 
 local ipairs, unpack = ipairs, unpack
+local PT = US.PopupTimer
 
 -------------------------------------------------------------------------------
 -- Anchors of Blizzard regions (saved once, restored on restore / option off)
@@ -79,9 +80,11 @@ US:RegisterSkin({
     desc = "Ready check popup: flat window, flat buttons, theme fonts.",
     group = "windows",
     default = "gravity",
-    defaults = {
-        showPortrait   = false,      -- portrait of the player who started the check
-    },
+    defaults = (function()
+        local d = { showPortrait = false }   -- portrait of the player who started the check
+        if PT then PT.Defaults(d) end         -- countdown bar below the window
+        return d
+    end)(),
     v1 = "styling.skinReadyCheck", v1Default = true,
     note = "The position of the ready check is set in the Frame Mover module.",
 
@@ -125,9 +128,11 @@ US:RegisterSkin({
             SetPointOnce(yes, "BOTTOMRIGHT", lf, "BOTTOM", -4, 16)
             SetPointOnce(no, "BOTTOMLEFT", lf, "BOTTOM", 4, 16)
         end
+        if PT then PT.Refresh("readycheck") end
     end,
 
     restore = function()
+        if PT then PT.Off("readycheck") end
         local lf = Listener()
         if lf then
             RestorePoints(lf.TitleContainer and lf.TitleContainer.TitleText)
@@ -141,6 +146,9 @@ US:RegisterSkin({
         local S = L:Section("Ready Check")
         S:Toggle("Show portrait", H.Get(ref, "showPortrait"), H.Set(ref, "showPortrait"),
             "Portrait of the player who started the ready check. Hidden: text and buttons are centered.")
+        if PT then
+            PT.Options(L, ref, H, { tip = "Remaining time of the ready check as a flat bar below the window." })
+        end
         S = L:Section("Position")
         H.Note(S, "Position: Frame Mover (window \"Ready Check\").")
         S:Button(nil, "Open Frame Mover", function()
@@ -148,6 +156,13 @@ US:RegisterSkin({
         end)
     end,
 })
+
+if PT then
+    PT.Register("readycheck", {
+        skin = US:GetSkin("readycheck"),
+        parent = Listener,
+    })
+end
 
 -------------------------------------------------------------------------------
 -- Mythic+ Keystone window

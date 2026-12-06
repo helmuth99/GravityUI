@@ -262,6 +262,7 @@ end
 queue = US:RegisterSkin({
     key = "queuepopups", label = "Queue & Invite Popups", order = 30, group = "menus",
     desc = "Dungeon / battleground ready checks, premade group invites, sign-up and group invite dialogs.",
+    defaults = US.PopupTimer and US.PopupTimer.Defaults({}, true) or nil,
     setup = function(s)
         for _, def in ipairs(QUEUE) do
             local f = _G[def[1]]
@@ -273,5 +274,24 @@ queue = US:RegisterSkin({
             local f = _G[def[1]]
             if Usable(f) then SkinQueue(f, def) end
         end
+        if US.PopupTimer then US.PopupTimer.Refresh("lfg") end
+    end,
+    restore = function()
+        if US.PopupTimer then US.PopupTimer.Off("lfg") end
+    end,
+    options = function(L, ref, H)
+        if US.PopupTimer then
+            US.PopupTimer.Options(L, ref, H, {
+                bigwigs = true,
+                tip = "Remaining time of the dungeon ready popup (\"A group has been formed\") as a flat bar below it.",
+            })
+        end
     end,
 })
+
+if US.PopupTimer then
+    US.PopupTimer.Register("lfg", {
+        skin = queue,
+        parent = function() return _G.LFGDungeonReadyPopup end,
+    })
+end

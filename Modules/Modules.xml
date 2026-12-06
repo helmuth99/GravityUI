@@ -220,6 +220,7 @@
     <!-- UI Styling (Blizzard window skins, popups & menus, chat bubbles) -->
     <Script file="UIStyling\UIStyling.lua"/>
     <Script file="UIStyling\Kit.lua"/>
+    <Script file="UIStyling\PopupTimer.lua"/>
     <Script file="UIStyling\Menus.lua"/>
     <Script file="UIStyling\Popups.lua"/>
     <Script file="UIStyling\Bubbles.lua"/>
