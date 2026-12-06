@@ -319,7 +319,6 @@ function B.RCGeneral(L)
     S:Slider("Icon size", 20, 72, 1, Get(ref, "size"), Set(ref, "size"))
     S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing"))
     S:Slider("Running out (min)", 0, 30, 1, Get(ref, "expiring"), Set(ref, "expiring"), "Orange glow when a buff has less time left. 0 = off.")
-    S:Toggle("Show time left", Get(ref, "showTime"), Set(ref, "showTime"))
     S:Toggle("Show bag counts", Get(ref, "showCount"), Set(ref, "showCount"))
     S:Toggle("Ready / missing marks", Get(ref, "showMarks"), Set(ref, "showMarks"))
     S:Button(nil, "Test", function() BR:TestReadyCheck() end)
@@ -336,15 +335,35 @@ function B.RCItems(L)
     end
 end
 
+local TIMER_POS = Items({ { "inside", "Inside the icon (bottom)" }, { "center", "Inside the icon (center)" }, { "beside", "Beside the icon" } })
+local RC_TIMER_POS = Items({ { "inside", "Inside the icon (bottom)" }, { "center", "Inside the icon (center)" },
+                             { "above", "Above the icon" }, { "beside", "Beside the icon" } })
+
+-- timer text options (same set for the raid status and the ready check bar)
+local function TimerSection(L, title, ref, positions, extra)
+    local S = L:Section(title)
+    if extra then extra(S) end
+    S:Dropdown("Timer position", positions, function() return ref().pos or "inside" end, Set(ref, "pos"),
+        "Inside: on a dark strip at the bottom of the icon. Beside: the column / slot gets wider so nothing overlaps.")
+    S:Slider("Timer font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size"))
+    S:Dropdown("Timer font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
+        "Global font = the theme font (Global Settings > Theme).")
+    S:Dropdown("Timer outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"),
+        "Global outline falls back to an outline here, always with a shadow. Red below 10 min, amber when running out.")
+    return S
+end
+
 function B.RCTexts(L)
-    local function Small(title, ref)
-        local S = L:Section(title)
-        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"))
-        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"))
-        S:Slider("Font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size"))
-    end
-    Small("Time Left Text", Ref("readycheck", "time"))
-    Small("Count Text", Ref("readycheck", "count"))
+    TimerSection(L, "Time Left Text", Ref("readycheck", "time"), RC_TIMER_POS, function(S)
+        local r = Ref("readycheck")
+        S:Toggle("Show time left", Get(r, "showTime"), Set(r, "showTime"))
+        S:Skip()
+    end)
+    local ref = Ref("readycheck", "count")
+    local S = L:Section("Count Text")
+    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"))
+    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"))
+    S:Slider("Font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size"))
 end
 
 function B.LowMana(L)
@@ -392,6 +411,9 @@ function B.RSColumns(L)
                          { "weapon", "Weapon enhancement" }, { "vantus", "Vantus rune (raids)" }, { "buffs", "Raid buffs" } }) do
         S:Toggle(c[2], function() return ref()[c[1]] and true or false end, function(v) ref()[c[1]] = v and true or false; Apply() end)
     end
+    local r = Ref("raidstatus")
+    S:Slider("Icon spacing", 0, 12, 1, Get(r, "iconSpacing"), Set(r, "iconSpacing"), "Gap between the icon columns (icon size = row height).")
+    TimerSection(L, "Timers (food / flask / weapon)", Ref("raidstatus", "timer"), TIMER_POS)
 end
 
 function B.RSLook(L)

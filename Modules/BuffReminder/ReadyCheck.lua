@@ -47,9 +47,10 @@ local function NewSlot(parent)
     o.glow:SetAllPoints()
     o.mark = o.border:CreateTexture(nil, "OVERLAY")
     o.mark:SetPoint("CENTER")
-    o.time = f:CreateFontString(nil, "OVERLAY")
+    o.time = o.border:CreateFontString(nil, "OVERLAY")
     T:ApplyFont(o.time, 11)
     o.time:SetPoint("BOTTOM", f, "TOP", 0, 2)
+    o.shade = BR:NewShade(f, o.tex)
     o.count = o.border:CreateFontString(nil, "OVERLAY")
     T:ApplyFont(o.count, 11, "OUTLINE")
     o.count:SetPoint("BOTTOMRIGHT", 1, 1)
@@ -289,13 +290,25 @@ local function Listener()
     return nil
 end
 
+local TIMED = { food = true, flask = true, mh = true, oh = true, rune = true, vantus = true }
+
+-- extra height above the bar (timer above the icons) / extra width per timed slot (beside)
+local function TimerExtra()
+    local db = DB()
+    if not db.showTime then return 0, 0 end
+    local pos = db.time.pos or "inside"
+    if pos == "above" then return (db.time.size or 11) + 4, 0 end
+    if pos == "beside" then return 0, BR:TimerWidth(db.time) end
+    return 0, 0
+end
+
 local function Anchor()
     local f = RC.frame
     local db = DB()
     f:ClearAllPoints()
     local l = db.attach and not GUI:IsUnlocked() and Listener()
     if l then
-        f:SetPoint("BOTTOM", l, "TOP", 0, 6 + (db.showTime and 14 or 0))
+        f:SetPoint("BOTTOM", l, "TOP", 0, 6 + (TimerExtra()))
         RC.attached = true
     else
         f:SetPoint("CENTER", RC.holder, "CENTER")
@@ -305,10 +318,16 @@ end
 
 local function HolderSize()
     local db = DB()
-    local n = 0
-    for _, k in ipairs(ORDER) do if db.items[k] then n = n + 1 end end
+    local n, timed = 0, 0
+    for _, k in ipairs(ORDER) do
+        if db.items[k] then
+            n = n + 1
+            if TIMED[k] then timed = timed + 1 end
+        end
+    end
     n = math.max(n, 1)
-    return n * db.size + (n - 1) * db.spacing + 8, db.size + 8 + (db.showTime and 14 or 0)
+    local up, side = TimerExtra()
+    return n * db.size + (n - 1) * db.spacing + timed * side + 8, db.size + 8 + up
 end
 
 function BR:UpdateReadyCheckFrame(quick)
@@ -326,6 +345,8 @@ function BR:UpdateReadyCheckFrame(quick)
     local states = GUI:IsUnlocked() and PreviewStates() or Evaluate()
     local x, shown = 4, {}
     local expiring = (db.expiring or 0) * 60
+    local _, side = TimerExtra()
+    local center = db.showTime and (db.time.pos == "center" or db.time.pos == "inside" or db.time.pos == nil)
     for _, key in ipairs(ORDER) do
         local st = states[key]
         local o = Slot(key)
@@ -334,17 +355,22 @@ function BR:UpdateReadyCheckFrame(quick)
             o.frame:SetSize(db.size, db.size)
             o.frame:ClearAllPoints()
             o.frame:SetPoint("BOTTOMLEFT", RC.frame, "BOTTOMLEFT", x, 4)
-            x = x + db.size + db.spacing
+            x = x + db.size + db.spacing + (TIMED[key] and side or 0)
             o.tex:SetTexture(st.icon or 134400)
             o.tex:SetDesaturated(st.ready == false)
-            T:ApplyTextFont(o.time, db.time, db.time.size)
-            o.time:SetText(db.showTime and FmtTime(st.rem) or "")
-            o.time:SetTextColor(1, (st.rem and st.rem < 600) and 0.4 or 1, (st.rem and st.rem < 600) and 0.3 or 1)
+            local timeText = db.showTime and FmtTime(st.rem) or ""
+            BR:StyleTimer(o.time, o.shade, o.tex, db.time, db.size, timeText ~= "")
+            o.time:SetText(timeText)
+            if st.rem and st.rem < 600 then o.time:SetTextColor(1, 0.3, 0.3)
+            elseif st.rem and expiring > 0 and st.rem < expiring then o.time:SetTextColor(1, 0.78, 0.25)
+            else o.time:SetTextColor(1, 1, 1) end
             T:ApplyTextFont(o.count, db.count, db.count.size, "OUTLINE")
             o.count:SetText((db.showCount and st.count) and tostring(st.count) or "")
             if st.count == 0 then o.count:SetTextColor(1, 0.25, 0.25) else o.count:SetTextColor(1, 1, 1) end
-            local markSize = math.floor(db.size * 0.55)
+            local markSize = math.floor(db.size * (center and 0.38 or 0.55))
             o.mark:SetSize(markSize, markSize)
+            o.mark:ClearAllPoints()
+            if center then o.mark:SetPoint("TOPRIGHT", 2, 2) else o.mark:SetPoint("CENTER") end
             if db.showMarks and st.ready ~= nil then
                 o.mark:SetTexture(st.ready and READY or NOTREADY)
                 o.mark:Show()

@@ -103,7 +103,7 @@ local BR = GUI:NewModule("BuffReminder", {
             expiring = 10,            -- minutes: orange glow below
             items = { food = true, flask = true, mh = true, oh = true, rune = true, healthstone = true,
                       damage = true, heal = true, vantus = true },
-            time  = { font = "", outline = "global", size = 11 },
+            time  = { font = "", outline = "global", size = 11, pos = "inside" },   -- inside | center | above | beside
             count = { font = "", outline = "global", size = 11 },
             lowMana = { enabled = true, threshold = 80, duration = 10, font = "", outline = "global", size = 48,
                         color = { 0, 0.82, 1, 1 }, x = 0, y = 0 },
@@ -114,7 +114,8 @@ local BR = GUI:NewModule("BuffReminder", {
             hideDelay = 15,           -- seconds after the ready check (0 = keep open)
             hideOnPull = true,
             hideInCombat = true,
-            scale = 1, rowHeight = 20, fontSize = 12,
+            scale = 1, rowHeight = 20, fontSize = 12, iconSpacing = 2,
+            timer = { pos = "inside", font = "", outline = "global", size = 9 },   -- inside | center | beside
             sort = "group",           -- group | name | class | missing
             warnMinutes = 10,         -- food / flask below = warning color
             durabilityWarn = 30,      -- percent
@@ -852,6 +853,59 @@ function BR:RegisterAll()
     end
     for _, ev in ipairs(SIMPLE) do
         if not E[ev] and Valid(ev) then GUI:RegisterEvent(ev, self, OnSimple) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Timer texts (raid status cells + ready check slots share one option set:
+--   pos = "inside" (bottom, on a dark strip) | "center" | "beside" | "above")
+-------------------------------------------------------------------------------
+local probe
+function BR:TimerWidth(cfg)
+    if not probe then
+        probe = UIParent:CreateFontString(nil, "OVERLAY")
+        GUI.Theme:ApplyFont(probe, 10, "OUTLINE")
+        probe:Hide()
+    end
+    GUI.Theme:ApplyTextFont(probe, cfg, cfg.size, "OUTLINE")
+    probe:SetText("59m")
+    return math.ceil(probe:GetUnboundedStringWidth() or 18) + 4
+end
+
+-- dark gradient strip at the bottom of an icon (contrast for inside timers)
+function BR:NewShade(parent, icon)
+    local t = parent:CreateTexture(nil, "ARTWORK", nil, 3)
+    t:SetTexture(GUI.Media.tex.white)
+    t:SetPoint("BOTTOMLEFT", icon, "BOTTOMLEFT")
+    t:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT")
+    if t.SetGradient and CreateColor then
+        pcall(t.SetGradient, t, "VERTICAL", CreateColor(0, 0, 0, 0.85), CreateColor(0, 0, 0, 0))
+    else
+        t:SetVertexColor(0, 0, 0, 0.6)
+    end
+    t:Hide()
+    return t
+end
+
+-- font + position of one timer text; shown = there is a time to show
+function BR:StyleTimer(fs, shade, icon, cfg, iconH, shown)
+    GUI.Theme:ApplyTextFont(fs, cfg, cfg.size, "OUTLINE")
+    fs:SetShadowColor(0, 0, 0, 1)
+    fs:SetShadowOffset(1, -1)
+    fs:ClearAllPoints()
+    local pos = cfg.pos or "inside"
+    if pos == "center" then
+        fs:SetPoint("CENTER", icon, "CENTER", 0, 0)
+    elseif pos == "beside" then
+        fs:SetPoint("LEFT", icon, "RIGHT", 2, 0)
+    elseif pos == "above" then
+        fs:SetPoint("BOTTOM", icon, "TOP", 0, 2)
+    else
+        fs:SetPoint("BOTTOM", icon, "BOTTOM", 0, 1)
+    end
+    if shade then
+        shade:SetHeight(math.max(4, math.floor((iconH or 20) * 0.5)))
+        shade:SetShown(shown and pos == "inside")
     end
 end
 

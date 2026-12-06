@@ -40,24 +40,30 @@ local function LOR() return LibStub and LibStub("LibOpenRaid-1.0", true) end
 -------------------------------------------------------------------------------
 -- Columns
 -------------------------------------------------------------------------------
+local function IconSize()
+    return math.max(12, (DB().rowHeight or 20) - 2)
+end
+
 local function Columns()
     local db, D = DB(), BR.Data
     local c = db.columns
     local cols = {}
-    if c.durability then cols[#cols + 1] = { key = "dur", w = 40, text = "Dur", label = "Durability" } end
+    if c.durability then cols[#cols + 1] = { key = "dur", w = math.max(34, math.floor((db.fontSize or 12) * 3.2)), text = "Dur", label = "Durability" } end
     if c.food then cols[#cols + 1] = { key = "food", icon = D.FOOD_ICON, timed = true, label = "Food" } end
     if c.flask then cols[#cols + 1] = { key = "flask", icon = D.FLASK_ICON, timed = true, label = "Flask" } end
     if c.rune then cols[#cols + 1] = { key = "rune", icon = D.RUNE_ICON, label = "Augment rune" } end
-    if c.weapon then cols[#cols + 1] = { key = "weapon", icon = D.WEAPON_ICON, label = "Weapon enhancement" } end
+    if c.weapon then cols[#cols + 1] = { key = "weapon", icon = D.WEAPON_ICON, timed = true, label = "Weapon enhancement" } end
     if c.vantus and RS.vantus then cols[#cols + 1] = { key = "vantus", icon = D.VANTUS_ICON, label = "Vantus rune" } end
     if c.buffs then
         for _, b in ipairs(D.RAID_BUFFS) do
             cols[#cols + 1] = { key = "buff:" .. b.key, buff = b, icon = BR:SpellIcon(b.spell), label = BR:SpellName(b.spell) }
         end
     end
-    local cell = math.max(16, (db.rowHeight or 20))
+    -- width = icon + spacing (+ timer width when the timer sits beside the icon)
+    local icon, sp = IconSize(), math.max(0, db.iconSpacing or 2)
+    local tw = (db.timer.pos == "beside") and BR:TimerWidth(db.timer) or 0
     for _, col in ipairs(cols) do
-        col.w = col.w or (col.timed and cell + 14 or cell + 2)
+        col.w = col.w or (icon + sp + (col.timed and tw or 0))
     end
     return cols
 end
@@ -367,6 +373,7 @@ local function NewCell(row)
     c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     c.text = c:CreateFontString(nil, "OVERLAY")
     T:ApplyFont(c.text, 10, "OUTLINE")
+    c.shade = BR:NewShade(c, c.icon)
     c:EnableMouse(true)
     c:SetScript("OnEnter", CellTooltip)
     c:SetScript("OnLeave", GameTooltip_Hide)
@@ -408,10 +415,11 @@ local function FillCell(c, col, m, size)
     local db = DB()
     c:SetSize(col.w, size)
     c.icon:ClearAllPoints()
-    c.icon:SetPoint("LEFT", 1, 0)
+    c.icon:SetPoint("LEFT", 0, 0)
     c.icon:SetSize(size - 2, size - 2)
     c.text:ClearAllPoints()
     c.text:SetTextColor(1, 1, 1)
+    c.shade:Hide()
     c.icon:SetAlpha(1)
     c.icon:SetDesaturated(false)
     c.icon:SetVertexColor(1, 1, 1)
@@ -470,9 +478,10 @@ local function FillCell(c, col, m, size)
         c.icon:SetTexture(133950)
     end
     if rem and col.timed then
-        c.text:SetPoint("LEFT", c.icon, "RIGHT", 1, 0)
+        BR:StyleTimer(c.text, c.shade, c.icon, db.timer, size - 2, true)
         c.text:SetText(BR.FmtTime(rem))
-        if st == "low" then c.text:SetTextColor(1, 0.3, 0.3) end
+        if st == "low" then c.text:SetTextColor(1, 0.3, 0.3)
+        elseif rem < (db.warnMinutes or 10) * 120 then c.text:SetTextColor(1, 0.78, 0.25) end
     end
     info.text = info.text or (StateText(st, col.timed) .. (rem and (" - " .. BR.FmtTime(rem) .. " left") or ""))
     c.cellInfo = info
@@ -539,9 +548,12 @@ function BR:RenderRaidStatus()
             end
         end
         h.icon:ClearAllPoints()
-        h.icon:SetPoint("CENTER")
         h.text:ClearAllPoints()
-        h.text:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 0, -1)
+        local iconSize = IconSize()
+        local hs = math.min(HEADER_H - 6, iconSize)
+        -- header icon sits exactly above the row icons of its column
+        h.icon:SetPoint("LEFT", h, "LEFT", math.floor((iconSize - hs) / 2), 0)
+        h.text:SetPoint("BOTTOMLEFT", h.icon, "BOTTOMRIGHT", -3, -2)
         T:ApplyFont(h.text, 10, "OUTLINE")
         if col.key == "dur" then
             h.icon:Hide()
@@ -551,7 +563,7 @@ function BR:RenderRaidStatus()
             h.text:SetTextColor(T:Color("textDim"))
         else
             h.icon:Show()
-            h.icon:SetSize(HEADER_H - 6, HEADER_H - 6)
+            h.icon:SetSize(hs, hs)
             h.icon:SetTexture(col.icon)
             h.icon:SetDesaturated(false)
             h.icon:SetAlpha(1)
