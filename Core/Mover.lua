@@ -292,10 +292,68 @@ end
 -------------------------------------------------------------------------------
 -- Public API
 -------------------------------------------------------------------------------
+-- Edit Mode filter groups: derived from the module folder that created the
+-- mover (no change needed in the modules), resources split off by label.
+local GROUP_OF_FOLDER = {
+    UnitFrames = "Unit Frames", PartyRaid = "Party & Raid", ActionBars = "Action Bars",
+    CooldownManager = "Cooldown Manager", DamageMeter = "Damage Meter", MythicPlus = "Mythic+",
+    BuffReminder = "Buff Reminder", WorldMarks = "World Marks", DataPanels = "Data Panels",
+    Minimap = "Minimap", QuestTracker = "Quest Tracker", Auras = "Buffs & Debuffs",
+    Skyriding = "Skyriding", Cursor = "Cursor", AltManager = "Alt Manager",
+}
+local function DetectGroup(label)
+    if type(label) == "string" and label:find("^Resources:") then return "Resources" end
+    local stack = debugstack and debugstack(3, 2, 0) or ""
+    local folder = stack:match("Modules[/\\]([%w_]+)[/\\]")
+    return (folder and (GROUP_OF_FOLDER[folder] or folder)) or "Other"
+end
+
+local EDIT_PRESETS = {
+    { key = "all",    label = "All" },
+    { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding" } },
+    { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter" } },
+    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Other" } },
+}
+
+local function FilterDB()
+    local g = GUI.db and GUI.db.global
+    if not g then return { hidden = {} } end
+    g.editFilter = g.editFilter or { hidden = {} }
+    g.editFilter.hidden = g.editFilter.hidden or {}
+    return g.editFilter
+end
+
+local function IsFiltered(m)
+    return m and m.group and FilterDB().hidden[m.group] and true or false
+end
+
+-- overlays + (while unlocked) the holder of filtered elements are hidden;
+-- content parented to the holder disappears with it, everything returns on Done
+local function ApplyFilter()
+    for _, m in ipairs(moverOrder) do
+        local filtered = unlocked and IsFiltered(m)
+        if m.overlay then m.overlay:SetShown(unlocked and not m.disabled and not filtered) end
+        if filtered and not m.filterHidden then
+            m.filterHidden = true
+            m.holder:SetAlpha(0)
+        elseif not filtered and m.filterHidden then
+            m.filterHidden = nil
+            m.holder:SetAlpha(1)
+        end
+    end
+    if selected and IsFiltered(selected) then Select(nil) end
+    GUI:Fire("EDITMODE_FILTER_CHANGED")
+end
+
+function GUI:IsMoverFiltered(key)
+    return unlocked and IsFiltered(movers[key]) or false
+end
+
 function GUI:CreateMover(key, label, width, height, default)
     local m = movers[key]
     if m then return m.holder end
     m = { key = key, label = label or key, default = default or { "CENTER", "CENTER", 0, 0 } }
+    m.group = DetectGroup(label)
     local holder = CreateFrame("Frame", "GravityUIv2_Mover_" .. key, UIParent)
     holder:SetSize(width or 100, height or 30)
     holder:SetClampedToScreen(true)
@@ -306,7 +364,7 @@ function GUI:CreateMover(key, label, width, height, default)
 
     CreateOverlay(m)
     if self.db then ApplyPosition(m) end
-    if unlocked then m.overlay:Show() end
+    if unlocked then ApplyFilter() end
     return holder
 end
 
@@ -336,7 +394,7 @@ function GUI:SetMoverEnabled(key, enabled)
     local m = movers[key]
     if not m then return end
     m.disabled = not enabled
-    if m.overlay then m.overlay:SetShown(unlocked and enabled) end
+    if m.overlay then m.overlay:SetShown(unlocked and enabled and not IsFiltered(m)) end
     if not enabled and selected == m then Select(nil) end
 end
 
@@ -386,7 +444,7 @@ end
 local function MoverItems()
     local out = {}
     for _, m in ipairs(moverOrder) do
-        if not m.disabled then out[#out + 1] = { value = m.key, text = m.label } end
+        if not m.disabled and not (unlocked and IsFiltered(m)) then out[#out + 1] = { value = m.key, text = m.label } end
     end
     table.sort(out, function(a, b) return a.text < b.text end)
     return out
@@ -857,9 +915,6 @@ local function BuildBar()
     local title = W:AccentText(bar, 14)
     title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
     title:SetText("Edit Mode")
-    local sub = W:Text(bar, 11, "textDim")
-    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-    sub:SetText("drag the bar to move this window")
 
     local done = W:Button(bar, "Done", 86, 26, function() GUI:SetUnlocked(false) end, "primary")
     done:SetPoint("RIGHT", -10, 0)
@@ -874,6 +929,109 @@ local function BuildBar()
             grid:SetShown(unlocked and v)
         end)
     gridT:SetPoint("RIGHT", snap, "LEFT", -16, 0)
+
+    -- Show filter: presets + one switch per group, so a full screen stays editable
+    local filterPanel
+    local showBtn
+    local function FilterLabel()
+        local db = FilterDB()
+        if db.preset and db.preset ~= "custom" then
+            for _, p in ipairs(EDIT_PRESETS) do
+                if p.key == db.preset then return "Show: " .. p.label end
+            end
+        end
+        local any = next(db.hidden) ~= nil
+        return any and "Show: Custom" or "Show: All"
+    end
+    local function GroupsInUse()
+        local seen, out = {}, {}
+        for _, m in ipairs(moverOrder) do
+            if m.group and not seen[m.group] then
+                seen[m.group] = 0
+                out[#out + 1] = m.group
+            end
+            if m.group then seen[m.group] = seen[m.group] + 1 end
+        end
+        table.sort(out)
+        return out, seen
+    end
+    local function BuildFilterPanel()
+        filterPanel = CreateFrame("Frame", nil, bar)
+        filterPanel:SetFrameStrata("FULLSCREEN_DIALOG")
+        filterPanel:SetFrameLevel(bar:GetFrameLevel() + 30)
+        filterPanel:EnableMouse(true)
+        GUI:Style(filterPanel, "window")
+        filterPanel.rows = {}
+        function filterPanel:Rebuild()
+            for _, r in ipairs(self.rows) do r:Hide() end
+            wipe(self.rows)
+            local db = FilterDB()
+            local y = -10
+            local head = self.head or W:Text(self, 11, "textDim")
+            self.head = head
+            head:SetPoint("TOPLEFT", 12, y)
+            head:SetText("Presets")
+            y = y - 18
+            local x = 12
+            for _, p in ipairs(EDIT_PRESETS) do
+                local b = W:Button(self, p.label, 96, 22, function()
+                    wipe(db.hidden)
+                    if p.groups then
+                        local keep = {}
+                        for _, g in ipairs(p.groups) do keep[g] = true end
+                        for _, g in ipairs((GroupsInUse())) do
+                            if not keep[g] then db.hidden[g] = true end
+                        end
+                    end
+                    db.preset = p.key
+                    ApplyFilter()
+                    self:Rebuild()
+                end, (db.preset == p.key or (p.key == "all" and not db.preset and next(db.hidden) == nil)) and "primary" or nil)
+                b:SetPoint("TOPLEFT", x, y)
+                self.rows[#self.rows + 1] = b
+                x = x + 100
+            end
+            y = y - 32
+            local sub = self.sub or W:Text(self, 11, "textDim")
+            self.sub = sub
+            sub:SetPoint("TOPLEFT", 12, y)
+            sub:SetText("Elements")
+            y = y - 20
+            local groups, counts = GroupsInUse()
+            local colW = 200
+            for i, g in ipairs(groups) do
+                local col = (i - 1) % 2
+                local row = math.floor((i - 1) / 2)
+                local t = W:Toggle(self, ("%s  |cFF808080(%d)|r"):format(g, counts[g] or 0),
+                    function() return not db.hidden[g] end,
+                    function(v)
+                        db.hidden[g] = (not v) or nil
+                        db.preset = "custom"
+                        ApplyFilter()
+                        showBtn.text:SetText(FilterLabel())
+                    end)
+                t:SetPoint("TOPLEFT", 12 + col * colW, y - row * 26)
+                self.rows[#self.rows + 1] = t
+            end
+            local rows = math.ceil(#groups / 2)
+            self:SetSize(math.max(420, 24 + 2 * colW), -y + rows * 26 + 12)
+            showBtn.text:SetText(FilterLabel())
+        end
+        filterPanel:Hide()
+    end
+    showBtn = W:Button(bar, "Show: All", 132, 26, function()
+        if not filterPanel then BuildFilterPanel() end
+        if filterPanel:IsShown() then filterPanel:Hide() return end
+        filterPanel:ClearAllPoints()
+        filterPanel:SetPoint("TOPRIGHT", showBtn, "BOTTOMRIGHT", 0, -6)
+        filterPanel:Rebuild()
+        filterPanel:Show()
+    end)
+    showBtn:SetPoint("RIGHT", gridT, "LEFT", -16, 0)
+    W:SetTooltip(showBtn, "Show elements", "Hide groups of elements while editing (e.g. only the combat HUD). Nothing changes outside Edit Mode.")
+    bar:HookScript("OnShow", function() showBtn.text:SetText(FilterLabel()) end)
+    bar:HookScript("OnHide", function() if filterPanel then filterPanel:Hide() end end)
+    W:SetTooltip(bar, "Edit Mode", "Drag the bar to move this window.")
     bar:Hide()
 
     panel = BuildPanel(bar)
@@ -913,10 +1071,15 @@ function GUI:SetUnlocked(state)
     if unlocked then LayoutGrid() end
     grid:SetShown(unlocked and self.db.global.moverGrid ~= false)
     bar:SetShown(unlocked)
-    for _, m in ipairs(moverOrder) do
-        if m.overlay then
-            UpdateOverlayColors(m)
-            m.overlay:SetShown(unlocked and not m.disabled)
+    if unlocked then
+        ApplyFilter()
+        for _, m in ipairs(moverOrder) do
+            if m.overlay then UpdateOverlayColors(m) end
+        end
+    else
+        for _, m in ipairs(moverOrder) do
+            if m.overlay then m.overlay:Hide() end
+            if m.filterHidden then m.filterHidden = nil; m.holder:SetAlpha(1) end
         end
     end
     if not unlocked then Select(nil) else panel:Refresh() end

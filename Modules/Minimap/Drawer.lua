@@ -180,6 +180,9 @@ function MM:EnsureOwnButton()
     local b = ProxyButton("GravityUIv2_CatcherButton")
     b.icon:SetTexture(GUI.Media.tex.logoS)
     b:SetScript("OnClick", function(_, button)
+        -- Alt Manager may claim the click (its "right-click opens" option)
+        local AM = GUI:GetModule("AltManager")
+        if AM and AM.HandleMinimapClick and AM:HandleMinimapClick(button) then return end
         if button == "RightButton" then
             GUI:ToggleUnlocked()
         else
@@ -190,7 +193,13 @@ function MM:EnsureOwnButton()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("|cFF30D1FFGravity|rUI")
         GameTooltip:AddLine("Left-click: options", 0.8, 0.8, 0.8)
-        GameTooltip:AddLine("Right-click: Edit Mode", 0.8, 0.8, 0.8)
+        local AM = GUI:GetModule("AltManager")
+        local amLine = AM and AM.MinimapTooltipLine and AM:MinimapTooltipLine()
+        if amLine then
+            GameTooltip:AddLine(amLine, 0.8, 0.8, 0.8)
+        else
+            GameTooltip:AddLine("Right-click: Edit Mode", 0.8, 0.8, 0.8)
+        end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
