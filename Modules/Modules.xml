@@ -236,6 +236,8 @@
     <Script file="UIStyling\Skins\Quest.lua"/>
     <Script file="UIStyling\Skins\ItemText.lua"/>
     <Script file="UIStyling\Skins\PowerBar.lua"/>
+    <Script file="UIStyling\Skins\Elements.lua"/>
+    <Script file="UIStyling\Skins\TalkingHead.lua"/>
     <Script file="UIStyling\Skins\Alerts.lua"/>
     <Script file="UIStyling\Skins\StatusBars.lua"/>
     <Script file="UIStyling\Skins\GroupFinder.lua"/>

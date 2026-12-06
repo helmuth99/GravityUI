@@ -255,7 +255,7 @@ local V1_WINDOWS = {
         for _, d in ipairs(WIDGETS) do
             local v = type(styling[d[1]]) == "table" and styling[d[1]] or {}
             w[d[2]] = v.enabled ~= false
-            local scale = H.Clamp(v.scale, 0.5, 2) or 1
+            local scale = H.Clamp(v.scale, 0.3, 2) or 1
             w[d[3]] = scale
             local p = type(v.position) == "table" and v.position or { point = d[5][1], relPoint = d[5][2], x = d[5][3], y = d[5][4] }
             -- v1 stored container-scaled offsets

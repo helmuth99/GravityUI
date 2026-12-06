@@ -386,10 +386,12 @@ US:RegisterSkin({
                 H.Note(S, w.label .. ": part of a Blizzard Edit Mode system - move it in Blizzard's Edit Mode.")
             else
                 S:Toggle(w.label .. ": move", H.Get(ref, w.id .. "Move"), H.Set(ref, w.id .. "Move"))
-                S:Slider(w.label .. ": scale", 0.5, 2, 0.05, H.Get(ref, w.id .. "Scale"), H.Set(ref, w.id .. "Scale"),
+                S:Slider(w.label .. ": scale", 0.3, 2, 0.05, H.Get(ref, w.id .. "Scale"), H.Set(ref, w.id .. "Scale"),
                     "Applied out of combat when the area is protected.", "%.2f")
             end
         end
+        H.Note(S, "More Blizzard HUD elements (boss banner, event toasts, error messages, zone text, ...): "
+            .. "skin \"Blizzard Elements\".")
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
     end,
 })
