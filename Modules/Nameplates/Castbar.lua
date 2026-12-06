@@ -348,10 +348,17 @@ end
 
 -------------------------------------------------------------------------------
 -- Build / layout
+-- Castbars are "kits": built ahead of time (prewarm, hidden holder) or on
+-- first need, then attached to a plate. Name-only plates never get one.
 -------------------------------------------------------------------------------
-function NP:BuildCastbar(frame)
-    local cb = NP.NewBar(frame)
-    cb:SetFrameLevel(frame:GetFrameLevel() + 3)
+local castPool = {}
+local castHolder = CreateFrame("Frame")
+castHolder:Hide()
+
+function NP:NewCastbarKit(parent)
+    parent = parent or castHolder
+    local cb = NP.NewBar(parent)
+    cb:SetFrameLevel(parent:GetFrameLevel() + 3)
 
     local iconFrame = CreateFrame("Frame", nil, cb)
     GUI:CreateBackdrop(iconFrame)
@@ -364,6 +371,7 @@ function NP:BuildCastbar(frame)
     local layer = CreateFrame("Frame", nil, cb)
     layer:SetAllPoints(cb)
     layer:SetFrameLevel(cb:GetFrameLevel() + 4)
+    cb.GUILayerF = layer
     cb.Text = NP.NewText(layer)
     cb.Time = NP.NewText(layer)
     cb.GUITarget = NP.NewText(layer)
@@ -430,7 +438,32 @@ function NP:BuildCastbar(frame)
     cb.PostCastFail = PostCastFail
     cb.PostCastStop = CastEnded
     cb:HookScript("OnHide", CastEnded)
+    cb:Hide()
+    return cb
+end
+
+-- spare castbars, built in the background (Nameplates.lua prewarm driver)
+function NP:CastbarPoolSize() return #castPool end
+function NP:PrewarmCastbar()
+    castPool[#castPool + 1] = self:NewCastbarKit(castHolder)
+end
+
+-- give a plate its castbar (pooled kit, else a new one) and start the element
+function NP:BuildCastbar(frame)
+    if frame.Castbar then return frame.Castbar end
+    local cb = table.remove(castPool)
+    if cb then cb:SetParent(frame) else cb = self:NewCastbarKit(frame) end
+    local level = frame:GetFrameLevel() + 3
+    cb:SetFrameLevel(level)
+    cb.GUIIconFrame:SetFrameLevel(level + 1)
+    cb.GUIKick:SetFrameLevel(level + 2)
+    cb.GUILayerF:SetFrameLevel(level + 4)
+    cb:Hide()
     frame.Castbar = cb
+    if frame.EnableElement and frame.IsElementEnabled and not frame:IsElementEnabled("Castbar") then
+        frame:EnableElement("Castbar")
+    end
+    return cb
 end
 
 local TEXT_INSIDE = { LEFT = true, CENTER = true, RIGHT = true }

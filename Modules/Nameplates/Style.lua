@@ -218,63 +218,117 @@ function NP:OverlayTexture(name)
     return GUI.Media:Statusbar(name)
 end
 
-function NP:Style(frame)
-    local fd = self:FD(frame)
-    local level = frame:GetFrameLevel()
+-------------------------------------------------------------------------------
+-- Base kits: health bar + absorb + text layer (name / health / level, raid
+-- marker, classification, quest). Built ahead of time on a hidden holder
+-- (prewarm) and attached in the oUF style, so plates that appear in a crowd
+-- pay no construction. Everything else is built on first need (EnsureParts).
+-------------------------------------------------------------------------------
+local basePool = {}
+local baseHolder = CreateFrame("Frame")
+baseHolder:Hide()
 
-    -- health
-    local health = Bar(frame, true)
-    health:SetFrameLevel(level + 2)
+function NP:NewBaseKit()
+    local root = CreateFrame("Frame", nil, baseHolder)
+    local kit = { root = root }
+
+    local health = Bar(root, true)
     -- oUF sizes its prediction widgets from GetWidth: never hand it a secret
     local realGetWidth = health.GetWidth
     health.GetWidth = function(bar)
         local w = realGetWidth(bar)
-        if issecretvalue(w) or type(w) ~= "number" then return fd.healthW or 100 end
+        if issecretvalue(w) or type(w) ~= "number" then
+            return (kit.owner and NP:FD(kit.owner).healthW) or 100
+        end
         return w
     end
     -- event registration only (UNIT_FACTION / UNIT_FLAGS / threat); colors are ours
     health.colorTapping, health.colorReaction, health.colorThreat, health.colorSelection = true, true, true, true
     health.UpdateColor = function(f, event, unit) NP:HealthColorPath(f, event, unit) end
-    health.PostUpdate = function(bar, unit) NP:HealthPostUpdate(bar.__owner or frame, unit) end
-    frame.Health = health
+    health.PostUpdate = function(bar, unit)
+        local owner = bar.__owner or kit.owner
+        if owner then NP:HealthPostUpdate(owner, unit) end
+    end
+    kit.health = health
 
     local absorb = CreateFrame("StatusBar", nil, health)
     absorb:SetStatusBarTexture(WHITE)
-    absorb:SetFrameLevel(health:GetFrameLevel() + 1)
-    frame.GUIAbsorb = absorb
+    kit.absorb = absorb
 
-    self:Step(self.BuildTexts, self, frame, level)
-    self:Step(self.BuildDecor, self, frame, health)
-    self:Step(self.BuildPower, self, frame, level)
-    if self.BuildCastbar then self:Step(self.BuildCastbar, self, frame) end
-    if self.CreateAuras then self:Step(self.CreateAuras, self, frame) end
-end
-
--- texts + icons above everything of the bar
-function NP:BuildTexts(frame, level)
-    local layer = CreateFrame("Frame", nil, frame)
-    layer:SetAllPoints(frame)
-    layer:SetFrameLevel(level + 8)
-    frame.GUILayer = layer
-    frame.GUIName = NewText(layer)
-    frame.GUIHealthText = NewText(layer)
-    frame.GUILevel = NewText(layer)
+    local layer = CreateFrame("Frame", nil, root)
+    layer:SetAllPoints(root)
+    kit.layer = layer
+    kit.name = NewText(layer)
+    kit.healthText = NewText(layer)
+    kit.level = NewText(layer)
 
     local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
     raid:SetTexture([[Interface\TargetingFrame\UI-RaidTargetingIcons]])
     raid:Hide()
-    frame.RaidTargetIndicator = raid
     raid.Override = function(f) NP:UpdateRaidMarker(f) end
+    kit.raid = raid
 
     local class = layer:CreateTexture(nil, "OVERLAY", nil, 1)
     class:Hide()
-    frame.GUIClassification = class
+    kit.class = class
 
     local quest = layer:CreateTexture(nil, "OVERLAY", nil, 1)
     quest:SetAtlas("QuestNormal")
     quest:Hide()
-    frame.GUIQuest = quest
+    kit.quest = quest
+    return kit
 end
+
+function NP:BasePoolSize() return #basePool end
+function NP:PrewarmBase() basePool[#basePool + 1] = self:NewBaseKit() end
+
+function NP:AttachBaseKit(frame)
+    local kit = table.remove(basePool) or self:NewBaseKit()
+    kit.owner = frame
+    local root, health = kit.root, kit.health
+    root:SetParent(frame)
+    root:ClearAllPoints()
+    root:SetAllPoints(frame)
+    local level = frame:GetFrameLevel()
+    root:SetFrameLevel(level)
+    health:SetFrameLevel(level + 2)
+    kit.absorb:SetFrameLevel(level + 3)
+    kit.layer:SetFrameLevel(level + 8)
+    root:Show()
+    frame.Health = health
+    frame.GUIAbsorb = kit.absorb
+    frame.GUILayer = kit.layer
+    frame.GUIName, frame.GUIHealthText, frame.GUILevel = kit.name, kit.healthText, kit.level
+    frame.RaidTargetIndicator = kit.raid
+    frame.GUIClassification, frame.GUIQuest = kit.class, kit.quest
+end
+
+function NP:Style(frame)
+    -- only the always-visible parts; castbar, auras, highlight decoration and
+    -- the personal power bar follow on first need (EnsureParts)
+    self:Step(self.AttachBaseKit, self, frame)
+end
+
+-- parts a plate type needs, built once per plate frame on first need. The
+-- castbar comes from the kit pool (cheap); aura containers are queued on the
+-- shared build driver when this frame's build budget is used up.
+function NP:EnsureParts(frame, d, tdb)
+    local full = tdb.show and not tdb.nameOnly
+    if full and not frame.GUIGlow then self:Step(self.BuildDecor, self, frame, frame.Health) end
+    if d.ptype == "personal" and not frame.GUIPower then
+        self:Step(self.BuildPower, self, frame, frame:GetFrameLevel())
+    end
+    if full and tdb.castbar and not frame.Castbar then
+        self:Step(self.BuildCastbar, self, frame)
+        if d.unit and frame.Castbar and frame.Castbar.ForceUpdate then pcall(frame.Castbar.ForceUpdate, frame.Castbar) end
+    end
+    if full and not d.auras and self.NeedsAuras and self:NeedsAuras(d, tdb) then
+        self:QueueBuild(frame)
+    end
+end
+
+-- texts + icons above everything of the bar (kept for callers; part of the kit)
+function NP:BuildTexts() end
 
 -- execute tint, highlight wash, glow, arrows
 function NP:BuildDecor(frame, health)
@@ -316,6 +370,9 @@ function NP:BuildDecor(frame, health)
         arrows[i] = a
     end
     frame.GUIArrows = arrows
+    -- the first layout of this plate ran without the decoration: place it now
+    local d = self:FD(frame)
+    if d.ptype then self:Step(self.LayoutDecor, self, frame) end
 end
 
 -- personal power (element enabled only on the personal plate)
@@ -369,15 +426,22 @@ local function LayoutBase(self, frame, d, db, tdb)
         health.DamageAbsorb = nil
         abs:Hide()
     end
-    frame.GUIExecute:ClearAllPoints()
-    frame.GUIExecute:SetAllPoints(fill)
 
-    -- glow / arrows geometry
+    self:LayoutDecor(frame)
+end
+
+-- glow / arrows / execute geometry (decoration is built on first need)
+function NP:LayoutDecor(frame)
+    local health = frame.Health
+    local exec = frame.GUIExecute
+    if not exec then return end
+    exec:ClearAllPoints()
+    exec:SetAllPoints(health:GetStatusBarTexture())
     local glow = frame.GUIGlow
     glow:ClearAllPoints()
     glow:SetPoint("TOPLEFT", health, "TOPLEFT", -7, 7)
     glow:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", 7, -7)
-    local as = db.highlight.target.arrowSize
+    local as = self.db.highlight.target.arrowSize
     NP.PlaceBeside(frame.GUIArrows[1], health, "LEFT", -3, 0, as, as)
     NP.PlaceBeside(frame.GUIArrows[2], health, "RIGHT", 3, 0, as, as)
 end
@@ -422,6 +486,7 @@ function NP:LayoutPlate(frame)
     local tdb = self:TypeDB(d.ptype)
     d.healthW = tdb.width
     d.hidden = not tdb.show
+    self:Step(self.EnsureParts, self, frame, d, tdb)
     local ok = self:Step(LayoutBase, self, frame, d, db, tdb)
     ok = self:Step(LayoutTexts, self, frame, d, db, tdb) and ok
     ok = self:Step(LayoutIcons, self, frame, d, db, tdb) and ok
@@ -433,6 +498,7 @@ end
 
 function NP:LayoutPower(frame, d, tdb)
     local power = frame.GUIPower
+    if not power then return end
     local want = d.ptype == "personal" and tdb.power and tdb.power.show and tdb.show
     if want then
         Place(power, "TOP", frame.Health, "BOTTOM", 0, -1, tdb.width, tdb.power.height)

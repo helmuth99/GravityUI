@@ -572,6 +572,77 @@ function NP:InvalidateStateCache()
     stateStamp = nil
 end
 
+-------------------------------------------------------------------------------
+-- Shared build driver: construction work gets a budget per frame. Aura
+-- containers of plates that arrive in a crowd are spread over the next
+-- frames (name / health are visible at once), and spare plate kits are
+-- built in the background out of combat (prewarm), so new plates only
+-- attach ready-made parts.
+-------------------------------------------------------------------------------
+local BUILD_BUDGET_MS = 4             -- construction per frame
+local PREWARM_BASE, PREWARM_CAST = 24, 16   -- spare kits kept ready
+local buildQueue, buildQueued = {}, {}
+local spentStamp, spent = nil, 0
+local prewarm = false
+local buildDriver = CreateFrame("Frame")
+buildDriver:Hide()
+
+local function Clock() return debugprofilestop and debugprofilestop() or 0 end
+local function BudgetLeft()
+    local now = GetTime()
+    if now ~= spentStamp then spentStamp, spent = now, 0 end
+    return spent < BUILD_BUDGET_MS
+end
+local function Spend(t0) spent = spent + (Clock() - t0) end
+
+-- build a plate's aura containers now if this frame has budget left, else later
+function NP:QueueBuild(frame)
+    if buildQueued[frame] then return end
+    if #buildQueue == 0 and BudgetLeft() then
+        local t0 = Clock()
+        self:Step(self.BuildAurasNow, self, frame)
+        Spend(t0)
+        return
+    end
+    buildQueued[frame] = true
+    buildQueue[#buildQueue + 1] = frame
+    buildDriver:Show()
+end
+
+function NP:RunBuildQueue()
+    while #buildQueue > 0 and BudgetLeft() do
+        local frame = table.remove(buildQueue, 1)
+        buildQueued[frame] = nil
+        if self:FD(frame).unit then
+            local t0 = Clock()
+            self:Step(self.BuildAurasNow, self, frame)
+            Spend(t0)
+        end
+    end
+    if prewarm and not InCombatLockdown() then
+        while BudgetLeft() do
+            local t0 = Clock()
+            if self.BasePoolSize and self:BasePoolSize() < PREWARM_BASE then
+                self:Step(self.PrewarmBase, self)
+            elseif self.CastbarPoolSize and self:CastbarPoolSize() < PREWARM_CAST then
+                self:Step(self.PrewarmCastbar, self)
+            else
+                prewarm = false
+                break
+            end
+            Spend(t0)
+        end
+    end
+    if #buildQueue == 0 and not prewarm then buildDriver:Hide() end
+end
+buildDriver:SetScript("OnUpdate", function() NP:RunBuildQueue() end)
+
+-- top up the spare kits (login, loading screens, after combat)
+function NP:StartPrewarm()
+    prewarm = true
+    buildDriver:Show()
+end
+
 function NP:OnPlateRemoved(frame, unit)
     local d = self:FD(frame)
     if unit and self.byUnit[unit] == frame then self.byUnit[unit] = nil end
@@ -935,7 +1006,9 @@ function NP:RegisterPerfHooks()
     self.perfHooked = true
     for _, m in ipairs({ "Style", "OnPlateAdded", "OnPlateRemoved", "SetupPlate", "LayoutPlate", "UpdatePlateContent",
                          "UpdateHighlight", "UpdateAlphaScale", "UpdateAuraVisibility", "HealthColorPath",
-                         "HealthPostUpdate", "RefreshStates", "UpdateMouseover", "RebuildAuras" }) do
+                         "HealthPostUpdate", "RefreshStates", "UpdateMouseover", "RebuildAuras",
+                         "AttachBaseKit", "EnsureParts", "BuildCastbar", "BuildDecor", "BuildPower",
+                         "BuildAurasNow", "RunBuildQueue", "PrewarmBase", "PrewarmCastbar" }) do
         P:Wrap(self, m, "NP:" .. m, "Nameplates")
     end
     -- whole oUF driver event (callbacks + oUF's UpdateAllElements)
@@ -986,6 +1059,7 @@ function NP:Spawn()
     -- spawn, e.g. after a reload with enemies in view or after combat)
     self:AdoptExistingPlates()
     C_Timer.After(0.5, function() NP:AdoptExistingPlates() end)
+    self:StartPrewarm()
 
     GUI:On("THEME_CHANGED", self, function() NP:Refresh() end)
     GUI:On("COLORS_CHANGED", self, function() NP:RefreshStates(true) end)
@@ -1032,6 +1106,7 @@ function NP:RegisterEvents()
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
         NP:ApplyCombatVisibility(false)
         C_Timer.After(0.2, function() NP:RefreshStates(true) end)
+        NP:StartPrewarm()
     end)
     self:RegisterEvent("UNIT_NAME_UPDATE", function(_, _, unit)
         local frame = unit and NP.byUnit[unit]
@@ -1062,6 +1137,7 @@ function NP:RegisterEvents()
     self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
         NP.tanksDirty, NP.roleDirty = true, true
         NP.inInstance = IsInInstance() and true or false
+        NP:StartPrewarm()
         C_Timer.After(0.5, function()
             NP:ApplyCombatVisibility()
             NP:RefreshStates(true)

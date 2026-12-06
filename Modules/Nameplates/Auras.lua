@@ -469,17 +469,48 @@ function NP:RebuildAuras()
         local d = self:FD(frame)
         if d.auras then
             for _, el in pairs(d.auras) do KillRow(el) end
-        end
-        self:CreateAuras(frame)
-        if d.ptype then
-            local tdb = self:TypeDB(d.ptype)
-            self:LayoutAuras(frame, d, tdb)
-        end
-        if d.auras then
+            self:CreateAuras(frame)
+            if d.ptype then
+                local tdb = self:TypeDB(d.ptype)
+                self:LayoutAuras(frame, d, tdb)
+            end
             for _, el in pairs(d.auras) do
                 pcall(el.SetEnabled, el, true)
                 if d.unit then pcall(el.SetUnit, el, d.unit) end
             end
+        elseif d.ptype and d.unit then
+            -- never built (e.g. name-only so far): only when the new settings need it
+            local tdb = self:TypeDB(d.ptype)
+            if tdb.show and not tdb.nameOnly and self:NeedsAuras(d, tdb) then self:QueueBuild(frame) end
+        end
+    end
+end
+
+-- does this plate type show any aura container at all?
+function NP:NeedsAuras(d, tdb)
+    local a = self.db.auras
+    for _, kind in ipairs(KINDS) do
+        if a[kind].enabled and tdb.auras and tdb.auras[kind] then return true end
+    end
+    for _, g in ipairs(ActiveTracking("own")) do
+        if g.types and g.types[d.ptype] then return true end
+    end
+    if (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer") and #TintEntries() > 0 then return true end
+    return false
+end
+
+-- first aura build of a plate (shared build driver, Nameplates.lua)
+function NP:BuildAurasNow(frame)
+    local d = self:FD(frame)
+    if d.auras or not d.ptype then return end
+    self:CreateAuras(frame)
+    if frame.EnableElement and frame.IsElementEnabled and not frame:IsElementEnabled("Auras") then
+        frame:EnableElement("Auras")
+    end
+    self:LayoutAuras(frame, d, self:TypeDB(d.ptype))
+    if d.unit then
+        for _, el in pairs(d.auras) do
+            if not el.guiOff and el:GetUnit() ~= d.unit then pcall(el.SetUnit, el, d.unit) end
         end
     end
 end
