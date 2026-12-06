@@ -416,6 +416,34 @@ local function FormatKey(key)
     return key
 end
 
+-- item a macro uses: "/use 13" / "/use 14" (equipment slots), "/use item:123",
+-- "/use <item name>" (conditionals like [mod:shift] are skipped)
+local function MacroBodyItem(index)
+    if not GetMacroBody then return nil end
+    local ok, body = pcall(GetMacroBody, index)
+    if not ok or type(body) ~= "string" or issecretvalue(body) then return nil end
+    for line in body:gmatch("[^\r\n]+") do
+        local arg = line:match("^%s*/use%s+(.+)$") or line:match("^%s*/cast%s+(.+)$")
+        if arg then
+            arg = arg:gsub("%b[]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+            arg = arg:match("^([^;]+)") or arg
+            arg = arg:gsub("%s+$", "")
+            local slot = tonumber(arg)
+            if slot and slot >= 1 and slot <= 19 then
+                local itemID = ID(GetInventoryItemID("player", slot))
+                if itemID then return itemID end
+            end
+            local direct = tonumber(arg:match("^item:(%d+)"))
+            if direct then return ID(direct) end
+            if arg ~= "" and C_Item and C_Item.GetItemInfoInstant then
+                local okI, itemID = pcall(C_Item.GetItemInfoInstant, arg)
+                if okI and itemID and not issecretvalue(itemID) then return ID(itemID) end
+            end
+        end
+    end
+    return nil
+end
+
 local function SlotSpell(slot)
     local ok, kind, id, sub = pcall(GetActionInfo, slot)
     if not ok or issecretvalue(kind) or issecretvalue(id) then return nil end
@@ -423,17 +451,21 @@ local function SlotSpell(slot)
     if kind == "item" then return nil, ID(id) end
     if kind == "macro" then
         if sub == "spell" then return ID(id), nil end
+        if sub == "item" then return nil, ID(id) end
         local okn, name = pcall(GetActionText, slot)
         if okn and name and not issecretvalue(name) then
             local index = GetMacroIndexByName(name)
             if index and index > 0 then
+                -- "/use 13" also reports the trinket's use spell: keep both,
+                -- so the item entry (trinket slot) finds its key as well
                 local sid = GetMacroSpell and SafeCall(GetMacroSpell, index)
-                if sid then return ID(sid), nil end
+                local itemID
                 if GetMacroItem then
                     local _, link = pcall(GetMacroItem, index)
-                    local itemID = type(link) == "string" and not issecretvalue(link) and tonumber(link:match("item:(%d+)"))
-                    return nil, ID(itemID)
+                    itemID = type(link) == "string" and not issecretvalue(link) and tonumber(link:match("item:(%d+)")) or nil
                 end
+                itemID = ID(itemID) or MacroBodyItem(index)
+                if sid or itemID then return sid and ID(sid) or nil, itemID end
             end
         end
     end
@@ -531,6 +563,9 @@ function CDM:SetupKeybindEvents()
     self:AddHandler("UPDATE_BINDINGS", rebuild)
     self:AddHandler("ACTIONBAR_SLOT_CHANGED", rebuild)
     self:AddHandler("PLAYER_ENTERING_WORLD", rebuild)
+    -- macros ("/use 13") resolve to the equipped trinket: re-read on swaps / edits
+    self:AddHandler("UPDATE_MACROS", rebuild)
+    self:AddHandler("PLAYER_EQUIPMENT_CHANGED", rebuild)
 end
 
 CDM.broken = nil
