@@ -102,6 +102,21 @@ local function BuildGeneral(content, width)
         "Leaves Artisan payouts closed while their currency is at the cap.", Is(P, "openContainers"))
     Toggle(S, "Also confirm Pass", P, "bonusRollConfirmPass", "bonusRollConfirm",
         "Asks before passing on a bonus roll too.", Is(P, "bonusRollConfirm"))
+    -- moving the bonus roll window is done by the Frame Mover module (same
+    -- right-hand column as the other bonus roll rows)
+    local function FMod() return GUI:GetModule("FrameMover") end
+    local function FMOn() local m = FMod() return m and m:IsEnabled() end
+    S:Skip()
+    Dep(S:Toggle("Allow moving the bonus roll window",
+        function() local m = FMod() return m and m:IsWindowEnabled("BonusRollFrame") end,
+        function(v) local m = FMod() if m then m:SetWindowEnabled("BonusRollFrame", v and true or false) end end,
+        "Drag the bonus roll window by its background (Roll, Pass and the confirmation stay clickable). "
+        .. "The position is saved. Needs the Frame Mover module (Modules > Frame Mover)."), FMOn)
+    S:Skip()
+    Dep(S:Button("Bonus roll position", "Reset position",
+        function() local m = FMod() if m then m:ResetWindow("BonusRollFrame", true) end end, nil,
+        "Puts the bonus roll window back into Blizzard's loot roll stack. Needs the Frame Mover module."),
+        function() local m = FMod() return m and m:IsEnabled() and m:HasData("BonusRollFrame") end)
 
     S = L:Section("Merchants & Auction House")
     Toggle(S, "Sell junk", P, "sellJunk", "merchant", "Sells all gray items when a merchant opens.")

@@ -31,6 +31,7 @@ FM.GROUPS = {
     { key = "professions", label = "Professions & Items" },
     { key = "housing",     label = "Housing" },
     { key = "system",      label = "Map & System" },
+    { key = "loot",        label = "Loot" },
     { key = "legacy",      label = "Legacy Content" },
     { key = "detected",    label = "Detected Windows" },
 }
@@ -150,6 +151,21 @@ Add("system", "ChatConfigFrame",           "Chat Settings")
 Add("system", "HelpFrame",                 "Customer Support",      "Blizzard_HelpFrame")
 Add("system", "TimeManagerFrame",          "Clock & Stopwatch",     "Blizzard_TimeManager")
 Add("system", "DeathRecapFrame",           "Death Recap",           "Blizzard_DeathRecap")
+
+-- Loot -------------------------------------------------------------------------------------
+-- BonusRollFrame (parent UIParent, DIALOG strata, 286x76, not mouse enabled) is
+-- no UI panel: GroupLootContainer_Update anchors it into the loot roll stack
+-- on every roll, add / remove and every 5 s while the prompt waits. It is
+-- shown inside that layout pass, so it gets no script hook (noScripts): the
+-- SetPoint post-hook plus a post-hook on GroupLootContainer_Update put it
+-- back, and it is placed while still hidden (floating). The drag handle
+-- covers the whole window at the window's own frame level, so Roll / Pass /
+-- the journal link (one level higher) and the confirmation overlays of
+-- Quality of Life (FULLSCREEN strata) stay clickable; only the background
+-- drags. GroupLootContainer itself is laid out by the bottom managed frame
+-- container (Edit Mode style layout), so it is not offered here.
+Add("loot", "BonusRollFrame",              "Bonus Roll",            nil,
+    { floating = true, noScripts = true, fullHandle = true, noScale = true, hooks = { "GroupLootContainer_Update" } })
 
 -- Legacy Content ------------------------------------------------------------------------
 Add("legacy", "GarrisonLandingPage",       "Garrison Report",       "Blizzard_GarrisonUI", { strip = 40, insetL = 40, insetR = 40 })

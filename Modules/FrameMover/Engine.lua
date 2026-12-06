@@ -291,7 +291,7 @@ function FM:Reapply(frame)
     local st = state[frame]
     if not st or st.placing or not Active(st) then return end
     if drag.frame == frame or st.parked then return end
-    if not frame:IsVisible() or Skipped(frame, st) then return end
+    if not (frame:IsVisible() or st.entry.floating) or Skipped(frame, st) then return end
     local name = st.entry.name
     local pos, scale = self:GetPos(name), self:GetScale(name)
     if not pos and not scale and not st.scaled then return end
@@ -393,7 +393,16 @@ local function AnchorHandle(frame, st)
         if Secret(w) or Secret(ht) then r = nil end
     end
     h:ClearAllPoints()
-    if r and (w or 0) > 40 and (ht or 0) > 8 then
+    if e.fullHandle then
+        -- the whole window, at its own level: every Blizzard button (and
+        -- anything above it, like confirmation overlays) stays clickable,
+        -- only the bare background takes the drag
+        h:SetPoint("TOPLEFT", frame, "TOPLEFT", e.insetL or 0, 0)
+        h:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -(e.insetR or 0), 0)
+        h:SetFrameStrata(frame:GetFrameStrata())
+        h:SetFrameLevel(frame:GetFrameLevel())
+        st.mode = "full"
+    elseif r and (w or 0) > 40 and (ht or 0) > 8 then
         local owner = (r.GetFrameLevel and r) or frame
         h:SetPoint("TOPLEFT", r, "TOPLEFT", e.insetL or 0, 0)
         h:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -(e.insetR or 0), 0)
@@ -429,7 +438,7 @@ local function UpdateHandle(frame, st)
         h:EnableMouse(on)
         st.mouseOn = on
     end
-    local wheel = on and DB().scaling and true or false
+    local wheel = on and DB().scaling and not st.entry.noScale and true or false
     if wheel ~= st.wheelOn then
         h:EnableMouseWheel(wheel)
         st.wheelOn = wheel
@@ -443,7 +452,7 @@ local function ShowHint(h)
     GameTooltip:AddLine(st.entry.label, 1, 1, 1)
     GameTooltip:AddLine("Drag: move window", 0.75, 0.77, 0.8)
     GameTooltip:AddLine("Ctrl + Right-click: reset", 0.75, 0.77, 0.8)
-    if DB().scaling then
+    if DB().scaling and not st.entry.noScale then
         local s = FM:GetScale(st.entry.name)
         GameTooltip:AddLine(("Ctrl + Mouse wheel: scale (%d%%)"):format(math.floor((s or 1) * 100 + 0.5)), 0.75, 0.77, 0.8)
     end
@@ -473,9 +482,11 @@ local function CreateHandle(frame, st)
     end)
     h:SetScript("OnEnter", ShowHint)
     h:SetScript("OnLeave", GameTooltip_Hide)
-    h:SetScript("OnHide", function(self)
-        if drag.frame == self.fmFrame then FM:StopDrag() end
-    end)
+    if not st.entry.noScripts then
+        h:SetScript("OnHide", function(self)
+            if drag.frame == self.fmFrame then FM:StopDrag() end
+        end)
+    end
     -- runs only while the window is open: follows maximize / fade / settings
     h:SetScript("OnUpdate", function(self, elapsed)
         self.fmT = (self.fmT or 0) + elapsed
@@ -570,7 +581,7 @@ end
 -------------------------------------------------------------------------------
 function FM:ScaleStep(frame, delta)
     local st = state[frame]
-    if not st or not Active(st) or not DB().scaling or drag.frame then return end
+    if not st or not Active(st) or not DB().scaling or st.entry.noScale or drag.frame then return end
     if InCombatLockdown() and Secured(frame, st.entry) then Blocked() return end
     local name = st.entry.name
     local cur = frame:GetScale()
@@ -653,15 +664,41 @@ local function OnHide(frame)
     if drag.frame == frame then FM:StopDrag() end
 end
 
+local globalHooked = {}     -- global function name -> true
+
+-- post-hooks on Blizzard functions that lay a window out (floating windows)
+local function HookGlobals(entry)
+    for _, fn in ipairs(entry.hooks or {}) do
+        if not globalHooked[fn] and type(_G[fn]) == "function" then
+            globalHooked[fn] = true
+            hooksecurefunc(fn, function()
+                for _, f in pairs(hooked) do
+                    local s = state[f]
+                    if s and s.entry.hooks then
+                        for _, name in ipairs(s.entry.hooks) do
+                            if name == fn then FM:Reapply(f) break end
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end
+
 local function Hook(frame, entry)
     local st = { entry = entry }
     state[frame] = st
     hooked[entry.name] = frame
     RememberCurrent(frame, st)
     hooksecurefunc(frame, "SetPoint", OnSetPoint)
-    frame:HookScript("OnShow", OnShow)
-    frame:HookScript("OnHide", OnHide)
+    -- floating windows shown inside a Blizzard layout pass get no script
+    -- hook: the SetPoint post-hook and the layout function's post-hook do it
+    if not entry.noScripts then
+        frame:HookScript("OnShow", OnShow)
+        frame:HookScript("OnHide", OnHide)
+    end
     CreateHandle(frame, st)
+    HookGlobals(entry)
     if frame:IsShown() then FM:Reapply(frame) end
 end
 

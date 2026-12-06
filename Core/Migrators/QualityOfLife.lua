@@ -254,7 +254,7 @@ local function FromV1(v1, out, ctx)
     qol.bonusRollConfirm = Bool(brc.enabled)
     qol.bonusRollConfirmPass = Bool(brc.passPromptEnabled)
     ctx:Mapped("qol", "uiimprovements.bonusRollConfirm.enabled/passPromptEnabled", "qol.bonusRollConfirm/bonusRollConfirmPass")
-    ctx:Unmapped("qol", "uiimprovements.bonusRollConfirm.moveEnabled", "moving the bonus roll frame is not part of QoL")
+    -- uiimprovements.bonusRollConfirm.moveEnabled + position: migrated by the Frame Mover migrator.
 
     -- dropped or owned elsewhere
     ctx:Unmapped("qol", "uiimprovements.autoRoleAccept", "kept off: role automation was reported as unreliable - switch on under Social & Group if wanted")
