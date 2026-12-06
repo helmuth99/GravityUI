@@ -447,7 +447,11 @@ function Win:Layout(sections, s)
                 w.holder:SetPoint("TOPLEFT", self.content, "TOPLEFT", x + col * cell, -(y + secTitleH + row * cell))
                 w.holder:Show()
                 S:Update(w, e.rec, e.ctx, db)
-                if e.free then S:SetFreeCount(w, e.free, e.freeKind) end
+                if e.free then
+                    S:SetFreeCount(w, e.free, e.freeKind)
+                elseif w.freeHit then
+                    w.freeHit:Hide()
+                end
                 placed[w] = true
             end
             local h = secTitleH + rows * cell - sp
@@ -490,7 +494,9 @@ function Win:Resize(width, height, s)
     sf:ClearAllPoints()
     sf:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -(HEADER_H + barH + pad))
     sf:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, FOOTER_H + pad)
-    self.content:SetSize(fw - pad * 2 - extra, height)
+    -- not scrolling: the content stays a bit lower than the scroll frame, so
+    -- rounding never shows the scroll bar over the right column
+    self.content:SetSize(fw - pad * 2 - extra, scrolls and height or math.max(1, visible - 2))
     if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll()) end
     -- search box fills the space between title and buttons
     local sb = self.search

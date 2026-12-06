@@ -261,15 +261,46 @@ local FREE_TIP = {
 }
 S.REAGENT_COLOR = { 0.0, 0.8, 1.0 }
 
-local function FreeTooltip(b)
-    local w = byButton[b]
+-- the tile gets its own mouse frame: the item button's tooltip refreshes
+-- itself every moment (Blizzard's UpdateTooltip on an empty slot) and would
+-- wipe ours. Dropping / clicking an item onto it places the item in that slot.
+local function FreeTooltip(hit)
+    local w = hit.widget
     local tip = w and w.freeKind and FREE_TIP[w.freeKind]
     if not tip then return end
-    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(hit, "ANCHOR_RIGHT")
     GameTooltip:AddLine(tip[1], 1, 1, 1)
     GameTooltip:AddLine(("%d free"):format(w.freeCount or 0), 0.75, 0.77, 0.8)
     GameTooltip:AddLine(tip[2], 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
+end
+
+local function FreeDrop(hit)
+    local w = hit.widget
+    if not w then return end
+    if CursorHasItem() then
+        C_Container.PickupContainerItem(w.bag, w.slot)
+    end
+end
+
+local function FreeHit(w)
+    local hit = w.freeHit
+    if hit then return hit end
+    hit = CreateFrame("Button", nil, w.holder)
+    hit:SetAllPoints(w.holder)
+    hit:SetFrameLevel(w.btn:GetFrameLevel() + 8)
+    hit:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    hit.widget = w
+    local hl = hit:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture(GUI.Media.tex.white)
+    hl:SetVertexColor(1, 1, 1, 0.12)
+    hit:SetScript("OnEnter", FreeTooltip)
+    hit:SetScript("OnLeave", GameTooltip_Hide)
+    hit:SetScript("OnClick", FreeDrop)
+    hit:SetScript("OnReceiveDrag", FreeDrop)
+    w.freeHit = hit
+    return hit
 end
 
 function S:SetFreeCount(w, n, kind)
@@ -277,8 +308,8 @@ function S:SetFreeCount(w, n, kind)
         w.freeText = w.ov:CreateFontString(nil, "OVERLAY")
         w.freeText:SetFontObject(GameFontHighlightSmall)   -- a font before any SetText
         w.freeIcon = w.ov:CreateTexture(nil, "OVERLAY")
-        w.btn:HookScript("OnEnter", FreeTooltip)
     end
+    FreeHit(w):Show()
     kind = kind or "bags"
     w.freeKind, w.freeCount = kind, n or 0
     local size = w.size or 36

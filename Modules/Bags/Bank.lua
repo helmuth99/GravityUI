@@ -54,14 +54,28 @@ local QUESTION_ICON = 134400
 local DEFAULT_WORDS = { onglet = true, tab = true, reiter = true, ["pesta\195\177a"] = true, scheda = true, aba = true,
                         ["\208\178\208\186\208\187\208\176\208\180\208\186\208\176"] = true }
 
+-- display name of a tab (headers, tooltips, menus); the saved name only
+-- appears as an extra tooltip line when it differs
 local function TabLabel(tab, index)
     local name = type(tab.name) == "string" and tab.name or ""
+    -- any kind of space (no-break / narrow no-break / ideographic) counts as a space
+    name = name:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    name = name:gsub("\194\160", " "):gsub("\226\128\175", " "):gsub("\226\128\137", " "):gsub("\227\128\128", " ")
     name = name:gsub("^%s+", ""):gsub("%s+$", "")
     if name == "" then return ("Tab %d"):format(index) end
-    local word, num = name:match("^(%S+)%s+(%d+)$")
-    if word and DEFAULT_WORDS[word:lower()] then return ("Tab %s"):format(num) end
+    -- (invisible characters at the end are ignored for the check)
+    local probe = name:gsub("[^%w]+$", "")
+    local word, num = probe:match("^(.-)[%s%p]*(%d+)$")
+    if word and num then
+        word = word:gsub("[%s%p]+$", ""):gsub("^[%c%p%s]+", ""):lower()
+        -- a known default word, or one word + the tab's own number
+        if DEFAULT_WORDS[word] or (word ~= "" and not word:find("%s") and tonumber(num) == index) then
+            return ("Tab %s"):format(num)
+        end
+    end
     return name
 end
+B.BankTabLabel = TabLabel
 
 local function HasOwnIcon(tab)
     local tex = tab.icon
