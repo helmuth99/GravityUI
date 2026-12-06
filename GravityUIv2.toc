@@ -65,6 +65,7 @@ Core\Migrators\Cursor.lua
 Core\Migrators\CombatAlerts.lua
 Core\Migrators\SoundAlerts.lua
 Core\Migrators\Mail.lua
+Core\Migrators\AFKScreen.lua
 
 # Widgets
 Widgets\Base.lua

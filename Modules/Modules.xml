@@ -178,6 +178,10 @@
     <Script file="Mail\Extras.lua"/>
     <Script file="Mail\Options.lua"/>
     <!-- AFK Screen (cinematic away screen + notifications while away) -->
+    <Script file="AFKScreen\AFKScreen.lua"/>
+    <Script file="AFKScreen\Screen.lua"/>
+    <Script file="AFKScreen\Notify.lua"/>
+    <Script file="AFKScreen\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>
