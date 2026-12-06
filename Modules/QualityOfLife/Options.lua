@@ -188,6 +188,22 @@ local function BuildGeneral(content, width)
     Toggle(S, "Keep sign-up note", P, "signupNote", "signupNote",
         "Puts your last group finder note back into the sign-up dialog.")
 
+    S = L:Section("Difficulty")
+    local WHEN = " Switched once at login / reload, when a group forms or ends, when you become leader and when the party becomes a raid - only solo or as leader, outside instances, out of combat and not in finder groups. Your own later change is kept until the next group or login."
+    local function DiffToggle(label, key, tip)
+        S:Toggle(label, function() return P()[key] end, function(v)
+            Q:Set(P(), key, v and true or false, "difficulty")
+            if v then Q:ApplyDifficultyNow() end
+        end, tip)
+    end
+    DiffToggle("Dungeon difficulty Mythic", "difficultyDungeonMythic",
+        "Sets the dungeon difficulty to Mythic." .. WHEN)
+    DiffToggle("Raid difficulty Mythic", "difficultyRaidMythic",
+        "Sets the raid difficulty to Mythic; flexible Mythic counts as Mythic and is kept." .. WHEN)
+    Toggle(S, "Chat message", P, "difficultyNotify", "difficulty",
+        "One short chat line when GravityUI changed the difficulty.",
+        function() return P().difficultyDungeonMythic or P().difficultyRaidMythic end)
+
     S = L:Section("Collections & Trainers")
     Toggle(S, "Train All button", P, "trainAll", "trainAll",
         "Adds a button to class and profession trainers that learns everything you can afford.")

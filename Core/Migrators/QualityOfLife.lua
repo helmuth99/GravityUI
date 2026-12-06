@@ -267,6 +267,19 @@ local function FromV1(v1, out, ctx)
         ctx:Unmapped("qol", "uiimprovements.quickSalvage", "Quick Salvage is not part of v2 yet")
     end
 
+    -- Difficulty Changer: only the two "Instant ... Mythic" switches. v1 ran
+    -- them only while its difficulty indicator (enabled) was on.
+    local si = type(v1.screenindicators) == "table" and v1.screenindicators or {}
+    local dc = type(si.difficulty) == "table" and si.difficulty or {}
+    local dcOn = dc.enabled == true
+    qol.difficultyDungeonMythic = dcOn and dc.instantDungeon == true
+    qol.difficultyRaidMythic = dcOn and dc.instantRaid == true
+    ctx:Mapped("qol", "screenindicators.difficulty.instantDungeon (+enabled)", "qol.difficultyDungeonMythic")
+    ctx:Mapped("qol", "screenindicators.difficulty.instantRaid (+enabled)", "qol.difficultyRaidMythic")
+    if dc.autoMythic or dcOn then
+        ctx:Unmapped("qol", "screenindicators.difficulty (selection bar, autoMythic)", "the difficulty selection bar is not part of v2")
+    end
+
     -- Dungeon & Raid auto logging -> Combat Logging
     local cl = H.Section(out, "combatlogging")
     cl.mplus = Bool(ui.autoCombatLog)

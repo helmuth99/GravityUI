@@ -80,6 +80,10 @@ local Q = GUI:NewModule("QualityOfLife", {
         signupNoteText = "",
         resetAnnounce = false,
         resetMessage = "",
+        -- Difficulty (v1 "Instant Dungeon / Raid Mythic")
+        difficultyDungeonMythic = false,
+        difficultyRaidMythic = false,
+        difficultyNotify = true,
         -- Interface
         preyBar = false,
         mapCoords = false,

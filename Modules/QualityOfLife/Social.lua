@@ -477,3 +477,171 @@ end
 function Reset:Update(active)
     Q.Events(self, On(active, "resetAnnounce"), OnSystem, "CHAT_MSG_SYSTEM")
 end
+
+-------------------------------------------------------------------------------
+-- Difficulty: dungeon -> Mythic (23) / raid -> Mythic (16).
+-- v1 ("Instant Dungeon/Raid Mythic") switched when the player became group
+-- leader (PLAYER_ENTERING_WORLD / roster / leader events, outside instances
+-- and LFG groups, 5 s debounce; party -> dungeon, raid -> raid) and only while
+-- its difficulty indicator was on.
+-- v2 only acts at one-time moments - login / reload, a group was formed or
+-- left, the player became leader, party converted to raid - and only when
+-- allowed (solo or leader, outside instances, out of combat, no LFG group)
+-- and when the current difficulty differs. It never forces continuously: a
+-- manual change (Blizzard menu / portrait) is kept until the next group /
+-- login. A Mythic raid variant (16 or flexible Mythic 233) counts as Mythic
+-- and is never replaced. The legacy raid size setting is not touched.
+-------------------------------------------------------------------------------
+local Diff = Q:Feature("difficulty", {})
+local DUNGEON_MYTHIC, RAID_MYTHIC = 23, 16
+local diffState = { inGroup = nil, leader = nil, raid = nil, hold = false, ours = nil, known = {} }
+local diffPending = false
+
+local function ReadDiff(getter)
+    if not getter then return nil end
+    local ok, v = pcall(getter)
+    if not ok or Secret(v) or type(v) ~= "number" then return nil end
+    return v
+end
+
+local function DungeonDiff() return ReadDiff(GetDungeonDifficultyID) end
+local function RaidDiff() return ReadDiff(GetRaidDifficultyID) end
+
+local function IsMythicRaid(id)
+    if not id then return false end
+    if id == RAID_MYTHIC or id == 233 then return true end
+    if GetDifficultyInfo then
+        local ok, _, groupType, _, _, _, displayMythic, _, isLFR = pcall(GetDifficultyInfo, id)
+        if ok and groupType == "raid" and displayMythic and not isLFR then return true end
+    end
+    return false
+end
+
+local function InLFGGroup()
+    if HasLFGRestrictions and HasLFGRestrictions() then return true end
+    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) and not IsInGroup(LE_PARTY_CATEGORY_HOME) then return true end
+    return false
+end
+
+-- may this client change the difficulty right now?
+local function CanChange()
+    if InCombatLockdown() or Q.InInstance() or InLFGGroup() then return false end
+    if IsInGroup() and not UnitIsGroupLeader("player") then return false end
+    return true
+end
+
+local function Remember()
+    diffState.known.dungeon, diffState.known.raid = DungeonDiff(), RaidDiff()
+end
+
+local function ApplyDifficulty()
+    diffPending = false
+    local db = DB()
+    if not (Q:IsEnabled() and (db.difficultyDungeonMythic or db.difficultyRaidMythic)) then return end
+    if diffState.hold then return end
+    if InCombatLockdown() then
+        -- the trigger is kept for the end of combat
+        GUI:RunOOC(function() diffPending = true ApplyDifficulty() end, "qoldifficulty")
+        return
+    end
+    if not CanChange() then return end
+    local changed = {}
+    local expect = {}
+    if db.difficultyDungeonMythic and SetDungeonDifficultyID then
+        local cur = DungeonDiff()
+        if cur and cur ~= DUNGEON_MYTHIC then
+            SetDungeonDifficultyID(DUNGEON_MYTHIC)
+            expect.dungeon = DUNGEON_MYTHIC
+            changed[#changed + 1] = "dungeon"
+        end
+    end
+    if db.difficultyRaidMythic and SetRaidDifficultyID then
+        local cur = RaidDiff()
+        if cur and not IsMythicRaid(cur) then
+            SetRaidDifficultyID(RAID_MYTHIC)
+            expect.raid = RAID_MYTHIC
+            changed[#changed + 1] = "raid"
+        end
+    end
+    if #changed > 0 then
+        diffState.ours = { until_ = GetTime() + 5, dungeon = expect.dungeon, raid = expect.raid }
+        if db.difficultyNotify then
+            Q:Print("Difficulty set to Mythic (" .. table.concat(changed, " + ") .. ").")
+        end
+    end
+end
+
+-- one-time trigger: `fresh` = new group context (login, group formed / left)
+local function Trigger(fresh)
+    if fresh then
+        diffState.hold = false
+        -- the game itself swaps difficulties when a group forms / ends
+        diffState.freshUntil = GetTime() + 2
+    end
+    if diffPending then return end
+    diffPending = true
+    C_Timer.After(1, ApplyDifficulty)
+end
+
+local function OnRoster()
+    local inGroup = IsInGroup() and true or false
+    local leader = inGroup and UnitIsGroupLeader("player") and true or false
+    local raid = IsInRaid() and true or false
+    local s = diffState
+    if s.inGroup == nil then
+        s.inGroup, s.leader, s.raid = inGroup, leader, raid
+        return
+    end
+    if inGroup ~= s.inGroup then
+        Trigger(true)                                   -- group formed / left (solo)
+    elseif leader and not s.leader then
+        Trigger(false)                                  -- became leader
+    elseif raid and not s.raid and leader then
+        Trigger(false)                                  -- converted to raid
+    end
+    s.inGroup, s.leader, s.raid = inGroup, leader, raid
+end
+
+-- a change we did not make while we could have made it = manual: keep it
+local function OnDifficultyChanged()
+    C_Timer.After(0.2, function()
+        local d, r = DungeonDiff(), RaidDiff()
+        local s = diffState
+        local ours = s.ours and GetTime() <= s.ours.until_
+        local changedD = d and s.known.dungeon and d ~= s.known.dungeon
+        local changedR = r and s.known.raid and r ~= s.known.raid
+        if (changedD or changedR) and not ours and not Q.InInstance()
+            and GetTime() > (s.freshUntil or 0)
+            and (not IsInGroup() or UnitIsGroupLeader("player")) then
+            s.hold = true
+        end
+        if ours and (not s.ours.dungeon or d == s.ours.dungeon) and (not s.ours.raid or r == s.ours.raid) then
+            s.ours = nil
+        end
+        Remember()
+    end)
+end
+
+function Diff:Update(active)
+    local db = DB()
+    local on = active and (db.difficultyDungeonMythic or db.difficultyRaidMythic) and true or false
+    Q.Events(self, on, function(_, _, isLogin, isReload)
+        Remember()
+        if isLogin or isReload then
+            diffState.inGroup = nil
+            OnRoster()
+            Trigger(true)
+        end
+    end, "PLAYER_ENTERING_WORLD")
+    Q.Events(self, on, OnRoster, "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED")
+    Q.Events(self, on, OnDifficultyChanged, "PLAYER_DIFFICULTY_CHANGED")
+    if on then
+        Remember()
+        if diffState.inGroup == nil then OnRoster() end
+    end
+end
+
+-- options: a toggle was switched on -> apply once now (counts as a trigger)
+function Q:ApplyDifficultyNow()
+    Trigger(true)
+end
