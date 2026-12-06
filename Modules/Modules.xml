@@ -158,6 +158,12 @@
     <Script file="Cursor\Trail.lua"/>
     <Script file="Cursor\Crosshair.lua"/>
     <Script file="Cursor\Options.lua"/>
+    <!-- Combat Alerts (pet warnings, combat status text, death announcer) -->
+    <Script file="CombatAlerts\CombatAlerts.lua"/>
+    <Script file="CombatAlerts\Pet.lua"/>
+    <Script file="CombatAlerts\CombatStatus.lua"/>
+    <Script file="CombatAlerts\Deaths.lua"/>
+    <Script file="CombatAlerts\Options.lua"/>
     <!-- Sound Alerts (own sounds in Blizzard's Cooldown Manager alerts) -->
     <Script file="SoundAlerts\SoundAlerts.lua"/>
     <Script file="SoundAlerts\Options.lua"/>
@@ -167,6 +173,7 @@
     <Script file="Mail\AddressBook.lua"/>
     <Script file="Mail\Extras.lua"/>
     <Script file="Mail\Options.lua"/>
+    <!-- AFK Screen (cinematic away screen + notifications while away) -->
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

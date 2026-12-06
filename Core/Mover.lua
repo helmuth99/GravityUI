@@ -300,6 +300,8 @@ local GROUP_OF_FOLDER = {
     BuffReminder = "Buff Reminder", WorldMarks = "World Marks", DataPanels = "Data Panels",
     Minimap = "Minimap", QuestTracker = "Quest Tracker", Auras = "Buffs & Debuffs",
     Skyriding = "Skyriding", Cursor = "Cursor", AltManager = "Alt Manager",
+    GroupTrackers = "Group Trackers",
+    CombatAlerts = "Combat Alerts",
 }
 local function DetectGroup(label)
     if type(label) == "string" and label:find("^Resources:") then return "Resources" end
@@ -310,8 +312,8 @@ end
 
 local EDIT_PRESETS = {
     { key = "all",    label = "All" },
-    { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding" } },
-    { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter" } },
+    { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding", "Combat Alerts" } },
+    { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter", "Group Trackers" } },
     { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Other" } },
 }
 
