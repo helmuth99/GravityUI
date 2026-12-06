@@ -32,12 +32,25 @@ local function ClassAllowed()
     return db.enabled and db.classes[RES.class] ~= false
 end
 
+-- WoW Forever: GetTotemInfo reports "have" for the configured totem bar
+-- slots too (no totem down: no name / icon) - only a slot with an icon counts.
+-- Retail: the plain flag as it is.
+local function Active(have, name, icon)
+    if not GUI.isForever then return have end
+    if not issecretvalue(have) and not have then return have end
+    -- a plain empty icon / name wins over a (possibly secret) "have"
+    if not issecretvalue(icon) and (icon == nil or icon == "" or icon == 0) then return false end
+    if not issecretvalue(name) and name == "" then return false end
+    return have
+end
+
 -------------------------------------------------------------------------------
 -- Slot widgets
 -------------------------------------------------------------------------------
 local function ShowTooltip(owner, slot)
     if not DB().tooltip or GameTooltip:IsForbidden() then return end
-    local ok, have = pcall(GetTotemInfo, slot)
+    local ok, have, name, _, _, icon = pcall(GetTotemInfo, slot)
+    if ok then have = Active(have, name, icon) end
     if not ok or (not issecretvalue(have) and not have) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMRIGHT")
     pcall(GameTooltip.SetTotem, GameTooltip, slot)
@@ -210,8 +223,8 @@ function RES:UpdateTotems()
     local plain = true
     for i = 1, n do
         local s = Slot(i)
-        local ok, have, _, _, _, icon = pcall(GetTotemInfo, i)
-        if not ok then have = false end
+        local ok, have, name, _, _, icon = pcall(GetTotemInfo, i)
+        if not ok then have = false else have = Active(have, name, icon) end
         local dur
         if GetTotemDuration then
             local okD, d = pcall(GetTotemDuration, i)
@@ -241,7 +254,8 @@ function RES:UpdateTotems()
         local k = 0
         for i = 1, n do
             local s = TB.slots[i]
-            local ok, have = pcall(GetTotemInfo, i)
+            local ok, have, name, _, _, icon = pcall(GetTotemInfo, i)
+            if ok then have = Active(have, name, icon) end
             if ok and have and not issecretvalue(have) then
                 k = k + 1
                 Place(s.frame, Offsets(k, shown))
