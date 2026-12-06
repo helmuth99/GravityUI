@@ -193,15 +193,18 @@ local function Card(parent, def, width, onClick)
     by:SetText(("by %s%s"):format(def.author or "?", def.version and ("  ·  v" .. def.version) or ""))
 
     local chips = TagChips(c, def)
-    PlaceChips(chips, c, 10, -(imgH + 50), width - 20)
+    -- chips may wrap into more rows: text and card height follow them
+    local chipsH = PlaceChips(chips, c, 10, -(imgH + 50), width - 20)
+    local textY = imgH + 50 + chipsH + 6
 
     local short = W:Text(c, 11, "textDim")
-    short:SetPoint("TOPLEFT", 10, -(imgH + 74))
+    short:SetPoint("TOPLEFT", 10, -textY)
     short:SetPoint("RIGHT", -10, 0)
     short:SetWordWrap(true)
     short:SetMaxLines(2)
     short:SetJustifyV("TOP")
     short:SetText(def.short or def.desc or "")
+    c:SetHeight(textY + 38)
 
     c:SetScript("OnClick", function()
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
