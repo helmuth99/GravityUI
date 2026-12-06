@@ -297,6 +297,13 @@ function UF:Spawn()
             local holder = GUI:CreateMover("UF_" .. unit, info.label .. " Frame", udb.width, udb.height, info.pos)
             local frame = oUF:Spawn(unit, info.name)
             frame:SetPoint("CENTER", holder, "CENTER")
+            -- WoW Forever: no vehicle swap for the player / pet frame. The
+            -- client briefly reports a vehicle UI around loading screens /
+            -- flight paths; the secure unit swap then left the frame on the
+            -- (gone) "vehicle" unit: empty bars and texts until a reload.
+            if GUI.isForever and (unit == "player" or unit == "pet") then
+                frame:SetAttribute("toggleForVehicle", false)
+            end
             frame.guiUnit = unit
             self.frames[unit] = frame
             self:ApplyAliases(unit)
@@ -325,6 +332,51 @@ function UF:OnEnable()
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF.inCombat = true; UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF.inCombat = false; UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
     self:RegisterEvent("PLAYER_TARGET_CHANGED", function() UF:UpdateOOCFade() end)
+    if GUI.isForever then self:ForeverSelfHeal() end
+end
+
+-------------------------------------------------------------------------------
+-- WoW Forever: self-heal of the player / pet frame. Should the frame ever
+-- sit on another unit than its own (a vehicle swap that never came back),
+-- the unit attribute is set again (out of combat) - oUF then re-resolves the
+-- unit and runs a full update. After a dual spec switch every frame gets one
+-- full update.
+-------------------------------------------------------------------------------
+local HEAL_UNITS = { "player", "pet" }
+
+function UF:HealUnits()
+    if self.testMode then return end   -- test mode puts "player" on the pet frame on purpose
+    for _, unit in ipairs(HEAL_UNITS) do
+        local frame = self.frames[unit]
+        local cur = frame and frame.__unit
+        if cur and cur ~= unit then
+            GUI:RunOOC(function()
+                if UF.testMode or frame.__unit == unit then return end
+                frame:SetAttribute("unit", unit)
+                frame:UpdateAllElements("GUI_Heal")
+            end, "uf-heal-" .. unit)
+        end
+    end
+end
+
+function UF:ForeverSelfHeal()
+    if self.healHooked then return end
+    self.healHooked = true
+    local function Soon() C_Timer.After(0.5, function() if UF:IsEnabled() then UF:HealUnits() end end) end
+    local owner = {}
+    for _, ev in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_CONTROL_GAINED", "PLAYER_REGEN_ENABLED" }) do
+        GUI:RegisterEvent(ev, owner, Soon)
+    end
+    GUI:RegisterUnitEvent("UNIT_EXITED_VEHICLE", owner, Soon, "player")
+    if GUI.Compat and GUI.Compat.OnTalentSwapDone then
+        GUI.Compat.OnTalentSwapDone(function()
+            if not UF:IsEnabled() then return end
+            UF:HealUnits()
+            for _, frame in pairs(UF.frames) do
+                if frame.UpdateAllElements then frame:UpdateAllElements("GUI_TalentSwap") end
+            end
+        end)
+    end
 end
 
 function UF:OnProfileChanged()
