@@ -162,9 +162,6 @@ local function EditModeButton(parent)
     b.iconParts[#b.iconParts + 1] = dot
     b.text = W:Text(b, 13)
     b.text:SetPoint("LEFT", icon, "RIGHT", 10, 0)
-    b.hint = W:Text(b, 10, "textDim")
-    b.hint:SetPoint("RIGHT", -10, 0)
-    b.hint:SetText(GUI.slash .. " edit")
     b:SetScript("OnEnter", function(self)
         self.hover = true
         O:UpdateEditButton()
