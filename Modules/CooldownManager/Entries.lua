@@ -55,6 +55,7 @@ local function NewOwnFrame()
     over:SetAllPoints(f)
     over:SetFrameLevel(f:GetFrameLevel() + 5)
     f.Count = over:CreateFontString(nil, "OVERLAY")
+    f.Count:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
     f:EnableMouse(false)
     f:SetScript("OnEnter", OnEnter)
     f:SetScript("OnLeave", GameTooltip_Hide)

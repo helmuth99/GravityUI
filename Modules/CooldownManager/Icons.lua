@@ -233,6 +233,7 @@ function CDM:SkinIcon(f, key)
         d.glow = Overlay(f, 4)
         d.textFrame = Overlay(f, 6)
         d.keyText = d.textFrame:CreateFontString(nil, "OVERLAY")
+        d.keyText:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
     end
 
     -- levels relative to the LIVE frame level (Blizzard bumps per-icon levels)

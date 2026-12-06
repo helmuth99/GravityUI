@@ -109,9 +109,12 @@ local function NewBar(parent)
     b.spark:SetTexture(SPARK)
     b.spark:SetBlendMode("ADD")
     b.name = over:CreateFontString(nil, "OVERLAY")
+    b.name:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
     b.name:SetWordWrap(false)
     b.time = over:CreateFontString(nil, "OVERLAY")
+    b.time:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
     b.stacks = over:CreateFontString(nil, "OVERLAY")
+    b.stacks:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
     b:Hide()
     return b
 end

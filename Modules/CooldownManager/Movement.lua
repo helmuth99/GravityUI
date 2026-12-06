@@ -60,6 +60,7 @@ local function Line(i)
     local fs = M.lines[i]
     if not fs then
         fs = M.frame:CreateFontString(nil, "OVERLAY")
+        fs:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
         M.lines[i] = fs
         M.styleDirty = true
     end

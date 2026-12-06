@@ -73,6 +73,7 @@ local function Build()
     GUI:CreateBackdrop(f.border)
     GUI:SetBackdropColor(f.border, 0, 0, 0, 0)
     f.key = f.border:CreateFontString(nil, "OVERLAY")
+    f.key:SetFontObject(GameFontHighlightSmall)   -- a font must exist before any SetText
     f:Hide()
     R.frame = f
     if CDM.RotationEditTabs then GUI:SetMoverSettings(MOVER, CDM:RotationEditTabs()) end
