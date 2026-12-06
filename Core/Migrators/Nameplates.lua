@@ -227,6 +227,58 @@ end
 
 local SIDE_FROM_SLOT = { top = "TOP", bottom = "BOTTOM", left = "LEFT", right = "RIGHT", topleft = "TOPLEFT", topright = "TOPRIGHT" }
 
+-- "always show" spell lists of the debuff / crowd control rows -> custom
+-- tracking groups joined to the matching row (split by caster scope)
+local function ConvertTracking(d, out, f, ctx)
+    local groups = {}
+    local function Add(listKey, anyKey, label, row)
+        local list, any = f[listKey], type(f[anyKey]) == "table" and f[anyKey] or {}
+        if type(list) ~= "table" then return end
+        local mine, all, off = {}, {}, 0
+        for id, on in pairs(list) do
+            id = tonumber(id)
+            if id and on == true then
+                if any[id] then all[#all + 1] = id else mine[#mine + 1] = id end
+            elseif id then
+                off = off + 1
+            end
+        end
+        if off > 0 then ctx:Unmapped(MOD, ("npAuraFilters.%s (%d disabled entries)"):format(listKey, off), "only active entries are converted") end
+        local placement = row
+        if not (out.auras[row] and out.auras[row].enabled) then placement = "own" end
+        for _, set in ipairs({ { mine, true }, { all, false } }) do
+            local ids = set[1]
+            if #ids > 0 then
+                table.sort(ids)
+                local a = out.auras[row] or {}
+                groups[#groups + 1] = {
+                    id = #groups + 1,
+                    name = label .. (set[2] and "" or " (any caster)"),
+                    enabled = true,
+                    spells = ids,
+                    aura = "HARMFUL",
+                    onlyMine = set[2],
+                    exclusive = true,
+                    placement = placement,
+                    anchor = (a.anchor == "LEFT" or a.anchor == "RIGHT" or a.anchor == "BOTTOM") and a.anchor or "TOP",
+                    growth = a.growth or "CENTER",
+                    x = a.x or 0, y = a.y or 0,
+                    size = a.size or 24,
+                    max = math.min(12, math.max(1, #ids)),
+                    types = { enemyNPC = true, enemyPlayer = true, friendlyNPC = false, friendlyPlayer = false },
+                }
+                ctx:Mapped(MOD, ("npAuraFilters.%s (%d spells)"):format(listKey, #ids), "nameplates.auras.tracking: " .. groups[#groups].name)
+            end
+        end
+    end
+    local ccRow = d.debuffIncludeCC and "debuffs" or "cc"
+    Add("include", "includeAnyCaster", "Tracked debuffs", "debuffs")
+    Add("ccInclude", "ccIncludeAnyCaster", "Tracked crowd control", ccRow)
+    if #groups > 0 then
+        out.auras.tracking = { groups = groups, nextId = #groups + 1 }
+    end
+end
+
 local function ConvertAuras(d, out, ctx)
     out.auras = { debuffs = {}, buffs = {}, cc = {}, duration = {}, stacks = {} }
     ConvertRow(d, out, "debuffs", "debuff", d.debuffSlot, ctx)
@@ -250,9 +302,10 @@ local function ConvertAuras(d, out, ctx)
     out.auras.stacks.size = U.Round(H.Clamp(H.Num(d.auraStackTextSize, 11), 6, 20))
     out.auras.stacks.color = Col(d.auraStackTextColor)
     ctx:Mapped(MOD, "aura filters / texts", "nameplates.auras")
-    for _, k in ipairs({ "include", "exclude", "ccInclude", "ccExclude" }) do
+    ConvertTracking(d, out, f, ctx)
+    for _, k in ipairs({ "exclude", "ccExclude" }) do
         if type(f[k]) == "table" and next(f[k]) ~= nil then
-            ctx:Unmapped(MOD, "npAuraFilters." .. k, "no per-spell aura lists in v2")
+            ctx:Unmapped(MOD, "npAuraFilters." .. k, "hidden spell lists are not converted")
         end
     end
     if d.pandemicGlow then ctx:Unmapped(MOD, "pandemicGlow", "no pandemic glow in v2") end

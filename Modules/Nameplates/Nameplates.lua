@@ -166,6 +166,7 @@ local DEFAULTS = {
                     anchor = "RIGHT", growth = "CENTER", x = 4, y = 0 },
         duration = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
         stacks   = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
+        tracking = { groups = {}, nextId = 1 },   -- custom tracking groups (NP.TrackGroupDefaults)
     },
     colors = {
         ownReaction = false,                   -- false = shared reaction colors (Global Settings)
@@ -650,6 +651,7 @@ function NP:OnInitialize()
         if type(db[k]) ~= "table" then db[k] = {} end
         U.MergeDefaults(db[k], DEFAULTS[k])
     end
+    self:ValidateTracking()
     -- spawn the oUF driver at load (like any oUF layout), so plates visible
     -- during login / after a /reload are built right away
     if not self.spawned and not self.loadSpawnTried and self:IsEnabledInProfile()
@@ -658,6 +660,171 @@ function NP:OnInitialize()
         local ok, err = pcall(self.Spawn, self)
         if not ok then geterrorhandler()(err) end
     end
+end
+
+-------------------------------------------------------------------------------
+-- Custom tracking groups (spell ID lists shown at their own spot or inside a
+-- regular aura row; rendered by Auras.lua)
+-------------------------------------------------------------------------------
+local TRACK_TEXT = function(size)
+    return { show = true, size = size, color = { 1, 1, 1 }, font = "", outline = "global" }
+end
+
+function NP.TrackGroupDefaults(name)
+    return {
+        name      = name or "Tracking",
+        enabled   = true,
+        spells    = {},                 -- spell IDs
+        aura      = "HARMFUL",          -- HARMFUL | HELPFUL
+        onlyMine  = true,
+        exclusive = true,               -- hide these spells from the regular aura rows
+        placement = "own",              -- own | debuffs | buffs | cc (inside that row)
+        anchor    = "LEFT",             -- see NP.TRACK_ANCHORS
+        growth    = "CENTER",
+        x = 0, y = 0,
+        size      = 24,
+        spacing   = 2,
+        max       = 3,
+        duration  = TRACK_TEXT(10),
+        stacks    = TRACK_TEXT(10),
+        border    = { custom = false, color = { 1, 0.8, 0.2 }, size = 1 },
+        types     = { enemyNPC = true, enemyPlayer = true, friendlyNPC = false, friendlyPlayer = false },
+    }
+end
+
+function NP:ValidateTracking()
+    local a = self.db and self.db.auras
+    if type(a) ~= "table" then return end
+    local tr = type(a.tracking) == "table" and a.tracking or {}
+    a.tracking = tr
+    local list, used, maxId = {}, {}, 0
+    for _, g in ipairs(type(tr.groups) == "table" and tr.groups or {}) do
+        if type(g) == "table" then
+            U.MergeDefaults(g, NP.TrackGroupDefaults(g.name))
+            local ids, seen = {}, {}
+            for _, id in ipairs(type(g.spells) == "table" and g.spells or {}) do
+                id = tonumber(id)
+                if id and id > 0 and id == math.floor(id) and not seen[id] then
+                    seen[id] = true
+                    ids[#ids + 1] = id
+                end
+            end
+            g.spells = ids
+            g.max = U.Clamp(tonumber(g.max) or 3, 1, 12)
+            g.size = U.Clamp(tonumber(g.size) or 24, 10, 48)
+            g.id = tonumber(g.id)
+            if not g.id or used[g.id] then g.id = nil end
+            if g.id then used[g.id] = true; maxId = math.max(maxId, g.id) end
+            list[#list + 1] = g
+        end
+    end
+    for _, g in ipairs(list) do
+        if not g.id then
+            maxId = maxId + 1
+            g.id = maxId
+        end
+    end
+    tr.groups = list
+    tr.nextId = math.max(tonumber(tr.nextId) or 1, maxId + 1)
+end
+
+function NP:TrackGroups()
+    return self.db.auras.tracking.groups
+end
+
+function NP:TrackGroup(id)
+    for i, g in ipairs(self:TrackGroups()) do
+        if g.id == id then return g, i end
+    end
+end
+
+function NP:AddTrackGroup(name)
+    local tr = self.db.auras.tracking
+    local g = NP.TrackGroupDefaults(name)
+    g.id = tr.nextId
+    tr.nextId = tr.nextId + 1
+    tr.groups[#tr.groups + 1] = g
+    self:QueueAuraRebuild()
+    return g
+end
+
+function NP:RemoveTrackGroup(id)
+    local _, i = self:TrackGroup(id)
+    if i then
+        table.remove(self:TrackGroups(), i)
+        self:QueueAuraRebuild()
+    end
+end
+
+function NP:MoveTrackGroup(id, delta)
+    local list = self:TrackGroups()
+    local _, i = self:TrackGroup(id)
+    local j = i and i + delta
+    if not j or j < 1 or j > #list then return end
+    list[i], list[j] = list[j], list[i]
+    self:QueueAuraRebuild()
+end
+
+-- returns true when the spell was added
+function NP:AddTrackSpell(id, spell)
+    local g = self:TrackGroup(id)
+    spell = tonumber(spell)
+    if not g or not spell or spell <= 0 or spell ~= math.floor(spell) then return false end
+    for _, s in ipairs(g.spells) do if s == spell then return false end end
+    g.spells[#g.spells + 1] = spell
+    self:QueueAuraRebuild()
+    return true
+end
+
+function NP:RemoveTrackSpell(id, spell)
+    local g = self:TrackGroup(id)
+    if not g then return end
+    for i, s in ipairs(g.spells) do
+        if s == spell then table.remove(g.spells, i) break end
+    end
+    self:QueueAuraRebuild()
+end
+
+-------------------------------------------------------------------------------
+-- Re-apply the old nameplate settings of the external suite (slash command)
+-------------------------------------------------------------------------------
+function NP:ApplyImported(section)
+    GUI.db.profile[self.key] = section
+    U.MergeDefaults(section, DEFAULTS)
+    self.db = section
+    if self:IsEnabled() then self:OnProfileChanged() else self:OnInitialize() end
+    GUI:NotifySettingsChanged()
+end
+
+-- returns ok, message
+function NP:ImportOldSettings()
+    local M = GUI.Migration
+    if not (M and M:EUIDB()) then
+        return false, "Enable the addon 'EllesmereUI' (base only) for one reload, then run the command again."
+    end
+    local out, ctx, errors = M:RunSingle("nameplates")
+    if not out then return false, "No nameplate settings found to import (" .. tostring(ctx) .. ")." end
+    if not out.nameplates then return false, "The active profile of that addon has no nameplate settings." end
+    GUI.db.global.npBackup = {
+        time = date and date("%Y-%m-%d %H:%M") or "",
+        profile = GUI.db.profileName,
+        data = U.DeepCopy(GUI.db.profile[self.key] or {}),
+    }
+    self:ApplyImported(out.nameplates)
+    local rep = ctx.report and ctx.report.nameplates or { mapped = {}, unmapped = {} }
+    return true, ("Nameplate settings imported into profile '%s': %d groups mapped, %d not mapped%s."):format(
+        GUI.db.profileName, #rep.mapped, #rep.unmapped, (#errors > 0) and (", " .. #errors .. " errors") or ""), rep.unmapped
+end
+
+function NP:UndoImport()
+    local b = GUI.db.global.npBackup
+    if type(b) ~= "table" or type(b.data) ~= "table" then return false, "Nothing to undo." end
+    if b.profile ~= GUI.db.profileName then
+        return false, ("The backup belongs to profile '%s'. Switch to it first."):format(tostring(b.profile))
+    end
+    GUI.db.global.npBackup = nil
+    self:ApplyImported(U.DeepCopy(b.data))
+    return true, "Nameplate settings restored (backup of " .. tostring(b.time) .. ")."
 end
 
 -------------------------------------------------------------------------------

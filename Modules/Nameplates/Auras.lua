@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Nameplates: auras
+-- GravityUI v2 - Nameplates: auras + custom tracking
 --
 -- Blizzard's aura containers through oUF (frame:CreateAurasElement): the
 -- client filters, sorts and paints the icons, Lua never reads aura data, so
@@ -7,6 +7,12 @@
 -- control. Buttons can only be decorated while they are created, so any aura
 -- setting change rebuilds the rows (debounced, out of combat).
 -- Nothing is ever anchored TO a container (restricted once it holds groups).
+--
+-- Custom tracking: each group is a spell ID allow-list handed to the client
+-- as a candidate filter (includeSpellIDs) - the client matches the (possibly
+-- secret) spell IDs itself. A group either gets its own container at its own
+-- spot, or joins a regular row as an extra aura group (flows with it).
+-- "Exclusive" groups also put their IDs on the regular rows' exclude lists.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local NP = GUI:GetModule("Nameplates")
@@ -19,10 +25,66 @@ local AF = AuraUtil and AuraUtil.AuraFilters
 local IMPORTANT = AF and AF.Important or "IMPORTANT"
 local DISPELLABLE = AF and AF.Dispellable or "DISPELLABLE"
 
+-- nil arguments are only allowed at the end
 local function Filter(...)
     return table.concat({ ... }, "|")
 end
 
+-------------------------------------------------------------------------------
+-- Tracking groups
+-------------------------------------------------------------------------------
+NP.TRACK_ANCHORS = {
+    { value = "LEFT",   text = "Left of the bar" },
+    { value = "RIGHT",  text = "Right of the bar" },
+    { value = "TOP",    text = "Above the plate (over the name)" },
+    { value = "BARTOP", text = "On top of the bar (under the name)" },
+    { value = "CENTER", text = "Center of the bar" },
+    { value = "BOTTOM", text = "Below the plate (under the castbar)" },
+}
+NP.TRACK_PLACEMENT = {
+    { value = "own",     text = "Own position" },
+    { value = "debuffs", text = "Inside the debuff row" },
+    { value = "buffs",   text = "Inside the buff row" },
+    { value = "cc",      text = "Inside the crowd control row" },
+}
+
+local function SpellSet(list)
+    local s = {}
+    for _, id in ipairs(list) do s[id] = true end
+    return s
+end
+
+local function TrackFilter(g)
+    return Filter(g.aura == "HELPFUL" and "HELPFUL" or "HARMFUL", "INCLUDE_NAME_PLATE_ONLY", g.onlyMine and "PLAYER" or nil)
+end
+
+-- enabled groups with spells (optionally only those of one placement)
+local function ActiveTracking(placement)
+    local out = {}
+    local tr = NP.db.auras.tracking
+    for _, g in ipairs(tr and tr.groups or {}) do
+        if g.enabled and #g.spells > 0 and (not placement or g.placement == placement) then out[#out + 1] = g end
+    end
+    return out
+end
+NP.ActiveTracking = ActiveTracking
+
+-- spell IDs the regular rows must leave out: { HARMFUL = set, HELPFUL = set }
+local function Exclusions()
+    local ex = { HARMFUL = nil, HELPFUL = nil }
+    for _, g in ipairs(ActiveTracking()) do
+        if g.exclusive then
+            local k = g.aura == "HELPFUL" and "HELPFUL" or "HARMFUL"
+            ex[k] = ex[k] or {}
+            for _, id in ipairs(g.spells) do ex[k][id] = true end
+        end
+    end
+    return ex
+end
+
+-------------------------------------------------------------------------------
+-- Regular rows
+-------------------------------------------------------------------------------
 -- groups per row: { filter, options }
 local function Groups(kind, cfg, ccRow)
     local max = cfg.max
@@ -58,42 +120,56 @@ local FLOW = {
     LEFT   = { CENTER = { "TOPRIGHT", "LEFT", "DOWN" }, RIGHT = { "TOPRIGHT", "LEFT", "DOWN" }, LEFT = { "TOPRIGHT", "LEFT", "DOWN" } },
     RIGHT  = { CENTER = { "TOPLEFT", "RIGHT", "DOWN" }, RIGHT = { "TOPLEFT", "RIGHT", "DOWN" }, LEFT = { "TOPLEFT", "RIGHT", "DOWN" } },
 }
+FLOW.BARTOP, FLOW.CENTER = FLOW.TOP, FLOW.TOP
 
-local function IconSize(cfg)
-    local w = cfg.size
-    local h = NP.db.auras.cropIcons and math.floor(w * 0.8 + 0.5) or w
-    return w, h
+local function IconSize(size)
+    local h = NP.db.auras.cropIcons and math.floor(size * 0.8 + 0.5) or size
+    return size, h
 end
 
-local function RowWidth(kind, cfg)
+local function RowCount(kind, cfg)
     local n = cfg.max
     if kind == "buffs" and cfg.filter ~= "all" and cfg.filter ~= "dispellable" then n = n * 2 end
-    return math.max(cfg.size, n * (cfg.size + cfg.spacing) - cfg.spacing)
+    for _, g in ipairs(ActiveTracking(kind)) do n = n + g.max end
+    return n
+end
+
+local function Width(n, size, spacing)
+    return math.max(size, n * (size + spacing) - spacing)
 end
 
 -- decorate a fresh button (the only moment the client allows it)
-local function StyleButton(element, button)
+local function StyleButton(element, button, options)
     local db = NP.db.auras
-    local cfg = element.guiCfg
-    local _, h = IconSize(cfg)
+    local track = (type(options) == "table" and options.guiTrack) or element.guiTrack
+    local size = element.guiSize
+    local _, h = IconSize(size)
     if button.Icon then
-        local crop = db.cropIcons and (1 - h / cfg.size) * 0.42 or 0
+        local crop = db.cropIcons and (1 - h / size) * 0.42 or 0
         button.Icon:SetTexCoord(0.08, 0.92, 0.08 + crop, 0.92 - crop)
     end
     GUI:CreateBackdrop(button)
     GUI:SetBackdropColor(button, 0, 0, 0, 1)
-    local bc = NP.db.border.color
-    GUI:SetBorderColor(button, bc[1], bc[2], bc[3], 1)
+    if track and track.border.custom then
+        local c = track.border.color
+        GUI:SetBorderSize(button, track.border.size or 1)
+        GUI:SetBorderColor(button, c[1], c[2], c[3], 1)
+    else
+        local bc = NP.db.border.color
+        GUI:SetBorderColor(button, bc[1], bc[2], bc[3], 1)
+    end
+    local scfg = track and track.stacks or db.stacks
+    local dcfg = track and track.duration or db.duration
     if button.Count then
-        NP:ApplyFont(button.Count, db.stacks)
-        local c = db.stacks.color
+        NP:ApplyFont(button.Count, scfg)
+        local c = scfg.color
         button.Count:SetTextColor(c[1], c[2], c[3])
         button.Count:ClearAllPoints()
         button.Count:SetPoint("BOTTOMRIGHT", 1, 0)
     end
     if button.Time then
-        NP:ApplyFont(button.Time, db.duration)
-        local c = db.duration.color
+        NP:ApplyFont(button.Time, dcfg)
+        local c = dcfg.color
         button.Time:SetTextColor(c[1], c[2], c[3])
         button.Time:ClearAllPoints()
         button.Time:SetPoint("CENTER", 0, 0)
@@ -105,33 +181,75 @@ local function StyleButton(element, button)
     if button.SetMouseClickEnabled then pcall(button.SetMouseClickEnabled, button, false) end
 end
 
-local function NewRow(frame, kind, cfg, ccRow)
-    local flow = (FLOW[cfg.anchor] or FLOW.TOP)[cfg.growth] or FLOW.TOP.CENTER
+local function NewContainer(frame, flow, limit)
     local ok, el = pcall(frame.CreateAurasElement, frame, {
         initialAnchor = flow[1],
         growthX = flow[2],
         growthY = flow[3],
-        layoutLimit = RowWidth(kind, cfg),
+        layoutLimit = limit,
     })
     if not ok or not el then return nil end
+    return el
+end
+
+local function Setup(el, size, spacing, showCount, showDuration)
+    local w, h = IconSize(size)
+    el.guiSize = size
+    el.width, el.height = w, h
+    el.elementSpacing = spacing
+    el.lineSpacing = spacing
+    el.groupSpacing = spacing
+    el.showCount = showCount
+    el.showDuration = showDuration
+    el.disableMouse = not NP.db.auras.tooltips
+    el.tooltipAnchor = "ANCHOR_TOP"
+    el.PostCreateButton = StyleButton
+end
+
+local function NewRow(frame, kind, cfg, ccRow, ex)
+    local flow = (FLOW[cfg.anchor] or FLOW.TOP)[cfg.growth] or FLOW.TOP.CENTER
+    local el = NewContainer(frame, flow, Width(RowCount(kind, cfg), cfg.size, cfg.spacing))
+    if not el then return nil end
     local db = NP.db.auras
-    local w, h = IconSize(cfg)
     el.guiCfg = cfg
     el.guiKind = kind
-    el.width, el.height = w, h
-    el.elementSpacing = cfg.spacing
-    el.lineSpacing = cfg.spacing
-    el.groupSpacing = cfg.spacing
-    el.showCount = db.stacks.show and kind ~= "cc"
-    el.showDuration = db.duration.show
-    el.disableMouse = not db.tooltips
-    el.tooltipAnchor = "ANCHOR_TOP"
+    Setup(el, cfg.size, cfg.spacing, db.stacks.show and kind ~= "cc", db.duration.show)
     if kind == "debuffs" then el.showDebuffBorder = cfg.typeBorder end
     if kind == "buffs" then el.showStealableBorder = cfg.stealable end
-    el.PostCreateButton = StyleButton
-    for _, g in ipairs(Groups(kind, cfg, ccRow)) do
-        pcall(el.AddGroup, el, g[1], g[2])
+    -- tracking groups joined to this row come first
+    for _, g in ipairs(ActiveTracking(kind)) do
+        pcall(el.AddGroup, el, TrackFilter(g), { maxFrameCount = g.max,
+            candidateFilters = { includeSpellIDs = SpellSet(g.spells) }, guiTrack = g })
     end
+    local exSet = ex[kind == "buffs" and "HELPFUL" or "HARMFUL"]
+    for _, grp in ipairs(Groups(kind, cfg, ccRow)) do
+        local opts = grp[2]
+        if exSet then
+            opts.candidateFilters = opts.candidateFilters or {}
+            local copy = {}
+            for id in pairs(exSet) do copy[id] = true end
+            opts.candidateFilters.excludeSpellIDs = copy
+        end
+        pcall(el.AddGroup, el, grp[1], opts)
+    end
+    el:Hide()
+    return el
+end
+
+local function NewTrackRow(frame, g)
+    local flow
+    if g.anchor == "LEFT" or g.anchor == "RIGHT" then
+        flow = FLOW[g.anchor].CENTER
+    else
+        flow = FLOW.TOP[g.growth] or FLOW.TOP.CENTER
+        if g.anchor == "BOTTOM" then flow = FLOW.BOTTOM[g.growth] or FLOW.BOTTOM.CENTER end
+    end
+    local el = NewContainer(frame, flow, Width(g.max, g.size, g.spacing))
+    if not el then return nil end
+    el.guiTrack = g
+    Setup(el, g.size, g.spacing, g.stacks.show, g.duration.show)
+    pcall(el.AddGroup, el, TrackFilter(g), { maxFrameCount = g.max,
+        candidateFilters = { includeSpellIDs = SpellSet(g.spells) } })
     el:Hide()
     return el
 end
@@ -141,14 +259,38 @@ function NP:CreateAuras(frame)
     local a = self.db.auras
     d.auras = {}
     local ccRow = a.cc.enabled
+    local ex = Exclusions()
     for _, kind in ipairs(KINDS) do
-        if a[kind].enabled then d.auras[kind] = NewRow(frame, kind, a[kind], ccRow) end
+        if a[kind].enabled then d.auras[kind] = NewRow(frame, kind, a[kind], ccRow, ex) end
+    end
+    for _, g in ipairs(ActiveTracking("own")) do
+        d.auras["track" .. g.id] = NewTrackRow(frame, g)
     end
 end
 
 -------------------------------------------------------------------------------
 -- Layout / visibility
 -------------------------------------------------------------------------------
+local function PlaceTrack(el, g, health, above, castH)
+    local _, h = IconSize(g.size)
+    local rw = Width(g.max, g.size, g.spacing)
+    local edge = (g.growth == "RIGHT" and "LEFT") or (g.growth == "LEFT" and "RIGHT") or ""
+    local a = g.anchor
+    if a == "LEFT" then
+        NP.Place(el, "RIGHT", health, "LEFT", g.x - 2, g.y, rw, h)
+    elseif a == "RIGHT" then
+        NP.Place(el, "LEFT", health, "RIGHT", g.x + 2, g.y, rw, h)
+    elseif a == "BOTTOM" then
+        NP.Place(el, "TOP" .. edge, health, "BOTTOM" .. edge, g.x, g.y - castH - 2, rw, h)
+    elseif a == "CENTER" then
+        NP.Place(el, "CENTER", health, "CENTER", g.x, g.y, rw, h)
+    elseif a == "BARTOP" then
+        NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, g.x, g.y + 2, rw, h)
+    else
+        NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, g.x, g.y + 2 + above, rw, h)
+    end
+end
+
 function NP:LayoutAuras(frame, d, tdb)
     if not d.auras then return end
     local db = self.db
@@ -157,19 +299,23 @@ function NP:LayoutAuras(frame, d, tdb)
     local above = (nc.show and NP.IsAbove(nc.position) and not tdb.nameOnly) and (nc.size + 2 + math.max(0, nc.y or 0)) or 0
     local castH = (tdb.castbar and tdb.show) and (db.castbar.gap + db.castbar.height) or 0
     for kind, el in pairs(d.auras) do
-        local cfg = db.auras[kind]
-        local _, h = IconSize(cfg)
-        local rw = RowWidth(kind, cfg)
-        -- rows above / below: centered, or pinned to the bar edge they grow away from
-        local edge = (cfg.growth == "RIGHT" and "LEFT") or (cfg.growth == "LEFT" and "RIGHT") or ""
-        if cfg.anchor == "BOTTOM" then
-            NP.Place(el, "TOP" .. edge, health, "BOTTOM" .. edge, cfg.x, cfg.y - castH - 2, rw, h)
-        elseif cfg.anchor == "LEFT" then
-            NP.Place(el, "RIGHT", health, "LEFT", cfg.x, cfg.y, rw, h)
-        elseif cfg.anchor == "RIGHT" then
-            NP.Place(el, "LEFT", health, "RIGHT", cfg.x, cfg.y, rw, h)
+        if el.guiTrack then
+            PlaceTrack(el, el.guiTrack, health, above, castH)
         else
-            NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, cfg.x, cfg.y + above, rw, h)
+            local cfg = db.auras[kind]
+            local _, h = IconSize(cfg.size)
+            local rw = Width(RowCount(kind, cfg), cfg.size, cfg.spacing)
+            -- rows above / below: centered, or pinned to the bar edge they grow away from
+            local edge = (cfg.growth == "RIGHT" and "LEFT") or (cfg.growth == "LEFT" and "RIGHT") or ""
+            if cfg.anchor == "BOTTOM" then
+                NP.Place(el, "TOP" .. edge, health, "BOTTOM" .. edge, cfg.x, cfg.y - castH - 2, rw, h)
+            elseif cfg.anchor == "LEFT" then
+                NP.Place(el, "RIGHT", health, "LEFT", cfg.x, cfg.y, rw, h)
+            elseif cfg.anchor == "RIGHT" then
+                NP.Place(el, "LEFT", health, "RIGHT", cfg.x, cfg.y, rw, h)
+            else
+                NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, cfg.x, cfg.y + above, rw, h)
+            end
         end
     end
     self:UpdateAuraVisibility(frame, d)
@@ -178,8 +324,14 @@ end
 function NP:UpdateAuraVisibility(frame, d)
     if not d.auras then return end
     local tdb = self:TypeDB(d.ptype)
+    local base = tdb.show and not tdb.nameOnly and d.unit ~= nil
     for kind, el in pairs(d.auras) do
-        local on = tdb.show and not tdb.nameOnly and tdb.auras[kind] and d.unit ~= nil
+        local on
+        if el.guiTrack then
+            on = base and el.guiTrack.types[d.ptype]
+        else
+            on = base and tdb.auras[kind]
+        end
         el:SetShown(on and true or false)
     end
 end

@@ -410,6 +410,180 @@ function A.Texts(L)
 end
 
 -------------------------------------------------------------------------------
+-- Custom Tracking (group picker + detail of the selected group)
+-------------------------------------------------------------------------------
+local AURA_KIND = Items({ { "HARMFUL", "Debuffs on the unit" }, { "HELPFUL", "Buffs on the unit" } })
+local track = { sel = nil }
+
+local function SpellLabel(id)
+    local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+    local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)
+    return name or ("Unknown spell"), icon or 134400
+end
+
+-- one spell of a group: icon, name, ID and a remove button
+local function SpellRow(parent, width, gid, id, onRemove)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, 26)
+    local name, icon = SpellLabel(id)
+    local tex = f:CreateTexture(nil, "ARTWORK")
+    tex:SetSize(22, 22)
+    tex:SetPoint("LEFT", 0, 0)
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    tex:SetTexture(icon)
+    local fs = W:Text(f, 12)
+    fs:SetPoint("LEFT", tex, "RIGHT", 8, 0)
+    fs:SetText(("%s  |cFF808080%d|r"):format(name, id))
+    local b = W:Button(f, "Remove", 80, 20, function() NP:RemoveTrackSpell(gid, id); onRemove() end, "danger")
+    b:SetPoint("RIGHT", 0, 0)
+    f.layoutHeight = 26
+    return f
+end
+
+local function DynamicTab(build)
+    return function(content, width)
+        local D = {}
+        function D:Rebuild()
+            if self.page then self.page:Hide() end
+            local page = CreateFrame("Frame", nil, content)
+            page:SetPoint("TOPLEFT")
+            page:SetWidth(width + 16)
+            local L = W:Layout(page, width)
+            if not NP:IsEnabled() then
+                L:Text("|cffff5555The Nameplates module is disabled.|r Use the power button next to \"Nameplates\" in the sidebar (reload).")
+            end
+            build(L, self)
+            L:CloseSection()
+            content:SetHeight(page:GetHeight())
+            self.page, self.L = page, L
+        end
+        function D:Refresh()
+            if self.L then self.L:Refresh() end
+        end
+        D:Rebuild()
+        return D
+    end
+end
+
+function A.Tracking(L, D)
+    local groups = NP:TrackGroups()
+    if track.sel and not NP:TrackGroup(track.sel) then track.sel = nil end
+    if not track.sel and groups[1] then track.sel = groups[1].id end
+    local function Re() D:Rebuild() end
+
+    local S = L:Section("Custom Tracking")
+    S:Button(nil, "New group", function()
+        local g = NP:AddTrackGroup("Group " .. (#NP:TrackGroups() + 1))
+        track.sel = g.id
+        Re()
+    end, "primary", "A group shows the auras you list by spell ID at its own spot on the plate.")
+    S:Dropdown("Edit group", function()
+        local out = {}
+        for _, g in ipairs(NP:TrackGroups()) do
+            out[#out + 1] = { value = g.id, text = (g.enabled and "" or "|cFF808080") .. g.name .. ((#g.spells > 0) and (" (" .. #g.spells .. ")") or "") }
+        end
+        if #out == 0 then out[1] = { value = 0, text = "No groups yet" } end
+        return out
+    end, function() return track.sel or 0 end, function(v) if v ~= 0 then track.sel = v; Re() end end)
+    L:Text("Track any aura by spell ID - e.g. your Hunter's Mark, a defensive buff or a debuff from another player. "
+        .. "The game matches the spell IDs itself, so this keeps working in dungeons and raids where aura data is hidden from addons.")
+
+    local g = track.sel and NP:TrackGroup(track.sel)
+    if not g then return end
+    local gid = g.id
+    local ref = function() return NP:TrackGroup(gid) or NP.TrackGroupDefaults() end
+
+    S = L:Section("Group: " .. g.name)
+    S:Edit("Name", Get(ref, "name"), function(v)
+        v = v and v:gsub("^%s+", ""):gsub("%s+$", "") or ""
+        if v ~= "" then ref().name = v; Re() end
+    end)
+    S:Toggle("Enabled", Get(ref, "enabled"), Set(ref, "enabled", RA))
+    S:Dropdown("Track", AURA_KIND, Get(ref, "aura"), Set(ref, "aura", RA))
+    S:Toggle("Only my auras", Get(ref, "onlyMine"), Set(ref, "onlyMine", RA), "Off: from any caster (e.g. another hunter's mark).")
+    S:Toggle("Hide these spells from the regular rows", Get(ref, "exclusive"), Set(ref, "exclusive", RA),
+        "The listed spells only show in this group.")
+    S:Slider("Max icons", 1, 12, 1, Get(ref, "max"), Set(ref, "max", RA))
+    S:Button(nil, "Move up", function() NP:MoveTrackGroup(gid, -1); Re() end)
+    S:Button(nil, "Move down", function() NP:MoveTrackGroup(gid, 1); Re() end)
+    S:Button(nil, "Delete group", function()
+        Confirm(("Delete the tracking group |cff30d1ff%s|r?"):format(g.name), function()
+            NP:RemoveTrackGroup(gid)
+            track.sel = nil
+            Re()
+        end)
+    end, "danger")
+
+    S = L:Section("Spells")
+    S:Edit("Add spell ID", function() return "" end, function(v)
+        local added = false
+        for id in tostring(v or ""):gmatch("%d+") do
+            if NP:AddTrackSpell(gid, tonumber(id)) then added = true end
+        end
+        if added then C_Timer.After(0, Re) end
+    end, false, "Type a spell ID and press Enter (several IDs: separate them with spaces or commas). Find IDs on wowhead.com.")
+    S:Skip()
+    if #g.spells == 0 then
+        L:Text("No spells yet.")
+    end
+    for _, id in ipairs(g.spells) do
+        S:Custom(nil, SpellRow(S, S:GetWidth() - 28, gid, id, Re), true)
+    end
+
+    S = L:Section("Position")
+    S:Dropdown("Placement", NP.TRACK_PLACEMENT, Get(ref, "placement"), Set(ref, "placement", function() RA(); Re() end),
+        "Inside a row: the icons flow with that row (its size, position and plate types).")
+    if g.placement == "own" then
+        S:Dropdown("Anchor", NP.TRACK_ANCHORS, Get(ref, "anchor"), Set(ref, "anchor", RA))
+        S:Dropdown("Growth", ROW_GROWTH, Get(ref, "growth"), Set(ref, "growth", RA), "Above / below / center: where new icons appear.")
+        S:Skip()
+        S:Slider("Icon size", 10, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
+        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
+        S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", RA))
+        S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", RA))
+
+        local ty = function() return ref().types end
+        S = L:Section("Show on")
+        S:Toggle("Enemy NPCs", Get(ty, "enemyNPC"), Set(ty, "enemyNPC", R))
+        S:Toggle("Enemy players", Get(ty, "enemyPlayer"), Set(ty, "enemyPlayer", R))
+        S:Toggle("Friendly NPCs", Get(ty, "friendlyNPC"), Set(ty, "friendlyNPC", R))
+        S:Toggle("Friendly players", Get(ty, "friendlyPlayer"), Set(ty, "friendlyPlayer", R))
+    end
+
+    local br = function() return ref().border end
+    S = L:Section("Look")
+    S:Toggle("Own border color", Get(br, "custom"), Set(br, "custom", RA))
+    S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
+    S:Slider("Border size (pixels)", 1, 4, 1, Get(br, "size"), Set(br, "size", RA))
+    if g.placement == "own" then
+        for _, e in ipairs({ { "duration", "Remaining Time" }, { "stacks", "Stacks" } }) do
+            local key = e[1]
+            local tr = function() return ref()[key] end
+            S = L:Section(e[2])
+            S:Toggle("Show", Get(tr, "show"), Set(tr, "show", RA))
+            S:Skip()
+            S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tr, "font"), Set(tr, "font", RA))
+            S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tr, "outline"), Set(tr, "outline", RA))
+            S:Slider("Font size", 6, 20, 1, Get(tr, "size"), Set(tr, "size", RA))
+            S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RA))
+        end
+    else
+        L:Text("Texts of icons inside a row follow the row (Auras > Texts).")
+    end
+end
+
+local trackTab = {}
+local function BuildTrackingTab(content, width)
+    local D = DynamicTab(A.Tracking)(content, width)
+    trackTab.D = D
+    return D
+end
+GUI:On("PROFILE_CHANGED", trackTab, function()
+    track.sel = nil
+    if trackTab.D then C_Timer.After(0, function() trackTab.D:Rebuild() end) end
+end)
+
+-------------------------------------------------------------------------------
 -- Colors & Threat
 -------------------------------------------------------------------------------
 local K = {}
@@ -557,6 +731,7 @@ local tabs = {
         { key = "debuffs", label = "Debuffs", build = Tab(A.Debuffs) },
         { key = "buffs", label = "Buffs", build = Tab(A.Buffs) },
         { key = "cc", label = "Crowd Control", build = Tab(A.CC) },
+        { key = "tracking", label = "Custom Tracking", build = BuildTrackingTab },
         { key = "texts", label = "Texts", build = Tab(A.Texts) },
     } },
     { key = "colors", label = "Colors & Threat", subtabs = {

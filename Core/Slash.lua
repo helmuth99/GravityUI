@@ -43,6 +43,22 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
     elseif cmd == "migrate" then
         -- hidden (testing): re-open the first-start welcome / import window
         if GUI.Migration then GUI.Migration:ShowWelcome(true) end
+    elseif cmd == "import" and rest:lower():match("^nameplates") then
+        -- hidden (dev): re-apply the old nameplate settings of the external
+        -- suite to the active profile; "undo" restores the backup
+        local NP = GUI:GetModule("Nameplates")
+        if not NP then return end
+        local ok, text, unmapped
+        if rest:lower():match("undo%s*$") then
+            ok, text = NP:UndoImport()
+        else
+            ok, text, unmapped = NP:ImportOldSettings()
+        end
+        GUI:Print(text)
+        if ok and type(unmapped) == "table" then
+            for _, u in ipairs(unmapped) do GUI:Print("  |cFF808080not mapped:|r " .. u) end
+            GUI:Print("Undo with |cFF30D1FF/gui2 import nameplates undo|r")
+        end
     elseif cmd == "test" then
         -- Dev helper (M0): a themed demo frame registered with the mover system
         if not GUI._demo then

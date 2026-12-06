@@ -429,6 +429,22 @@ function M:BuildProfile(v1Name, ctx, errors)
     return out, eui
 end
 
+-- One converter (external suite only) into a fresh sparse table, without
+-- touching profiles, addons or the first-start flag (dev / re-apply commands).
+-- Returns out, ctx, errors - or nil, reason ("unknown" | "nosource").
+function M:RunSingle(key)
+    local def = byKey[key]
+    if not def or not def.fromEUI or not IsAvailable(def) then return nil, "unknown" end
+    local eui = self:EUIProfileData()
+    if not eui then return nil, "nosource" end
+    local target = self:TargetScale()
+    local ctx = self:NewContext({ targetScale = target, scales = self:SourceScales(nil, target) })
+    ctx.eui = eui
+    local out, errors = { movers = {}, modules = {} }, {}
+    RunConverter(def, "fromEUI", eui, out, ctx, errors)
+    return out, ctx, errors
+end
+
 -- account-wide settings (UI scale, performance ...) - once per import
 function M:BuildGlobal(v1Name, ctx, errors, globalOut)
     local v1db = self:V1DB()
