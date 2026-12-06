@@ -165,6 +165,16 @@ function AB:Dispose()
         if bar then
             bar:UnregisterAllEvents()
             bar:SetParent(hidden)
+            -- Edit Mode's layout pass and UIParent's managed-frame containers
+            -- re-parent bars in their default position back to a visible
+            -- container; it then shows again -> park it again (no Hide()).
+            local fd = self:FD(bar)
+            if not fd.reparkHooked then
+                fd.reparkHooked = true
+                bar:HookScript("OnShow", function(self)
+                    if not InCombatLockdown() and self:GetParent() ~= hidden then self:SetParent(hidden) end
+                end)
+            end
         end
     end
 
@@ -210,6 +220,54 @@ function AB:Dispose()
     end
 
     self:QuietBroadcasters()
+    self:WatchDisposal()
+end
+
+-------------------------------------------------------------------------------
+-- Safety net: Blizzard applies the Edit Mode layout after login / loading
+-- screens and on layout changes, which can hand the stock bars back to a
+-- visible parent. Re-park everything that escaped (out of combat only).
+-------------------------------------------------------------------------------
+function AB:Repark()
+    if not self.disposed then return end
+    if InCombatLockdown() then
+        GUI:RunOOC(function() AB:Repark() end, "ab-repark")
+        return
+    end
+    local hidden = self:HiddenParent()
+    local mab = _G.MainActionBar
+    for _, list in ipairs({ MULTI_BARS, DEAD_BARS }) do
+        for _, name in ipairs(list) do
+            local bar = _G[name]
+            if bar and bar ~= mab and bar:GetParent() ~= hidden then
+                bar:SetParent(hidden)
+            end
+        end
+    end
+    ParkMainActionBar()
+    local abp = _G.ActionBarParent
+    if abp and abp ~= UIParent and abp:GetParent() ~= hidden and not (mab and mab:GetParent() == abp) then
+        abp:SetParent(hidden)
+    end
+end
+
+local watcher
+function AB:WatchDisposal()
+    if watcher then return end
+    watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watcher:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
+    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watcher:SetScript("OnEvent", function()
+        -- after Blizzard's own handlers for the same event
+        C_Timer.After(0.1, function() AB:Repark() end)
+    end)
+    if EventRegistry and EventRegistry.RegisterCallback then
+        pcall(EventRegistry.RegisterCallback, EventRegistry, "EditMode.Exit", function()
+            C_Timer.After(0.1, function() AB:Repark() end)
+        end, watcher)
+    end
+    C_Timer.After(1, function() AB:Repark() end)
 end
 
 -------------------------------------------------------------------------------
