@@ -358,6 +358,7 @@ local function NewAuraElement(self, frame, unit, cfg, filter)
     auras.lineSpacing = cfg.spacing
     auras.showCount = true
     auras.showDuration = cfg.duration
+    auras.durationFormatter = GUI.AuraDurationFormatter(cfg.durationFormat)
     auras.tooltipAnchor = "ANCHOR_TOP"
     auras.PostCreateButton = StyleAuraButton
     auras:AddGroup(filter, { maxFrameCount = cfg.max })

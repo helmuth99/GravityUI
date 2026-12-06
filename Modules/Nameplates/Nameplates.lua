@@ -179,7 +179,7 @@ local DEFAULTS = {
         cc      = { enabled = true, size = 24, max = 2, spacing = 2,
                     anchor = "RIGHT", growth = "CENTER", x = 4, y = 0,
                     include = {}, exclude = {} },
-        duration = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
+        duration = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global", format = "number" },
         stacks   = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
         tracking = { groups = {}, nextId = 1 },   -- custom tracking groups (NP.TrackGroupDefaults)
     },

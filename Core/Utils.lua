@@ -164,3 +164,44 @@ function U.PlayerKey()
     local realm = GetRealmName() or ""
     return (name or "Unknown") .. " - " .. realm
 end
+
+-------------------------------------------------------------------------------
+-- Aura duration text (Blizzard aura containers / oUF auras: durationFormatter)
+-- The remaining time can be secret, so the text is formatted engine-side by a
+-- NumericRuleFormatter: banded rules picked by the raw value, no Lua reads it.
+--   "number" (default, also nil): 9  ...  89  ->  2m  ->  2h  ->  2d   (every band rounded up)
+--   "unit"  : nil = Blizzard's default formatter (9s / 2m)
+-- Formatter objects are shared (the engine copies them per registration).
+-------------------------------------------------------------------------------
+U.AURA_DURATION_FORMATS = {
+    { value = "number", text = "Number only (9, 2m)" },
+    { value = "unit",   text = "With unit (9s, 2m)" },
+}
+
+local durationFormatters = {}
+function U.AuraDurationFormatter(mode)
+    if mode == "unit" then return nil end
+    mode = "number"
+    if durationFormatters[mode] ~= nil then return durationFormatters[mode] or nil end
+    local f = false
+    local R = Enum and Enum.NumericRuleFormatRounding
+    if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and R then
+        local up = R.Up
+        -- minutes from 90 s (89 still counts down in seconds), hours / days one
+        -- second past the switch so a rounded-up "90m" / "36h" stays in its band
+        local ok, obj = pcall(function()
+            local o = C_StringUtil.CreateNumericRuleFormatter()
+            o:SetBreakpoints({
+                { threshold = 0,      format = "%d",  step = 1,     rounding = up },
+                { threshold = 90,     format = "%dm", step = 60,    rounding = up, components = { { div = 60 } } },
+                { threshold = 5401,   format = "%dh", step = 3600,  rounding = up, components = { { div = 3600 } } },
+                { threshold = 129601, format = "%dd", step = 86400, rounding = up, components = { { div = 86400 } } },
+            })
+            return o
+        end)
+        if ok and obj then f = obj end
+    end
+    durationFormatters[mode] = f
+    return f or nil
+end
+GUI.AuraDurationFormatter = U.AuraDurationFormatter

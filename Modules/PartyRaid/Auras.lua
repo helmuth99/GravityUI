@@ -135,7 +135,7 @@ PR.RAID_BUFFS = RAID_BUFFS
 -- Defaults (lists stay empty here: starter indicators are seeded in code)
 -------------------------------------------------------------------------------
 local function DurationOpts(text, size)
-    return { swipe = true, text = text, size = size, font = "", outline = "global" }
+    return { swipe = true, text = text, size = size, font = "", outline = "global", format = "number" }
 end
 local function StackOpts(show, size)
     return { show = show, size = size, font = "", outline = "global" }
@@ -227,7 +227,7 @@ local IND_DEFAULTS = {
     borderSize = 2,
     swipe = true,
     iconBorder = { size = 1, color = { 0, 0, 0 } },
-    duration = { text = false, size = 8, font = "", outline = "global" },
+    duration = { text = false, size = 8, font = "", outline = "global", format = "number" },
     stacks = { show = true, size = 8, font = "", outline = "global" },
     threshold = { enabled = false, seconds = 5, color = { 1, 0.25, 0.25 } },   -- low time color of the time text
     pandemic = { enabled = false, size = 2, color = { 1, 0.2, 0.2 } },         -- border in the refresh window
@@ -243,7 +243,7 @@ local TILE_DEFAULTS = {
     size = 18, spacing = 1, max = 3,
     color = { 1, 0.35, 0.35, 1 },
     barWidth = 40, barHeight = 4, orientation = "HORIZONTAL",
-    duration = { swipe = true, text = false, size = 8, font = "", outline = "global" },
+    duration = { swipe = true, text = false, size = 8, font = "", outline = "global", format = "number" },
     stacks = { show = true, size = 9, font = "", outline = "global" },
     border = { size = 1, color = { 0, 0, 0 } },
     dispelBorder = true,
@@ -987,6 +987,7 @@ local function SetupIcons(el, st, tooltip)
     el.elementSpacing, el.lineSpacing, el.groupSpacing = st.spacing, st.spacing, st.spacing
     el.showCount = st.stacks and st.stacks.show and true or false
     el.showDuration = st.durText and true or false
+    el.durationFormatter = GUI.AuraDurationFormatter(st.duration and st.duration.format)
     el.disableCooldown = not (st.swipe or st.durText)
     el.disableMouse = (tooltip == nil or tooltip == "never")
     el.tooltipHideInCombat = (tooltip == "ooc") or nil

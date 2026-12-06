@@ -190,6 +190,8 @@ local function LookSections(L, kind, key, title, dispel)
     S = L:Section(title .. " Remaining Time")
     S:Toggle("Cooldown swipe", Get(du, "swipe"), Set(du, "swipe", RA))
     S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA))
+    S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
+        "Number only: 9 under a minute and a half, then 2m / 2h.")
     TextRows(S, du)
 
     S = L:Section(title .. " Stacks")
@@ -420,6 +422,8 @@ local function LookRowsOf(L, ref, title, dispel)
     S = L:Section(title .. " Remaining Time")
     S:Toggle("Cooldown swipe", Get(du, "swipe"), Set(du, "swipe", RA))
     S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA))
+    S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
+        "Number only: 9 under a minute and a half, then 2m / 2h.")
     TextRows(S, du)
     S = L:Section(title .. " Stacks")
     S:Toggle("Show stacks", Get(st, "show"), Set(st, "show", RA))
@@ -621,6 +625,8 @@ local function IndicatorPage(L, D)
             local pa = function() return ref().pandemic end
             S = L:Section("Remaining Time")
             S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA))
+            S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
+                "Number only: 9 under a minute and a half, then 2m / 2h.")
             TextRows(S, du)
             S:Toggle("Low time color", Get(th, "enabled"), Set(th, "enabled", RA),
                 "The time text changes color below the threshold (needs \"Time text\").")

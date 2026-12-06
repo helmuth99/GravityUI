@@ -203,6 +203,7 @@ local function Setup(el, size, spacing, showCount, showDuration)
     el.groupSpacing = spacing
     el.showCount = showCount
     el.showDuration = showDuration
+    el.durationFormatter = GUI.AuraDurationFormatter(NP.db.auras.duration.format)
     el.disableMouse = not NP.db.auras.tooltips
     el.tooltipAnchor = "ANCHOR_TOP"
     el.PostCreateButton = StyleButton

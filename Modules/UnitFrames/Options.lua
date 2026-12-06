@@ -101,6 +101,8 @@ local function AuraSection(L, title, cfg, R, RB)
     S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB))
     S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB))
     S:Slider("Duration text size", 6, 20, 1, Get(cfg, "durationSize"), Set(cfg, "durationSize", RB))
+    S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(cfg, "durationFormat"), Set(cfg, "durationFormat", RB),
+        "Number only: 9 under a minute and a half, then 2m / 2h.")
     S:Slider("Stack text size", 6, 20, 1, Get(cfg, "stackSize"), Set(cfg, "stackSize", RB))
     S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
     S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))

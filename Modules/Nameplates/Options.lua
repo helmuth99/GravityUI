@@ -477,6 +477,10 @@ function A.Texts(L)
         S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RA))
         S:Slider("Font size", 6, 20, 1, Get(ref, "size"), Set(ref, "size", RA))
         S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA))
+        if key == "duration" then
+            S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(ref, "format"), Set(ref, "format", RA),
+                "Number only: 9 under a minute and a half, then 2m / 2h. Also used by custom tracking groups.")
+        end
     end
     T2("Remaining Time", "duration")
     T2("Stacks", "stacks")
