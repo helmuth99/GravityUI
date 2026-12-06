@@ -55,6 +55,25 @@ LSM:Register(MT.STATUSBAR, "Gravity Smooth",  P .. "Textures\\Statusbar_Smooth")
 LSM:Register(MT.STATUSBAR, "Gravity Gloss",   P .. "Textures\\Statusbar_Gloss")
 LSM:Register(MT.STATUSBAR, "Gravity Minimal", P .. "Textures\\Statusbar_Minimal")
 
+-- Textures of GravityUI v1 under their v1 names (statusbar + background +
+-- border like v1), so profiles of v1, v2 and other addons that picked them
+-- keep working when v1 is disabled. LSM ignores a name that is already
+-- registered (v1 loaded at the same time = same files, same look).
+local V1_TEXTURES = {
+    { "Gravity", "Gravity" }, { "Gravity 6px", "Gravity6px" }, { "Gravity Normal", "Gravity_Normal" },
+    { "Gravity Reverse", "Gravity_reverse" }, { "Gravity v2", "Gravity_v2" }, { "Gravity v2 Reverse", "Gravity_v2reverse" },
+    { "Gravity v3", "Gravity_v3" }, { "Gravity v3 Inverse", "Gravity_v3inverse" }, { "Gravity v4", "Gravity_v4" },
+    { "Gravity v4 Inverse", "Gravity_v4inverse" }, { "Gravity v5", "Gravity_v5" }, { "Gravity v5 Inverse", "Gravity_v5_inverse" },
+    { "Gravity v6", "Gravity_v6" }, { "Gravity v6 Inverse", "Gravity_v6inverse" }, { "Square", "Square" },
+}
+for _, t in ipairs(V1_TEXTURES) do
+    local path = P .. "Textures\\" .. t[2]
+    LSM:Register(MT.STATUSBAR, t[1], path)
+    LSM:Register(MT.BACKGROUND, t[1], path)
+    LSM:Register(MT.BORDER, t[1], path)
+end
+LSM:Register(MT.STATUSBAR, "GUI Stripes", P .. "Textures\\absorb_stripe")
+
 -- Backgrounds / borders
 LSM:Register(MT.BACKGROUND, "Gravity Solid", M.tex.white)
 LSM:Register(MT.BORDER,     "Gravity Pixel", M.tex.white)

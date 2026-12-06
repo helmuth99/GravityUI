@@ -1,0 +1,18 @@
+package-as: GravityUIv2
+
+ignore:
+  - ".git"
+  - ".github"
+  - ".gitignore"
+  - "*.md"
+  - "*.textile"
+  - "Makefile"
+
+# Libraries are fetched fresh by the packager on every release (like v1).
+# oUF stays vendored in Libs/oUF on purpose: our copy carries element files
+# that are not part of upstream oUF, an external would drop them.
+externals:
+  Libs/LibStub: https://repos.curseforge.com/wow/libstub/trunk
+  Libs/CallbackHandler-1.0: https://repos.curseforge.com/wow/callbackhandler/trunk/CallbackHandler-1.0
+  Libs/LibSharedMedia-3.0: https://repos.curseforge.com/wow/libsharedmedia-3-0/trunk/LibSharedMedia-3.0
+  Libs/LibCustomGlow-1.0: https://github.com/Stanzilla/LibCustomGlow

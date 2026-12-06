@@ -43,14 +43,11 @@ function H.Font(name)
     return FONT_ALIAS[name] or name
 end
 
--- v1 statusbar names ("Gravity Normal", "Gravity v3" ...) do not exist in v2:
--- "" follows the v2 theme statusbar. Other LibSharedMedia names are kept.
-local V2_STATUSBARS = { ["Gravity Flat"] = true, ["Gravity Smooth"] = true, ["Gravity Gloss"] = true, ["Gravity Minimal"] = true }
+-- v2 registers the v1 statusbars under their v1 names as well (Core\Media.lua),
+-- so every LibSharedMedia name is kept as it is.
 function H.Statusbar(name)
     name = H.Media(name)
     if not name or name == "none" or name == "inherit" then return "" end
-    if V2_STATUSBARS[name] then return name end
-    if name:find("^Gravity") or name:find("^GUI ") or name == "Square" then return "" end
     return name
 end
 
