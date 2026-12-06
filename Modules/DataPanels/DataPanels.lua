@@ -49,6 +49,11 @@ local DEFAULTS = {
     tooltipHints   = true,            -- "Left click: ..." lines in tooltips
     tooltipCombat  = true,            -- false = no tooltips while in combat
     popupMaxRows   = 25,              -- guild / friends list (0 = unlimited)
+    popupBg        = "theme",         -- guild / friends list background: theme | custom
+    popupBgColor   = { 0.06, 0.06, 0.08, 0.95 },
+    popupBorder    = "theme",         -- theme | accent | class | custom | none
+    popupBorderColor = { 0.25, 0.25, 0.28, 1 },
+    popupScale     = 1,
     texts          = {},              -- [textKey] = per-text settings (filled by DP:RegisterText)
 }
 

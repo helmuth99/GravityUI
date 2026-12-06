@@ -75,6 +75,33 @@ local function Build()
     return f
 end
 
+-- background / border / scale from Data Panels > Data Texts (theme by default)
+function P:ApplyLook()
+    local f = frame
+    if not f then return end
+    local db = DP:DB()
+    local r, g, b, a = T:Color("bg")
+    if db.popupBg == "custom" and type(db.popupBgColor) == "table" then
+        local c = db.popupBgColor
+        r, g, b, a = c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1
+    end
+    GUI:SetBackdropColor(f, r, g, b, a)
+    local mode = db.popupBorder or "theme"
+    GUI:SetBorderSize(f, mode == "none" and 0 or 1)
+    if mode == "accent" then
+        GUI:SetBorderColor(f, T:Accent())
+    elseif mode == "class" then
+        local _, class = UnitClass("player")
+        GUI:SetBorderColor(f, GUI.Utils.ClassColor(class))
+    elseif mode == "custom" and type(db.popupBorderColor) == "table" then
+        local c = db.popupBorderColor
+        GUI:SetBorderColor(f, c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
+    else
+        GUI:SetBorderColor(f, T:Color("border"))
+    end
+    f:SetScale(math.max(0.5, math.min(2, tonumber(db.popupScale) or 1)))
+end
+
 local function Row(i)
     local r = frame.rows[i]
     if r then return r end
@@ -197,6 +224,7 @@ end
 
 function P:Open(anchor, data)
     local f = frame or Build()
+    self:ApplyLook()
     if self.anchor ~= anchor then self.offset = 0 end
     self.anchor, self.data = anchor, data
     f.title:SetText(data.title or "")

@@ -558,6 +558,23 @@ local function BuildTextsTab(content, width)
     S:Slider("Guild / friends list rows (0 = fit screen)", 0, 60, 1, Get(g, "popupMaxRows"), Set(g, "popupMaxRows"),
         "More members scroll with the mouse wheel.")
 
+    S = L:Section("Guild / Friends List")
+    S:Dropdown("Background", { { value = "theme", text = "Theme" }, { value = "custom", text = "Custom color" } },
+        Get(g, "popupBg"), Set(g, "popupBg", function() DP.Popup:ApplyLook() end))
+    local bgc = S:Color("Background color", CGet(g, "popupBgColor"), CSet(g, "popupBgColor", function() DP.Popup:ApplyLook() end), true,
+        "Used by \"Custom color\" (with opacity).")
+    S:Dropdown("Border", { { value = "theme", text = "Theme border" }, { value = "accent", text = "Accent color" },
+        { value = "class", text = "Class color" }, { value = "custom", text = "Custom" }, { value = "none", text = "None" } },
+        Get(g, "popupBorder"), Set(g, "popupBorder", function() DP.Popup:ApplyLook() end))
+    local brc = S:Color("Border color", CGet(g, "popupBorderColor"), CSet(g, "popupBorderColor", function() DP.Popup:ApplyLook() end), true,
+        "Used by \"Custom\".")
+    S:Slider("Scale", 0.6, 1.6, 0.05, Get(g, "popupScale"), Set(g, "popupScale", function() DP.Popup:ApplyLook() end))
+    AddRefresh(L, function()
+        local db = DP:DB()
+        W:SetEnabled(bgc, db.popupBg == "custom")
+        W:SetEnabled(brc, db.popupBorder == "custom")
+    end)
+
     -- per text settings, grouped by category
     local keys = {}
     for _, key in ipairs(DP.TextOrder) do keys[#keys + 1] = key end
