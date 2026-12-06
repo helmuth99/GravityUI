@@ -650,13 +650,38 @@ function NP:OnInitialize()
         if type(db[k]) ~= "table" then db[k] = {} end
         U.MergeDefaults(db[k], DEFAULTS[k])
     end
+    -- spawn the oUF driver at load (like any oUF layout), so plates visible
+    -- during login / after a /reload are built right away
+    if not self.spawned and not self.loadSpawnTried and self:IsEnabledInProfile()
+        and not InCombatLockdown() then
+        self.loadSpawnTried = true
+        local ok, err = pcall(self.Spawn, self)
+        if not ok then geterrorhandler()(err) end
+    end
 end
 
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
+-- Run every plate that is already visible through the oUF driver once (the
+-- driver only reacts to NAME_PLATE_UNIT_ADDED events that fire after it
+-- exists). Unit tokens are probed directly: nameplate1 .. nameplate40.
+function NP:AdoptExistingPlates()
+    local driver = self.driver
+    local handler = driver and driver.GetScript and driver:GetScript("OnEvent")
+    if not handler or not C_NamePlate.GetNamePlateForUnit then return end
+    for i = 1, 40 do
+        local unit = "nameplate" .. i
+        local ok, base = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+        if ok and base and not base.unitFrame then
+            pcall(handler, driver, "NAME_PLATE_UNIT_ADDED", unit)
+        end
+    end
+end
+
 function NP:OnEnable()
-    -- one tick after PLAYER_LOGIN (never inside its dispatch)
+    -- normally the driver already exists (spawned at load, see OnInitialize);
+    -- this covers turning the module on later in the session
     C_Timer.After(0, function() GUI:RunOOC(function() NP:Spawn() end, "np-spawn") end)
 end
 
@@ -684,16 +709,9 @@ function NP:Spawn()
     if self.RebuildExecuteCurve then self:RebuildExecuteCurve() end
 
     -- plates that were already on screen before the driver existed (late
-    -- spawn, e.g. after combat): run them through the driver once
-    local handler = driver.GetScript and driver:GetScript("OnEvent")
-    if handler and C_NamePlate.GetNamePlates then
-        for _, base in ipairs(C_NamePlate.GetNamePlates() or {}) do
-            local unit = base.namePlateUnitToken
-            if type(unit) == "string" and not issecretvalue(unit) then
-                pcall(handler, driver, "NAME_PLATE_UNIT_ADDED", unit)
-            end
-        end
-    end
+    -- spawn, e.g. after a reload with enemies in view or after combat)
+    self:AdoptExistingPlates()
+    C_Timer.After(0.5, function() NP:AdoptExistingPlates() end)
 
     GUI:On("THEME_CHANGED", self, function() NP:Refresh() end)
     GUI:On("COLORS_CHANGED", self, function() NP:RefreshStates(true) end)
