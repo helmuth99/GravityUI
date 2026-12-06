@@ -82,7 +82,17 @@ local BASES = { IndexOf(probe), IndexOf(probe:CreateTexture()), IndexOf(probe:Cr
 -- the compositor reports a forbidden key already when it is READ (its
 -- function __index calls the error handler; pcall does not stop that):
 -- never index these on a region with a function __index
-local FORBIDDEN_READ = { SetFont = true, SetFontObject = true, SetFontHeight = true }
+local FORBIDDEN_READ = { SetFont = true, SetFontObject = true, SetFontHeight = true,
+                         -- frames of the compositor (menus, menu elements)
+                         SetForbidden = true, CreateTexture = true, CreateMaskTexture = true,
+                         CreateFontString = true, CreateAnimationGroup = true, CreateLine = true }
+
+-- region / frame handed out by the menu compositor (function __index)
+local function Composed(obj)
+    local mt = obj and getmetatable(obj)
+    return type(mt) == "table" and type(mt.__index) == "function"
+end
+US.Composed = Composed
 local function Method(obj, method)
     if not obj then return nil end
     local mt0 = getmetatable(obj)
@@ -297,7 +307,7 @@ local function Holder(frame, level)
     local f = CreateFrame("Frame", nil, frame)
     own[f] = true
     f:SetAllPoints(frame)
-    f:SetFrameLevel(max(0, (frame:GetFrameLevel() or 1) + level))
+    f:SetFrameLevel(math.max(0, (frame:GetFrameLevel() or 1) + level))
     f:EnableMouse(false)
     return f
 end
@@ -410,6 +420,8 @@ function Skin:Box(frame, opts)
     local kind = opts.kind or "window"
     local box = boxes[frame]
     if not box then
+        -- compositor frames (menus) refuse new regions: draw on own child frames
+        if Composed(frame) then opts.child = true end
         local ok, res = pcall(CreateBox, frame, opts)
         if not ok then
             -- frame refuses new regions (e.g. an open menu): draw on own child frames
@@ -423,6 +435,15 @@ function Skin:Box(frame, opts)
         boxes[frame] = box
     end
     box.opts = opts
+    -- own child frames follow the frame's current level (pooled frames such
+    -- as menus come back with other levels: the background must stay below
+    -- the frame's children, the border above)
+    if box.under then
+        local ok, lvl = pcall(frame.GetFrameLevel, frame)
+        lvl = Num(ok and lvl, 1)
+        box.under:SetFrameLevel(math.max(0, lvl - 1))
+        box.over:SetFrameLevel(lvl + 4)
+    end
     Track(self).boxes[frame] = box
     local r, g, b, a, br, bgc, bb, ba, bs = BoxColors(self, kind)
     if opts.bg == false then a = 0 end

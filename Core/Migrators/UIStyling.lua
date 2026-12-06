@@ -111,6 +111,14 @@ local V1_LOOTRESULTS = { enabled = true, disableThemeColorBackground = false, cu
 local ROLL_OUTLINE = { NONE = "", [""] = "", OUTLINE = "OUTLINE", THICKOUTLINE = "THICKOUTLINE" }
 local V1_INSTANCE = { enabled = true, disableThemeColorBackground = false, customBackgroundColor = { 0.1, 0.1, 0.1, 0.95 },
                       disableThemeColorBorder = false, customBorderColor = { 1, 1, 1, 1 } }
+local V1_ALERTS = { enabled = true, alertPosition = { point = "CENTER", relPoint = "CENTER", x = -294.17, y = -86.67 },
+                    alertGrowDirection = "UP", toastGrowDirection = "DOWN", alertYOffset = 0, toastYOffset = 0,
+                    disableThemeColorBackground = false, customBackgroundColor = { 0.1, 0.1, 0.1, 0.95 },
+                    disableThemeColorFont = false, customFontColor = { 1, 1, 1, 1 } }
+local V1_XPREP = { enabled = true, width = 500, height = 14, texture = "Gravity", fontSize = 10, fontOutline = "OUTLINE",
+                   showXP = true, showRep = true, mouseover = false, alwaysHide = false, alwaysShowText = false,
+                   strata = "MEDIUM", xpColor = { 0.6, 0, 0.6, 1 }, restedColor = { 0, 0.4, 0.9, 1 },
+                   repColor = { 0, 0.6, 0.1, 1 }, position = { point = "BOTTOM", relativePoint = "BOTTOM", x = 0, y = 0 } }
 -- v1 uiimprovements.character defaults
 local V1_CHAR = {
     enabled = true, inspectEnabled = true, panelScale = 0.85, useThemeBackground = true,
@@ -230,6 +238,79 @@ local V1_WINDOWS = {
         w.style = s.enabled and "gravity" or "off"
         V1Override(w, s)
         ctx:Mapped(R, "styling.instanceFrames.*", "uistyling.windows.lfg (style, overrides)")
+    end,
+    -- encounter power bar + widget containers
+    function(_, styling, us, ctx, out)
+        local w = Win(us, "powerbar")
+        local pb = type(styling.powerBar) == "table" and styling.powerBar or {}
+        w.replaceBar = pb.enabled ~= false
+        local pos = V1Pos(ctx, pb.position or { point = "TOP", relPoint = "TOP", x = 0, y = -100 })
+        if pos and w.replaceBar then
+            ctx:SetMover(out, "EncounterPowerBar", pos)
+            w.barPosition = "own"
+        end
+        local WIDGETS = {
+            { "widgetPowerBar", "widgetPowerMove", "widgetPowerScale", "WidgetPowerBar", { "TOP", "TOP", 0, -200 } },
+            { "widgetBelowMinimap", "belowMinimapMove", "belowMinimapScale", "WidgetBelowMinimap", { "TOPRIGHT", "TOPRIGHT", -200, -350 } },
+            { "widgetTopCenter", "topCenterMove", "topCenterScale", "WidgetTopCenter", { "TOP", "TOP", 0, -200 } },
+        }
+        for _, d in ipairs(WIDGETS) do
+            local v = type(styling[d[1]]) == "table" and styling[d[1]] or {}
+            w[d[2]] = v.enabled ~= false
+            local scale = H.Clamp(v.scale, 0.5, 2) or 1
+            w[d[3]] = scale
+            local p = type(v.position) == "table" and v.position or { point = d[5][1], relPoint = d[5][2], x = d[5][3], y = d[5][4] }
+            -- v1 stored container-scaled offsets
+            local sp = { point = p.point or p[1], relPoint = p.relPoint or p.relativePoint or p[2],
+                         x = (H.Num(p.x or p[3], 0)) * scale, y = (H.Num(p.y or p[4], 0)) * scale }
+            local mp = w[d[2]] and V1Pos(ctx, sp)
+            if mp then ctx:SetMover(out, d[4], mp) end
+        end
+        ctx:Mapped(R, "styling.powerBar / widgetPowerBar / widgetBelowMinimap / widgetTopCenter",
+            "uistyling.windows.powerbar + movers (approximate: v2 anchors the container top)")
+    end,
+    -- alerts & toasts
+    function(_, styling, us, ctx, out)
+        local s = WithDefaults(styling.alerts, V1_ALERTS)
+        local w = Win(us, "alerts")
+        w.style = s.enabled and "gravity" or "off"
+        V1Override(w, s)
+        w.alertGrowth = s.alertGrowDirection == "DOWN" and "DOWN" or "UP"
+        w.toastGrowth = s.toastGrowDirection == "UP" and "UP" or "DOWN"
+        w.alertYOffset = H.Clamp(s.alertYOffset, -400, 400) or 0
+        w.toastYOffset = H.Clamp(s.toastYOffset, -400, 400) or 0
+        local ap = V1Pos(ctx, s.alertPosition)
+        if ap then
+            ctx:SetMover(out, "Alerts", ap)
+            w.customPosition = true
+        end
+        local tp = V1Pos(ctx, type(styling.alerts) == "table" and styling.alerts.toastPosition)
+        if tp then ctx:SetMover(out, "Toasts", tp) end
+        ctx:Mapped(R, "styling.alerts.*", "uistyling.windows.alerts + movers Alerts / Toasts")
+    end,
+    -- XP / reputation bar
+    function(v1, styling, us, ctx, out)
+        local s = WithDefaults(styling.xpRep, V1_XPREP)
+        local w = Win(us, "xprep")
+        w.style = s.enabled and "gravity" or "off"
+        w.width = H.Clamp(s.width, 100, 1000) or 500
+        w.height = H.Clamp(s.height, 2, 50) or 14
+        w.fontSize = H.Clamp(s.fontSize, 6, 32) or 10
+        w.fontOutline = ROLL_OUTLINE[s.fontOutline or ""] or "OUTLINE"
+        w.texture = (s.texture and s.texture ~= "Gravity" and H.Media(s.texture)) or ""
+        w.showXP, w.showRep = Bool(s.showXP), Bool(s.showRep)
+        w.visibility = s.alwaysHide and "hidden" or (s.mouseover and "mouseover" or "always")
+        w.textMode = s.alwaysShowText and "always" or "hover"
+        local STRATA = { BACKGROUND = 1, LOW = 1, MEDIUM = 1, HIGH = 1, DIALOG = 1, FULLSCREEN = 1, FULLSCREEN_DIALOG = 1, TOOLTIP = 1 }
+        w.strata = STRATA[s.strata] and s.strata or "MEDIUM"
+        w.xpColor = Color4(s.xpColor, { 0.6, 0, 0.6, 1 })
+        w.restedColor = Color4(s.restedColor, { 0, 0.4, 0.9, 1 })
+        w.repColor = Color4(s.repColor, { 0, 0.6, 0.1, 1 })
+        local ui = type(v1.uiimprovements) == "table" and v1.uiimprovements or {}
+        w.hideBlizzard = (ui.hideXPBar or ui.hideReputationBar) and true or false
+        local pos = V1Pos(ctx, s.position)
+        if pos then ctx:SetMover(out, "XPRep", pos) end
+        ctx:Mapped(R, "styling.xpRep.* + uiimprovements.hideXPBar/hideReputationBar", "uistyling.windows.xprep + movers.XPRep")
     end,
     -- character panel + inspect (v1: uiimprovements.character)
     function(v1, _, us, ctx)

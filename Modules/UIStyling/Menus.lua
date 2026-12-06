@@ -101,12 +101,31 @@ end
 -------------------------------------------------------------------------------
 -- Elements
 -------------------------------------------------------------------------------
+-- regions recolored while a menu is open (pooled: reset when it hides)
+local touched = {}          -- region -> "vc" (vertex color) | "text" (text color)
+
+local function Touch(region, kind)
+    if region then touched[region] = kind end
+end
+
+local function ResetTouched()
+    for region, kind in pairs(touched) do
+        if kind == "vc" then
+            Call(region, "Texture", "SetVertexColor", 1, 1, 1, 1)
+        elseif kind == "text" then
+            Call(region, "FontString", "SetTextColor", 1, 1, 1, 1)
+        end
+    end
+    wipe(touched)
+end
+
 local function HoverColor(el)
     local hl = el.highlight
     if not (skin:DB().hover and Usable(hl)) then return end
     local r, g, b = T:Accent()
     Call(hl, "Texture", "SetTexture", WHITE)
     Call(hl, "Texture", "SetVertexColor", r, g, b, skin:DB().hoverAlpha or 0.25)
+    Touch(hl, "vc")
 end
 
 local function SkinElement(el)
@@ -121,6 +140,7 @@ local function SkinElement(el)
     if db.dividers and Usable(div) then
         Call(div, "Texture", "SetTexture", WHITE)
         Call(div, "Texture", "SetVertexColor", 1, 1, 1, 0.09)
+        Touch(div, "vc")
     end
     local fs = el.fontString
     if Usable(fs) then
@@ -135,6 +155,7 @@ local function SkinElement(el)
         if db.titles and not el.highlight and not el.divider then
             local r, g, b = T:Accent()
             Call(fs, "FontString", "SetTextColor", r, g, b)
+            Touch(fs, "text")
         end
     end
 end
@@ -146,6 +167,19 @@ local function EachChild(frame, fn)
     end
 end
 
+-- Blizzard's menu background: pooled textures, faded on every show without
+-- tracking (the pool resets them when the menu is released)
+local function FadeMenuArt(menu)
+    local SafeCall = US.SafeCall
+    for i = 1, select("#", menu:GetRegions()) do
+        local r = select(i, menu:GetRegions())
+        if r and not US.own[r] then
+            local ok, kind = SafeCall(r, "GetObjectType")
+            if ok and kind == "Texture" then SafeCall(r, "SetAlpha", 0) end
+        end
+    end
+end
+
 -------------------------------------------------------------------------------
 -- Menu frame
 -------------------------------------------------------------------------------
@@ -154,7 +188,7 @@ local function SkinMenu(menu)
     -- probe: restricted menus answer secret / error on plain getters
     local ok, w = pcall(menu.GetWidth, menu)
     if not ok or issecretvalue(w) then return end
-    skin:FadeRegions(menu)
+    FadeMenuArt(menu)
     skin:Box(menu, { kind = "window", child = true, accent = skin:DB().accent, title = false })
     EachChild(menu, function(c)
         if US.own[c] then return end
@@ -185,6 +219,20 @@ local function OnMenuShow(_, menu)
     C_Timer.After(0, function() SkinMenu(menu) end)
 end
 
+-- all menus closed: give recolored pooled regions their defaults back
+local function OnMenuHide(_, menu)
+    if animating[menu] then
+        animating[menu] = nil
+        if Usable(menu) then pcall(menu.SetAlpha, menu, 1) end
+    end
+    C_Timer.After(0, function()
+        local mgr = Menu and Menu.GetManager and Menu.GetManager()
+        local ok, open = false, false
+        if mgr and mgr.IsAnyMenuOpen then ok, open = pcall(mgr.IsAnyMenuOpen, mgr) end
+        if not (ok and open) then ResetTouched() end
+    end)
+end
+
 -------------------------------------------------------------------------------
 -- Registration
 -------------------------------------------------------------------------------
@@ -203,6 +251,7 @@ skin = US:RegisterSkin({
     setup = function(s)
         if EventRegistry and EventRegistry.RegisterCallback then
             EventRegistry:RegisterCallback("MenuProxy.OnShow", OnMenuShow, s)
+            EventRegistry:RegisterCallback("MenuProxy.OnHide", OnMenuHide, s)
         end
     end,
     apply = function(s)
@@ -218,6 +267,7 @@ skin = US:RegisterSkin({
             if Usable(menu) then pcall(menu.SetAlpha, menu, 1) end
         end
         wipe(animating)
+        ResetTouched()
     end,
     options = function(L, ref, H)
         local S = L:Section("Menus")
