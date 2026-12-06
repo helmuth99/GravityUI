@@ -180,9 +180,32 @@ function W:Slider(parent, label, minV, maxV, step, get, set, width, fmt)
         title:SetText(label)
     end
 
-    -- editable value box
+    -- value text: fixed decimals for fractional steps (also sizes the box)
+    local function Format(v)
+        if fmt then return fmt:format(v) end
+        if step < 1 then
+            local dec = (step < 0.1) and 2 or 1
+            return ("%." .. dec .. "f"):format(v)
+        end
+        return tostring(math.floor(v + 0.5))
+    end
+
+    -- editable value box, wide enough for the longest value (e.g. "0.640",
+    -- otherwise the edit box scrolls and only "640" is visible)
     local box = CreateFrame("EditBox", nil, f)
-    box:SetSize(compact and 44 or 52, compact and 20 or 16)
+    local boxW = compact and 44 or 52
+    do
+        local probe = W:Text(f, 12)
+        local longest = 0
+        for _, v in ipairs({ minV, maxV }) do
+            probe:SetText(Format(v))
+            longest = math.max(longest, probe:GetUnboundedStringWidth() or 0)
+        end
+        probe:SetText("")
+        probe:Hide()
+        boxW = math.max(boxW, math.ceil(longest) + (compact and 16 or 6))
+    end
+    box:SetSize(boxW, compact and 20 or 16)
     if compact then
         box:SetPoint("RIGHT")
         box:SetTextInsets(4, 6, 0, 0)
@@ -235,15 +258,6 @@ function W:Slider(parent, label, minV, maxV, step, get, set, width, fmt)
         fill:SetVertexColor(r, g, b, 1)
         thumb:SetVertexColor(1, 1, 1, 1)
     end, "style")
-
-    local function Format(v)
-        if fmt then return fmt:format(v) end
-        if step < 1 then
-            local dec = (step < 0.1) and 2 or 1
-            return ("%." .. dec .. "f"):format(v)
-        end
-        return tostring(math.floor(v + 0.5))
-    end
 
     local function Snap(v)
         v = U.Clamp(v, minV, maxV)
