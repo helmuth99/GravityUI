@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Chat options
--- Tabs: General | Tabs | Messages | Edit Box | Extras | Bubbles (link to UI Styling)
+-- Tabs: General | Tabs | Messages | Edit Box | Extras (chat bubbles: UI Styling)
 -- The same section builders feed the Edit Mode panel of the Chat element
 -- (CH.Options.EditTabs), so both always edit the same values. Getters
 -- resolve the profile table lazily; every setter applies live.
@@ -340,15 +340,6 @@ function B.History(L)
 end
 
 -------------------------------------------------------------------------------
--- Bubbles (moved to UI Styling > Chat Bubbles)
--------------------------------------------------------------------------------
-function B.Bubbles(L)
-    local S = L:Section("Chat Bubbles")
-    Note(S, "Chat bubble font, bubble skin and Blizzard's bubble settings are now part of UI Styling.")
-    S:Button(nil, "Open UI Styling > Chat Bubbles", function() GUI.Options:Select("uistyling", "bubbles") end)
-end
-
--------------------------------------------------------------------------------
 -- Tabs
 -------------------------------------------------------------------------------
 -- Edit Mode panel tabs of the Chat element ("Position" is added by the panel)
@@ -372,6 +363,5 @@ GUI.Options:RegisterPage({
         { key = "messages", label = "Messages", build = Tab(B.Timestamps, B.Links, B.Channels, B.Flow) },
         { key = "editbox", label = "Edit Box", build = Tab(B.EditBox, B.EditText) },
         { key = "extras", label = "Extras", build = Tab(B.Buttons, B.Bar, B.Idle, B.Whisper, B.History) },
-        { key = "bubbles", label = "Bubbles", build = Tab(B.Bubbles) },
     },
 })
