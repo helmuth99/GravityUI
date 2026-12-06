@@ -1,0 +1,313 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Mythic+
+-- Two features in one live-toggle module:
+--   * Timer        (Timer.lua)      keystone clock, chest thresholds, deaths,
+--                                   bosses with splits, enemy forces + pull
+--   * Kick Tracker (Kick*.lua)      party interrupt cooldowns as bars and as
+--                                   icons on the kicked enemy's nameplate
+-- This file: module, defaults, shared helpers (secret values, content
+-- buckets, time formatting), Blizzard objective tracker fading, preview state.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local U = GUI.Utils
+
+local issecretvalue = issecretvalue or function() return false end
+
+local function Text(size) return { size = size, font = "", outline = "global" } end
+
+local MP = GUI:NewModule("MythicPlus", {
+    label = "Mythic+",
+    desc  = "Mythic+ timer and party kick tracker.",
+    key   = "mythicplus",
+    order = 45,
+    enabledByDefault = true,
+    liveToggle = true,
+    defaults = {
+        hideTracker = true,               -- fade Blizzard's objective tracker while a key runs
+        timer = {
+            enabled    = true,
+            align      = "RIGHT",          -- LEFT | RIGHT
+            scale      = 1,
+            width      = 260,
+            barWidth   = 210,
+            rowGap     = 6,
+            bgAlpha    = 0,
+            accentStrip = false,
+            border = { enabled = false, size = 1, color = { 0, 0, 0, 1 }, forces = true },
+            title = {
+                show = true, dungeon = true, levelOnClock = false, levelSpacing = 8,
+                useAccent = true, color = { 1, 1, 1 }, text = Text(16),
+            },
+            affixes = { show = true, color = { 1, 1, 1 }, text = Text(12) },
+            titlePos = "ABOVE",            -- ABOVE | BELOW (the clock)
+            gaps = { aboveDeaths = 11, belowClock = 6, belowBar = 6 },
+            deaths = { show = true, color = { 0.93, 0.33, 0.33 }, tooltip = true, text = Text(12) },
+            clock = {
+                format = "elapsed_limit",  -- see Timer.lua FORMATS
+                color = { 1, 1, 1 }, expiredColor = { 0.9, 0.2, 0.2 },
+                text = Text(20), detailSize = 12,
+            },
+            bar = {
+                show = true, height = 8, texture = "", bgTexture = "",
+                inside = false, insideHeight = 22, insideAlpha = 0.85, insideLeft = false, insideSize = 12,
+                style = "TICKS",           -- TICKS | SEGMENTS
+                tickAlpha = 1, tickColor = { 1, 1, 1 }, tickCustom = false, segmentGap = 2,
+                customColor = false, color = { 0.4, 1, 0.4 },
+                gradient = { enabled = false, dir = "HORIZONTAL", color = { 0.2, 0.2, 0.8 } },
+            },
+            thresholds = {
+                text = Text(12),
+                plus3 = { show = true, white = false, size = 12, x = 0, y = 0, color = { 0.4, 1, 0.4 } },
+                plus2 = { show = true, white = false, size = 12, x = 0, y = 0, color = { 0.3, 0.8, 1 } },
+                plus1 = { show = false, white = false, size = 12, x = 0, y = 0, color = { 0.69, 0.35, 0.8 } },
+            },
+            forces = {
+                show = true, height = 8, format = "PERCENT", label = true,
+                textX = 0, textY = 0, pctPos = "LABEL", pos = "BOTTOM",
+                texture = "", bgTexture = "",
+                useAccent = true, color = { 0.35, 0.55, 0.8 },
+                gradient = { enabled = false, dir = "HORIZONTAL", color = { 0.2, 0.2, 0.8 }, toAccent = false },
+                text = Text(12),
+                pull = { show = false, alpha = 0.35, useBarColor = true, color = { 1, 0.55, 0.1 } },
+            },
+            objectives = {
+                show = true, times = true, timePos = "RIGHT", gap = 4, x = 0, y = 0,
+                compare = "NONE", alwaysSplits = false, strict = false, fastest = false, deltaOnly = false,
+                color = { 0.9, 0.9, 0.9 }, doneColor = { 0.3, 0.8, 0.3 },
+                fasterColor = { 0.4, 1, 0.4 }, slowerColor = { 1, 0.45, 0.45 },
+                text = Text(12),
+            },
+        },
+        kick = {
+            enabled = false,
+            where = { mythic = true, arena = true },
+            focusMarker = 0,
+            announceText = "",
+            bars = {
+                show = true, width = 200, height = 22, spacing = 2, growUp = false,
+                texture = "", bgMode = "class", bgColor = { 0, 0, 0, 0.45 }, borderSize = 0,
+                showIcon = true, iconRight = false, showName = true, showTimer = true, showMarker = true,
+                includeSelf = true,
+                name = Text(11), timer = Text(11),
+            },
+            plates = {
+                show = true, style = "kick", size = 28, anchor = "LEFT",
+                x = -4, y = 0, otherX = 0, otherY = 0,
+                showTimer = true, timerPos = "CENTER", timerX = 0, timerY = 0, timer = Text(11),
+                swipe = true, classBorder = true, desaturate = false, onTop = true,
+            },
+        },
+    },
+})
+
+GUI:RegisterGlobalDefaults("mythicplus", { best = {}, fastest = {} })
+GUI:RegisterCharDefaults("mythicplus", {})
+
+MP.TIMER_MOVER = "MP_Timer"
+MP.KICK_MOVER  = "MP_KickBars"
+
+function MP:DB() return GUI.db.profile.mythicplus end
+function MP:TimerDB() return GUI.db.profile.mythicplus.timer end
+function MP:KickDB() return GUI.db.profile.mythicplus.kick end
+
+-------------------------------------------------------------------------------
+-- Secret-value helpers (Midnight): never compare / do math on a secret
+-------------------------------------------------------------------------------
+local function Secret(v) return v ~= nil and issecretvalue(v) end
+MP.Secret = Secret
+
+-- plain value or nil
+function MP.Plain(v)
+    if v == nil or issecretvalue(v) then return nil end
+    return v
+end
+
+-- plain boolean (secret / nil -> fallback, default false)
+function MP.Bool(v, fallback)
+    if v == nil or issecretvalue(v) then return fallback or false end
+    return v and true or false
+end
+
+function MP.PlainString(v)
+    if v == nil or issecretvalue(v) or type(v) ~= "string" or v == "" then return nil end
+    return v
+end
+
+function MP.PlainNumber(v)
+    if v == nil or issecretvalue(v) or type(v) ~= "number" then return nil end
+    return v
+end
+
+-------------------------------------------------------------------------------
+-- Time formatting: "MM:SS", minutes may exceed 59, negative -> "-MM:SS"
+-------------------------------------------------------------------------------
+function MP.Clock(sec)
+    sec = tonumber(sec) or 0
+    local neg = sec < 0
+    if neg then sec = -sec end
+    sec = math.floor(sec + 0.0001)
+    local s = ("%02d:%02d"):format(math.floor(sec / 60), sec % 60)
+    return neg and ("-" .. s) or s
+end
+
+-------------------------------------------------------------------------------
+-- Content buckets (where a feature may show)
+--   "mythic" = Mythic / Mythic+ dungeons, "arena" = arenas, nil = elsewhere
+-------------------------------------------------------------------------------
+function MP:KeyActive()
+    return C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and MP.Bool(C_ChallengeMode.IsChallengeModeActive()) or false
+end
+
+function MP:Bucket()
+    if self:KeyActive() then return "mythic" end
+    local inInstance, itype = IsInInstance()
+    if not MP.Bool(inInstance) then return nil end
+    itype = MP.Plain(itype)
+    if itype == "party" then
+        local _, _, diff = GetInstanceInfo()
+        diff = MP.PlainNumber(diff)
+        if diff == 8 or diff == 23 then return "mythic" end
+        return "dungeon"
+    elseif itype == "arena" then
+        return "arena"
+    end
+    return itype
+end
+
+function MP:KickAllowed()
+    local where = self:KickDB().where
+    local b = self:Bucket()
+    if b == "mythic" then return where.mythic and true or false end
+    if b == "arena" then return where.arena and true or false end
+    -- nothing selected = everywhere
+    return not (where.mythic or where.arena)
+end
+
+-------------------------------------------------------------------------------
+-- Preview: Edit Mode, or the "Preview" switch while the options are open
+-------------------------------------------------------------------------------
+MP.previewTimer = false
+MP.previewKick = false
+
+function MP:PreviewTimer() return self.previewTimer or GUI:IsUnlocked() end
+function MP:PreviewKick() return self.previewKick or GUI:IsUnlocked() end
+
+function MP:SetPreview(kind, on)
+    self:HookOptionsWindow()
+    if kind == "timer" then self.previewTimer = on and true or false
+    else self.previewKick = on and true or false end
+    self:Refresh()
+    GUI:NotifySettingsChanged()
+end
+
+-- the options window closing ends the preview
+local optionsHooked = false
+function MP:HookOptionsWindow()
+    if optionsHooked then return end
+    local f = GUI.Options and GUI.Options.frame
+    if not f then return end
+    optionsHooked = true
+    f:HookScript("OnHide", function()
+        if MP.previewTimer or MP.previewKick then
+            MP.previewTimer, MP.previewKick = false, false
+            if MP:IsEnabled() then MP:Refresh() end
+        end
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Blizzard objective tracker: faded out (alpha 0) while a key runs and while
+-- the finished key's dungeon is still active. Only SetAlpha is used: no
+-- Hide / Show / reparent and no hook on an Edit Mode managed frame, so no
+-- taint can reach the managed frame containers. Blizzard keeps updating it
+-- (and never changes its alpha); the fade is re-asserted on every render.
+-------------------------------------------------------------------------------
+local trackerFaded = false
+
+function MP:ShouldFadeTracker()
+    if not (self:IsEnabled() and self:DB().hideTracker and self:TimerDB().enabled) then return false end
+    local T = self.Timer
+    return T and T:RunVisible() or false
+end
+
+function MP:UpdateTracker()
+    local f = _G.ObjectiveTrackerFrame
+    if type(f) ~= "table" or not f.SetAlpha then return end
+    local want = self:ShouldFadeTracker()
+    if want then
+        trackerFaded = true
+        if f:GetAlpha() ~= 0 then f:SetAlpha(0) end
+    elseif trackerFaded then
+        trackerFaded = false
+        f:SetAlpha(1)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Class colors / names
+-------------------------------------------------------------------------------
+function MP.ClassColor(class)
+    if not class or Secret(class) then return 0.6, 0.6, 0.6 end
+    return U.ClassColor(class)
+end
+
+function MP.ClassName(class)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class]) or class
+end
+
+-------------------------------------------------------------------------------
+-- Lifecycle
+-------------------------------------------------------------------------------
+local parts = { "Timer", "KE", "KB", "KP" }
+
+local function Each(method, ...)
+    for _, k in ipairs(parts) do
+        local p = MP[k]
+        if p and p[method] then
+            local ok, err = pcall(p[method], p, ...)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+end
+
+-- every settings change (options / Edit Mode panel) lands here
+function MP:Refresh()
+    if not GUI.db then return end
+    if not self:IsEnabled() then return end
+    Each("Refresh")
+    self:UpdateTracker()
+end
+
+function MP:OnEnable()
+    self:HookOptionsWindow()
+    Each("Enable")
+    self:Refresh()
+end
+
+function MP:OnDisable()
+    Each("Disable")
+    self.previewTimer, self.previewKick = false, false
+    self:UpdateTracker()
+end
+
+function MP:OnProfileChanged()
+    self:Refresh()
+end
+
+GUI:On("UNLOCK_CHANGED", MP, function()
+    if MP:IsEnabled() then MP:Refresh() end
+end)
+
+GUI:On("THEME_CHANGED", MP, function()
+    if MP:IsEnabled() then MP:Refresh() end
+end)
+
+GUI:On("COLORS_CHANGED", MP, function()
+    if MP:IsEnabled() then MP:Refresh() end
+end)
+
+GUI:On("PROFILE_SECTION_RESET", MP, function(_, _, key)
+    if key == "mythicplus" and MP:IsEnabled() then MP:Refresh() end
+end)
+
+GUI:On("GUI_READY", MP, function() MP:HookOptionsWindow() end)

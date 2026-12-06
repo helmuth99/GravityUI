@@ -1,0 +1,405 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Mythic+ options
+-- Tabs: Timer (General | Clock & Bar | Thresholds | Forces | Bosses) |
+--       Kick Tracker (General | Bars | Nameplates)
+-- The same section builders feed the Edit Mode panels of the timer and the
+-- kick bars, so both always edit the same values. Getters resolve the
+-- profile tables lazily (profile switches / section resets keep working);
+-- every setter applies live.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local MP = GUI:GetModule("MythicPlus")
+if not MP then return end
+
+local W = GUI.Widgets
+local T = GUI.Theme
+
+local function Items(list)
+    local out = {}
+    for _, e in ipairs(list) do out[#out + 1] = { value = e[1], text = e[2] } end
+    return out
+end
+
+local ALIGN = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" } })
+local TITLE_POS = Items({ { "ABOVE", "Above the clock" }, { "BELOW", "Below the clock" } })
+local BAR_STYLE = Items({ { "TICKS", "One bar with ticks" }, { "SEGMENTS", "Three segments with gaps" } })
+local GRAD_DIR = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
+local FORCES_FMT = Items({ { "PERCENT", "Percent  (78.33%)" }, { "COUNT", "Count / total  (188/240)" },
+                           { "COUNT_PERCENT", "Count / total + percent" }, { "COUNT_REMAINING", "Count / total + remaining" },
+                           { "REMAINING", "Remaining count" } })
+local FORCES_PCT = Items({ { "LABEL", "In the label" }, { "BAR", "Inside the bar" }, { "BESIDE", "Next to the bar" } })
+local FORCES_POS = Items({ { "BOTTOM", "Below the bosses" }, { "UNDER_BAR", "Under the timer bar" } })
+local TIME_POS = Items({ { "RIGHT", "Right of the name" }, { "LEFT", "Left of the name" } })
+local COMPARE = Items({ { "NONE", "Off" }, { "DUNGEON", "Same dungeon" }, { "LEVEL", "Same dungeon + level" },
+                        { "LEVEL_AFFIX", "Same dungeon + level + affixes" } })
+local GROW = Items({ { false, "Down" }, { true, "Up" } })
+local BG_MODE = Items({ { "class", "Darkened class color" }, { "custom", "Custom color" } })
+local PLATE_STYLE = Items({ { "kick", "Interrupt spell" }, { "spec", "Specialization" }, { "class", "Class" } })
+local PLATE_ANCHOR = Items({ { "LEFT", "Left of the plate" }, { "RIGHT", "Right of the plate" }, { "TOP", "Above the plate" },
+                             { "BOTTOM", "Below the plate" } })
+local TIMER_POS = Items({ { "CENTER", "Center" }, { "TOPLEFT", "Top left" }, { "TOPRIGHT", "Top right" },
+                          { "BOTTOMLEFT", "Bottom left" }, { "BOTTOMRIGHT", "Bottom right" } })
+
+local function MarkerItems()
+    local out = { { value = 0, text = "None" } }
+    for i = 1, 8 do
+        out[#out + 1] = { value = i, text = ("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:14|t  %s"):format(i, _G["RAID_TARGET_" .. i] or ("Marker " .. i)) }
+    end
+    return out
+end
+
+local function StatusbarItems(label)
+    local out = { { value = "", text = label or "Theme statusbar" } }
+    for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
+    return out
+end
+local function BarTextures() return StatusbarItems() end
+local function BgTextures() return StatusbarItems("Solid") end
+
+-------------------------------------------------------------------------------
+-- Lazy refs / getters / setters
+-------------------------------------------------------------------------------
+local function Ref(...)
+    local path = { ... }
+    return function()
+        local t = GUI.db.profile.mythicplus
+        for _, k in ipairs(path) do t = t[k] end
+        return t
+    end
+end
+local function R() MP:Refresh() end
+local function Get(ref, k) return function() return ref()[k] end end
+local function Set(ref, k) return function(v) ref()[k] = v; R() end end
+local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
+local function CSet(ref, k) return function(r, g, b, a) ref()[k] = { r, g, b, a }; R() end end
+
+local function Note(S, text)
+    S:Custom(nil, W:Label(S, text, 11, "textDim", S:GetWidth() - 28), true)
+end
+
+local function Fonts(S, ref, minS, maxS, label)
+    S:Dropdown((label and (label .. " font")) or "Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
+        "Global font = the theme font (Global Settings > Theme).")
+    S:Dropdown((label and (label .. " outline")) or "Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"))
+    S:Slider((label and (label .. " size")) or "Font size", minS or 6, maxS or 24, 1, Get(ref, "size"), Set(ref, "size"))
+end
+
+local function Tab(...)
+    local parts = { ... }
+    return function(content, width)
+        local L = W:Layout(content, width)
+        if not MP:IsEnabled() then
+            L:Text("|cffff5555The Mythic+ module is disabled.|r Use the power button next to \"Mythic+\" in the sidebar.")
+        end
+        for _, fn in ipairs(parts) do fn(L) end
+        return L
+    end
+end
+
+local B = {}
+MP.OptionBuilders = B
+
+-------------------------------------------------------------------------------
+-- Timer
+-------------------------------------------------------------------------------
+function B.TimerGeneral(L)
+    local ref = Ref("timer")
+    local S = L:Section("Mythic+ Timer")
+    S:Toggle("Enable timer", Get(ref, "enabled"), Set(ref, "enabled"),
+        "Keystone clock with chest thresholds, deaths, bosses and enemy forces. Shows while a key runs (and in Edit Mode).")
+    S:Toggle("Preview", function() return MP.previewTimer end, function(v) MP:SetPreview("timer", v) end,
+        "Shows the timer with sample data while the options are open.")
+    S:Toggle("Fade Blizzard's objective tracker", Get(Ref(), "hideTracker"), Set(Ref(), "hideTracker"),
+        "While a key runs (and until you leave the finished dungeon) the tracker is faded to invisible. Only its opacity changes, so it stays taint-free.")
+    S:Dropdown("Text alignment", ALIGN, Get(ref, "align"), Set(ref, "align"))
+    S:Slider("Scale", 0.5, 2, 0.01, Get(ref, "scale"), Set(ref, "scale"))
+    S:Slider("Frame width", 180, 420, 1, Get(ref, "width"), Set(ref, "width"))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(ref, "bgAlpha"), Set(ref, "bgAlpha"), "0 = no background.", "%.2f")
+    S:Slider("Row spacing", 0, 20, 1, Get(ref, "rowGap"), Set(ref, "rowGap"))
+    S:Toggle("Accent strip", Get(ref, "accentStrip"), Set(ref, "accentStrip"), "A thin accent colored line on the aligned edge.")
+    S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
+end
+
+function B.Title(L)
+    local t, a, g = Ref("timer", "title"), Ref("timer", "affixes"), Ref("timer", "gaps")
+    local S = L:Section("Title & Affixes")
+    S:Toggle("Show title", Get(t, "show"), Set(t, "show"), "\"+level  dungeon name\".")
+    S:Toggle("Dungeon name", Get(t, "dungeon"), Set(t, "dungeon"), "Off: the title is only \"+level\".")
+    S:Toggle("Key level on the clock line", Get(t, "levelOnClock"), Set(t, "levelOnClock"),
+        "Only without the dungeon name: \"+level |\" moves in front of the clock and the title row goes away.")
+    S:Slider("Key level spacing", 0, 40, 1, Get(t, "levelSpacing"), Set(t, "levelSpacing"))
+    S:Toggle("Title in accent color", Get(t, "useAccent"), Set(t, "useAccent"))
+    S:Color("Title color", CGet(t, "color"), CSet(t, "color"))
+    Fonts(S, Ref("timer", "title", "text"), 8, 24, "Title")
+    S:Toggle("Show affixes", Get(a, "show"), Set(a, "show"))
+    S:Color("Affix color", CGet(a, "color"), CSet(a, "color"))
+    Fonts(S, Ref("timer", "affixes", "text"), 6, 20, "Affix")
+    S:Dropdown("Title position", TITLE_POS, Get(Ref("timer"), "titlePos"), Set(Ref("timer"), "titlePos"))
+    S:Slider("Gap above deaths", -10, 30, 1, Get(g, "aboveDeaths"), Set(g, "aboveDeaths"), "Title above the clock.")
+    S:Slider("Gap below the clock", -10, 30, 1, Get(g, "belowClock"), Set(g, "belowClock"), "Title below the clock.")
+    S:Slider("Gap above the bar", -10, 30, 1, Get(g, "belowBar"), Set(g, "belowBar"), "Title below the clock.")
+end
+
+function B.Deaths(L)
+    local d = Ref("timer", "deaths")
+    local S = L:Section("Deaths")
+    S:Toggle("Show deaths", Get(d, "show"), Set(d, "show"), "\"3 Deaths  -00:15\" (count and time lost).")
+    S:Toggle("Tooltip: who died", Get(d, "tooltip"), Set(d, "tooltip"), "Hover the deaths line for a per-player list.")
+    S:Color("Color", CGet(d, "color"), CSet(d, "color"))
+    S:Skip()
+    Fonts(S, Ref("timer", "deaths", "text"), 8, 24)
+end
+
+function B.Clock(L)
+    local c = Ref("timer", "clock")
+    local S = L:Section("Clock")
+    S:Dropdown("Format", MP.Timer and MP.Timer.FORMATS or {}, Get(c, "format"), Set(c, "format"))
+    S:Slider("Detail size", 6, 24, 1, Get(c, "detailSize"), Set(c, "detailSize"), "\"Remaining + detail\" format and the key level prefix.")
+    Fonts(S, Ref("timer", "clock", "text"), 10, 32)
+    S:Color("Color", CGet(c, "color"), CSet(c, "color"))
+    S:Color("Over time", CGet(c, "expiredColor"), CSet(c, "expiredColor"))
+end
+
+function B.Bar(L)
+    local b, gr, tm = Ref("timer", "bar"), Ref("timer", "bar", "gradient"), Ref("timer")
+    local S = L:Section("Timer Bar")
+    S:Toggle("Show timer bar", Get(b, "show"), Set(b, "show"))
+    S:Slider("Bar width", 120, 420, 1, Get(tm, "barWidth"), Set(tm, "barWidth"), "Timer and forces bar (at most the frame width minus padding).")
+    S:Slider("Height", 4, 30, 1, Get(b, "height"), Set(b, "height"))
+    S:Dropdown("Style", BAR_STYLE, Get(b, "style"), Set(b, "style"),
+        "Ticks: one bar, ticks at +3 and +2. Segments: three bars (+3 / +2 / +1 windows) that fill one after another.")
+    S:Dropdown("Texture", BarTextures, Get(b, "texture"), Set(b, "texture"))
+    S:Dropdown("Background texture", BgTextures, Get(b, "bgTexture"), Set(b, "bgTexture"))
+    S:Slider("Tick opacity (passed)", 0, 1, 0.05, Get(b, "tickAlpha"), Set(b, "tickAlpha"), nil, "%.2f")
+    S:Slider("Segment gap", 0, 12, 1, Get(b, "segmentGap"), Set(b, "segmentGap"), "Physical pixels.")
+    S:Toggle("Custom tick color", Get(b, "tickCustom"), Set(b, "tickCustom"), "Off: ticks use the +3 / +2 colors until passed.")
+    S:Color("Tick color", CGet(b, "tickColor"), CSet(b, "tickColor"))
+    S:Toggle("Custom fill color", Get(b, "customColor"), Set(b, "customColor"), "Off: the fill takes the color of the chest you are on track for.")
+    S:Color("Fill color", CGet(b, "color"), CSet(b, "color"))
+    S:Toggle("Gradient", Get(gr, "enabled"), Set(gr, "enabled"))
+    S:Dropdown("Gradient direction", GRAD_DIR, Get(gr, "dir"), Set(gr, "dir"))
+    S:Color("Gradient end color", CGet(gr, "color"), CSet(gr, "color"))
+    S:Skip()
+    S:Toggle("Clock inside the bar", Get(b, "inside"), Set(b, "inside"))
+    S:Toggle("Left-aligned inside", Get(b, "insideLeft"), Set(b, "insideLeft"))
+    S:Slider("Inside: bar height", 8, 40, 1, Get(b, "insideHeight"), Set(b, "insideHeight"))
+    S:Slider("Inside: fill opacity", 0, 1, 0.05, Get(b, "insideAlpha"), Set(b, "insideAlpha"), nil, "%.2f")
+    S:Slider("Inside: text size", 6, 24, 1, Get(b, "insideSize"), Set(b, "insideSize"))
+end
+
+function B.Border(L)
+    local b = Ref("timer", "border")
+    local S = L:Section("Bar Border")
+    S:Toggle("Bar borders", Get(b, "enabled"), Set(b, "enabled"), "Pixel border around the timer bar (each segment) and the forces bar.")
+    S:Slider("Border size", 1, 8, 1, Get(b, "size"), Set(b, "size"), "Physical pixels.", "%d px")
+    S:Color("Border color", CGet(b, "color"), CSet(b, "color"), true)
+    S:Toggle("Forces bar too", Get(b, "forces"), Set(b, "forces"))
+end
+
+function B.Thresholds(L)
+    local S = L:Section("Chest Thresholds")
+    Note(S, "+3 / +2: countdown until that chest is lost (its own time in grey once lost). +1: time left on the key.")
+    for _, e in ipairs({ { "plus3", "+3" }, { "plus2", "+2" }, { "plus1", "+1" } }) do
+        local ref = Ref("timer", "thresholds", e[1])
+        S:Toggle(e[2] .. " text", Get(ref, "show"), Set(ref, "show"))
+        S:Color(e[2] .. " color", CGet(ref, "color"), CSet(ref, "color"))
+        S:Toggle(e[2] .. " always white", Get(ref, "white"), Set(ref, "white"))
+        S:Slider(e[2] .. " size", 6, 20, 1, Get(ref, "size"), Set(ref, "size"))
+        S:Slider(e[2] .. " offset X", -80, 80, 1, Get(ref, "x"), Set(ref, "x"))
+        S:Slider(e[2] .. " offset Y", -40, 40, 1, Get(ref, "y"), Set(ref, "y"))
+    end
+    local tx = Ref("timer", "thresholds", "text")
+    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tx, "font"), Set(tx, "font"))
+    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tx, "outline"), Set(tx, "outline"))
+end
+
+function B.Forces(L)
+    local f, gr, p = Ref("timer", "forces"), Ref("timer", "forces", "gradient"), Ref("timer", "forces", "pull")
+    local S = L:Section("Enemy Forces")
+    S:Toggle("Show enemy forces", Get(f, "show"), Set(f, "show"))
+    S:Dropdown("Position", FORCES_POS, Get(f, "pos"), Set(f, "pos"))
+    S:Dropdown("Text format", FORCES_FMT, Get(f, "format"), Set(f, "format"))
+    S:Dropdown("Value position", FORCES_PCT, Get(f, "pctPos"), Set(f, "pctPos"))
+    S:Toggle("\"Enemy Forces\" label", Get(f, "label"), Set(f, "label"))
+    S:Slider("Bar height", 4, 30, 1, Get(f, "height"), Set(f, "height"))
+    S:Slider("Text offset X", -80, 80, 1, Get(f, "textX"), Set(f, "textX"))
+    S:Slider("Text offset Y", -40, 40, 1, Get(f, "textY"), Set(f, "textY"))
+    Fonts(S, Ref("timer", "forces", "text"), 8, 24)
+    S:Dropdown("Texture", BarTextures, Get(f, "texture"), Set(f, "texture"))
+    S:Dropdown("Background texture", BgTextures, Get(f, "bgTexture"), Set(f, "bgTexture"))
+    S:Toggle("Accent color", Get(f, "useAccent"), Set(f, "useAccent"))
+    S:Color("Bar color", CGet(f, "color"), CSet(f, "color"))
+    S:Toggle("Gradient", Get(gr, "enabled"), Set(gr, "enabled"))
+    S:Dropdown("Gradient direction", GRAD_DIR, Get(gr, "dir"), Set(gr, "dir"))
+    S:Color("Gradient end color", CGet(gr, "color"), CSet(gr, "color"))
+    S:Toggle("Gradient ends in accent", Get(gr, "toAccent"), Set(gr, "toAccent"))
+
+    S = L:Section("Current Pull")
+    S:Toggle("Show current pull", Get(p, "show"), Set(p, "show"),
+        "Adds the forces of the enemies you are fighting (in combat) behind the forces fill. Values come per nameplate from Blizzard and stay secret-safe.")
+    S:Slider("Opacity", 0, 1, 0.05, Get(p, "alpha"), Set(p, "alpha"), nil, "%.2f")
+    S:Toggle("Same color as the bar", Get(p, "useBarColor"), Set(p, "useBarColor"))
+    S:Color("Pull color", CGet(p, "color"), CSet(p, "color"))
+end
+
+function B.Objectives(L)
+    local o = Ref("timer", "objectives")
+    local S = L:Section("Bosses")
+    S:Toggle("Show bosses", Get(o, "show"), Set(o, "show"))
+    S:Toggle("Kill times", Get(o, "times"), Set(o, "times"))
+    S:Dropdown("Time position", TIME_POS, Get(o, "timePos"), Set(o, "timePos"))
+    S:Slider("Spacing", 0, 12, 1, Get(o, "gap"), Set(o, "gap"))
+    S:Slider("Offset X", -80, 80, 1, Get(o, "x"), Set(o, "x"))
+    S:Slider("Offset Y", -40, 40, 1, Get(o, "y"), Set(o, "y"))
+    Fonts(S, Ref("timer", "objectives", "text"), 8, 20)
+    S:Color("Text color", CGet(o, "color"), CSet(o, "color"))
+    S:Color("Done color", CGet(o, "doneColor"), CSet(o, "doneColor"))
+
+    S = L:Section("Split Comparison")
+    S:Dropdown("Compare with", COMPARE, Get(o, "compare"), Set(o, "compare"),
+        "Kill times are compared with your best time per boss for the chosen scope (falls back to wider scopes unless strict).")
+    S:Toggle("Strict scope", Get(o, "strict"), Set(o, "strict"), "Only the exact scope, no fallback.")
+    S:Toggle("Fastest run instead of best splits", Get(o, "fastest"), Set(o, "fastest"),
+        "Compare with the boss times of your fastest completed run.")
+    S:Toggle("Show upcoming targets", Get(o, "alwaysSplits"), Set(o, "alwaysSplits"), "Reference time next to bosses not killed yet.")
+    S:Toggle("Difference only", Get(o, "deltaOnly"), Set(o, "deltaOnly"), "\"(+0:18)\" instead of \"(8:12, +0:18)\".")
+    S:Skip()
+    S:Color("Faster", CGet(o, "fasterColor"), CSet(o, "fasterColor"))
+    S:Color("Slower", CGet(o, "slowerColor"), CSet(o, "slowerColor"))
+    S:Button(nil, "Reset split records", function()
+        StaticPopup_Show("GRAVITYUIV2_CONFIRM", "Delete every saved boss split and fastest run (all characters)?", nil,
+            { fn = function() MP.Timer:ResetSplits(); R() end })
+    end, "danger")
+end
+
+-------------------------------------------------------------------------------
+-- Kick Tracker
+-------------------------------------------------------------------------------
+function B.KickGeneral(L)
+    local k, wh = Ref("kick"), Ref("kick", "where")
+    local S = L:Section("Kick Tracker")
+    S:Toggle("Enable kick tracker", Get(k, "enabled"), Set(k, "enabled"),
+        "Interrupt cooldowns of your group as bars and as icons on the kicked enemy's nameplate. Needs Blizzard's damage meter turned on.")
+    S:Toggle("Preview", function() return MP.previewKick end, function(v) MP:SetPreview("kick", v) end,
+        "Sample bars (and sample icons on your target's nameplate) while the options are open.")
+    S:Toggle("Mythic dungeons / keys", Get(wh, "mythic"), Set(wh, "mythic"))
+    S:Toggle("Arenas", Get(wh, "arena"), Set(wh, "arena"))
+    Note(S, "Shown only in the content selected above (nothing selected = everywhere).")
+    local ok, reason = true, nil
+    if MP.KE then ok, reason = MP.KE:MeterStatus() end
+    if not ok then Note(S, "|cffff5555" .. (reason or "Blizzard's damage meter is not available.") .. "|r") end
+
+    S = L:Section("Focus Announce")
+    S:Dropdown("Focus marker", MarkerItems, Get(k, "focusMarker"), Set(k, "focusMarker"),
+        "Announced to your group at ready checks in Mythic dungeons (before the key starts).")
+    S:Skip()
+    S:Edit("Announce text", function() local v = Ref("kick")().announceText return (v and v ~= "") and v or MP.KP.DEFAULT_ANNOUNCE end,
+        function(v)
+            v = (v or ""):sub(1, 80)
+            if v == MP.KP.DEFAULT_ANNOUNCE then v = "" end
+            Ref("kick")().announceText = v
+            R()
+        end, true, "{marker} becomes the raid marker icon. Max. 80 letters.")
+
+    S = L:Section("How it works")
+    Note(S, "Midnight shows addons neither a combat log nor other players' casts inside dungeons. A kick is credited when it is "
+        .. "certain: your own cast, Blizzard's damage meter (Interrupts) showing exactly one new interrupted spell or a row moving "
+        .. "up for exactly one possible member, or a spell known to only one member. Kicks that cannot be told apart are drawn "
+        .. "for every possible member, and the game itself reveals only the one whose secret interrupt count rose.")
+    Note(S, "Limits: missed kicks of other players are invisible; mass interrupts / grips are not counted as kicks; Avenger's "
+        .. "Shield counts as Rebuke; talents can't be inspected in combat or during a key (shortest cooldown assumed for "
+        .. "ruling members out).")
+end
+
+function B.KickBars(L)
+    local b = Ref("kick", "bars")
+    local S = L:Section("Bars")
+    S:Toggle("Show bars", Get(b, "show"), Set(b, "show"))
+    S:Toggle("Include yourself", Get(b, "includeSelf"), Set(b, "includeSelf"))
+    S:Slider("Width", 80, 600, 1, Get(b, "width"), Set(b, "width"))
+    S:Slider("Height", 6, 60, 1, Get(b, "height"), Set(b, "height"))
+    S:Slider("Spacing", 0, 20, 1, Get(b, "spacing"), Set(b, "spacing"))
+    S:Dropdown("Grow", GROW, Get(b, "growUp"), Set(b, "growUp"))
+    S:Dropdown("Texture", BarTextures, Get(b, "texture"), Set(b, "texture"))
+    S:Slider("Border size", 0, 5, 1, Get(b, "borderSize"), Set(b, "borderSize"), "Physical pixels, 0 = none.")
+    S:Dropdown("Background", BG_MODE, Get(b, "bgMode"), Set(b, "bgMode"))
+    S:Color("Background color", CGet(b, "bgColor"), CSet(b, "bgColor"), true)
+
+    S = L:Section("Elements")
+    S:Toggle("Spell icon", Get(b, "showIcon"), Set(b, "showIcon"))
+    S:Toggle("Icon on the right", Get(b, "iconRight"), Set(b, "iconRight"))
+    S:Toggle("Name", Get(b, "showName"), Set(b, "showName"))
+    S:Toggle("Countdown", Get(b, "showTimer"), Set(b, "showTimer"))
+    S:Toggle("Raid marker of the kicked mob", Get(b, "showMarker"), Set(b, "showMarker"), "Shown while that kick cools down.")
+    S:Skip()
+    Fonts(S, Ref("kick", "bars", "name"), 6, 24, "Name")
+    Fonts(S, Ref("kick", "bars", "timer"), 6, 24, "Countdown")
+end
+
+function B.KickPlates(L)
+    local p = Ref("kick", "plates")
+    local S = L:Section("Nameplate Icons")
+    S:Toggle("Show on nameplates", Get(p, "show"), Set(p, "show"),
+        "The kicker's icon moves onto the kicked enemy's plate (certain kicks only) and stays there once ready.")
+    S:Dropdown("Icon", PLATE_STYLE, Get(p, "style"), Set(p, "style"))
+    S:Slider("Size", 16, 48, 1, Get(p, "size"), Set(p, "size"))
+    S:Dropdown("Position", PLATE_ANCHOR, Get(p, "anchor"), Set(p, "anchor"))
+    S:Slider("Offset X (GravityUI plates)", -100, 100, 1, Get(p, "x"), Set(p, "x"))
+    S:Slider("Offset Y (GravityUI plates)", -100, 100, 1, Get(p, "y"), Set(p, "y"))
+    S:Slider("Offset X (other plates)", -100, 100, 1, Get(p, "otherX"), Set(p, "otherX"), "Blizzard's or another addon's nameplates.")
+    S:Slider("Offset Y (other plates)", -100, 100, 1, Get(p, "otherY"), Set(p, "otherY"))
+    S:Toggle("Cooldown swipe", Get(p, "swipe"), Set(p, "swipe"))
+    S:Toggle("Class colored border", Get(p, "classBorder"), Set(p, "classBorder"))
+    S:Toggle("Desaturate on cooldown", Get(p, "desaturate"), Set(p, "desaturate"))
+    S:Toggle("Above overlapping plates", Get(p, "onTop"), Set(p, "onTop"))
+
+    S = L:Section("Countdown")
+    S:Toggle("Show countdown", Get(p, "showTimer"), Set(p, "showTimer"))
+    S:Dropdown("Position", TIMER_POS, Get(p, "timerPos"), Set(p, "timerPos"))
+    S:Slider("Offset X", -20, 20, 1, Get(p, "timerX"), Set(p, "timerX"))
+    S:Slider("Offset Y", -20, 20, 1, Get(p, "timerY"), Set(p, "timerY"))
+    Fonts(S, Ref("kick", "plates", "timer"), 6, 24)
+end
+
+-------------------------------------------------------------------------------
+-- Edit Mode panels ("Position" is added by the panel)
+-------------------------------------------------------------------------------
+function MP:TimerEditTabs()
+    return {
+        { key = "general", label = "General", build = Tab(B.TimerGeneral, B.Title, B.Deaths) },
+        { key = "clock", label = "Clock & Bar", build = Tab(B.Clock, B.Bar, B.Border, B.Thresholds) },
+        { key = "forces", label = "Forces & Bosses", build = Tab(B.Forces, B.Objectives) },
+    }
+end
+
+function MP:KickEditTabs()
+    return {
+        { key = "bars", label = "Bars", build = Tab(B.KickBars) },
+        { key = "general", label = "General", build = Tab(B.KickGeneral) },
+        { key = "plates", label = "Nameplates", build = Tab(B.KickPlates) },
+    }
+end
+
+-------------------------------------------------------------------------------
+-- Page
+-------------------------------------------------------------------------------
+GUI.Options:RegisterPage({
+    key = "mythicplus", label = "Mythic+", order = 45, group = "Modules",
+    module = "MythicPlus",
+    desc = "Mythic+ timer (chests, deaths, bosses, enemy forces) and the party kick tracker.",
+    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker",
+    tabs = {
+        { key = "timer", label = "Timer", subtabs = {
+            { key = "general", label = "General", build = Tab(B.TimerGeneral, B.Title, B.Deaths) },
+            { key = "clock", label = "Clock & Bar", build = Tab(B.Clock, B.Bar, B.Border) },
+            { key = "thresholds", label = "Thresholds", build = Tab(B.Thresholds) },
+            { key = "forces", label = "Forces", build = Tab(B.Forces) },
+            { key = "bosses", label = "Bosses", build = Tab(B.Objectives) },
+        } },
+        { key = "kick", label = "Kick Tracker", subtabs = {
+            { key = "general", label = "General", build = Tab(B.KickGeneral) },
+            { key = "bars", label = "Bars", build = Tab(B.KickBars) },
+            { key = "plates", label = "Nameplates", build = Tab(B.KickPlates) },
+        } },
+    },
+})
