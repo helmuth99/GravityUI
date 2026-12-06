@@ -202,9 +202,10 @@
     <Script file="Bags\Inventory.lua"/>
     <Script file="Bags\Bank.lua"/>
     <Script file="Bags\Options.lua"/>
-    <!-- Extras (small standalone features with own switches: Liquid Luster bar) -->
+    <!-- Extras (small standalone features with own switches: Liquid Luster bar, Quick Salvage) -->
     <Script file="Extras\Extras.lua"/>
     <Script file="Extras\LiquidLuster.lua"/>
+    <Script file="Extras\QuickSalvage.lua"/>
     <Script file="Extras\Options.lua"/>
     <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
     <Script file="Tooltip\Tooltip.lua"/>

@@ -30,7 +30,7 @@ local DEFAULTS = {}
 
 local EX = GUI:NewModule("Extras", {
     label = "Extras",
-    desc  = "Small standalone extras (Liquid Luster bar, ...), each with its own switch.",
+    desc  = "Small standalone extras (Liquid Luster bar, Quick Salvage, ...), each with its own switch.",
     key   = "extras",
     order = 90,
     enabledByDefault = true,

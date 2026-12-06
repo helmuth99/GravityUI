@@ -268,9 +268,7 @@ local function FromV1(v1, out, ctx)
     ctx:Unmapped("qol", "uiimprovements.hideFriendlyPlayerNameplates/hideFriendlyNPCNameplates",
         "game CVars, already set by v1; shown live under Autohide > Nameplates")
     ctx:Unmapped("qol", "uiimprovements.hideTransformsList", "v2 removes transforms per category")
-    if type(ui.quickSalvage) == "table" and ui.quickSalvage.enabled then
-        ctx:Unmapped("qol", "uiimprovements.quickSalvage", "Quick Salvage is not part of v2 yet")
-    end
+    -- uiimprovements.quickSalvage: migrated by the Extras migrator (extras.quickSalvage).
 
     -- Difficulty Changer: only the two "Instant ... Mythic" switches. v1 ran
     -- them only while its difficulty indicator (enabled) was on.

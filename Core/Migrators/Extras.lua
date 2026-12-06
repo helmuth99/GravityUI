@@ -6,7 +6,9 @@
 --       AceDB stores only changed values, so the v1 defaults are merged in
 --       first (taken from the v1 source, core/defaults.lua: the second, live
 --       liquidLuster block of uiimprovements).
---   The external suite has no such bar: no fromEUI.
+--       uiimprovements.quickSalvage (Quality of Life > Quick Salvage)
+--       -> extras.quickSalvage
+--   The external suite has neither: no fromEUI.
 --
 -- Positions win: v1 kept the bar's own point ({ p, rp, x, y } relative to
 -- UIParent, v1 UI units; nil = CENTER 0 / -200). The v2 holder has the size
@@ -46,6 +48,31 @@ local function Size(ctx, v, fallback, lo, hi, step)
     local n = ctx:Scale(H.Num(v, fallback), "v1") or fallback
     n = U.Round(n / step) * step
     return math.max(lo, math.min(hi, n))
+end
+
+-- Quick Salvage (v1 Quality of Life page): enabled + modifier; glow, tooltip
+-- line and all four actions were always on in v1 (v2 defaults). v1's recipe
+-- cache (profile.quickSalvageCache) is not taken: v2 keeps it per character
+-- and rebuilds it when a profession window is opened.
+local V1_QS = { enabled = false, modifier = "ALT" }
+local QS_MODIFIERS = { ALT = true, ALTCTRL = true, ALTSHIFT = true }
+
+local function QuickSalvageFromV1(v1, out, ctx)
+    local ui = type(v1.uiimprovements) == "table" and v1.uiimprovements or {}
+    local raw = type(ui.quickSalvage) == "table" and ui.quickSalvage or nil
+    local s = H.V1(raw, V1_QS)
+    H.Section(out, MOD).quickSalvage = {
+        enabled = s.enabled == true,
+        modifier = QS_MODIFIERS[s.modifier] and s.modifier or "ALT",
+        glow = true,
+        tooltip = true,
+        actions = { disenchant = true, milling = true, prospecting = true, salvage = true },
+    }
+    ctx:Mapped(MOD, "uiimprovements.quickSalvage (enabled, modifier)" .. (raw and "" or " (v1 defaults)"),
+        "extras.quickSalvage (glow, tooltip line and every action on like v1)")
+    if type(v1.quickSalvageCache) == "table" then
+        ctx:Unmapped(MOD, "quickSalvageCache", "recipe cache: rebuilt per character when a profession window is opened")
+    end
 end
 
 local function FromV1(v1, out, ctx)
@@ -91,12 +118,14 @@ local function FromV1(v1, out, ctx)
             if not KNOWN[k] then ctx:Unmapped(MOD, "uiimprovements.liquidLuster." .. tostring(k), "not used by v1's bar") end
         end
     end
+
+    QuickSalvageFromV1(v1, out, ctx)
 end
 
 GUI:RegisterMigrator(MOD, {
     label = "Extras",
     order = 95,
-    aliases = { "liquidluster", "ll" },
+    aliases = { "liquidluster", "ll", "quicksalvage", "salvage" },
     available = function() return GUI.defaults.profile.extras ~= nil end,
     replacesAddons = {},
     fromV1 = FromV1,
