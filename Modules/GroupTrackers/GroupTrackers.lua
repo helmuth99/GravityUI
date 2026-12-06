@@ -25,6 +25,7 @@
 --        HealerMana - Icons (battle res + bloodlust) - Options.
 -------------------------------------------------------------------------------
 local _, GUI = ...
+local U = GUI.Utils
 
 local issecretvalue = issecretvalue or function() return false end
 local pcall, type = pcall, type
@@ -43,6 +44,7 @@ local GT = GUI:NewModule("GroupTrackers", {
     enabledByDefault = true,
     liveToggle = true,
     defaults = {
+        adoptedPR = false,         -- the former Party & Raid healer mana was taken over (once per profile)
         font    = "",              -- "" = theme font (module font for every text below)
         outline = "global",        -- global = theme outline
         healerMana = {
@@ -56,8 +58,9 @@ local GT = GUI:NewModule("GroupTrackers", {
             showOffline   = true,
             style    = "STACKED",      -- STACKED (name above mana) | INLINE (name and mana in one line)
             growth   = "DOWN",         -- DOWN | UP
-            align    = "LEFT",         -- LEFT (icon left) | RIGHT (icon right, texts right aligned)
+            align    = "LEFT",         -- LEFT (icon left) | CENTER (icon left, names right aligned to the values) | RIGHT
             width    = 160,
+            nameWidth = 0,             -- INLINE: fixed name column (0 = mana at the right edge)
             spacing  = 4,
             strata   = "MEDIUM",
             icon     = { mode = "spec", size = 24, zoom = 0.07, border = 1, borderColor = { 0, 0, 0, 1 } },  -- spec | class | none
@@ -307,6 +310,46 @@ end
 local function RefreshIfEnabled()
     if GT:IsEnabled() then GT:Refresh() end
 end
+
+-------------------------------------------------------------------------------
+-- One-time takeover of the former Party & Raid healer mana display
+-- (partyraid.healerMana + mover PR_healermana) - once per profile, only when
+-- that display was on and ours was still off. The old keys are removed.
+-------------------------------------------------------------------------------
+function GT:AdoptPartyRaid()
+    local p = GUI.db and GUI.db.profile
+    if type(p) ~= "table" then return false end
+    local gt = p.grouptrackers
+    if type(gt) ~= "table" or gt.adoptedPR == true then return false end
+    gt.adoptedPR = true
+    local pr = type(p.partyraid) == "table" and p.partyraid or nil
+    local src = pr and pr.healerMana
+    local movers = type(p.movers) == "table" and p.movers or nil
+    local adopted = false
+    local map = GUI.Migration and GUI.Migration.HealerManaFromPR
+    if map and type(src) == "table" and type(gt.healerMana) == "table" and not gt.healerMana.enabled then
+        local general = type(pr.general) == "table" and pr.general or {}
+        local theme = type(p.theme) == "table" and p.theme or {}
+        adopted = map(src, gt.healerMana, { moduleFont = general.font, themeOutline = theme.fontOutline })
+        if adopted and movers and type(movers.PR_healermana) == "table" and movers.GT_HealerMana == nil then
+            movers.GT_HealerMana = U.DeepCopy(movers.PR_healermana)
+        end
+    end
+    if pr then pr.healerMana = nil end
+    if movers then movers.PR_healermana = nil end
+    return adopted
+end
+
+function GT:OnInitialize()
+    self:AdoptPartyRaid()
+end
+
+GUI:On("PROFILE_CHANGED", GT, function()
+    if GT:AdoptPartyRaid() then
+        if GUI:GetMover("GT_HealerMana") then GUI:ApplyAllMovers() end
+        RefreshIfEnabled()
+    end
+end)
 
 GUI:On("UNLOCK_CHANGED", GT, RefreshIfEnabled)
 GUI:On("EDITMODE_FILTER_CHANGED", GT, RefreshIfEnabled)

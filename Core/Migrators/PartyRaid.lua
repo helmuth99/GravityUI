@@ -1652,28 +1652,11 @@ local function SavedMover(ctx, out, mover, p, label)
     ctx:Mapped(KEY, label .. ".unlockPos", "movers." .. mover)
 end
 
-local SHOW_NAMES = { [true] = "raid", [false] = "never", always = "always" }
 local PG_COLOR = { accent = "accent", class = "class", custom = "custom" }
 
-local function ConvertHealerMana(S, pr, out, ctx)
-    local src = type(S.src.healerMana) == "table" and S.src.healerMana or {}
-    local hm = pr.healerMana
-    if type(hm) == "table" then
-        local mode = src.mode
-        hm.mode = ({ none = 1, party = 1, raid = 1, both = 1 })[mode] and mode or "none"
-        hm.textSize = Clamp(Round(Num(src.textSize, 12)), 6, 40, 12)
-        hm.spacing = Clamp(Round(Num(src.spacing, 2)), 0, 30, 2)
-        local sn = src.showNames
-        if sn == nil then sn = true end
-        hm.showNames = SHOW_NAMES[sn] or "raid"
-        hm.classNames = src.classNames ~= false
-        hm.align = Dir(src.align, { LEFT = true, CENTER = true, RIGHT = true }, "LEFT")
-        hm.growth = Dir(src.growth, { DOWN = true, UP = true }, "DOWN")
-        hm.colorMode = (src.colorMode == "power") and "power" or "custom"
-        hm.color = Col(src.color, WHITE)
-        ctx:Mapped(KEY, "healerMana", "healerMana (mode " .. hm.mode .. ")")
-        SavedMover(ctx, out, "PR_healermana", src.unlockPos, "healerMana")
-    end
+-- the healer mana list (src.healerMana + its unlockPos) is converted by the
+-- Group Trackers migrator (Core/Migrators/GroupTrackers.lua)
+local function ConvertPlayerGroup(S, pr, out, ctx)
     local pgs = type(S.src.playerGroup) == "table" and S.src.playerGroup or {}
     local pg = pr.playerGroup
     if type(pg) == "table" then
@@ -2099,7 +2082,7 @@ local function FromEUI(eui, out, ctx)
     Step(ctx, "party targets", ConvertTargets, S, pr, ctx, partyInfo.horiz)
     Step(ctx, "boss frames", ConvertBoss, S, pr, out, ctx)
     Step(ctx, "extra frames", ConvertExtra, S, pr, out, ctx)
-    Step(ctx, "healer mana / player group", ConvertHealerMana, S, pr, out, ctx)
+    Step(ctx, "player group", ConvertPlayerGroup, S, pr, out, ctx)
     Step(ctx, "buff indicators", ConvertIndicators, S, pr, ctx, PR)
     if raidInfo.unitG and partyInfo.pcs then
         Step(ctx, "positions", ConvertPositions, S, eui, out, ctx, raidInfo, partyInfo)

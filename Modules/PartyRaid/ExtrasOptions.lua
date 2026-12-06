@@ -92,7 +92,7 @@ end
 local function R() PR:Refresh() end
 local function RL() PR:RefreshLayout() end
 local function RLReload() PR:RefreshLayout(); GUI:RequestReload() end
--- healer mana / player group (plain frames, rebuilt at once)
+-- player group label (plain frame, rebuilt at once)
 local function TD()
     if PR.RefreshTextDisplays then PR:RefreshTextDisplays() end
     GUI:NotifySettingsChanged()
@@ -101,11 +101,6 @@ end
 local POSITION = Items({ { "free", "Own mover" }, { "attached", "Beside the group frames" } })
 local ATTACH_TO = Items({ { "auto", "Party or raid frames (shown ones)" }, { "party", "Party frames" }, { "raid", "Raid frames" } })
 local ATTACH_SIDES = Items({ { "RIGHT", "Right" }, { "LEFT", "Left" }, { "BELOW", "Below" }, { "ABOVE", "Above" } })
-local HM_MODES = Items({ { "none", "Off" }, { "party", "In parties" }, { "raid", "In raids" }, { "both", "Parties and raids" } })
-local HM_NAMES = Items({ { "never", "Never" }, { "raid", "In raids" }, { "always", "Always" } })
-local ALIGN = Items({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } })
-local UPDOWN = Items({ { "DOWN", "Down" }, { "UP", "Up" } })
-local VALUE_COLOR = Items({ { "custom", "Custom color" }, { "power", "Mana color" } })
 local LABEL_FORMAT = Items({ { "number", "Number (3)" }, { "full", "Text (Group 3)" } })
 local LABEL_COLOR = Items({ { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom color" } })
 local SHOW_IN = Items({ { "raid", "Raids" }, { "group", "Parties and raids" } })
@@ -256,22 +251,15 @@ function XB.BossFrame(L, kind)
     PositionSection(L, l, "Boss Frames")
 end
 
+-- the healer mana list lives in Group Trackers now: only a pointer here
 function XB.HealerMana(L)
-    local c = LRef("healerMana")
     local S = L:Section("Healer Mana")
-    S:Dropdown("Show", HM_MODES, Get(c, "mode"), Set(c, "mode", TD),
-        "A list of the healers of your group with their mana (own mover \"Healer Mana\" in Edit Mode).")
-    S:Dropdown("Names", HM_NAMES, Get(c, "showNames"), Set(c, "showNames", TD))
-    S:Toggle("Class colored names", Get(c, "classNames"), Set(c, "classNames", TD))
-    S:Slider("Name width", 20, 200, 1, Get(c, "nameWidth"), Set(c, "nameWidth", TD))
-    S:Dropdown("Alignment", ALIGN, Get(c, "align"), Set(c, "align", TD))
-    S:Dropdown("Growth direction", UPDOWN, Get(c, "growth"), Set(c, "growth", TD))
-    S:Slider("Text size", 6, 32, 1, Get(c, "textSize"), Set(c, "textSize", TD))
-    S:Slider("Spacing", 0, 20, 1, Get(c, "spacing"), Set(c, "spacing", TD))
-    S:Dropdown("Mana color", VALUE_COLOR, Get(c, "colorMode"), Set(c, "colorMode", TD))
-    S:Color("Custom color", CGet(c, "color"), CSet(c, "color", TD))
-    S:Dropdown("Font", FontItems, Get(c, "font"), Set(c, "font", TD))
-    S:Dropdown("Outline", OUTLINES, Get(c, "outline"), Set(c, "outline", TD))
+    S:Custom(nil, W:Label(S, "The healer mana list moved to Group Trackers (one display with icons, mana bar, "
+        .. "\"Drinking\" tag and all former options). Your settings were taken over there.", 11, "textDim",
+        S:GetWidth() - 28), true)
+    S:Button(nil, "Open Group Trackers", function()
+        if GUI.Options and GUI.Options.Open then GUI.Options:Open("grouptrackers", "healermana") end
+    end, "primary")
 end
 
 function XB.PlayerGroup(L)
@@ -390,9 +378,7 @@ PR.optionTabs.extras = {
 local FRAME_SECTION = { pets = XB.PetsFrame, targets = XB.TargetsFrame, boss = XB.BossFrame, extra = XB.ExtraFrame }
 
 function PR:ExtraEditTabs(kind)
-    if kind == "healerMana" then
-        return { { key = "healermana", label = "Healer Mana", build = Tab(nil, XB.HealerMana) } }
-    elseif kind == "playerGroup" then
+    if kind == "playerGroup" then
         return { { key = "playergroup", label = "Group Label", build = Tab(nil, XB.PlayerGroup) } }
     end
     local frame = FRAME_SECTION[kind]

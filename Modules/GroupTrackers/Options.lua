@@ -23,7 +23,7 @@ end
 local VISIBILITY = Items({ { "MPLUS_AND_RAID", "Mythic+ and raids" }, { "MPLUS", "Mythic+ only" }, { "RAID", "Raids only" },
                            { "ALWAYS", "Always" }, { "NEVER", "Never" } })
 local GROWTH = Items({ { "DOWN", "Down" }, { "UP", "Up" } })
-local ALIGN = Items({ { "LEFT", "Icon left" }, { "RIGHT", "Icon right" } })
+local ALIGN = Items({ { "LEFT", "Icon left" }, { "CENTER", "Icon left, names next to the mana" }, { "RIGHT", "Icon right" } })
 local STYLE = Items({ { "STACKED", "Name above mana (two lines)" }, { "INLINE", "Name and mana in one line" } })
 local ICON_MODE = Items({ { "spec", "Specialization (class until known)" }, { "class", "Class" }, { "none", "No icon" } })
 local NAMES = Items({ { "always", "Always" }, { "raid", "Only in raids" }, { "never", "Never" } })
@@ -166,6 +166,8 @@ function B.HMLayout(L)
     S:Dropdown("Grow direction", GROWTH, Get(h, "growth"), Set(h, "growth"))
     S:Dropdown("Alignment", ALIGN, Get(h, "align"), Set(h, "align"))
     S:Slider("Frame width", 60, 400, 1, Get(h, "width"), Set(h, "width"))
+    S:Slider("Name column width", 0, 300, 1, Get(h, "nameWidth"), Set(h, "nameWidth"),
+        "One-line style: fixed width of the names, the mana follows right behind. 0 = mana at the right edge.")
     S:Slider("Frame spacing", 0, 40, 1, Get(h, "spacing"), Set(h, "spacing"), "Gap between the healer rows.")
     S:Dropdown("Frame strata", STRATA, Get(h, "strata"), Set(h, "strata"))
 

@@ -7,8 +7,13 @@
 --                Junk keys some v1 profiles carry inside these tables are
 --                ignored (only known keys are read).
 --   legacy_eui : battle res / bloodlust block of the suite's QoL data
---                (enabled, visibility, sizes, text colors, border). Its
---                raid frame healer mana belongs to Party & Raid.
+--                (enabled, visibility, sizes, text colors, border) and the
+--                healer mana list of its raid frames (formerly converted by
+--                the Party & Raid migrator).
+--
+-- M.HealerManaFromPR(src, hm, opts) maps the former Party & Raid healer mana
+-- settings onto ours; GroupTrackers.lua uses it to take over existing v2
+-- profiles once (flag grouptrackers.adoptedPR).
 --
 -- Merge rule (Core/Migration.lua): legacy_eui runs first, v1 second; every
 -- key v1 owned is written by v1 and wins.
@@ -67,7 +72,101 @@ local function Units(ctx, v, src, lo, hi, fallback)
     return Int(ctx:Scale(v, src), lo, hi, fallback)
 end
 
-local function Pt(p, fallback) return (type(p) == "string" and POINTS[p]) and p or fallback end
+local function Pt(p, fallback)
+    if type(p) == "string" then p = p:upper() end
+    return (type(p) == "string" and POINTS[p]) and p or fallback
+end
+
+-------------------------------------------------------------------------------
+-- Former Party & Raid healer mana -> Group Trackers healer mana
+--   src  { mode, textSize, font, outline, spacing, showNames, classNames,
+--          nameWidth, align, growth, colorMode, color }
+--   hm   our healerMana table (full or sparse)
+--   opts { moduleFont = font that src.font "" stood for,
+--          themeOutline = outline that src.outline "global" stood for }
+-- returns true when the display was on (mode ~= none)
+-------------------------------------------------------------------------------
+local PR_MODES = {
+    party = { dungeon = true, world = true, raid = false },
+    raid  = { dungeon = false, world = false, raid = true },
+    both  = { dungeon = true, world = true, raid = true },
+}
+local OUTLINES = { global = true, [""] = true, OUTLINE = true, THICKOUTLINE = true }
+
+function M.HealerManaFromPR(src, hm, opts)
+    if type(src) ~= "table" or type(hm) ~= "table" then return false end
+    local m = PR_MODES[src.mode]
+    if not m then return false end
+    opts = opts or {}
+    local function Sec(k)
+        if type(hm[k]) ~= "table" then hm[k] = {} end
+        return hm[k]
+    end
+    hm.enabled = true
+    hm.inDungeon, hm.inWorld, hm.inRaid = m.dungeon, m.world, m.raid
+    hm.onlyIfHealer = false
+    hm.includePlayer = true          -- the old list always contained yourself
+    hm.maxHealers = 8                -- ... and every healer
+    hm.showOffline = true
+    hm.style = "INLINE"
+    local align = type(src.align) == "string" and src.align:upper() or "LEFT"
+    hm.align = (align == "CENTER" or align == "RIGHT") and align or "LEFT"
+    hm.growth = (type(src.growth) == "string" and src.growth:upper() == "UP") and "UP" or "DOWN"
+    local size = Int(src.textSize, 6, 40, 12)
+    hm.spacing = Int(src.spacing, 0, 40, 2)
+    local nw = Int(src.nameWidth, 10, 300, 80)
+    hm.nameWidth = nw
+    hm.width = Int(nw + 4 + math.floor(size * 3.2 + 0.5), 60, 400, 160)
+    Sec("icon").mode = "none"
+    local font = (type(src.font) == "string" and src.font ~= "") and src.font or opts.moduleFont
+    font = (type(font) == "string") and font or ""
+    local outline = src.outline
+    if outline == nil or outline == "global" then outline = opts.themeOutline or "global" end
+    if not OUTLINES[outline] then outline = "global" end
+    local col = H.Color(src.color) or { 1, 1, 1 }
+    local show = src.showNames
+    local name = Sec("name")
+    name.show = (show == "always" or show == "never") and show or "raid"
+    name.classColor = src.classNames ~= false
+    name.color = { col[1], col[2], col[3] }    -- names without class color took the value color
+    name.size, name.font, name.outline = size, font, outline
+    local mana = Sec("mana")
+    mana.size, mana.font, mana.outline = size, font, outline
+    mana.colorMode = (src.colorMode == "power") and "power" or "custom"
+    mana.color = col
+    Sec("bar").show = false
+    return true
+end
+
+-- the suite's raid frame healer mana (same keys the Party & Raid display had)
+local EUI_NAMES = { [true] = "raid", [false] = "never", always = "always" }
+
+local function EUIHealerMana(eui, out, ctx, gt)
+    if type(eui.Module) ~= "function" then return end
+    local ok, rf = pcall(eui.Module, eui, "EllesmereUIRaidFrames")
+    local src = ok and type(rf) == "table" and type(rf.healerMana) == "table" and rf.healerMana or nil
+    if not src then return end
+    local sn = src.showNames
+    if sn == nil then sn = true end
+    local pr = {
+        mode = src.mode, textSize = src.textSize, spacing = src.spacing, showNames = EUI_NAMES[sn] or "raid",
+        classNames = src.classNames, nameWidth = src.nameWidth, align = src.align, growth = src.growth,
+        colorMode = src.colorMode, color = src.color, font = "", outline = "global",
+    }
+    if not M.HealerManaFromPR(pr, H.Section(gt, "healerMana"), {}) then
+        ctx:Mapped(R, "raid frames healerMana (mode none)", "grouptrackers.healerMana stays off")
+        return
+    end
+    ctx:Mapped(R, "raid frames healerMana (mode " .. tostring(src.mode) .. ")",
+        "grouptrackers.healerMana (one line, no icon, yourself included)")
+    local p = src.unlockPos
+    if type(p) == "table" then
+        local point = Pt(p.point, "CENTER")
+        local pos = ctx:Pos("eui", point, "UIParent", Pt(p.relPoint or p.relativePoint, point), H.Num(p.x, 0), H.Num(p.y, 0))
+        ctx:SetMover(out, "GT_HealerMana", pos)
+        ctx:Mapped(R, "raid frames healerMana.unlockPos", "movers.GT_HealerMana")
+    end
+end
 
 -- copy of only the known keys of a v1 table, v1 defaults underneath
 local function V1Section(src, known, defaults)
@@ -149,6 +248,7 @@ local function EUIIcon(eui, ctx, out, src, dst, id, mover, label)
 end
 
 local function FromEUI(eui, out, ctx)
+    EUIHealerMana(eui, out, ctx, H.Section(out, R))
     local qol = eui.Module and eui:Module("EllesmereUIQoL") or (eui.addons and eui.addons.EllesmereUIQoL)
     if type(qol) ~= "table" then return end
     local gt = H.Section(out, R)

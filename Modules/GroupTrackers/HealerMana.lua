@@ -432,6 +432,8 @@ local function Geometry(c, preview)
     g.h = math.max(g.isz, textH + g.barH)
     g.spacing = U.Clamp(tonumber(c.spacing) or 4, 0, 40)
     g.right = c.align == "RIGHT"
+    g.center = c.align == "CENTER"
+    g.nameW = U.Clamp(tonumber(c.nameWidth) or 0, 0, 300)
     g.gap = g.iconOn and 6 or 0
     return g
 end
@@ -480,19 +482,30 @@ local function Style(r, c, g)
         r.value:SetPoint(corner, r, corner, sign * left, y)
         r.name:SetWidth(areaW)
         r.value:SetWidth(areaW)
-        r.name:SetJustifyH(side)
-        r.value:SetJustifyH(side)
+        r.name:SetJustifyH(g.center and "CENTER" or side)
+        r.value:SetJustifyH(g.center and "CENTER" or side)
     else
         local vw = math.floor(g.ms * 3.2 + 0.5)
         local cy = -areaH / 2
         local corner = right and "TOPRIGHT" or "TOPLEFT"
         local far = right and "TOPLEFT" or "TOPRIGHT"
+        local nameJustify = (right or g.center) and "RIGHT" or "LEFT"
         r.name:SetPoint(side, r, corner, sign * left, cy)
-        r.name:SetWidth(math.max(areaW - vw - 4, 1))
-        r.name:SetJustifyH(side)
-        r.value:SetPoint(right and "LEFT" or "RIGHT", r, far, 0, cy)
-        r.value:SetWidth(vw)
-        r.value:SetJustifyH(right and "LEFT" or "RIGHT")
+        r.name:SetJustifyH(nameJustify)
+        if g.nameW > 0 then
+            -- fixed name column, the value right behind it
+            local nw = g.names and g.nameW or 0
+            r.name:SetWidth(math.max(nw, 1))
+            local vx = left + nw + (g.names and 4 or 0)
+            r.value:SetPoint(side, r, corner, sign * vx, cy)
+            r.value:SetWidth(vw)
+            r.value:SetJustifyH(side)
+        else
+            r.name:SetWidth(math.max(areaW - vw - 4, 1))
+            r.value:SetPoint(right and "LEFT" or "RIGHT", r, far, 0, cy)
+            r.value:SetWidth(vw)
+            r.value:SetJustifyH(right and "LEFT" or "RIGHT")
+        end
     end
     local nm = r.st.name
     if issecretvalue(nm) then r.name:SetText(nm) else r.name:SetText(nm or "") end
