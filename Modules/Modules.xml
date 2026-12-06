@@ -203,10 +203,11 @@
     <Script file="Bags\Inventory.lua"/>
     <Script file="Bags\Bank.lua"/>
     <Script file="Bags\Options.lua"/>
-    <!-- Extras (small standalone features with own switches: Liquid Luster bar, Quick Salvage) -->
+    <!-- Extras (small standalone features with own switches: Liquid Luster bar, Quick Salvage, Flight Timer) -->
     <Script file="Extras\Extras.lua"/>
     <Script file="Extras\LiquidLuster.lua"/>
     <Script file="Extras\QuickSalvage.lua"/>
+    <Script file="Extras\FlightTimer.lua"/>
     <Script file="Extras\Options.lua"/>
     <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->
     <Script file="PerfMonitor\PerfMonitor.lua"/>
