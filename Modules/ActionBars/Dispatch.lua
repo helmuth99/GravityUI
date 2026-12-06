@@ -680,6 +680,38 @@ end
 -------------------------------------------------------------------------------
 -- Pet / stance painting (their Blizzard bars are unregistered)
 -------------------------------------------------------------------------------
+-- Clear "active" marker for pet stances (Assist / Defensive / Passive), pet
+-- commands and shapeshift forms: an accent border + soft fill drawn by us on
+-- a child frame, independent of Blizzard's (faint) checked texture. The
+-- references live in our weak side table, never on the Blizzard button.
+local function ActiveMark(btn, on)
+    local fd = AB:FD(btn)
+    local m = fd.activeMark
+    if not m then
+        if not on then return end
+        m = CreateFrame("Frame", nil, btn)
+        m:SetAllPoints(btn)
+        m:SetFrameLevel(btn:GetFrameLevel() + 4)
+        m:EnableMouse(false)
+        GUI:CreateBackdrop(m)
+        GUI:SetBackdropColor(m, 0, 0, 0, 0)
+        GUI:SetBorderSize(m, 2)
+        local fill = m:CreateTexture(nil, "ARTWORK")
+        fill:SetAllPoints(m)
+        fill:SetTexture(GUI.Media.tex.white)
+        fill:SetBlendMode("ADD")
+        fd.activeMark, fd.activeFill = m, fill
+    end
+    if on then
+        local cfg = AB.db and AB.db.global and AB.db.global.checked
+        local r, g, b = 0, 0.643, 1
+        if cfg then r, g, b = AB:ResolveColor(cfg.mode, cfg.color) end
+        GUI:SetBorderColor(m, r, g, b, 1)
+        fd.activeFill:SetVertexColor(r, g, b, 0.22)
+    end
+    m:SetShown(on and true or false)
+end
+
 local function PaintPetButton(btn, i)
     local name, texture, isToken, isActive, autoCastAllowed, autoCastEnabled = GetPetActionInfo(i)
     local icon = btn.icon or btn.Icon
@@ -692,6 +724,7 @@ local function PaintPetButton(btn, i)
         end
     end
     btn:SetChecked(isActive and true or false)
+    ActiveMark(btn, isActive and texture and true or false)
     local ac = btn.AutoCastOverlay
     if ac then
         ac:SetShown(autoCastAllowed and true or false)
@@ -735,7 +768,10 @@ local function PaintStanceButton(btn, i)
             icon:SetVertexColor(v, v, v)
         end
     end
-    if not Secret(isActive) then btn:SetChecked(isActive and true or false) end
+    if not Secret(isActive) then
+        btn:SetChecked(isActive and true or false)
+        ActiveMark(btn, isActive and true or false)
+    end
     if btn.cooldown and GetShapeshiftFormCooldown then
         local start, duration, enable = GetShapeshiftFormCooldown(i)
         if CooldownFrame_Set then CooldownFrame_Set(btn.cooldown, start, duration, enable) end
