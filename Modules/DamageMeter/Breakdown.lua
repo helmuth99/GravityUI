@@ -124,9 +124,9 @@ end
 -- Frame
 -------------------------------------------------------------------------------
 local function SavePosition(f)
-    local l, t = f:GetLeft(), f:GetTop()
-    if not l then return end
-    local s = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local l, t = DM.Num(f:GetLeft()), DM.Num(f:GetTop())
+    if not (l and t) then return end
+    local s = DM.Num(f:GetEffectiveScale(), 1) / DM.Num(UIParent:GetEffectiveScale(), 1)
     DB().pos = { x = l * s, y = t * s }
 end
 
@@ -251,9 +251,11 @@ local function EnsureFrame()
     f.spec:SetSize(HEAD_H - 8, HEAD_H - 8)
     f.spec:SetPoint("LEFT", 8, 0)
     f.prev = IconButton(hdr, "back", 16, "Previous player", function() DM:StepBreakdownPlayer(-1) end)
-    f.prev:SetPoint("LEFT", f.spec, "RIGHT", 6, 0)
+    -- fixed offset (not anchored to the spec icon: a secret icon file would
+    -- make every region anchored to it measure secret)
+    f.prev:SetPoint("LEFT", hdr, "LEFT", 8 + HEAD_H - 8 + 6, 0)
     f.nameBtn = CreateFrame("Button", nil, hdr)
-    f.nameBtn:SetHeight(HEAD_H - 6)
+    f.nameBtn:SetSize(120, HEAD_H - 6)
     f.nameBtn:SetPoint("LEFT", f.prev, "RIGHT", 4, 0)
     f.name = Text(f.nameBtn, FontSize() + 3)
     f.name:SetPoint("LEFT")
@@ -269,7 +271,7 @@ local function EnsureFrame()
     f.close = IconButton(hdr, "close", 16, "Close (Escape)", function() f:Hide() end)
     f.close:SetPoint("RIGHT", -8, 0)
     f.segBtn = CreateFrame("Button", nil, hdr)
-    f.segBtn:SetHeight(20)
+    f.segBtn:SetSize(120, 20)
     f.segBtn:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
     GUI:Style(f.segBtn, "control")
     W:AddHover(f.segBtn)
@@ -371,11 +373,16 @@ local function EnsureFrame()
         local v = Text(det, nil, "RIGHT")
         det.targets[i] = { l = l, v = v }
     end
-    det.note = Text(det, max(8, FontSize() - 3))
+    det.note = det:CreateFontString(nil, "OVERLAY")
+    DM:ApplyFont(det.note, nil, max(8, FontSize() - 3))
+    det.note:SetJustifyH("LEFT")
+    det.note:SetJustifyV("BOTTOM")
+    det.note:SetWordWrap(true)
+    det.note:SetNonSpaceWrap(true)
     det.note:SetPoint("BOTTOMLEFT", 10, 8)
     det.note:SetPoint("BOTTOMRIGHT", -10, 8)
-    det.note:SetWordWrap(true)
-    det.note:SetTextColor(0.5, 0.52, 0.56)
+    det.note:SetHeight(max(8, FontSize() - 3) * 3 + 6)
+    det.note:SetTextColor(0.58, 0.6, 0.64)
     det.note:SetText("Blizzard's damage meter data has no hit, crit, average or maximum numbers.")
 
     -- resize grip
@@ -393,8 +400,8 @@ local function EnsureFrame()
         f:StopMovingOrSizing()
         f:SetUserPlaced(false)
         local d = DB()
-        d.width = max(MIN_W, floor(f:GetWidth() + 0.5))
-        d.height = max(MIN_H, floor(f:GetHeight() + 0.5))
+        d.width = max(MIN_W, floor(DM.Num(f:GetWidth(), d.width or 620) + 0.5))
+        d.height = max(MIN_H, floor(DM.Num(f:GetHeight(), d.height or 400) + 0.5))
         f:SetSize(d.width, d.height)
         SavePosition(f)
         ApplyPosition(f)
@@ -430,7 +437,7 @@ function DM:PaintBreakdownColumns()
     local r, g, b = Accent()
     for _, c in ipairs({ f.colSpell, f.colAmount, f.colPS, f.colPct }) do
         local active = BW.canSort and BW.sort == c.key and c ~= f.colPct
-        if active then c.text:SetTextColor(r, g, b, 1) else c.text:SetTextColor(T:Color("textDim")) end
+        if active then c.text:SetTextColor(r, g, b, 1) else c.text:SetTextColor(0.82, 0.84, 0.88, 1) end
     end
 end
 
@@ -438,7 +445,7 @@ function DM:LayoutBreakdownWindow()
     local f = BW.frame
     if not f then return end
     local fs = FontSize()
-    local w = f:GetWidth()
+    local w = DM.Num(f:GetWidth(), DB().width or 620)
     local tr, tg, tb = T:Color("panel")
     f.hdr.bg:SetVertexColor(tr, tg, tb, 0.9)
     f.hdr.line:SetVertexColor(T:Color("border"))
@@ -447,10 +454,10 @@ function DM:LayoutBreakdownWindow()
     local x = 0
     for _, b in ipairs(f.tabs.buttons) do
         DM:ApplyFont(b.text, nil, max(9, fs - 1))
-        b:SetWidth(max(54, b.text:GetUnboundedStringWidth() + 18))
+        b:SetWidth(max(54, DM.Num(b.text:GetUnboundedStringWidth(), 50) + 18))
         b:ClearAllPoints()
         b:SetPoint("BOTTOMLEFT", x, 0)
-        x = x + b:GetWidth() + 2
+        x = x + DM.Num(b:GetWidth(), 70) + 2
     end
     -- details on the right when there is room
     local showDet = DB().details and w >= 520
@@ -535,12 +542,17 @@ local function BuildView(spells)
     return view, plain, sum
 end
 
+local function ListHeight(f)
+    local h = DM.Num(f.list:GetHeight(), 0)
+    if h <= 1 then h = DM.Num(f:GetHeight(), DB().height or 400) - (HEAD_H + TABS_H + SUM_H + COLS_H + 34) end
+    return math.max(0, h)
+end
+
 function DM:ScrollBreakdownWindow(d)
     local f = BW.frame
     if not f then return end
     local n = BW.view and #BW.view or 0
-    local listH = f.list:GetHeight() or 0
-    if listH <= 1 then listH = (f:GetHeight() or 400) - (HEAD_H + TABS_H + SUM_H + COLS_H + 34) end
+    local listH = ListHeight(f)
     local visible = floor(listH / (BW.rowH or 21))
     BW.scroll = min(max(0, n - visible), max(0, (BW.scroll or 0) - d * 3))
     self:RefreshBreakdownWindow()
@@ -687,18 +699,22 @@ function DM:SpellTargets(st)
     return map
 end
 
-function DM:RefreshBreakdownWindow()
-    local f, st = BW.frame, BW.state
-    if not (f and st and f:IsShown()) then return end
-    local fs = FontSize()
-    st.meter = TabFor(st.meter)
-    local meter = st.meter
-    self:PaintBreakdownTabs()
-    -- session + player entry
-    local session = self:GetSession({ meter = meter, session = st.session, sessionID = st.sessionID })
-    local list = session and session.combatSources
-    local entry, rank = FindEntry(list, st)
-    -- header
+-- one failing part (e.g. an unexpected secret value) must not blank the
+-- whole window: every part runs protected, each error is reported once
+local reported = {}
+local function Safe(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        local key = tostring(err)
+        if not reported[key] then
+            reported[key] = true
+            geterrorhandler()(err)
+        end
+    end
+    return ok
+end
+
+local function PaintHeader(self, f, st, entry, fs)
     local class = st.class
     if entry then
         st.nameValue = self:SourceName(entry)
@@ -715,15 +731,21 @@ function DM:RefreshBreakdownWindow()
     end
     st.class = class
     DM:ApplyFont(f.name, nil, fs + 3)
-    f.name:SetText(st.nameValue or "")
+    local nv = st.nameValue
+    if not issecretvalue(nv) and nv == nil then nv = "" end
+    f.name:SetText(nv)
     local cr, cg, cb = ClassRGB(class)
     f.name:SetTextColor(cr, cg, cb, 1)
-    f.nameBtn:SetWidth(max(40, min(260, f.name:GetUnboundedStringWidth() + 4)))
-    local segName, dur = SessionLabel(st)
+    f.nameBtn:SetWidth(max(40, min(260, DM.Num(f.name:GetUnboundedStringWidth(), 120) + 4)))
+    local segName = SessionLabel(st)
     f.segText:SetText(segName)
     DM:ApplyFont(f.segText, nil, max(9, fs - 1))
-    f.segBtn:SetWidth(min(200, f.segText:GetUnboundedStringWidth() + 30))
-    -- summary
+    f.segBtn:SetWidth(max(60, min(200, DM.Num(f.segText:GetUnboundedStringWidth(), 90) + 30)))
+end
+
+local function PaintSummary(self, f, st, session, list, entry, rank, fs)
+    local meter = st.meter
+    local _, dur = SessionLabel(st)
     DM:ApplyFont(f.summary, nil, fs)
     local total, ps = 0, 0
     if entry then total, ps = entry.totalAmount, entry.amountPerSecond end
@@ -751,7 +773,13 @@ function DM:RefreshBreakdownWindow()
         args[#args + 1] = self:FormatTime(pdur)
     end
     f.summary:SetFormattedText(table.concat(parts, "     "), args[1], args[2], args[3], args[4], args[5])
-    -- spells
+end
+
+-- spell list; returns the selected spell entry and the plain spell sum
+local function PaintList(self, f, st, fs)
+    local meter = st.meter
+    local info = TYPE_INFO[meter] or {}
+    local cr, cg, cb = ClassRGB(st.class)
     local data = self:GetSource({ meter = meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, meter)
     local spells = data and data.combatSpells
     local view, plain, sum = BuildView(spells)
@@ -767,8 +795,7 @@ function DM:RefreshBreakdownWindow()
         end
     end
     local rowH = BW.rowH or (fs + 9)
-    local listH = f.list:GetHeight() or 0
-    if listH <= 1 then listH = (f:GetHeight() or 400) - (HEAD_H + TABS_H + SUM_H + COLS_H + 34) end
+    local listH = ListHeight(f)
     local visible = max(1, math.ceil(listH / rowH))
     BW.scroll = min(BW.scroll or 0, max(0, #view - floor(listH / rowH)))
     local cw = BW.colW or { pct = 52, ps = 66, amount = 72 }
@@ -786,6 +813,7 @@ function DM:RefreshBreakdownWindow()
         local r = f.rows[k]
         if s then
             if not r then r = NewRow(f); f.rows[k] = r end
+            local okRow = Safe(function()
             r:SetHeight(rowH - 1)
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(k - 1) * rowH)
@@ -820,7 +848,8 @@ function DM:RefreshBreakdownWindow()
             if plain and sum > 0 then r.pct:SetFormattedText("%.1f%%", (tonumber(v) or 0) / sum * 100) else r.pct:SetText("") end
             r.ps:SetTextColor(0.75, 0.77, 0.8, 1)
             r.pct:SetTextColor(0.75, 0.77, 0.8, 1)
-            r:Show()
+            end)
+            r:SetShown(okRow)
         elseif r then
             r:Hide()
         end
@@ -832,7 +861,23 @@ function DM:RefreshBreakdownWindow()
     else
         f.empty:Hide()
     end
-    PaintDetails(f, view[sel], sum, meter, st)
+    return view[sel], sum
+end
+
+function DM:RefreshBreakdownWindow()
+    local f, st = BW.frame, BW.state
+    if not (f and st and f:IsShown()) then return end
+    local fs = FontSize()
+    st.meter = TabFor(st.meter)
+    Safe(self.PaintBreakdownTabs, self)
+    local session = self:GetSession({ meter = st.meter, session = st.session, sessionID = st.sessionID })
+    local list = session and session.combatSources
+    local entry, rank = FindEntry(list, st)
+    Safe(PaintHeader, self, f, st, entry, fs)
+    Safe(PaintSummary, self, f, st, session, list, entry, rank, fs)
+    local sel, sum
+    Safe(function() sel, sum = PaintList(self, f, st, fs) end)
+    Safe(PaintDetails, f, sel, sum or 0, st.meter, st)
 end
 
 -------------------------------------------------------------------------------
@@ -973,6 +1018,7 @@ function DM:RestyleBreakdownWindow()
     DM:ApplyFont(f.det.sub, nil, max(9, FontSize() - 2))
     DM:ApplyFont(f.det.tHead, nil, max(9, FontSize() - 1))
     DM:ApplyFont(f.det.note, nil, max(8, FontSize() - 3))
+    f.det.note:SetHeight(max(8, FontSize() - 3) * 3 + 6)
     for _, l in ipairs(f.det.lines) do DM:ApplyFont(l.l, nil, FontSize()); DM:ApplyFont(l.v, nil, FontSize()) end
     for _, l in ipairs(f.det.targets) do DM:ApplyFont(l.l, nil, FontSize()); DM:ApplyFont(l.v, nil, FontSize()) end
     self:LayoutBreakdownWindow()

@@ -222,6 +222,14 @@ local function BarValue(v)
 end
 DM.IsSecret, DM.Plain, DM.PlainString, DM.BarValue = IsSecret, Plain, PlainString, BarValue
 
+-- plain number or the fallback (widget geometry can turn secret once a region
+-- in its anchor chain received a secret value - even out of combat)
+function DM.Num(v, d)
+    if issecretvalue(v) or type(v) ~= "number" then return d end
+    return v
+end
+local Num = DM.Num
+
 function DM.SafeCall(fn, ...)
     if not fn then return nil end
     local ok, a, b = pcall(fn, ...)
@@ -1152,8 +1160,9 @@ end
 local function Rect(w)
     local f = w.frame
     local l, b, wd, h = f:GetRect()
-    if not l then return nil end
-    local s = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    l, b, wd, h = Num(l), Num(b), Num(wd), Num(h)
+    if not (l and b and wd and h) then return nil end
+    local s = Num(f:GetEffectiveScale(), 1) / Num(UIParent:GetEffectiveScale(), 1)
     return l * s, b * s, (l + wd) * s, (b + h) * s
 end
 DM.Rect = Rect
@@ -1184,7 +1193,7 @@ function DM:AddWindow()
     local w = self:Window(i)
     if highest and left then
         local top = highest + wdb.height + 10
-        if top > UIParent:GetHeight() then top = lowest - 10 end
+        if top > Num(UIParent:GetHeight(), 768) then top = lowest - 10 end
         GUI:SetMoverPosition(self:MoverKey(i), {
             point = "TOPLEFT", rel = "UIParent", relPoint = "BOTTOMLEFT", x = left, y = top, auto = false,
         })

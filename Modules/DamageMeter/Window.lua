@@ -801,9 +801,9 @@ function Window:UpdateTitle()
     if not self.active then return end
     self.title:SetText(self:TitleText())
     local iconsShown = not DM:DB().header.mouseoverIcons or self.headerHover or GUI:IsUnlocked()
-    local avail = (self.root:GetWidth() or 200) - 12 - (iconsShown and (self.buttonsWidth or 0) or 0)
-    local tw = self.timer:GetText() ~= "" and (self.timer:GetUnboundedStringWidth() + 6) or 0
-    local want = self.title:GetUnboundedStringWidth()
+    local avail = DM.Num(self.root:GetWidth(), 200) - 12 - (iconsShown and (self.buttonsWidth or 0) or 0)
+    local tw = self.timer:GetText() ~= "" and (DM.Num(self.timer:GetUnboundedStringWidth(), 30) + 6) or 0
+    local want = DM.Num(self.title:GetUnboundedStringWidth(), avail)
     self.title:SetWidth(max(10, min(want + 1, avail - tw)))
 end
 
@@ -997,8 +997,9 @@ end
 function Window:StartResize()
     if self:IsLocked() then return end
     local x, y = GetCursorPosition()
-    local s = self.root:GetEffectiveScale()
-    self.resizing = { x = x / s, y = y / s, w = self.root:GetWidth(), h = self.root:GetHeight() }
+    local s = DM.Num(self.root:GetEffectiveScale(), 1)
+    local wdb = self:DB()
+    self.resizing = { x = x / s, y = y / s, w = DM.Num(self.root:GetWidth(), wdb.width), h = DM.Num(self.root:GetHeight(), wdb.height) }
     local others = OtherRects(self)
     self.grip:SetScript("OnUpdate", function()
         local rs = self.resizing
@@ -1032,7 +1033,7 @@ function Window:StopResize()
     if not self.resizing then return end
     self.grip:SetScript("OnUpdate", nil)
     self.resizing = nil
-    self:SetSize(self.root:GetWidth(), self.root:GetHeight())
+    self:SetSize(DM.Num(self.root:GetWidth(), self:DB().width), DM.Num(self.root:GetHeight(), self:DB().height))
     self:UpdateHoverParts()
     GUI:NotifySettingsChanged()
 end
@@ -1170,8 +1171,8 @@ end
 function Window:Paint()
     if not self.active then return end
     local list, count = self.list, self.count
-    local bodyH = self.body:GetHeight() or 0
-    if (not bodyH or bodyH <= 0) then bodyH = self.root:GetHeight() - (self.hdrH or 22) end
+    local bodyH = DM.Num(self.body:GetHeight(), 0)
+    if bodyH <= 0 then bodyH = DM.Num(self.root:GetHeight(), self:DB().height) - (self.hdrH or 22) end
     local stride = self.stride or 20
     local fullRows = max(1, floor((bodyH + (self.spacing or 0)) / stride))
     local showRows = max(1, math.ceil(bodyH / stride))
@@ -1191,7 +1192,7 @@ function Window:Paint()
         else
             self.empty:SetText("")
         end
-        self.empty:SetWidth(max(60, (self.root:GetWidth() or 200) - 20))
+        self.empty:SetWidth(max(60, DM.Num(self.root:GetWidth(), 200) - 20))
         self.empty:Show()
         return
     end

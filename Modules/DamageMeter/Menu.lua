@@ -178,7 +178,7 @@ local function Fill(p, items)
         if item.input and item.get then r.edit:SetText(tostring(item.get() or "")) end
         probe:SetText((item.text or item.header or "") .. (item.timer and ("    " .. item.timer) or ""))
         local extra = (item.children and 24) or (item.input and 70) or 24
-        width = math.max(width, probe:GetUnboundedStringWidth() + extra + 10)
+        width = math.max(width, DM.Num(probe:GetUnboundedStringWidth(), 80) + extra + 10)
         r:Show()
     end
     for i = #items + 1, #p.rows do p.rows[i]:Hide() end
@@ -205,9 +205,9 @@ function Menu:Open(anchor, items)
     Fill(p, items)
     p:ClearAllPoints()
     if anchor then
-        local top = anchor:GetTop() or 0
-        local room = UIParent:GetTop() - top
-        if room > p:GetHeight() + 4 then
+        local top = DM.Num(anchor:GetTop(), 0)
+        local room = DM.Num(UIParent:GetTop(), 768) - top
+        if room > DM.Num(p:GetHeight(), 0) + 4 then
             p:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
         else
             p:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
@@ -242,8 +242,8 @@ function Menu:OpenSub(row)
     Fill(sub, Value(item.children) or {})
     sub.owner = row
     sub:ClearAllPoints()
-    local right = row:GetRight() or 0
-    if right + sub:GetWidth() > UIParent:GetRight() then
+    local right = DM.Num(row:GetRight(), 0)
+    if right + DM.Num(sub:GetWidth(), 0) > DM.Num(UIParent:GetRight(), 1024) then
         sub:SetPoint("TOPRIGHT", row, "TOPLEFT", -2, PAD)
     else
         sub:SetPoint("TOPLEFT", row, "TOPRIGHT", 2, PAD)

@@ -496,9 +496,9 @@ local function EnsureBars()
     hdr:SetScript("OnDragStop", function()
         SH.barHolder:StopMovingOrSizing()
         SH.barHolder:SetUserPlaced(false)
-        local l, t = SH.barHolder:GetLeft(), SH.barHolder:GetTop()
-        if l then
-            local s = SH.barHolder:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local l, t = DM.Num(SH.barHolder:GetLeft()), DM.Num(SH.barHolder:GetTop())
+        if l and t then
+            local s = DM.Num(SH.barHolder:GetEffectiveScale(), 1) / DM.Num(UIParent:GetEffectiveScale(), 1)
             GUI:SetMoverPosition(BAR_MOVER, { point = "TOPLEFT", rel = "UIParent", relPoint = "BOTTOMLEFT", x = l * s, y = t * s, auto = false })
         end
     end)

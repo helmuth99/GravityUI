@@ -632,7 +632,8 @@ function Window:RefreshHome()
     if self.customizing then
         for _, t in ipairs(DM.TYPE_ORDER) do if not checked[t] then list[#list + 1] = t end end
     end
-    local width = (h:GetWidth() and h:GetWidth() > 1) and h:GetWidth() or ((self.root:GetWidth() or 200) - 2 * (self.borderPx or 0))
+    local hw = DM.Num(h:GetWidth(), 0)
+    local width = hw > 1 and hw or (DM.Num(self.root:GetWidth(), 200) - 2 * (self.borderPx or 0))
     h.content:SetWidth(width)
     local showValues = db.home.values and not self.customizing
     local y = -PAD
@@ -689,7 +690,7 @@ function Window:RefreshHome()
     y = y - (ROW_H - 4) - PAD
     local total = -y
     h.content:SetHeight(total)
-    h.maxScroll = math.max(0, total - (h:GetHeight() or 0))
+    h.maxScroll = math.max(0, total - DM.Num(h:GetHeight(), 0))
     h.scroll = math.min(h.scroll or 0, h.maxScroll)
     h.content:ClearAllPoints()
     h.content:SetPoint("TOPLEFT", 0, h.scroll)
@@ -881,7 +882,7 @@ function Window:RefreshBreakdown()
     for i = tn + 1, #p.tRows do p.tRows[i]:Hide() end
     p.msg:SetText(n == 0 and "No details for this entry." or "")
     p.content:SetHeight(max(1, -y))
-    local viewH = (p:GetHeight() or 0) - 18
+    local viewH = DM.Num(p:GetHeight(), 0) - 18
     p.maxScroll = max(0, -y - viewH)
     p.scroll = min(p.scroll or 0, p.maxScroll)
     p.content:ClearAllPoints()
