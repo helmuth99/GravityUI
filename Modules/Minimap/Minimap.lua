@@ -217,13 +217,22 @@ function MM:Base()
     return base
 end
 
+-- Blizzard's indicator frames (mail, crafting orders) call
+-- self:GetParent():Layout() on their events; our own frames that adopt them
+-- answer with no-ops (own frames only - nothing set on Blizzard frames)
+local function noop() end
+local function LayoutStubs(f)
+    f.Layout, f.MarkDirty, f.MarkClean = noop, noop, noop
+    return f
+end
+
 -- Hidden parent for Blizzard elements the user does not want (no Hide()).
 function MM:Hidden()
     if not self.hidden then
         local f = CreateFrame("Frame", "GravityUIv2_MinimapHidden", UIParent)
         f:SetAllPoints(UIParent)
         f:Hide()
-        self.hidden = self:Own(f)
+        self.hidden = self:Own(LayoutStubs(f))
     end
     return self.hidden
 end
@@ -360,7 +369,7 @@ function MM:BuildMap()
     -- overlay above the map: info texts + Blizzard elements live here
     local ov = CreateFrame("Frame", "GravityUIv2_MinimapOverlay", Minimap)
     ov:SetAllPoints(Minimap)
-    self.overlay = self:Own(ov)
+    self.overlay = self:Own(LayoutStubs(ov))
 
     -- wheel layer: the map's own hit area is round, so the corners of the
     -- square map would ignore the wheel. Wheel only - clicks and motion still
