@@ -41,20 +41,40 @@ local function ColorSetter(key)
     end
 end
 
-local function PresetRow(parent, width, onPick)
+-- rainbow stripe of the "Custom" button (top to bottom)
+local RAINBOW = {
+    { 1.00, 0.25, 0.30 }, { 1.00, 0.70, 0.15 }, { 0.95, 0.95, 0.25 },
+    { 0.18, 0.85, 0.52 }, { 0.19, 0.82, 1.00 }, { 0.60, 0.38, 1.00 },
+}
+
+local function PresetRow(parent, width, onPick, onCustom)
     local row = CreateFrame("Frame", nil, parent)
     row:SetSize(width, 24)
-    local bw = math.floor((width - 6 * 6) / #ACCENT_PRESETS)
+    local n = #ACCENT_PRESETS + 1
+    local bw = math.floor((width - 6 * (n - 1)) / n)
     local prev
+    local function Place(b)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT") end
+        prev = b
+    end
     for _, p in ipairs(ACCENT_PRESETS) do
         local b = W:Button(row, p[1], bw, 22, function() onPick(p) end)
         local sw = W:Tex(b, "OVERLAY")
         sw:SetSize(3, 14)
         sw:SetPoint("LEFT", 5, 0)
         sw:SetVertexColor(p[2], p[3], p[4], 1)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("LEFT") end
-        prev = b
+        Place(b)
     end
+    -- Custom: any color from the picker, live preview, cancel restores
+    local b = W:Button(row, "Custom", bw, 22, onCustom)
+    local segH = 14 / #RAINBOW
+    for i, c in ipairs(RAINBOW) do
+        local seg = W:Tex(b, "OVERLAY")
+        seg:SetSize(3, segH)
+        seg:SetPoint("TOPLEFT", b, "LEFT", 5, 7 - (i - 1) * segH)
+        seg:SetVertexColor(c[1], c[2], c[3], 1)
+    end
+    Place(b)
     return row
 end
 
@@ -217,6 +237,30 @@ local function BuildTheme(content, width)
         c[1], c[2], c[3] = p[2], p[3], p[4]
         db().useClassAccent = false
         T:Changed()
+        L:Refresh()
+    end, function()
+        local CP = GUI.ColorPicker
+        if not CP then return end
+        local c = db().accent
+        local r0, g0, b0, wasClass = c[1], c[2], c[3], db().useClassAccent
+        db().useClassAccent = false
+        local function Apply()
+            local r, g, b = CP:GetColorRGB()
+            if not r then return end
+            c[1], c[2], c[3] = r, g, b
+            T:QueueChanged()
+        end
+        CP:SetupColorPickerAndShow({
+            r = r0, g = g0, b = b0, hasOpacity = false,
+            swatchFunc = Apply,
+            cancelFunc = function()
+                c[1], c[2], c[3] = r0, g0, b0
+                db().useClassAccent = wasClass
+                T:Changed()
+                L:Refresh()
+            end,
+        })
+        if wasClass then T:Changed() end
         L:Refresh()
     end), true)
 
