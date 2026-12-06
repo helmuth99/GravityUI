@@ -365,6 +365,8 @@ function B.Castbar(L, unit)
         S:Color("Not interruptible", CGet(cb, "lockedColor"), CSet(cb, "lockedColor", R))
     end
     S:Color("Interrupted / failed", CGet(cb, "failedColor"), CSet(cb, "failedColor", R))
+    S:Slider("Show interrupted / failed for", 0, 2, 0.1, Get(cb, "failHold"), Set(cb, "failHold", R),
+        "Seconds the red \"Interrupted\" / \"Failed\" bar stays visible. 0 = hide immediately.", "%.1f")
     S:Color("Background", CGet(cb, "bgColor"), CSet(cb, "bgColor", R))
     S:Slider("Background opacity", 0, 1, 0.05, Get(cb, "bgAlpha"), Set(cb, "bgAlpha", R))
     if unit == "player" then

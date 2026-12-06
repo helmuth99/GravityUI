@@ -51,6 +51,7 @@ local function ColorCastbar(element, unit, notInterruptible)
 end
 
 local function PostCastStart(element, unit, _, notInterruptible)
+    if element.TimeText then element.TimeText:SetAlpha(1) end
     ColorCastbar(element, unit, notInterruptible)
 end
 
@@ -58,8 +59,11 @@ local function PostCastInterruptible(element, unit, _, notInterruptible)
     ColorCastbar(element, unit, notInterruptible)
 end
 
+-- "Interrupted" / "Failed": red bar for the hold time, without the frozen
+-- remaining-time number (it reappears with the next cast)
 local function PostCastFail(element)
     element:SetStatusBarColor(Colors(element).failed:GetRGBA())
+    if element.TimeText then element.TimeText:SetAlpha(0) end
 end
 
 -------------------------------------------------------------------------------
@@ -155,6 +159,9 @@ function UF:LayoutCastbar(cb, unit, frame)
         end
     end
     GUI:SetMoverEnabled("Castbar_" .. unit, cdb.enabled)
+
+    -- how long "Interrupted" / "Failed" stays visible (0 = hide at once)
+    cb.timeToHold = tonumber(cdb.failHold) or 0.6
 
     -- latency zone (player only)
     if cb.guiSafeZone then

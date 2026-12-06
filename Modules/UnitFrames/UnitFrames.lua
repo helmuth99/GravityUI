@@ -68,6 +68,7 @@ local function Castbar(w, h)
         bgColor = { 0.06, 0.06, 0.07 }, bgAlpha = 0.9,
         reverse = false, spark = true,
         latency = true, latencyColor = { 1, 0.2, 0.2, 0.35 },   -- player castbar only
+        failHold = 0.6,                     -- seconds "Interrupted"/"Failed" stays visible
         name = { show = true, size = 11, x = 6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
         time = { show = true, size = 11, x = -6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
     }
