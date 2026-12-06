@@ -14,9 +14,10 @@ local function On(active, key)
 end
 
 -------------------------------------------------------------------------------
--- Prey hunt progress (v1 "Widget Power"): a small bar under the power bar
--- widget while a Prey hunt is active. Event driven, plus a slow ticker only
--- while a hunt is running (progress can change without an event).
+-- Prey hunt progress (v1 "Widget Power"): a bar for the active Prey hunt,
+-- below Blizzard's prey widget or at an own Edit Mode position. Event
+-- driven, plus a slow ticker only while a hunt is running (progress can
+-- change without an event). Not on WoW Forever (no Prey hunts there).
 -------------------------------------------------------------------------------
 local Prey = Q:Feature("preyBar", {})
 local preyBar, preyTicker
@@ -72,6 +73,61 @@ local function PreyPercent(questID)
     return nil
 end
 
+-------------------------------------------------------------------------------
+-- The bar: below Blizzard's prey widget (default) or at an own position
+-- (Edit Mode element "Prey Hunt Bar", mover QoL_PreyBar). Size, title,
+-- font (per-text override chain) and color live in preyBarStyle.
+-------------------------------------------------------------------------------
+local PREY_MOVER = "QoL_PreyBar"
+local preyHolder, preyW, preyH
+
+local function PreyStyle()
+    local s = DB().preyBarStyle
+    return type(s) == "table" and s or {}
+end
+
+local function OwnPosition()
+    return PreyStyle().position == "own"
+end
+
+local function PreyColor()
+    local s = PreyStyle()
+    if s.color == "custom" and type(s.customColor) == "table" then
+        local c = s.customColor
+        return c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1
+    end
+    local r, g, b = T:Accent()
+    return r, g, b, 1
+end
+
+local function StylePreyBar(b)
+    local s = PreyStyle()
+    local w = math.max(40, tonumber(s.width) or 160)
+    local h = math.max(4, tonumber(s.height) or 14)
+    local size = math.max(6, tonumber(s.size) or 10)
+    b:SetSize(w, h)
+    b:SetStatusBarTexture(T:Statusbar())
+    b:SetStatusBarColor(PreyColor())
+    GUI:SetBackdropColor(b, 0, 0, 0, 0.6)
+    GUI:SetBorderColor(b, 0, 0, 0, 1)
+    T:ApplyTextFont(b.title, s, size + 1, "OUTLINE")
+    T:ApplyTextFont(b.value, s, size, "OUTLINE")
+    b.title:SetShown(s.title ~= false)
+    if preyHolder and (w ~= preyW or h ~= preyH) then
+        preyW, preyH = w, h
+        GUI:SetMoverSize(PREY_MOVER, w, h)
+    end
+end
+
+local function EnsurePreyMover()
+    if preyHolder then return preyHolder end
+    preyHolder = GUI:CreateMover(PREY_MOVER, "Prey Hunt Bar", 160, 14, { "TOP", "TOP", 0, -150 })
+    GUI:SetMoverEnabled(PREY_MOVER, false)
+    if Q.PreyEditTabs then GUI:SetMoverSettings(PREY_MOVER, Q.PreyEditTabs()) end
+    if preyBar then GUI:SetMoverContent(PREY_MOVER, preyBar) end
+    return preyHolder
+end
+
 local function BuildPreyBar()
     if preyBar then return preyBar end
     local b = CreateFrame("StatusBar", nil, UIParent)
@@ -82,34 +138,74 @@ local function BuildPreyBar()
     b.title:SetPoint("BOTTOM", b, "TOP", 0, 3)
     b.value = b:CreateFontString(nil, "OVERLAY")
     b.value:SetPoint("CENTER")
-    T:Bind(b, function(f, th)
-        f:SetStatusBarTexture(th:Statusbar())
-        f:SetStatusBarColor(th:Accent())
-        GUI:SetBackdropColor(f, 0, 0, 0, 0.6)
-        GUI:SetBorderColor(f, 0, 0, 0, 1)
-        th:ApplyFont(f.title, 11, "OUTLINE")
-        th:ApplyFont(f.value, 10, "OUTLINE")
-    end, "style")
+    T:Bind(b, StylePreyBar, "style")
     b:Hide()
     preyBar = b
+    if preyHolder then GUI:SetMoverContent(PREY_MOVER, b) end
     return b
 end
 
+-- places the bar; false = no place to show it right now
+local function PlacePreyBar(b, preview)
+    local anchor = _G.UIWidgetPowerBarContainerFrame
+    b:ClearAllPoints()
+    if OwnPosition() then
+        b:SetPoint("CENTER", EnsurePreyMover(), "CENTER", 0, 0)
+        return true
+    end
+    if anchor and anchor:IsShown() then
+        b:SetPoint("TOP", anchor, "BOTTOM", 0, -16)
+        return true
+    end
+    if preview then
+        -- Edit Mode sample while Blizzard's widget is not on screen
+        b:SetPoint("CENTER", EnsurePreyMover(), "CENTER", 0, 0)
+        return true
+    end
+    return false
+end
+
+local function ShowPrey(title, pct, preview)
+    local b = BuildPreyBar()
+    if not PlacePreyBar(b, preview) then
+        b:Hide()
+        return
+    end
+    StylePreyBar(b)
+    b.title:SetText(title)
+    b:SetValue(pct)
+    b.value:SetFormattedText("%d%%", math.floor(pct + 0.5))
+    b:Show()
+end
+
 local function UpdatePrey()
-    local qid = Q:IsEnabled() and DB().preyBar and C_QuestLog and PreyQuest()
+    local on = Q:IsEnabled() and DB().preyBar and not GUI.isForever
+    if on then
+        EnsurePreyMover()
+        GUI:SetMoverEnabled(PREY_MOVER, OwnPosition())
+    elseif preyHolder then
+        GUI:SetMoverEnabled(PREY_MOVER, false)
+    end
+    local qid = on and C_QuestLog and PreyQuest()
     if not qid then
-        if preyBar then preyBar:Hide() end
         if preyTicker then preyTicker:Cancel() preyTicker = nil end
+        if on and GUI:IsUnlocked() and not GUI:IsMoverFiltered(PREY_MOVER) then
+            ShowPrey("Prey (preview)", 65, true)
+        elseif preyBar then
+            preyBar:Hide()
+        end
         return
     end
     if not preyTicker then preyTicker = C_Timer.NewTicker(1, UpdatePrey) end
     local pct = PreyPercent(qid)
-    local anchor = _G.UIWidgetPowerBarContainerFrame
-    if not pct or not (anchor and anchor:IsShown()) then
-        if preyBar then preyBar:Hide() end
+    if not pct then
+        if GUI:IsUnlocked() and not GUI:IsMoverFiltered(PREY_MOVER) then
+            ShowPrey("Prey (preview)", 65, true)
+        elseif preyBar then
+            preyBar:Hide()
+        end
         return
     end
-    local b = BuildPreyBar()
     local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(qid)
     if type(title) == "table" then title = title.title end
     if type(title) == "string" and not Q.Secret(title) then
@@ -117,12 +213,7 @@ local function UpdatePrey()
     else
         title = "Prey"
     end
-    b.title:SetText(title)
-    b:SetValue(pct)
-    b.value:SetFormattedText("%d%%", math.floor(pct + 0.5))
-    b:ClearAllPoints()
-    b:SetPoint("TOP", anchor, "BOTTOM", 0, -16)
-    b:Show()
+    ShowPrey(title, pct, GUI:IsUnlocked())
 end
 
 -- one delayed update per burst of events; while a hunt runs the ticker
@@ -149,9 +240,21 @@ local function OnPreyEvent(_, event, widgetInfo)
 end
 
 function Prey:Update(active)
-    local on = On(active, "preyBar")
+    local on = On(active, "preyBar") and not GUI.isForever
     Q.Events(self, on, OnPreyEvent,
         "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UPDATE_UI_WIDGET", "PLAYER_ENTERING_WORLD")
+    UpdatePrey()
+end
+
+-- Edit Mode on/off, element filter, theme: preview / restyle
+local function PreyRefresh()
+    if preyBar or (Q:IsEnabled() and DB().preyBar) then UpdatePrey() end
+end
+GUI:On("UNLOCK_CHANGED", Prey, PreyRefresh)
+GUI:On("EDITMODE_FILTER_CHANGED", Prey, PreyRefresh)
+
+-- options: re-apply after a style / position setting changed
+function Q:RefreshPreyBar()
     UpdatePrey()
 end
 

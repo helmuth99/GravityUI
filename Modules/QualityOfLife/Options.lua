@@ -70,6 +70,56 @@ end
 local function Is(tbl, key) return function() return tbl()[key] end end
 
 -------------------------------------------------------------------------------
+-- Prey hunt bar: options page section + Edit Mode element "Prey Hunt Bar"
+-- (same builder, so both edit the same values)
+-------------------------------------------------------------------------------
+local PREY_POSITIONS = {
+    { value = "widget", text = "Below Blizzard's prey widget" },
+    { value = "own",    text = "Own position (Edit Mode)" },
+}
+local PREY_COLORS = {
+    { value = "accent", text = "Accent color" },
+    { value = "custom", text = "Custom color" },
+}
+
+local function PS() return DB().preyBarStyle end
+local function PreyOn() return P().preyBar end
+local function PreyGet(k) return function() return PS()[k] end end
+local function PreySet(k) return function(v) PS()[k] = v; Q:RefreshPreyBar() end end
+
+local function PreySection(L)
+    local S = L:Section("Prey Hunt Bar")
+    Dep(S:Dropdown("Position", PREY_POSITIONS, PreyGet("position"), PreySet("position"),
+        "Below the widget: follows Blizzard's prey widget and only shows together with it. Own position: placed in Edit Mode (\"Prey Hunt Bar\") and shown whenever a hunt is active."), PreyOn)
+    Dep(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
+        "Shows a preview of the bar, also without an active hunt."), PreyOn)
+    Dep(S:Slider("Width", 60, 400, 1, PreyGet("width"), PreySet("width")), PreyOn)
+    Dep(S:Slider("Height", 6, 40, 1, PreyGet("height"), PreySet("height")), PreyOn)
+    Dep(S:Toggle("Show title", function() return PS().title ~= false end,
+        function(v) PS().title = v and true or false; Q:RefreshPreyBar() end, "The name of the hunt above the bar."), PreyOn)
+    Dep(S:Slider("Text size", 6, 24, 1, PreyGet("size"), PreySet("size"), "Percent text; the title is one point larger."), PreyOn)
+    Dep(S:Dropdown("Font", function() return GUI.Theme:FontOverrideItems() end, PreyGet("font"), PreySet("font"),
+        "Global font = the theme font."), PreyOn)
+    Dep(S:Dropdown("Outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS, PreyGet("outline"), PreySet("outline")), PreyOn)
+    Dep(S:Dropdown("Bar color", PREY_COLORS, PreyGet("color"), PreySet("color")), PreyOn)
+    Dep(S:Color("Custom color", function()
+        local c = PS().customColor or { 0.85, 0.15, 0.15, 1 }
+        return c[1], c[2], c[3], c[4] or 1
+    end, function(r, g, b, a) PS().customColor = { r, g, b, a or 1 }; Q:RefreshPreyBar() end, true,
+        "Used when the bar color is \"Custom color\"."), function() return PreyOn() and PS().color == "custom" end)
+end
+
+function Q.PreyEditTabs()
+    return {
+        { key = "bar", label = "Bar", build = function(content, width)
+            local L = W:Layout(content, width)
+            PreySection(L)
+            return L
+        end },
+    }
+end
+
+-------------------------------------------------------------------------------
 -- General
 -------------------------------------------------------------------------------
 local REPAIR_ITEMS = {
@@ -218,8 +268,10 @@ local function BuildGeneral(content, width)
     end
 
     S = L:Section("Interface")
-    Toggle(S, "Prey hunt progress", P, "preyBar", "preyBar",
-        "Shows the progress of your active Prey hunt as a bar under the power bar widget.")
+    if not GUI.isForever then
+        Toggle(S, "Prey hunt progress", P, "preyBar", "preyBar",
+            "Shows the progress of your active Prey hunt as a bar (below Blizzard's prey widget or at an own position, see \"Prey Hunt Bar\").")
+    end
     Toggle(S, "World map coordinates", P, "mapCoords", "mapCoords",
         "Shows player and cursor coordinates at the bottom of the world map.")
     Toggle(S, "Low durability warning", P, "durability", "durability",
@@ -242,6 +294,8 @@ local function BuildGeneral(content, width)
         "Color of \"Low durability:\"; the alpha applies to the whole text."), Is(P, "durability"))
     Dep(S:Button(nil, "Preview durability warning", function() Q:PreviewDurability() end), Is(P, "durability"))
     Dep(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end), Is(P, "durability"))
+
+    if not GUI.isForever then PreySection(L) end
 
     return L
 end

@@ -86,6 +86,14 @@ local Q = GUI:NewModule("QualityOfLife", {
         difficultyNotify = true,
         -- Interface
         preyBar = false,
+        preyBarStyle = {
+            position = "widget",               -- "widget" (below Blizzard's prey widget) | "own" (Edit Mode)
+            width = 160, height = 14,
+            title = true,
+            font = "", outline = "global", size = 10,
+            color = "accent",                   -- "accent" | "custom"
+            customColor = { 0.85, 0.15, 0.15, 1 },
+        },
         mapCoords = false,
         durability = false,
         durabilityThreshold = 25,
