@@ -326,6 +326,11 @@ local function StyleAuraButton(element, button)
     GUI:SetBackdropColor(button, 0, 0, 0, 1)
     GUI:SetBorderColor(button, 0, 0, 0, 1)
     local cfg = element.guiCfg
+    -- Blizzard's own countdown numbers ("Show numbers for cooldowns" CVar)
+    -- ignore our font settings; our Duration text replaces them
+    if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
+        button.Cooldown:SetHideCountdownNumbers(true)
+    end
     if button.Count then
         T:ApplyTextFont(button.Count, cfg, cfg.stackSize, "OUTLINE")
         button.Count:ClearAllPoints()
