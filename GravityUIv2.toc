@@ -52,6 +52,8 @@ Core\Migrators\BuffReminder.lua
 Core\Migrators\QualityOfLife.lua
 Core\Migrators\DataPanels.lua
 Core\Migrators\Minimap.lua
+Core\Migrators\QuestTracker.lua
+Core\Migrators\GuildTools.lua
 
 # Widgets
 Widgets\Base.lua

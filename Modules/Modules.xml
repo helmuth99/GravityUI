@@ -65,6 +65,10 @@
     <Script file="MythicPlus\KickEngine.lua"/>
     <Script file="MythicPlus\KickBars.lua"/>
     <Script file="MythicPlus\KickPlates.lua"/>
+    <Script file="MythicPlus\Dungeons.lua"/>
+    <Script file="MythicPlus\Teleports.lua"/>
+    <Script file="MythicPlus\Keys.lua"/>
+    <Script file="MythicPlus\Reminder.lua"/>
     <Script file="MythicPlus\Options.lua"/>
     <!-- Buff Reminder (reminders, ready check consumables, raid status) -->
     <Script file="BuffReminder\BuffReminder.lua"/>
@@ -98,6 +102,18 @@
     <!-- Combat Logging -->
     <Script file="CombatLogging\CombatLogging.lua"/>
     <Script file="CombatLogging\Options.lua"/>
+    <!-- Quest Tracker (Blizzard objective tracker) -->
+    <Script file="QuestTracker\QuestTracker.lua"/>
+    <Script file="QuestTracker\Skin.lua"/>
+    <Script file="QuestTracker\Position.lua"/>
+    <Script file="QuestTracker\Visibility.lua"/>
+    <Script file="QuestTracker\Extras.lua"/>
+    <Script file="QuestTracker\Options.lua"/>
+    <!-- Guild Tools (rank invites /guiinv + raid assistants) -->
+    <Script file="GuildTools\GuildTools.lua"/>
+    <Script file="GuildTools\Invite.lua"/>
+    <Script file="GuildTools\Assist.lua"/>
+    <Script file="GuildTools\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>
