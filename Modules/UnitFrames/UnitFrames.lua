@@ -41,7 +41,8 @@ local ALIAS_SUGGESTIONS = {
 -------------------------------------------------------------------------------
 local function Text(content, x, y, color, size)
     return { content = content, size = size or 12, x = x or 0, y = y or 0,
-             color = color or "white", customColor = { 1, 1, 1 } }
+             color = color or "white", customColor = { 1, 1, 1 },
+             font = "", outline = "global" }   -- "" / "global" = follow Global Settings
 end
 
 local function Indicator(enabled, size, point, x, y)
@@ -51,7 +52,7 @@ end
 local function Auras(enabled, size, max, anchor, onlyPlayer)
     return { enabled = enabled, size = size, max = max, anchor = anchor, growth = "RIGHT",
              x = 0, y = 0, spacing = 3, onlyPlayer = onlyPlayer, duration = true,
-             durationSize = 10, stackSize = 11 }
+             durationSize = 10, stackSize = 11, font = "", outline = "global" }
 end
 
 local function Castbar(w, h)
@@ -66,8 +67,8 @@ local function Castbar(w, h)
         failedColor = { 0.95, 0.25, 0.25 },
         bgColor = { 0.06, 0.06, 0.07 }, bgAlpha = 0.9,
         reverse = false, spark = true,
-        name = { show = true, size = 11, x = 6, y = 0, color = { 1, 1, 1 } },
-        time = { show = true, size = 11, x = -6, y = 0, color = { 1, 1, 1 } },
+        name = { show = true, size = 11, x = 6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
+        time = { show = true, size = 11, x = -6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
     }
 end
 

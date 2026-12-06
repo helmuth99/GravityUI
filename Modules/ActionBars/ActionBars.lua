@@ -86,8 +86,9 @@ local SPECIAL = {
 -------------------------------------------------------------------------------
 -- Defaults
 -------------------------------------------------------------------------------
+-- font = "" / outline = "global": inherit the module font (which inherits the theme)
 local function Text(size, point, x, y, color)
-    return { show = true, size = size, point = point, x = x, y = y, color = color }
+    return { show = true, size = size, point = point, x = x, y = y, color = color, font = "", outline = "global" }
 end
 
 local function Fade()
@@ -129,7 +130,7 @@ local function BarDefaults(o)
         macro         = Text(9, "BOTTOM", 0, 3, { 0.75, 0.75, 0.75 }),
         count         = Text(11, "BOTTOMRIGHT", -2, 3, { 1, 1, 1 }),
         cooldown      = { text = true, size = 14, x = 0, y = 0, color = { 1, 1, 1 }, fit = true,
-                          swipeAlpha = 0.75, edge = true },
+                          swipeAlpha = 0.75, edge = true, font = "", outline = "global" },
     }
     t.hotkey.hideEmpty = false
     for k, v in pairs(o or {}) do t[k] = v end
@@ -286,11 +287,15 @@ function AB:FontPath()
     return (T:Font())
 end
 
-function AB:ApplyFont(fs, size)
+-- Font hierarchy: theme (Global Settings) -> module font / outline ("" =
+-- theme) -> per-text override in cfg (font "" / outline "global" = inherit).
+function AB:ApplyFont(fs, size, cfg)
     if not fs then return end
     local g = self:Global()
-    local flags = g.fontOutline or "OUTLINE"
-    fs:SetFont(self:FontPath(), size or 12, flags)
+    local face = (cfg and cfg.font and cfg.font ~= "") and cfg.font or g.font   -- "" -> theme font
+    local flags = T:OutlineFlag(cfg and cfg.outline, g.fontOutline or "OUTLINE") or ""
+    local path = T:Font(size, flags, face)
+    fs:SetFont(path, size or 12, flags)
     if not fs:GetFont() then fs:SetFont(STANDARD_TEXT_FONT, size or 12, flags) end
     if flags == "" and T:Get().fontShadow then
         fs:SetShadowColor(0, 0, 0, 0.85)

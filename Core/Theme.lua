@@ -67,15 +67,18 @@ function T:Color(key)
     return c[1], c[2], c[3], c[4] or 1
 end
 
-function T:Font(size, outline)
+-- fontName: optional per-text override ("" / nil = global theme font)
+-- outline:  nil = global outline, "" = none, "OUTLINE", "THICKOUTLINE"
+function T:Font(size, outline, fontName)
     local db = DB()
     local flags = outline
     if flags == nil then flags = db.fontOutline end
-    return GUI.Media:Font(db.font), size or db.fontSize, flags or ""
+    local face = (fontName and fontName ~= "") and fontName or db.font
+    return GUI.Media:Font(face), size or db.fontSize, flags or ""
 end
 
-function T:ApplyFont(fs, size, outline, colorKey)
-    local path, sz, flags = self:Font(size, outline)
+function T:ApplyFont(fs, size, outline, colorKey, fontName)
+    local path, sz, flags = self:Font(size, outline, fontName)
     fs:SetFont(path, sz, flags)
     if not fs:GetFont() then
         fs:SetFont(STANDARD_TEXT_FONT, sz, flags)
@@ -90,6 +93,35 @@ function T:ApplyFont(fs, size, outline, colorKey)
         fs:SetTextColor(self:Color(colorKey))
     end
 end
+
+-- Per-text font override helpers. A text config may carry
+--   font    = "" (global) | LSM font name
+--   outline = "global" | "" | "OUTLINE" | "THICKOUTLINE"
+-- `fallbackOutline` is used when the text follows the global setting but the
+-- element has its own default (e.g. aura counts are always outlined).
+function T:OutlineFlag(value, fallbackOutline)
+    if value == nil or value == "global" then return fallbackOutline end
+    return value
+end
+
+function T:ApplyTextFont(fs, cfg, size, fallbackOutline, colorKey)
+    cfg = cfg or {}
+    self:ApplyFont(fs, size or cfg.size, self:OutlineFlag(cfg.outline, fallbackOutline), colorKey, cfg.font)
+end
+
+-- Dropdown items for options pages
+function T:FontOverrideItems()
+    local out = { { value = "", text = "Global font" } }
+    for _, it in ipairs(GUI.Widgets:MediaItems("font")) do out[#out + 1] = it end
+    return out
+end
+
+T.OUTLINE_OVERRIDE_ITEMS = {
+    { value = "global",       text = "Global outline" },
+    { value = "",             text = "None" },
+    { value = "OUTLINE",      text = "Outline" },
+    { value = "THICKOUTLINE", text = "Thick outline" },
+}
 
 function T:Statusbar()
     return GUI.Media:Statusbar(DB().statusbar)

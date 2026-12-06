@@ -216,6 +216,10 @@ local function TextSection(L, title, ref, RS, withHideEmpty)
     end
     S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", RS))
     S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RS))
+    S:Dropdown("Font", function() return GUI.Theme:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", RS),
+        "Global font = the Action Bars font from the General tab (which follows the theme font).")
+    S:Dropdown("Outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RS),
+        "Global outline = the Action Bars outline from the General tab.")
     S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", RS))
     S:Skip()
     S:Slider("Offset X", -30, 30, 1, Get(ref, "x"), Set(ref, "x", RS))
@@ -230,7 +234,13 @@ function B.Texts(L, key)
         TextSection(L, "Macro Name", BarRef(key, "macro"), RS)
         TextSection(L, "Stack / Charge Count", BarRef(key, "count"), RS)
     end
-    L:Text("Fonts follow the theme font unless a font is chosen on the General tab.")
+    local cd = BarRef(key, "cooldown")
+    local S = L:Section("Cooldown Numbers")
+    S:Dropdown("Font", function() return GUI.Theme:FontOverrideItems() end, Get(cd, "font"), Set(cd, "font", RS),
+        "Global font = the Action Bars font from the General tab (which follows the theme font).")
+    S:Dropdown("Outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS, Get(cd, "outline"), Set(cd, "outline", RS),
+        "Global outline = the Action Bars outline from the General tab.")
+    L:Text("Size, color and position of the cooldown numbers are on the Style tab. Fonts follow the Action Bars font (General tab), which follows the theme font.")
 end
 
 function B.Paging(L, key)

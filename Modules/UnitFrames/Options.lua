@@ -28,6 +28,8 @@ local COMBAT_STYLES = Items({ { "blizzard", "Blizzard icon" }, { "dot", "Glowing
 local RESTING_STYLES = Items({ { "text", "Modern \"zzz\" text" }, { "blizzard", "Blizzard icon" } })
 local CP_COLORS = Items({ { "power", "Resource colors" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
 local CHANNELS = Items({ { "Master", "Master" }, { "SFX", "Sound effects" }, { "Dialog", "Dialog" }, { "Music", "Music" }, { "Ambience", "Ambience" } })
+local OUTLINES = GUI.Theme.OUTLINE_OVERRIDE_ITEMS
+local function FontItems() return GUI.Theme:FontOverrideItems() end
 
 local function PointItems()
     local out = {}
@@ -73,6 +75,9 @@ local function TextSection(L, title, cfg, R)
     S:Color("Custom color", CGet(cfg, "customColor"), CSet(cfg, "customColor", R), false, "Used when Color is set to Custom.")
     S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
     S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
+    S:Dropdown("Font", FontItems, Get(cfg, "font"), Set(cfg, "font", R),
+        "Override the global font for this text only.")
+    S:Dropdown("Outline", OUTLINES, Get(cfg, "outline"), Set(cfg, "outline", R))
 end
 
 local function IndicatorRows(S, cfg, R, label)
@@ -99,6 +104,9 @@ local function AuraSection(L, title, cfg, R, RB)
     S:Slider("Stack text size", 6, 20, 1, Get(cfg, "stackSize"), Set(cfg, "stackSize", RB))
     S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
     S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
+    S:Dropdown("Font", FontItems, Get(cfg, "font"), Set(cfg, "font", RB),
+        "Font of the duration and stack texts (overrides the global font).")
+    S:Dropdown("Outline", OUTLINES, Get(cfg, "outline"), Set(cfg, "outline", RB))
 end
 
 -------------------------------------------------------------------------------
@@ -372,6 +380,12 @@ function B.Castbar(L, unit)
     S:Slider("Cast time X", -100, 100, 1, Get(t, "x"), Set(t, "x", R))
     S:Slider("Spell name Y", -40, 40, 1, Get(n, "y"), Set(n, "y", R))
     S:Slider("Cast time Y", -40, 40, 1, Get(t, "y"), Set(t, "y", R))
+    S:Dropdown("Spell name font", FontItems, Get(n, "font"), Set(n, "font", R),
+        "Override the global font for the spell name.")
+    S:Dropdown("Cast time font", FontItems, Get(t, "font"), Set(t, "font", R),
+        "Override the global font for the cast time.")
+    S:Dropdown("Spell name outline", OUTLINES, Get(n, "outline"), Set(n, "outline", R))
+    S:Dropdown("Cast time outline", OUTLINES, Get(t, "outline"), Set(t, "outline", R))
 
     if unit == "focus" then
         local fs = UF.db.focusSound

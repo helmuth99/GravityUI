@@ -279,12 +279,12 @@ local function StyleAuraButton(element, button)
     GUI:SetBorderColor(button, 0, 0, 0, 1)
     local cfg = element.guiCfg
     if button.Count then
-        T:ApplyFont(button.Count, cfg.stackSize, "OUTLINE")
+        T:ApplyTextFont(button.Count, cfg, cfg.stackSize, "OUTLINE")
         button.Count:ClearAllPoints()
         button.Count:SetPoint("BOTTOMRIGHT", -1, 1)
     end
     if button.Time then
-        T:ApplyFont(button.Time, cfg.durationSize, "OUTLINE")
+        T:ApplyTextFont(button.Time, cfg, cfg.durationSize, "OUTLINE")
         button.Time:ClearAllPoints()
         button.Time:SetPoint("TOPLEFT", 1, -1)
     end

@@ -430,7 +430,7 @@ local JUSTIFY = { TOPLEFT = "LEFT", LEFT = "LEFT", BOTTOMLEFT = "LEFT",
 
 local function StyleText(fs, btn, cfg)
     if not fs or not cfg then return end
-    AB:ApplyFont(fs, cfg.size)
+    AB:ApplyFont(fs, cfg.size, cfg)
     fs:ClearAllPoints()
     fs:SetPoint(cfg.point or "CENTER", btn, cfg.point or "CENTER", cfg.x or 0, cfg.y or 0)
     fs:SetJustifyH(JUSTIFY[cfg.point] or "CENTER")
@@ -561,7 +561,7 @@ function AB:ApplyCooldownFont(btn)
         local dim = math.min(w or 36, h or 36)
         size = math.min(size, math.max(6, math.floor(dim * 0.42)))
     end
-    self:ApplyFont(fs, size)
+    self:ApplyFont(fs, size, c)
     fs:ClearAllPoints()
     fs:SetPoint("CENTER", cd, "CENTER", c.x or 0, c.y or 0)
     local col = c.color or { 1, 1, 1 }

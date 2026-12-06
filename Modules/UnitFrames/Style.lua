@@ -80,7 +80,7 @@ end
 
 function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth)
     -- font first: oUF updates the tag immediately and needs a font
-    T:ApplyFont(fs, cfg.size)
+    T:ApplyTextFont(fs, cfg)
     local tag = self:BuildTag(cfg)
     if fs.guiTag ~= tag then
         if fs.guiTag and fs.guiTag ~= "" then frame:Untag(fs) end

@@ -188,7 +188,7 @@ function UF:LayoutCastbar(cb, unit, frame)
 
     -- texts
     local n, t = cdb.name, cdb.time
-    T:ApplyFont(cb.Text, n.size)
+    T:ApplyTextFont(cb.Text, n)
     cb.Text:SetTextColor(n.color[1], n.color[2], n.color[3])
     cb.Text:ClearAllPoints()
     cb.Text:SetPoint("LEFT", cb.TextLayer, "LEFT", n.x, n.y)
@@ -196,7 +196,7 @@ function UF:LayoutCastbar(cb, unit, frame)
     cb.Text:SetJustifyH("LEFT")
     cb.Text:SetShown(n.show)
 
-    T:ApplyFont(cb.TimeText, t.size)
+    T:ApplyTextFont(cb.TimeText, t)
     cb.TimeText:SetTextColor(t.color[1], t.color[2], t.color[3])
     cb.TimeText:ClearAllPoints()
     cb.TimeText:SetPoint("RIGHT", cb.TextLayer, "RIGHT", t.x, t.y)
