@@ -13,6 +13,15 @@
     <Script file="PartyRaid\Headers.lua"/>
     <Script file="PartyRaid\Disposal.lua"/>
     <Script file="PartyRaid\Preview.lua"/>
+    <Script file="PartyRaid\Auras.lua"/>
+    <Script file="PartyRaid\Portrait.lua"/>
+    <Script file="PartyRaid\Pets.lua"/>
+    <Script file="PartyRaid\Targets.lua"/>
+    <Script file="PartyRaid\Boss.lua"/>
+    <Script file="PartyRaid\ClickCast.lua"/>
+    <Script file="PartyRaid\AurasOptions.lua"/>
+    <Script file="PartyRaid\ExtrasOptions.lua"/>
+    <Script file="PartyRaid\ClickCastOptions.lua"/>
     <Script file="PartyRaid\Options.lua"/>
     <!-- M2: Action Bars -->
     <Script file="ActionBars\ActionBars.lua"/>

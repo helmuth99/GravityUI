@@ -309,9 +309,12 @@ end
 function PR:Validate()
     local db = self.db
     if type(db) ~= "table" then return end
-    for _, k in ipairs({ "general", "party", "raid" }) do
-        if type(db[k]) ~= "table" then db[k] = U.DeepCopy(DEFAULTS[k]) end
-        U.MergeDefaults(db[k], DEFAULTS[k])
+    -- every top-level section (later files add their own, e.g. pets / boss)
+    for k, v in pairs(DEFAULTS) do
+        if type(v) == "table" then
+            if type(db[k]) ~= "table" then db[k] = U.DeepCopy(v) end
+            U.MergeDefaults(db[k], v)
+        end
     end
     for _, kind in ipairs(self.KINDS) do
         local l = db[kind]
