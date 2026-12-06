@@ -960,7 +960,7 @@ function NP:RegisterPerfHooks()
     for _, m in ipairs({ "Style", "OnPlateAdded", "OnPlateRemoved", "SetupPlate", "LayoutPlate", "UpdatePlateContent",
                          "UpdateHighlight", "UpdateAlphaScale", "UpdateAuraVisibility", "HealthColorPath",
                          "HealthPostUpdate", "RefreshStates", "UpdateMouseover", "RebuildAuras" }) do
-        P:Wrap(self, m, "NP:" .. m)
+        P:Wrap(self, m, "NP:" .. m, "Nameplates")
     end
     -- whole oUF driver event (callbacks + oUF's UpdateAllElements)
     local orig
@@ -969,10 +969,9 @@ function NP:RegisterPerfHooks()
             local drv = NP.driver
             orig = drv and drv:GetScript("OnEvent")
             if not orig then return end
+            local f0 = orig
             drv:SetScript("OnEvent", function(f, event, ...)
-                local t = debugprofilestop()
-                orig(f, event, ...)
-                P:Add("oUF nameplate driver: " .. tostring(event), debugprofilestop() - t)
+                P:Timed("oUF nameplate driver: " .. tostring(event), "Nameplates", f0, f, event, ...)
             end)
         end,
         stop = function()

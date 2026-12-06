@@ -207,6 +207,9 @@
     <Script file="Extras\LiquidLuster.lua"/>
     <Script file="Extras\QuickSalvage.lua"/>
     <Script file="Extras\Options.lua"/>
+    <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->
+    <Script file="PerfMonitor\PerfMonitor.lua"/>
+    <Script file="PerfMonitor\Options.lua"/>
     <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
     <Script file="Tooltip\Tooltip.lua"/>
     <Script file="Tooltip\Style.lua"/>

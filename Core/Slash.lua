@@ -88,8 +88,17 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
         for _, h in ipairs(hints or {}) do GUI:Print("|cFFFFAA00" .. h .. "|r") end
         if ok then GUI:Print("Undo with |cFF30D1FF/gui2 import " .. tostring(k) .. " undo|r") end
     elseif cmd == "perf" then
-        -- hidden (support): profile event handlers + nameplate callbacks
-        if GUI.Perf then GUI.Perf:Toggle() end
+        -- Performance Monitor window; start / stop for macros
+        local P = GUI.Perf
+        local arg = rest:lower()
+        if arg == "start" then
+            if P then P:Start() GUI:Print("Profiling started.") end
+        elseif arg == "stop" then
+            if P then P:Stop() P:Report(15) end
+        else
+            local PM = GUI:GetModule("PerformanceMonitor")
+            if PM then PM:ToggleWindow() elseif P then P:Toggle() end
+        end
     elseif cmd == "keys" then
         -- hidden (support): what the Cooldown Manager keybind scan sees
         local CDM = GUI:GetModule("CooldownManager")

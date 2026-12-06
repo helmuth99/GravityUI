@@ -159,6 +159,10 @@ local function BuildPerformance(content, width)
         .. "are saved by the game for this computer; the backup is account-wide. Nothing is changed in combat and "
         .. "nothing is re-applied at login. Some changes need a moment (or a /reload) before the GPU picks them up.",
         11, "textDim", textW), true)
+    notes:Button(nil, "Open Performance Monitor", function()
+        local PM = GUI:GetModule("PerformanceMonitor")
+        if PM then PM:Show() end
+    end, nil, "How much CPU time each GravityUI module uses (Modules > Performance Monitor).")
 
     return L
 end
