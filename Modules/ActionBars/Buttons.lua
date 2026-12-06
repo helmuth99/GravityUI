@@ -124,6 +124,19 @@ local PICKUP_POST = [[
 -------------------------------------------------------------------------------
 local function NOOP() end
 
+-- WoW Forever: keep the engine side action -> button registration in sync.
+-- The template's OnLoad registers the button with the action it computed at
+-- creation (no "action" attribute yet -> bogus slot); when talents / dual spec
+-- rebuild the action slots the client walks those registrations and crashed
+-- (ACCESS_VIOLATION). Re-registered with every action change.
+local RegisterActionUI = C_ActionBar and C_ActionBar.RegisterActionUIButton
+function AB:SyncActionUIButton(btn, action)
+    if not (GUI.isForever and RegisterActionUI) then return end
+    action = tonumber(action)
+    if not action or action < 1 then return end
+    pcall(RegisterActionUI, btn, action, btn.cooldown)
+end
+
 function AB:RegisterButtonEvents(btn, list, unitEvents)
     for _, ev in ipairs(list) do pcall(btn.RegisterEvent, btn, ev) end
     if unitEvents then
@@ -197,6 +210,11 @@ function AB:CreateActionButton(info, index, parent)
         if info.nativeMainBar then
             btn:SetAttribute("_childupdate-page", PageSnippet(index))
         end
+        if GUI.isForever then
+            btn:HookScript("OnAttributeChanged", function(self, name, value)
+                if name == "action" then AB:SyncActionUIButton(self, value) end
+            end)
+        end
     end
 
     btn:SetParent(parent)
@@ -208,6 +226,7 @@ function AB:CreateActionButton(info, index, parent)
         if page then action = index + (page - 1) * 12 end
     end
     btn:SetAttribute("action", action)
+    if GUI.isForever then self:SyncActionUIButton(btn, action) end
     btn.commandName = info.binding .. index          -- Quick Keybind (own button)
     btn:RegisterForClicks("AnyDown", "AnyUp")        -- empower needs key down
     btn:SetAttribute("gui-keydown", self:GetCastOnKeyDown())
@@ -269,7 +288,13 @@ function AB:AdoptBlizzardButton(info, index, parent)
     if not btn then return nil end
     local fd = self:FD(btn)
     fd.barKey, fd.index = info.key, index
-    btn:SetAttributeNoHandler("statehidden", nil)
+    -- Forever: never write "statehidden" onto Blizzard's buttons (tainted
+    -- attribute read by its secure paths); only clear a value that is set
+    if not GUI.isForever then
+        btn:SetAttributeNoHandler("statehidden", nil)
+    elseif btn:GetAttribute("statehidden") then
+        btn:SetAttributeNoHandler("statehidden", nil)
+    end
     if not fd.adopted then
         fd.adopted = true
         if info.isPetBar then

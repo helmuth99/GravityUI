@@ -134,7 +134,10 @@ local SOURCE_NAMES = {
 local function Describe(key)
     local s = RES.src[key]
     if not RES.isSetup then return "|cff808080Active once the Cooldown Manager module is running.|r" end
-    if not s then return "|cff808080Nothing to show for your current class / specialization / form.|r" end
+    if not s then
+        if GUI.isForever then return "|cff808080Nothing to show for your current class / form.|r" end
+        return "|cff808080Nothing to show for your current class / specialization / form.|r"
+    end
     local id = s.id or ""
     local name = SOURCE_NAMES[id]
     if not name and (id:find("^power") or id:find("^hybrid")) then
@@ -217,10 +220,11 @@ end
 
 function B.Card(L, key, countBased)
     local ref = CardRef(key)
-    local S = L:Section("Threshold & Marks (this specialization)")
-    S:Toggle("Own settings for this specialization", function() return RES:HasSpecCard(key) end,
+    local spec = CDM.SPEC_WORD
+    local S = L:Section("Threshold & Marks (this " .. spec .. ")")
+    S:Toggle("Own settings for this " .. spec, function() return RES:HasSpecCard(key) end,
         function(v) RES:SetSpecCard(key, v); RR() end,
-        "Off: the settings below are shared by every specialization without own settings.")
+        "Off: the settings below are shared by every " .. spec .. " without own settings.")
     S:Skip()
     S:Toggle("Threshold color", Get(ref, "enabled"), Set(ref, "enabled", RR),
         countBased and "Recolors the resource once the count reaches the value." or "Recolors the bar at the given percent.")
@@ -250,6 +254,11 @@ function B.ClassRes(L)
     InfoLine(L, "classres")
     local S = L:Section("Class Resource")
     S:Slider("Gap between points", 0, 12, 1, Get(ref, "spacing"), Set(ref, "spacing", RR))
+    if GUI.isForever then
+        -- WoW Forever: combo points only (no shards, essence, runes, stagger, hybrid powers ...)
+        L:Text("WoW Forever: combo points of Rogues and Druids in Cat Form (counted on your target).")
+        return
+    end
     S:Toggle("Darker partial point", Get(ref, "darkenPartial"), Set(ref, "darkenPartial", RR),
         "Soul Shards (Destruction) and Essence: the point that is filling up is drawn darker.")
     S:Color("Charged combo points", CGet(ref, "chargedColor"), CSet(ref, "chargedColor", RR))
@@ -308,6 +317,11 @@ function B.Extras(L)
     local tr = BarRef("extra", "trackers")
     local ref = BarRef("extra")
     InfoLine(L, "extra")
+    if GUI.isForever then
+        -- WoW Forever: the trackers follow Retail specs / talents
+        L:Text("Spec Trackers: " .. "|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r")
+        return
+    end
     local S = L:Section("Spec Trackers")
     S:Toggle("Ironfur (Guardian, bear form)", Get(tr, "ironfur"), Set(tr, "ironfur", RRes),
         "Stacks and time left of Ironfur, tracked from your casts (talents that extend it are included).")
@@ -326,7 +340,8 @@ end
 
 function B.AltMana(L)
     InfoLine(L, "altmana")
-    L:Text("Mana while your bar shows another power: druid forms, Shadow, Elemental, Balance.")
+    L:Text(GUI.isForever and "Mana while your bar shows another power: druid forms."
+        or "Mana while your bar shows another power: druid forms, Shadow, Elemental, Balance.")
 end
 
 function B.Layout(L)
@@ -401,6 +416,10 @@ end
 
 local CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN",
                       "MAGE", "WARLOCK", "MONK", "DRUID", "DEMONHUNTER", "EVOKER" }
+if GUI.isForever then
+    -- WoW Forever: the nine classic classes
+    CLASS_ORDER = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+end
 
 function B.Totems(L)
     local ref, br = SecRef("totems"), SecRef("totems", "border")

@@ -258,6 +258,8 @@ local FREE_TIP = {
     bags = { "Free bag slots", "Empty slots of your bags (backpack and equipped bags). Drop an item here to put it into the first one." },
     reagent = { "Free reagent bag slots", "Empty slots of the reagent bag - only reagents fit in. Drop a reagent here to put it into the first one." },
     bank = { "Free bank slots", "Empty slots of the shown bank tabs. Drop an item here to put it into the first one." },
+    -- WoW Forever: bags that hold one kind of item only
+    special = { "Free special bag slots", "Empty slots of quivers, ammo pouches, soul or profession bags - only their kind of item fits in." },
 }
 S.REAGENT_COLOR = { 0.0, 0.8, 1.0 }
 
@@ -323,8 +325,8 @@ function S:SetFreeCount(w, n, kind)
     icon:SetSize(is, is)
     icon:ClearAllPoints()
     icon:SetPoint("BOTTOM", w.btn, "BOTTOM", 0, 2)
-    if kind == "reagent" then
-        -- reagent slots: dim (the bag slots are the ones that matter)
+    if kind == "reagent" or kind == "special" then
+        -- reagent / special slots: dim (the bag slots are the ones that matter)
         w.freeText:SetTextColor(T:Color("textDim"))
         local r, g, b = T:Color("textDim")
         icon:SetVertexColor(r, g, b, 0.7)

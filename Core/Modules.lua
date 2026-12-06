@@ -10,6 +10,7 @@
 --       enabledByDefault = true,
 --       liveToggle = false,          -- true = Enable/Disable without /reload
 --       clients = { retail = true, forever = false },  -- optional (or retailOnly = true)
+--       foreverBeta = true,          -- off on WoW Forever, but the player may opt in (experimental)
 --   })
 --   function M:OnInitialize() end   -- once, after DB is ready (supported clients only)
 --   function M:OnEnable() end       -- when enabled (login or live toggle)
@@ -34,7 +35,29 @@ function Module:IsEnabled()
 end
 
 function Module:IsSupported()
-    return GUI:ClientSupports(self.info)
+    if GUI:ClientSupports(self.info) then return true end
+    return self:ForeverBetaOn()
+end
+
+-- WoW Forever: a Retail-only module with an experimental Forever path the
+-- player switched on (account-wide, global.foreverBeta[name]; needs a reload)
+function Module:HasForeverBeta()
+    return GUI.isForever and self.info.foreverBeta == true
+end
+
+function Module:ForeverBetaOn()
+    if not self:HasForeverBeta() then return false end
+    local g = GUI.db and GUI.db.global
+    return g and type(g.foreverBeta) == "table" and g.foreverBeta[self.name] == true or false
+end
+
+function GUI:SetForeverBeta(name, on)
+    local m = self.modules[name]
+    if not (m and m:HasForeverBeta() and self.db) then return end
+    local g = self.db.global
+    g.foreverBeta = type(g.foreverBeta) == "table" and g.foreverBeta or {}
+    g.foreverBeta[name] = on and true or nil
+    self:RequestReload()
 end
 
 function Module:IsEnabledInProfile()

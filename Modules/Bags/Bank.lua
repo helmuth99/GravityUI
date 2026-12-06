@@ -14,6 +14,10 @@
 --     (Blizzard's bank type). While the Warband bank is shown (or the
 --     character bank can't be used here) the item is moved into a free
 --     Warband slot instead, right before Blizzard's click runs.
+--   * WoW Forever: character bank only (no Warband bank). Its tabs are bank
+--     bag slots: tab 1 = base bank, tabs 2+ = bags put into bag slots (drag
+--     and drop on the tab buttons); "+" buys the next bag slot (same
+--     Blizzard purchase button, bank type Character).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local B = GUI:GetModule("Bags")
@@ -30,12 +34,14 @@ local TAB_SIZE = 26
 local function BankDB() return B.DB().bank end
 
 local function CanView(kind)
+    if kind == "account" and not B.WARBAND then return false end   -- WoW Forever: no Warband bank
     if not (C_Bank and C_Bank.CanViewBank) then return kind == "character" end
     local ok, v = pcall(C_Bank.CanViewBank, TYPE_ENUM[kind])
     return ok and v and true or false
 end
 
 local function CanUse(kind)
+    if kind == "account" and not B.WARBAND then return false end
     if not (C_Bank and C_Bank.CanUseBank) then return kind == "character" end
     local ok, v = pcall(C_Bank.CanUseBank, TYPE_ENUM[kind])
     return ok and v and true or false
@@ -82,8 +88,64 @@ local function HasOwnIcon(tab)
     return tex ~= nil and tex ~= 0 and tex ~= (rawget(_G, "QUESTION_MARK_ICON") or QUESTION_ICON) and tex ~= QUESTION_ICON
 end
 
+-------------------------------------------------------------------------------
+-- WoW Forever: character bank tab n is bank bag slot n. Tab 1 is the base
+-- bank (free, opened once), tabs 2 .. max hold nothing until a bag is put
+-- into their slot (container B.BANK_BAG_SLOTS, slot n). Buying a tab buys
+-- the next bag slot (Blizzard's purchase button, see PurchaseButton).
+-------------------------------------------------------------------------------
+local function FQ(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, ...)
+    return ok and v or nil
+end
+
+local function BagSlotOf(id)
+    if not (GUI.isForever and B.CHAR_TAB_FIRST and type(id) == "number") then return nil end
+    return id - B.CHAR_TAB_FIRST + 1
+end
+
+local function BankBagInfo(bagSlot)
+    if not (B.BANK_BAG_SLOTS and bagSlot and bagSlot > 1) then return nil end
+    return FQ(C_Container.GetContainerItemInfo, B.BANK_BAG_SLOTS, bagSlot)
+end
+
+-- puts the bag on the cursor into a bank bag slot / takes the bag out
+local function PickupBankBag(bagSlot)
+    if not (B.BANK_BAG_SLOTS and bagSlot and bagSlot > 1) or InCombatLockdown() then return end
+    pcall(C_Container.PickupContainerItem, B.BANK_BAG_SLOTS, bagSlot)
+end
+
+-- label / icon of a Forever bank tab: "Bank" for the base bank, else the bag
+local function ForeverTabInfo(t)
+    local bagSlot = BagSlotOf(t.ID)
+    t.bagSlot = bagSlot
+    if bagSlot == 1 then
+        t.label = BANK or "Bank"
+        return
+    end
+    local info = BankBagInfo(bagSlot)
+    t.bagIcon = info and info.iconFileID or nil
+    local name = FQ(C_Container.GetBagName, t.ID)
+    if type(name) == "string" and name ~= "" then t.label = name end
+end
+
+-- bought bank bag slots without a bag: { { bagSlot } } (drop targets in the bar)
+local function EmptyBankBagSlots()
+    local out = {}
+    if not (GUI.isForever and B.BANK_BAG_SLOTS and C_Bank) then return out end
+    local bought = FQ(C_Bank.FetchPurchasedBankTabData, B.BANK_CHARACTER)
+    local n = type(bought) == "table" and #bought or 0
+    for bagSlot = 2, n do
+        local id = B.CHAR_TAB_FIRST and (B.CHAR_TAB_FIRST + bagSlot - 1)
+        if id and D:NumSlots(id) == 0 and not BankBagInfo(bagSlot) then out[#out + 1] = { bagSlot = bagSlot } end
+    end
+    return out
+end
+
 local function Tabs(kind)
     local out = {}
+    if kind == "account" and not B.WARBAND then return out end
     if C_Bank and C_Bank.FetchPurchasedBankTabData then
         local ok, list = pcall(C_Bank.FetchPurchasedBankTabData, TYPE_ENUM[kind])
         if ok and type(list) == "table" then
@@ -101,6 +163,7 @@ local function Tabs(kind)
     for i, t in ipairs(out) do
         t.index = i
         t.label = TabLabel(t, i)
+        if GUI.isForever and kind == "character" then ForeverTabInfo(t) end
     end
     return out
 end
@@ -254,8 +317,8 @@ local function TabButton(win)
             self.allText:SetText(ALL or "All")
             self.allText:Show()
         else
-            if HasOwnIcon(tab) then
-                icon:SetTexture(tab.icon)
+            if tab.bagIcon or HasOwnIcon(tab) then
+                icon:SetTexture(tab.bagIcon or tab.icon)
                 icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
                 icon:SetVertexColor(1, 1, 1)
                 if self.allText then self.allText:Hide() end
@@ -281,7 +344,13 @@ local function TabButton(win)
     b:SetScript("OnClick", function(_, mouse)
         local tab = btn.tab
         if mouse == "RightButton" then
-            if type(tab) == "table" then TabMenu(b, win.kind, tab) end
+            -- (WoW Forever: tabs are bag slots - no names / deposit types)
+            if type(tab) == "table" and not GUI.isForever then TabMenu(b, win.kind, tab) end
+            return
+        end
+        -- WoW Forever: a bag on the cursor goes into this tab's bag slot (swap)
+        if GUI.isForever and type(tab) == "table" and tab.bagSlot and tab.bagSlot > 1 and CursorHasItem() then
+            PickupBankBag(tab.bagSlot)
             return
         end
         PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION or 857)
@@ -300,8 +369,63 @@ local function TabButton(win)
             end
             local n = D:NumSlots(tab.ID)
             GameTooltip:AddLine(("%d / %d free"):format(D:FreeSlots(tab.ID), n), 0.75, 0.77, 0.8)
-            GameTooltip:AddLine("Right-click: rename, deposit types", 0.6, 0.6, 0.6)
+            if GUI.isForever then
+                if tab.bagSlot and tab.bagSlot > 1 then
+                    GameTooltip:AddLine("Drag: take the bag out (empty bags only). Drop a bag here to swap.", 0.6, 0.6, 0.6, true)
+                end
+            else
+                GameTooltip:AddLine("Right-click: rename, deposit types", 0.6, 0.6, 0.6)
+            end
         end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", GameTooltip_Hide)
+    if GUI.isForever then
+        -- WoW Forever: drag the bag out of its bank bag slot / drop one in
+        local function Drag()
+            local tab = btn.tab
+            if type(tab) == "table" and tab.bagSlot and tab.bagSlot > 1 then PickupBankBag(tab.bagSlot) end
+        end
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart", Drag)
+        b:SetScript("OnReceiveDrag", Drag)
+    end
+    return btn
+end
+
+-- WoW Forever: a bought bank bag slot without a bag (drop a bag on it)
+local EMPTY_BAG_SLOT = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag"
+local function BagSlotButton(win)
+    local b = CreateFrame("Button", nil, win.bar)
+    b:SetSize(TAB_SIZE, TAB_SIZE)
+    b:RegisterForClicks("LeftButtonUp")
+    b:RegisterForDrag("LeftButton")
+    GUI:CreateBackdrop(b)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    local px = GUI:Pixel(b)
+    icon:SetPoint("TOPLEFT", px, -px)
+    icon:SetPoint("BOTTOMRIGHT", -px, px)
+    icon:SetTexture(EMPTY_BAG_SLOT)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture(GUI.Media.tex.white)
+    hl:SetVertexColor(1, 1, 1, 0.15)
+    local btn = { frame = b, icon = icon }
+    function btn:Set(bagSlot)
+        self.bagSlot = bagSlot
+        icon:SetAlpha(0.6)
+        local r, g, bl, a = T:Color("panelLight")
+        GUI:SetBackdropColor(b, r, g, bl, a)
+        GUI:SetBorderColor(b, T:Color("border"))
+    end
+    local function Drop() if CursorHasItem() then PickupBankBag(btn.bagSlot) end end
+    b:SetScript("OnClick", Drop)
+    b:SetScript("OnReceiveDrag", Drop)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(BANK_BAG or "Bank bag slot", 1, 1, 1)
+        GameTooltip:AddLine("Drop a bag here to use it as a bank tab.", 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -323,7 +447,7 @@ local function PurchaseButton(win)
     hl:SetVertexColor(1, 1, 1, 0.15)
     b:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(BANKSLOTPURCHASE or "Purchase", 1, 1, 1)
+        GameTooltip:AddLine(GUI.isForever and (BANK_BAG_PURCHASE or "Purchase bank bag slot") or (BANKSLOTPURCHASE or "Purchase"), 1, 1, 1)
         local data
         if C_Bank and C_Bank.FetchNextPurchasableBankTabData then
             local okD, d = pcall(C_Bank.FetchNextPurchasableBankTabData, TYPE_ENUM[win.kind])
@@ -362,7 +486,8 @@ local function UpdateBar(win)
     local x = 6
     for _, kind in ipairs({ "character", "account" }) do
         local tb = win.typeButtons[kind]
-        if CanView(kind) then
+        -- (WoW Forever: one bank type only - the title names it)
+        if CanView(kind) and B.WARBAND then
             tb:Paint()
             tb.frame:ClearAllPoints()
             tb.frame:SetPoint("LEFT", bar, "LEFT", x, 0)
@@ -393,6 +518,24 @@ local function UpdateBar(win)
         x = x + TAB_SIZE + 4
     end
     for i = #list + 1, #win.tabButtons do win.tabButtons[i].frame:Hide() end
+    if GUI.isForever then
+        -- bought bank bag slots that still wait for a bag
+        win.bagSlotButtons = win.bagSlotButtons or {}
+        local empty = win.kind == "character" and EmptyBankBagSlots() or {}
+        for i, e in ipairs(empty) do
+            local sb = win.bagSlotButtons[i]
+            if not sb then
+                sb = BagSlotButton(win)
+                win.bagSlotButtons[i] = sb
+            end
+            sb:Set(e.bagSlot)
+            sb.frame:ClearAllPoints()
+            sb.frame:SetPoint("LEFT", bar, "LEFT", x, 0)
+            sb.frame:Show()
+            x = x + TAB_SIZE + 4
+        end
+        for i = #empty + 1, #win.bagSlotButtons do win.bagSlotButtons[i].frame:Hide() end
+    end
     if not win.purchase then win.purchase = PurchaseButton(win) or false end
     if win.purchase then
         if CanPurchase(win.kind) and not LockedReason(win.kind) then
@@ -471,6 +614,7 @@ local function Routable(bag)
 end
 
 local function RouteDeposit(win, w)
+    if not B.WARBAND then return end   -- WoW Forever: no Warband bank
     if not (w and win.frame:IsShown() and win.open) then return end
     if not BankDB().routeRightClick then return end
     if IsModifiedClick() or CursorHasItem() or InCombatLockdown() then return end
@@ -548,8 +692,11 @@ function B:CreateBank()
             self.shownTabs = shown
             local locked = LockedReason(self.kind)
             if locked or #shown == 0 then
-                self:SetMessage(locked and (ACCOUNT_BANK_LOCKED_PROMPT or "The Warband bank is in use.")
-                    or (CanPurchase(self.kind) and "No bank tab yet - buy one with the + button." or "Nothing here."))
+                local empty = CanPurchase(self.kind) and "No bank tab yet - buy one with the + button." or "Nothing here."
+                if GUI.isForever and CanPurchase(self.kind) then
+                    empty = "Your base bank slots come with a free bank tab: open it once with the + button."
+                end
+                self:SetMessage(locked and (ACCOUNT_BANK_LOCKED_PROMPT or "The Warband bank is in use.") or empty)
                 return {}
             end
             self:SetMessage(nil)
@@ -623,7 +770,7 @@ function B:CreateBank()
             if GUI.Options and GUI.Options.Open then GUI.Options:Open("bags", "bank") end
         end)
     win:AddHeaderButton("sort", BAG_CLEANUP_BANK or "Clean Up Bank",
-        "Blizzard's clean up of the shown bank (character or Warband).",
+        GUI.isForever and "Blizzard's clean up of the bank." or "Blizzard's clean up of the shown bank (character or Warband).",
         function()
             if InCombatLockdown() or not (C_Container and C_Container.SortBank) then return end
             PlaySound(SOUNDKIT and SOUNDKIT.UI_BAG_SORTING_01 or 73271)
@@ -643,7 +790,8 @@ function B:CreateBank()
     win.depositGold = win:AddFooterButton(BANK_DEPOSIT_MONEY_BUTTON_LABEL or "Deposit", function() MoneyPopup(win, "deposit") end, 70)
     win.depositItems = win:AddFooterButton("Deposit", function(_, mouse)
         if mouse == "RightButton" then
-            if win.kind == "character" and GetCVarBool and SetCVar then
+            if win.kind == "character" and GetCVarBool and SetCVar
+                and not (GUI.isForever and GetCVar("bankAutoDepositReagents") == nil) then
                 SetCVar("bankAutoDepositReagents", GetCVarBool("bankAutoDepositReagents") and "0" or "1")
                 GameTooltip_Hide()
             end
@@ -707,6 +855,7 @@ function B:OpenBank()
     local kind = BankDB().lastType or "character"
     if IsAccountBanker() or not CanView("character") then kind = "account" end
     if not CanView(kind) then kind = CanView("character") and "character" or "account" end
+    if not B.WARBAND then kind = "character" end   -- WoW Forever: character bank only
     win.kind = kind
     self:ClearSearch()
     if not win:IsShown() then

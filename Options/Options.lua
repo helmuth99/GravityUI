@@ -550,9 +550,17 @@ local function Unsupported(page)
     return page.module and not GUI:IsModuleSupported(page.module)
 end
 
-local function UnsupportedBuild(content, width)
+local function UnsupportedBuild(content, width, page)
     local L = W:Layout(content, width)
     L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r The settings of this module are kept in the profile.")
+    -- WoW Forever: modules with an experimental Forever path can be opted in
+    local m = page and page.module and GUI:GetModule(page.module)
+    if m and m.HasForeverBeta and m:HasForeverBeta() then
+        L:Text("This module has a WoW Forever mode that is still being tested. Turn it on to try it "
+            .. "(reload required). Turn off other addons that replace the same frames first.")
+        local S = L:Section("WoW Forever (experimental)")
+        S:Button(nil, "Enable on WoW Forever", function() GUI:SetForeverBeta(page.module, true) end, "primary")
+    end
     return L
 end
 
@@ -562,7 +570,7 @@ local function BuildHolder(page, tab, sub)
     if h then return h end
     h = { page = page.key, tab = tab and tab.key, sub = sub and sub.key }
     local build = (sub and sub.build) or (tab and tab.build) or page.build
-    if Unsupported(page) then build = UnsupportedBuild end
+    if Unsupported(page) then build = function(c, w) return UnsupportedBuild(c, w, page) end end
     local sf, child = W:ScrollArea(O.content)
     sf:SetAllPoints(O.content)
     local w = O.content:GetWidth()

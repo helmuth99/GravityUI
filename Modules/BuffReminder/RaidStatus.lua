@@ -51,7 +51,7 @@ local function Columns()
     if c.durability then cols[#cols + 1] = { key = "dur", w = math.max(34, math.floor((db.fontSize or 12) * 3.2)), text = "Dur", label = "Durability" } end
     if c.food then cols[#cols + 1] = { key = "food", icon = D.FOOD_ICON, timed = true, label = "Food" } end
     if c.flask then cols[#cols + 1] = { key = "flask", icon = D.FLASK_ICON, timed = true, label = "Flask" } end
-    if c.rune then cols[#cols + 1] = { key = "rune", icon = D.RUNE_ICON, label = "Augment rune" } end
+    if c.rune then cols[#cols + 1] = { key = "rune", icon = D.RUNE_ICON, label = D.RUNE_LABEL or "Augment rune" } end
     if c.weapon then cols[#cols + 1] = { key = "weapon", icon = D.WEAPON_ICON, timed = true, label = "Weapon enhancement" } end
     if c.vantus and RS.vantus then cols[#cols + 1] = { key = "vantus", icon = D.VANTUS_ICON, label = "Vantus rune" } end
     if c.buffs then
@@ -168,7 +168,9 @@ local function ScanUnit(unit, group)
     if not m.online then return m end
 
     -- food (Well Fed icon) / eating
-    local fs, fi = BR:UnitAuraIcon(unit, D.WELL_FED_ICON)
+    local fs, fi
+    if GUI.isForever then fs, fi = BR:FvWellFed(unit)
+    else fs, fi = BR:UnitAuraIcon(unit, D.WELL_FED_ICON) end
     m.food = Timed(fs, fi)
     if fs == false then
         for icon in pairs(D.EATING_ICONS) do
@@ -179,7 +181,10 @@ local function ScanUnit(unit, group)
     m.rune = { s = (BR:UnitAura(unit, nil, D.RUNE_BUFFS)) }
     if RS.vantus then m.vantus = { s = (BR:UnitAura(unit, nil, D.VANTUS_BUFFS)) } end
     m.buffs = {}
-    for _, b in ipairs(D.RAID_BUFFS) do m.buffs[b.key] = (BR:UnitAura(unit, nil, b.auraSet)) end
+    for _, b in ipairs(D.RAID_BUFFS) do
+        if GUI.isForever then m.buffs[b.key] = (BR:FamilyAura(unit, b))     -- rank families
+        else m.buffs[b.key] = (BR:UnitAura(unit, nil, b.auraSet)) end
+    end
 
     -- durability / weapon
     if m.isPlayer then
@@ -254,7 +259,7 @@ local function MissingOf(m)
     if not m.online then return out end
     if m.food and (m.food.s == false) then out[#out + 1] = "food" end
     if m.flask and (m.flask.s == false) then out[#out + 1] = "flask" end
-    if m.rune and m.rune.s == false then out[#out + 1] = "augment rune" end
+    if m.rune and m.rune.s == false then out[#out + 1] = GUI.isForever and "elixir" or "augment rune" end
     if m.weapon and m.weapon.s == false then out[#out + 1] = "weapon oil" end
     if m.vantus and m.vantus.s == false and DB().columns.vantus then out[#out + 1] = "vantus rune" end
     if m.dur and m.dur < (DB().durabilityWarn or 30) then out[#out + 1] = ("repair (%d%%)"):format(m.dur) end
@@ -321,7 +326,8 @@ function BR:AnnounceMissing()
         end
     end
     if #order == 0 then
-        self:Chat("Everyone has food, flask, rune and weapon oil.", channel)
+        self:Chat(GUI.isForever and "Everyone has food, flask, elixir and weapon oil."
+            or "Everyone has food, flask, rune and weapon oil.", channel)
         return
     end
     local lines = {}
@@ -491,6 +497,7 @@ end
 -------------------------------------------------------------------------------
 local function FakeMembers()
     local classes = { "WARRIOR", "PRIEST", "MAGE", "DRUID", "PALADIN", "EVOKER", "ROGUE", "SHAMAN" }
+    if GUI.isForever then classes[6] = "HUNTER" end
     local names = { "Thorgrim", "Lumina", "Arcanis", "Fernleaf", "Valorian", "Chromie", "Shade", "Stormcall" }
     local list = {}
     for i, class in ipairs(classes) do

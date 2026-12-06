@@ -135,12 +135,29 @@ local TYPED = { INVTYPE_HEAD = true, INVTYPE_SHOULDER = true, INVTYPE_CHEST = tr
                 INVTYPE_WAIST = true, INVTYPE_LEGS = true, INVTYPE_FEET = true, INVTYPE_WRIST = true, INVTYPE_HAND = true }
 local ARMOR_OF = { MAGE = 1, PRIEST = 1, WARLOCK = 1, DRUID = 2, ROGUE = 2, MONK = 2, DEMONHUNTER = 2,
                    HUNTER = 3, SHAMAN = 3, EVOKER = 3, WARRIOR = 4, PALADIN = 4, DEATHKNIGHT = 4 }
+local LAST_GEAR_SLOT = 17
+if GUI.isForever then
+    -- WoW Forever: own ranged slot (bows, guns, wands, thrown, relics)
+    SLOTS.INVTYPE_RANGED, SLOTS.INVTYPE_RANGEDRIGHT = { 18 }, { 18 }
+    SLOTS.INVTYPE_THROWN, SLOTS.INVTYPE_RELIC = { 18 }, { 18 }
+    LAST_GEAR_SLOT = 18
+end
+
+-- armor type the class wears (WoW Forever: mail / plate from level 40)
+local function ArmorOf(class)
+    local t = ARMOR_OF[class]
+    if GUI.isForever and (class == "HUNTER" or class == "SHAMAN" or class == "WARRIOR" or class == "PALADIN")
+        and (UnitLevel("player") or 0) < 40 then
+        t = t and t - 1
+    end
+    return t
+end
 
 local function EquippedInfo()
     local e = D.equipped
     if e then return e end
     e = {}
-    for slot = 1, 17 do
+    for slot = 1, LAST_GEAR_SLOT do
         local link = GetInventoryItemLink("player", slot)
         if link then
             local lvl
@@ -171,7 +188,7 @@ function D:IsUpgrade(rec)
     if s.minLevel and s.minLevel > (UnitLevel("player") or 0) then return false end
     if s.classID == C_ARMOR and TYPED[s.equipLoc] and s.subclassID and s.subclassID >= 1 and s.subclassID <= 4 then
         local _, class = UnitClass("player")
-        if ARMOR_OF[class] ~= s.subclassID then return false end
+        if ArmorOf(class) ~= s.subclassID then return false end
     end
     local e = EquippedInfo()
     local lowest

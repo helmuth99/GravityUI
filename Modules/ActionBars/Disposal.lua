@@ -139,9 +139,15 @@ end
 
 -- Hide a Blizzard action button in place (never reparent, never replace
 -- methods). Blizzard's own UpdateShownButtons hides statehidden buttons.
+-- WoW Forever: no "statehidden". Blizzard's own secure path reads it there
+-- (opening Talents -> MultiActionBar_ShowAllGrids -> button:SetShowGrid); an
+-- attribute written by addon code taints that chain and the following
+-- SetFrameStrata gets blocked. The parked bars keep the buttons invisible.
 local function QuietHide(btn)
     btn:UnregisterAllEvents()
-    btn:SetAttributeNoHandler("statehidden", true)
+    if not GUI.isForever then
+        btn:SetAttributeNoHandler("statehidden", true)
+    end
     -- Bar 1's twins sit inside the alpha-0 MainActionBar at the default bar
     -- position: make sure they can never swallow clicks meant for our bars.
     AB:SafeEnableMouse(btn, false)
@@ -282,9 +288,66 @@ local TICK_SET = { "ACTIONBAR_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_STATE", "ACTIO
 
 local tickOn = true   -- Blizzard starts with the tick set registered
 
+-- WoW Forever puts two of Blizzard's own on-screen bars on
+-- ActionBarButtonEventsFrame: the shaman totem bar (MultiCastActionBarFrame)
+-- and the bars of the Gamepad interface style. Their icons, cooldowns and
+-- keybind texts only refresh through its own (untainted) registrations, which
+-- nothing of ours can put back. For a shaman, or with the Gamepad style active
+-- at login, that frame is never touched. Decided once. Retail: never kept.
+local function GamepadStyle()
+    local style = rawget(_G, "C_InputInterfaceStyle")
+    local types = Enum and Enum.InputDeviceInterfaceType
+    if not (style and style.GetCurrentStyle and types and types.Gamepad) then return false end
+    local ok, cur = pcall(style.GetCurrentStyle)
+    return (ok and not issecretvalue(cur) and cur == types.Gamepad) and true or false
+end
+
+local keepABEF
+local function KeepBlizzardABEF()
+    if not GUI.isForever then return false end
+    if keepABEF == nil then
+        local _, class = UnitClass("player")
+        if not class then return true end          -- unknown yet: stay hands-off
+        keepABEF = (class == "SHAMAN") or GamepadStyle()
+    end
+    return keepABEF
+end
+AB.KeepBlizzardABEF = KeepBlizzardABEF
+
+-- Forever: switching to the Gamepad style after the frame was quieted leaves
+-- its bars unpainted until a reload -> say so once.
+local function WatchInterfaceStyle()
+    if AB.styleWatch or KeepBlizzardABEF() then return end
+    if not (C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid("INPUT_DEVICE_INTERFACE_TRANSITION")) then return end
+    local f = CreateFrame("Frame")
+    AB.styleWatch = f
+    f:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
+    f:SetScript("OnEvent", function(self)
+        -- the style reads right one frame after the transition
+        C_Timer.After(0, function()
+            if not GamepadStyle() then return end
+            self:UnregisterAllEvents()
+            GUI:Print("The interface style changed. Type /reload so the action bars match it.")
+        end)
+    end)
+end
+
 function AB:QuietBroadcasters()
+    -- Forever: the interface style is settled at login, not before
+    if GUI.isForever and IsLoggedIn and not IsLoggedIn() then
+        if not self.quietAtLogin then
+            local f = CreateFrame("Frame")
+            self.quietAtLogin = f
+            f:RegisterEvent("PLAYER_LOGIN")
+            f:SetScript("OnEvent", function(frame)
+                frame:UnregisterAllEvents()
+                AB:QuietBroadcasters()
+            end)
+        end
+        return
+    end
     local abef = _G.ActionBarButtonEventsFrame
-    if abef then
+    if abef and not KeepBlizzardABEF() then
         for _, ev in ipairs(ABEF_QUIET) do pcall(abef.UnregisterEvent, abef, ev) end
         for _, ev in ipairs(TICK_SET) do pcall(abef.UnregisterEvent, abef, ev) end
         tickOn = false
@@ -293,6 +356,7 @@ function AB:QuietBroadcasters()
     -- would dispatch to them tainted. Proc glows etc. are painted by us.
     local aaef = _G.ActionBarActionEventsFrame
     if aaef then aaef:UnregisterAllEvents() end
+    if GUI.isForever then WatchInterfaceStyle() end
 end
 
 local function CooldownsSecret()
@@ -318,7 +382,13 @@ end
 -- buttons exist, and never while cooldowns are secret: our registration would
 -- dispatch Blizzard's SetCooldown under our taint and get rejected.
 -- Recomputed from Blizzard's answers, never from IsShown().
+-- WoW Forever: never. Our registrations taint every dispatch there and
+-- Blizzard's handlers then write tainted fields onto its own buttons (later
+-- blocked SetShown / SetFrameStrata in combat); its UpdateAction also reads
+-- the cast animation fields first. The vehicle buttons keep the two seeding
+-- events plus our own paints (PaintOverrideButtons).
 function AB:UpdateBroadcasterNeed()
+    if GUI.isForever then return end
     local abef = _G.ActionBarButtonEventsFrame
     if not abef or not self.disposed then return end
     local want = self:NeedsBlizzardTicks() and not CooldownsSecret()
@@ -351,6 +421,7 @@ end
 -- objects only; the slot is read from the attribute (reading btn.action in
 -- combat taints).
 function AB:ForceCooldownPaint(btn)
+    if self.Swapping() then return end
     local cd = btn and btn.cooldown
     if not cd then return end
     local action = btn:GetAttribute("action")

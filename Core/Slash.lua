@@ -258,6 +258,21 @@ local function Main(msg)
         else
             GUI:Print("Unknown profile:", rest)
         end
+    elseif cmd == "forever" and GUI.isForever then
+        -- /gui forever <Module> on|off : experimental WoW Forever mode of a module
+        local name, state = rest:match("^(%S+)%s*(%S*)")
+        local m
+        for n, mod in pairs(GUI.modules) do
+            if name and n:lower() == name:lower() then m = mod end
+        end
+        if not (m and m:HasForeverBeta()) then
+            local list = {}
+            for n, mod in pairs(GUI.modules) do if mod:HasForeverBeta() then list[#list + 1] = n end end
+            table.sort(list)
+            GUI:Print("Experimental WoW Forever modules: " .. table.concat(list, ", ") .. " - /gui forever <name> on|off")
+        else
+            GUI:SetForeverBeta(m.name, state:lower() ~= "off")
+        end
     elseif cmd == "debug" then
         GUI.db.global.debug = not GUI.db.global.debug
         GUI:Print("Debug:", GUI.db.global.debug and "on" or "off")

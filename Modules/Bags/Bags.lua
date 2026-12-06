@@ -28,9 +28,11 @@ local _, GUI = ...
 local U = GUI.Utils
 
 local B = GUI:NewModule("Bags", {
-    retailOnly = true,   -- WoW Forever: bank tabs / reagent bag differ, not adapted yet
+    retailOnly = true,   -- WoW Forever: own path built (bank bag slots, no Warband), released after a client test
+    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label = "Bags",
-    desc  = "Combined bag window with categories, search, sorting, bag bar and a matching bank (character + Warband).",
+    desc  = GUI.isForever and "Combined bag window with categories, search, sorting, bag bar and a matching bank."
+        or "Combined bag window with categories, search, sorting, bag bar and a matching bank (character + Warband).",
     key   = "bags",
     order = 65,
     enabledByDefault = true,
@@ -133,6 +135,13 @@ local numBags = (Constants and Constants.InventoryConstants and Constants.Invent
 B.INVENTORY = {}
 for i = 0, numBags do B.INVENTORY[#B.INVENTORY + 1] = i end
 B.INVENTORY[#B.INVENTORY + 1] = B.REAGENT
+-- the bag with reagent-bag rules (own category, own free slot tile / counter).
+-- WoW Forever: the fifth slot (same bag ID) is a plain bag slot -> no such bag.
+B.REAGENT_BAG = (not GUI.isForever) and B.REAGENT or false
+-- WoW Forever: no Warband bank (the account bank type is never shown or used)
+B.WARBAND = not GUI.isForever
+-- WoW Forever: the keyring keeps Blizzard's own keyring window
+B.KEYRING = GUI.isForever and BagIndex.Keyring or nil
 
 local function TabIDs(prefix, fallbackFirst, max)
     local out = {}
@@ -143,8 +152,21 @@ local function TabIDs(prefix, fallbackFirst, max)
     end
     return out
 end
-B.CHAR_TABS = TabIDs("CharacterBankTab_", 6, 6)
-B.ACCOUNT_TABS = TabIDs("AccountBankTab_", 12, 5)
+if GUI.isForever then
+    -- WoW Forever: CharacterBankTab_1 is the base bank, _2 .. _9 the bank bag
+    -- slots (only the enum keys the client has); no Warband tabs
+    B.CHAR_TABS, B.ACCOUNT_TABS = {}, {}
+    for i = 1, 9 do
+        local id = BagIndex["CharacterBankTab_" .. i]
+        if id then B.CHAR_TABS[#B.CHAR_TABS + 1] = id end
+    end
+    -- container that holds the bags of the bank bag slots (slot n = tab n)
+    B.BANK_BAG_SLOTS = BagIndex.Characterbanktab
+    B.CHAR_TAB_FIRST = BagIndex.CharacterBankTab_1
+else
+    B.CHAR_TABS = TabIDs("CharacterBankTab_", 6, 6)
+    B.ACCOUNT_TABS = TabIDs("AccountBankTab_", 12, 5)
+end
 
 local BankType = (Enum and Enum.BankType) or {}
 B.BANK_CHARACTER = BankType.Character or 0
@@ -168,6 +190,14 @@ B.AUTO_OPEN = {
     { key = "socket", label = "Socketing" },
     { key = "other", label = "Other windows" },
 }
+if GUI.isForever then
+    -- WoW Forever: no scrapper, item upgrades / catalyst or socketing
+    local keep = {}
+    for _, e in ipairs(B.AUTO_OPEN) do
+        if e.key ~= "scrapper" and e.key ~= "upgrade" and e.key ~= "socket" then keep[#keep + 1] = e end
+    end
+    B.AUTO_OPEN = keep
+end
 
 -- Blizzard frame name -> auto-open key
 local FRAME_KEYS = {
@@ -202,7 +232,7 @@ end
 
 -- module on and nothing else owns the bags
 function B:IsActive()
-    return self:IsEnabled() and not self.conflict
+    return self:IsEnabled() and not self.conflict and not self.padStandDown
 end
 
 -------------------------------------------------------------------------------
@@ -221,6 +251,37 @@ function B.Call(fn, ...)
     local ok, err = pcall(fn, ...)
     if not ok then geterrorhandler()(err) end
     return ok
+end
+
+-- WoW Forever: bags that hold one kind of item only (quivers, ammo pouches,
+-- soul / herb / enchanting bags ...) report a bag family; 0 = a plain bag.
+-- Always 0 on Retail (the reagent bag has its own rules there). Read once
+-- per frame and bag (the layout asks for many slots of the same bag).
+local familyCache, familyStamp = {}, nil
+function B.BagFamily(bag)
+    if not GUI.isForever or bag == nil or bag == B.BACKPACK then return 0 end
+    local now = GetTime()
+    if familyStamp ~= now then
+        wipe(familyCache)
+        familyStamp = now
+    end
+    local v = familyCache[bag]
+    if v == nil then
+        local ok, _, fam = pcall(C_Container.GetContainerNumFreeSlots, bag)
+        v = ok and tonumber(B.Safe(fam)) or 0
+        familyCache[bag] = v
+    end
+    return v
+end
+
+function B.IsSpecialBag(bag)
+    return B.BagFamily(bag) ~= 0
+end
+
+-- arrows (1) / bullets (2) / soul shards (4) only: quiver, ammo pouch, soul bag
+function B.IsAmmoBag(bag)
+    local f = B.BagFamily(bag)
+    return f ~= 0 and bit.band(f, 7) ~= 0
 end
 
 -- registers / unregisters a list of events for an owner
@@ -340,6 +401,13 @@ function B:SaveGold()
     if not money then return end
     g.gold = type(g.gold) == "table" and g.gold or {}
     local _, class = UnitClass("player")
+    if GUI.isForever then
+        -- WoW Forever: no realms ("Name Surname"), same key as the Data Panels
+        local name, realm = GUI.Compat.CharName()
+        if not name then return end
+        g.gold[U.PlayerKey()] = { money = money, class = class, name = name, realm = realm or "" }
+        return
+    end
     local name, realm = UnitName("player"), GetRealmName()
     if B.Safe(name) == nil or B.Safe(realm) == nil then return end
     g.gold[name .. " - " .. realm] = { money = money, class = class, name = name, realm = realm }
@@ -384,6 +452,11 @@ function B:GoldTooltip(tt)
     local list = self:AllGold()
     local me = CharKey(UnitName("player"), GetRealmName())
     local myRealm = tostring(GetRealmName() or ""):gsub("[%s%-']", ""):lower()
+    if GUI.isForever then
+        local name, realm = GUI.Compat.CharName()
+        me = CharKey(name, realm or "")
+        myRealm = tostring(realm or ""):gsub("[%s%-']", ""):lower()
+    end
     local total = 0
     tt:AddLine(MONEY or "Gold", 1, 1, 1)
     local shown = 0
@@ -403,7 +476,7 @@ function B:GoldTooltip(tt)
         tt:AddDoubleLine(UnitName("player") or "", B.Money(GetMoney(), false), 1, 1, 1, 1, 1, 1)
         total = B.Safe(GetMoney()) or 0
     end
-    if C_Bank and C_Bank.FetchDepositedMoney then
+    if B.WARBAND and C_Bank and C_Bank.FetchDepositedMoney then
         local ok, m = pcall(C_Bank.FetchDepositedMoney, B.BANK_ACCOUNT)
         m = ok and B.Safe(m) or nil
         if m and m > 0 then
@@ -450,7 +523,10 @@ end
 function B:HideBlizzardBags()
     if not self:IsActive() then return end
     local n = G_("NUM_CONTAINER_FRAMES") or 13
-    for i = 1, n do Reparent(G_("ContainerFrame" .. i)) end
+    for i = 1, n do
+        local f = G_("ContainerFrame" .. i)
+        if not (B.KEYRING and B.IsKeyringFrame(f)) then Reparent(f) end
+    end
     Reparent(G_("ContainerFrameCombinedBags"))
 end
 
@@ -478,6 +554,49 @@ function B:RestoreBlizzardBank()
     if not bf then return end
     self.bankReparentPending = nil
     Restore(bf)
+end
+
+-------------------------------------------------------------------------------
+-- WoW Forever: the keyring (no place in our window) keeps Blizzard's own
+-- keyring frame. Blizzard opens it into the hidden parent (its anchors are
+-- set there: the hidden parent covers UIParent); while it shows, that one
+-- container frame goes back to its own parent. The frames are shared, so a
+-- closed one (own shown flag clear) is parked again.
+-------------------------------------------------------------------------------
+function B.IsKeyringFrame(f)
+    if not (B.KEYRING and type(f) == "table" and f.IsShown and f.MatchesBagID) then return false end
+    if not f:IsShown() then return false end
+    local ok, v = pcall(f.MatchesBagID, f, B.KEYRING)
+    return ok and v and true or false
+end
+
+local keyringHooked = U.WeakTable()
+function B:ReleaseKeyring()
+    if not (B.KEYRING and self:IsActive()) then return end
+    local get = G_("ContainerFrameUtil_GetShownFrameForID")
+    if type(get) ~= "function" then return end
+    local ok, f = pcall(get, B.KEYRING)
+    if not (ok and type(f) == "table" and f.GetParent) then return end
+    Restore(f)
+    if not keyringHooked[f] then
+        keyringHooked[f] = true
+        f:HookScript("OnHide", function(frame)
+            if not frame:IsShown() and B:IsActive() then Reparent(frame) end
+        end)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- WoW Forever: the Gamepad interface style drives Blizzard's own bags and
+-- bank with the D-pad - the module stands down for the session there
+-- (decided when the module turns on; a style change asks for a reload).
+-------------------------------------------------------------------------------
+function B.GamepadStyle()
+    if not GUI.isForever then return false end
+    local style, types = rawget(_G, "C_InputInterfaceStyle"), Enum and Enum.InputDeviceInterfaceType
+    if not (style and style.GetCurrentStyle and types and types.Gamepad) then return false end
+    local ok, cur = pcall(style.GetCurrentStyle)
+    return ok and cur == types.Gamepad or false
 end
 
 -------------------------------------------------------------------------------
@@ -553,7 +672,14 @@ local function InstallHooks()
     hooked = true
     Hook("ToggleAllBags", Toggle)
     Hook("ToggleBackpack", Toggle)
-    Hook("ToggleBag", Toggle)
+    Hook("ToggleBag", function(id)
+        -- WoW Forever: the keyring button opens Blizzard's keyring frame, not ours
+        if B.KEYRING and id == B.KEYRING then
+            if B:IsActive() then B:ReleaseKeyring() end
+            return
+        end
+        Toggle()
+    end)
     Hook("OpenAllBags", function(frame)
         if not B:IsActive() then return end
         B:HideBlizzardBags()
@@ -731,6 +857,7 @@ local EVENTS = {
 -- Lifecycle
 -------------------------------------------------------------------------------
 local noticeShown = false
+local padNoticeShown = false
 
 function B:OnEnable()
     self.conflict = self:Conflict()
@@ -738,6 +865,16 @@ function B:OnEnable()
         if not noticeShown then
             noticeShown = true
             self:Print(("%s is loaded and handles the bags - the GravityUI bag module stays inactive."):format(self.conflict))
+        end
+        return
+    end
+    -- WoW Forever: Gamepad interface style -> Blizzard's bags and bank stay
+    self.padStandDown = B.GamepadStyle() or nil
+    if self.padStandDown then
+        if not padNoticeShown then
+            padNoticeShown = true
+            self:Print("Gamepad interface style: Blizzard's bags and bank stay in use (D-pad navigation). "
+                .. "Switch the style and /reload to use the GravityUI bags.")
         end
         return
     end

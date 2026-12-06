@@ -321,6 +321,18 @@ do
             C_Timer.After(settle, function() Finish(my) end)
         end
         local DUAL_SPEC_SPELLS = { [63644] = true, [63645] = true }
+        -- the API calls the talent UI uses to switch groups (whichever exist):
+        -- the window opens before the first slot event of the switch
+        local function HookSwitch(tbl, name)
+            if type(tbl) == "table" and type(tbl[name]) == "function" then
+                pcall(hooksecurefunc, tbl, name, function() Begin(10) end)
+            end
+        end
+        HookSwitch(_G, "SetActiveTalentGroup")
+        HookSwitch(_G, "SetActiveSpecGroup")
+        HookSwitch(rawget(_G, "C_SpecializationInfo"), "SetActiveSpecGroup")
+        HookSwitch(rawget(_G, "C_SpecializationInfo"), "SetActiveTalentGroup")
+        HookSwitch(rawget(_G, "C_Talent"), "SetActiveTalentGroup")
         local f = CreateFrame("Frame")
         pcall(f.RegisterEvent, f, "ACTIVE_TALENT_GROUP_CHANGED")
         for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do

@@ -72,6 +72,9 @@ local function Header(L)
         L:Text("|cffff5555The Bags module is disabled.|r Use the power button next to \"Bags\" in the sidebar.")
     elseif B.conflict then
         L:Text(("|cffffaa00%s is loaded:|r it handles the bags, so this module stays inactive."):format(B.conflict))
+    elseif B.padStandDown then
+        L:Text("|cffffaa00Gamepad interface style:|r Blizzard's bags and bank stay in use (D-pad navigation). "
+            .. "Switch the interface style and /reload to use this module.")
     end
 end
 
@@ -99,7 +102,8 @@ function O.General(L)
     S:Dropdown("Order inside categories", C.SORTS, Get(DB, "sortMode"), Set(DB, "sortMode", "items"),
         "Visual only - items stay where they are. The broom button runs Blizzard's clean up (physical sort).")
     S:Toggle("Show gold", Get(DB, "showMoney"), Set(DB, "showMoney", "layout"),
-        "Hover the gold for every character's gold (class colors, sorted), the Warband bank and the total.")
+        GUI.isForever and "Hover the gold for every character's gold (class colors, sorted) and the total."
+        or "Hover the gold for every character's gold (class colors, sorted), the Warband bank and the total.")
     S:Dropdown("Gold symbol", B.MONEY_SYMBOLS, Get(DB, "moneySymbol"), Set(DB, "moneySymbol", "layout"))
     S:Toggle("Silver and copper", Get(DB, "moneyCoins"), Set(DB, "moneyCoins", "layout"),
         "Footer: silver and copper after the gold. The tooltip always shows whole gold.")
@@ -115,9 +119,13 @@ function O.General(L)
         "Categories view: one icon per item with the summed count (not gear). Paused while a merchant, mailbox, bank, "
         .. "trade or the auction house is open, so every real stack stays clickable.")
     S:Toggle("Free slots as one tile", Get(DB, "compactEmpty"), Set(DB, "compactEmpty", "items"),
-        "Categories view: the free slots show as one tile with a counter (one more for the reagent bag). Drop items on it.")
-    S:Toggle("Reagent bag as own block", Get(DB, "separateReagent"), Set(DB, "separateReagent", "items"),
-        "One bag view: the reagent bag gets its own block below the other bags.")
+        GUI.isForever and "Categories view: the free slots show as one tile with a counter (one more for quivers, ammo "
+            .. "pouches, soul and profession bags). Drop items on it."
+        or "Categories view: the free slots show as one tile with a counter (one more for the reagent bag). Drop items on it.")
+    if not GUI.isForever then   -- (WoW Forever: no reagent bag)
+        S:Toggle("Reagent bag as own block", Get(DB, "separateReagent"), Set(DB, "separateReagent", "items"),
+            "One bag view: the reagent bag gets its own block below the other bags.")
+    end
     S:Toggle("Clean up fills from the last bag", Get(DB, "reverseSort"), Set(DB, "reverseSort"),
         "Sets Blizzard's \"clean up right to left\" option before every clean up started from this window.")
     S:Toggle("Clear new items on close", Get(DB, "clearNewOnClose"), Set(DB, "clearNewOnClose"),
@@ -156,16 +164,21 @@ end
 -------------------------------------------------------------------------------
 -- Free slots (General tab + Edit Mode)
 -------------------------------------------------------------------------------
-local FOOTER_FREE = Items({ { "bags", "Bags only" }, { "both", "Bags and reagents" }, { "off", "Off" } })
+local FOOTER_FREE = Items({ { "bags", "Bags only" }, { "both", GUI.isForever and "Bags and special bags" or "Bags and reagents" },
+                            { "off", "Off" } })
 local FREE_COLOR = Items({ { "accent", "Accent color" }, { "custom", "Own color" } })
 
 function O.Free(L)
     local S = L:Section("Free Slots")
     S:Dropdown("Free slots in footer", FOOTER_FREE, Get(DB, "footerFree"), Set(DB, "footerFree", "layout"),
-        "The counter at the bottom right. Its tooltip always lists bags and reagent bag.")
+        GUI.isForever and "The counter at the bottom right. Its tooltip always lists bags and special bags (quivers, "
+            .. "ammo pouches, soul and profession bags)."
+        or "The counter at the bottom right. Its tooltip always lists bags and reagent bag.")
     S:Dropdown("Slot counter", FREE_ITEMS, Get(DB, "freeFormat"), Set(DB, "freeFormat", "layout"))
-    S:Toggle("Reagent free slots tile", Get(DB, "reagentTile"), Set(DB, "reagentTile", "items"),
-        "Categories view: a second tile for the free reagent bag slots (shown dim).")
+    if not GUI.isForever then   -- (WoW Forever: special bags always get their own tile)
+        S:Toggle("Reagent free slots tile", Get(DB, "reagentTile"), Set(DB, "reagentTile", "items"),
+            "Categories view: a second tile for the free reagent bag slots (shown dim).")
+    end
     S:Dropdown("Free slots color", FREE_COLOR, Get(DB, "freeColorMode"), Set(DB, "freeColorMode", "items"),
         "Color of the free bag slots (tile and footer). Reagent slots stay dim.")
     Dep(S:Color("Own color", CGet(DB, "freeColor"), CSet(DB, "freeColor", "items")),
@@ -222,7 +235,9 @@ function O.Items(L)
     Dep(S:Dropdown("Item level position", ILVL_POS, Get(DB, "ilvlPos"), Set(DB, "ilvlPos", "style")), il)
     S:Toggle("BoE / WuE on unbound gear", Get(DB, "showBindText"), Set(DB, "showBindText", "items"),
         "BoE = bind on equip, WuE = Warbound until equipped, BoU = bind on use.")
-    S:Toggle("Keystone level", Get(DB, "showKeystone"), Set(DB, "showKeystone", "items"))
+    if not GUI.isForever then   -- (WoW Forever: no keystones)
+        S:Toggle("Keystone level", Get(DB, "showKeystone"), Set(DB, "showKeystone", "items"))
+    end
 
     S = L:Section("Markers")
     S:Toggle("Quality border", Get(DB, "qualityBorder"), Set(DB, "qualityBorder", "items"))
@@ -299,10 +314,17 @@ end
 
 local function BuildCategories(L, D)
     local S = L:Section("Categories")
-    Note(S, "Every item goes into the first matching enabled category (custom categories first, then: reagent bag, new, "
-        .. "quest, junk, equipment sets, bind on equip, keys, collectibles, weapons, armor, consumables, gems, trade goods, "
-        .. "professions, housing, containers, miscellaneous). Switched off categories hand their items on. The list below "
-        .. "sets the display order.")
+    if GUI.isForever then
+        Note(S, "Every item goes into the first matching enabled category (custom categories first, then: new, ammo "
+            .. "& special bags, quest, junk, equipment sets, bind on equip, keys, collectibles, weapons, armor, consumables, "
+            .. "gems, trade goods, professions, containers, miscellaneous). Switched off categories hand their items on. "
+            .. "The list below sets the display order.")
+    else
+        Note(S, "Every item goes into the first matching enabled category (custom categories first, then: reagent bag, new, "
+            .. "quest, junk, equipment sets, bind on equip, keys, collectibles, weapons, armor, consumables, gems, trade goods, "
+            .. "professions, housing, containers, miscellaneous). Switched off categories hand their items on. The list below "
+            .. "sets the display order.")
+    end
     local width = S:GetWidth() - 28
     for _, key in ipairs(C:Order()) do
         S:Custom(nil, CategoryRow(S, width, key, D), true)
@@ -358,9 +380,13 @@ function O.Bank(L)
     S:Dropdown("Display", BANK_VIEW, Get(BankDB, "view"), Set(BankDB, "view", "items"),
         "Slot order: the selected tab, or all tabs as blocks (\"All\" button). Categories: like the bags.")
     S:Toggle("Free slots as one tile", Get(BankDB, "compactEmpty"), Set(BankDB, "compactEmpty", "items"))
-    S:Toggle("Right-click deposits into the Warband bank", Get(BankDB, "routeRightClick"), Set(BankDB, "routeRightClick"),
-        "Blizzard puts right-clicked bag items into the character bank. While the Warband bank is shown (or the character "
-        .. "bank is not available here) they go into a free Warband slot instead - the selected tab first.")
+    if GUI.isForever then
+        Note(S, "Warband bank: " .. GUI.UNSUPPORTED_TEXT .. ".")
+    else
+        S:Toggle("Right-click deposits into the Warband bank", Get(BankDB, "routeRightClick"), Set(BankDB, "routeRightClick"),
+            "Blizzard puts right-clicked bag items into the character bank. While the Warband bank is shown (or the character "
+            .. "bank is not available here) they go into a free Warband slot instead - the selected tab first.")
+    end
     S:Toggle("Lock window", Get(BankDB, "locked"), Set(BankDB, "locked", "layout"))
 
     S = L:Section("Size")
@@ -371,8 +397,14 @@ function O.Bank(L)
     S:Slider("Max. height (% of screen)", 40, 100, 5, Get(BankDB, "maxHeight"), Set(BankDB, "maxHeight", "layout"),
         "Taller content scrolls.", "%d%%")
     S:Toggle("Small blocks side by side", Get(BankDB, "flow"), Set(BankDB, "flow", "layout"))
-    Note(S, "Tabs: click to show one, \"All\" shows every tab. Right-click a tab: rename, deposit types. "
-        .. "The + button buys the next tab through Blizzard's confirmation.")
+    if GUI.isForever then
+        Note(S, "Tabs: the base bank and every bank bag (\"All\" shows them all). Drop a bag on an empty bag slot "
+            .. "in the tab row to equip it, drag a tab's bag out to remove it. The + button buys the next bank bag slot "
+            .. "through Blizzard's confirmation.")
+    else
+        Note(S, "Tabs: click to show one, \"All\" shows every tab. Right-click a tab: rename, deposit types. "
+            .. "The + button buys the next tab through Blizzard's confirmation.")
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -395,7 +427,8 @@ end
 GUI.Options:RegisterPage({
     key = "bags", label = "Bags", order = 65, group = "Modules",
     module = "Bags",
-    desc = "Combined bag window with categories, search, sorting, bag bar, junk selling and a matching bank (character + Warband).",
+    desc = GUI.isForever and "Combined bag window with categories, search, sorting, bag bar, junk selling and a matching bank."
+        or "Combined bag window with categories, search, sorting, bag bar, junk selling and a matching bank (character + Warband).",
     keywords = "bags bag inventory backpack bank warband account reagent categories sort clean up search junk sell "
         .. "item level upgrade bind boe quality border currency gold free slots tabs deposit",
     tabs = {

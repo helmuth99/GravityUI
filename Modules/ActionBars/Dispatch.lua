@@ -20,6 +20,12 @@ local LCG = LibStub and LibStub("LibCustomGlow-1.0", true)
 
 local function Secret(v) return issecretvalue(v) end
 
+-- WoW Forever: dual spec switch window (always false on Retail, see ActionBars.lua)
+local FOREVER = GUI.isForever and true or false
+local Hold = AB.Swapping
+-- Retail content the Forever client does not have
+local HAS_ASSIST = GUI:HasFeature("assistedCombat")
+
 -- HasAction that never throws; unknown / secret counts as "has an action"
 local function HasActionSafe(a)
     if not a then return false end
@@ -117,6 +123,7 @@ end
 function AB:ApplyIconColor(btn)
     local fd = self:FD(btn)
     if not fd.own or not fd.barKey then return end
+    if Hold() then return end
     local icon = btn.icon
     if not icon then return end
     local g = self:Global()
@@ -176,14 +183,30 @@ local function DimCurve()
     return dimCurve or nil
 end
 
+-- WoW Forever fallback without a curve: isOnGCD can arrive as nil during the
+-- global cooldown there ("not nil" greyed the button). Only a clearly longer
+-- than GCD cooldown counts. nil = unknown (secret).
+local function ForeverRealCooldown(info)
+    if not info or not info.isActive then return false end
+    local gcd = info.isOnGCD
+    if Secret(gcd) then return nil end
+    if gcd ~= nil then return not gcd end
+    local dur = info.duration
+    if type(dur) == "number" and not Secret(dur) then return dur > 1.6 end
+    return false
+end
+
 function AB:RefreshCooldownVisual(btn)
     local fd = self:FD(btn)
     fd.cdDesatVal, fd.cdDesatSet = nil, nil
-    if self:Global().cooldownDesaturate and fd.cdLive and fd.cdDur then
-        local curve = DimCurve()
+    if self:Global().cooldownDesaturate and fd.cdLive then
+        local curve = fd.cdDur and DimCurve()
         if curve and fd.cdDur.EvaluateTotalDuration then
             local ok, v = pcall(fd.cdDur.EvaluateTotalDuration, fd.cdDur, curve, 0)
             if ok then fd.cdDesatVal, fd.cdDesatSet = v, true end
+        elseif FOREVER then
+            local real = ForeverRealCooldown(fd.cdInfo)
+            if real ~= nil then fd.cdDesatVal, fd.cdDesatSet = real and 1 or 0, true end
         end
     end
     self:ApplyIconColor(btn)
@@ -227,9 +250,11 @@ local function PaintCharges(btn, a)
 end
 
 function AB:PushCooldown(btn, a)
+    if Hold() then return end
     local fd = self:FD(btn)
     local cd = btn.cooldown
     local info = CAB.GetActionCooldown and CAB.GetActionCooldown(a)
+    if FOREVER then fd.cdInfo = info end
     -- isActive is never secret; the duration object carries the secret timing
     if info and info.isActive then
         local dur = CAB.GetActionCooldownDuration and CAB.GetActionCooldownDuration(a)
@@ -279,6 +304,7 @@ end
 -- Update / UpdateAction: those SetAttribute in combat and push secret
 -- cooldown values through tainted code.
 function AB:RefreshButton(btn)
+    if Hold() then return end
     local fd = self:FD(btn)
     local a = btn:GetAttribute("action")
     if not a then return end
@@ -317,6 +343,7 @@ function AB:UpdateBarContent(key)
 end
 
 local function CooldownPass()
+    if Hold() then return end
     for _, btn in ipairs(AB.active) do
         if btn:IsVisible() and not AB:FD(btn).empty then
             local a = btn:GetAttribute("action")
@@ -327,6 +354,7 @@ end
 local RequestCooldownPass = Throttle(0.1, CooldownPass)
 
 local function CountPass()
+    if Hold() then return end
     for _, btn in ipairs(AB.active) do
         local a = btn:GetAttribute("action")
         if a then PaintCount(btn, a, not AB:FD(btn).empty) end
@@ -334,6 +362,7 @@ local function CountPass()
 end
 
 local IconPass = Throttle(0.5, function()
+    if Hold() then return end
     for _, btn in ipairs(AB.active) do
         local a = btn:GetAttribute("action")
         if a and not AB:FD(btn).empty and btn.icon then btn.icon:SetTexture(GetActionTexture(a)) end
@@ -360,6 +389,7 @@ local function SyncOne(btn)
 end
 
 local function SyncChecked()
+    if Hold() then return end
     for _, btn in ipairs(AB.active) do
         if btn:IsShown() and not AB:FD(btn).empty then
             pcall(SyncOne, btn)
@@ -384,6 +414,7 @@ end
 
 function AB:FullRefresh()
     if not self.isSetup then return end
+    if Hold() then return end
     self:MarkSlotMapDirty()
     for _, btn in ipairs(self.active) do self:RefreshButton(btn) end
     self:PaintPet()
@@ -447,6 +478,7 @@ end
 
 function AB:RangeSweep()
     if not self.isSetup then return end
+    if Hold() then return end
     local on = self:Global().rangeColoring
     for _, btn in ipairs(self.active) do
         local out = false
@@ -461,6 +493,7 @@ end
 
 function AB:ReacquireRange()
     if not self.isSetup then return end
+    if Hold() then return end
     local want = {}
     if self:Global().rangeColoring and CAB.EnableActionRangeCheck then
         for _, btn in ipairs(self.active) do
@@ -620,6 +653,7 @@ local function Overlayed(id)
 end
 
 local function GlowRescan(withFallback)
+    if Hold() then return end
     for btn in pairs(glowing) do
         local id = ButtonSpellID(btn)
         if not id or not Overlayed(id) or not btn:IsVisible() then HideGlow(btn) end
@@ -704,6 +738,7 @@ local function SameSpell(a, b)
 end
 
 local function UpdateAssist()
+    if not HAS_ASSIST or Hold() then return end
     local spell
     local cvar = C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("assistedCombatHighlight")
     if cvar and C_AssistedCombat and C_AssistedCombat.GetNextCastSpell then
@@ -729,6 +764,7 @@ local AssistThrottled = Throttle(0.15, UpdateAssist)
 function AB:QueueAssist() AssistThrottled() end
 
 local function HookAssist()
+    if not HAS_ASSIST then return end
     if AB.assistHooked or not EventRegistry or not EventRegistry.RegisterCallback then return end
     AB.assistHooked = true
     for _, ev in ipairs({ "AssistedCombatManager.OnAssistedHighlightSpellChange",
@@ -818,6 +854,7 @@ local function PaintPetButton(btn, i)
 end
 
 function AB:PaintPet()
+    if Hold() then return end
     local list = self.buttons.PetBar
     if not list or not self:IsBarEnabled("PetBar") then return end
     for i, btn in ipairs(list) do
@@ -829,6 +866,10 @@ end
 local function PaintStanceButton(btn, i)
     local texture, isActive, isCastable = GetShapeshiftFormInfo(i)
     local icon = btn.icon or btn.Icon
+    if not icon and FOREVER then
+        local n = btn:GetName()
+        icon = n and _G[n .. "Icon"]
+    end
     if icon then
         if texture then icon:SetTexture(texture) end
         icon:Show()
@@ -845,10 +886,18 @@ local function PaintStanceButton(btn, i)
     if btn.cooldown and GetShapeshiftFormCooldown then
         local start, duration, enable = GetShapeshiftFormCooldown(i)
         SetPlainCooldown(btn.cooldown, start, duration, enable)
+    elseif FOREVER and GetShapeshiftFormCooldown then
+        local n = btn:GetName()
+        local cd = n and _G[n .. "Cooldown"]
+        if cd then
+            local start, duration, enable = GetShapeshiftFormCooldown(i)
+            SetPlainCooldown(cd, start, duration, enable)
+        end
     end
 end
 
 function AB:PaintStance()
+    if Hold() then return end
     local list = self.buttons.StanceBar
     if not list or not self:IsBarEnabled("StanceBar") then return end
     local n = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
@@ -860,6 +909,7 @@ end
 
 -- number of forms changed (learned / talents / spec): relayout out of combat
 function AB:CheckStanceCount()
+    if Hold() then return end      -- re-checked once the dual spec switch settled
     local n = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
     if n == self.lastForms then return end
     self.lastForms = n
@@ -870,6 +920,68 @@ function AB:CheckStanceCount()
             AB:PaintStance()
         end
     end, "ab-stance-count")
+end
+
+-------------------------------------------------------------------------------
+-- WoW Forever: stance guard. Blizzard's stance bar code still runs there on
+-- shapeshift events (StanceBar:Update / Layout / UpdateShownButtons) and
+-- pulls the adopted StanceButtons back into its hidden bar or hides them.
+-- Re-assert our layout (out of combat) and paint the forms ourselves, after
+-- Blizzard's handler ran. Never inside a dual spec switch.
+-------------------------------------------------------------------------------
+local stancePending, stanceReanchor = false, false
+
+local function ReanchorStance()
+    if InCombatLockdown() then
+        stanceReanchor = true
+        return
+    end
+    stanceReanchor = false
+    for _, btn in ipairs(AB.buttons.StanceBar or {}) do
+        local L = AB:FD(btn).stanceLayout
+        if L and L.frame then
+            if btn:GetParent() ~= L.frame then btn:SetParent(L.frame) end
+            local ok, p, rel = pcall(btn.GetPoint, btn, 1)
+            if not ok or Secret(p) or Secret(rel) or btn:GetNumPoints() ~= 1 or p ~= L.point or rel ~= L.frame then
+                btn:ClearAllPoints()
+                btn:SetPoint(L.point, L.frame, L.point, L.x, L.y)
+            end
+            btn:SetSize(L.w, L.h)
+            if L.show then
+                if not btn:IsShown() then btn:Show() end
+            elseif btn:IsShown() then
+                btn:Hide()
+            end
+        end
+    end
+end
+
+local function StanceGuard()
+    stancePending = false
+    if not AB.isSetup or not AB:IsBarEnabled("StanceBar") or Hold() then return end
+    ReanchorStance()
+    AB:PaintStance()
+end
+
+function AB:QueueStanceGuard()
+    if not FOREVER or stancePending then return end
+    stancePending = true
+    C_Timer.After(0, StanceGuard)
+end
+
+local function HookStanceBar()
+    if not FOREVER or AB.stanceHooked then return end
+    AB.stanceHooked = true
+    local function Q() AB:QueueStanceGuard() end
+    local sb = _G.StanceBar
+    if sb then
+        for _, m in ipairs({ "Update", "UpdateState", "Layout", "UpdateShownButtons" }) do
+            if type(sb[m]) == "function" then hooksecurefunc(sb, m, Q) end
+        end
+    end
+    for _, fn in ipairs({ "StanceBar_Update", "StanceBar_UpdateState", "ShapeshiftBar_Update", "ShapeshiftBar_UpdateState" }) do
+        if type(_G[fn]) == "function" then hooksecurefunc(fn, Q) end
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -917,8 +1029,25 @@ local slotTimerPending = false
 
 local function DoFull() AB:FullRefresh() end
 local function DoPet() AB:PaintPet() end
-local function DoStance() AB:PaintStance() end
+-- Forever: the stance guard re-anchors (out of combat) before it paints
+local function DoStance() if FOREVER then AB:QueueStanceGuard() else AB:PaintStance() end end
 local function DoBindRoute() AB:UpdateKeybinds() end
+
+-- WoW Forever: usable state can change without a follow-up
+-- ACTIONBAR_UPDATE_USABLE there (target change, values read stale at event
+-- time) -> buttons stayed greyed out. One throttled re-check.
+local usablePending = false
+local function UsableRecheck(delay)
+    if usablePending then return end
+    usablePending = true
+    C_Timer.After(delay or 0.2, function()
+        usablePending = false
+        if not AB.isSetup or Hold() then return end
+        for _, btn in ipairs(AB.active) do
+            if btn:IsVisible() and not AB:FD(btn).empty then AB:ApplyIconColor(btn) end
+        end
+    end)
+end
 
 local function FlushSlots()
     if not next(dirtySlots) then return end
@@ -965,10 +1094,15 @@ local function OnSlotChanged(slot)
 end
 
 local function OnEvent(_, event, arg1, arg2, arg3)
+    -- Forever: ignore the event flood of a dual spec switch; one full refresh
+    -- runs once it has settled (AB:AfterTalentSwap)
+    if Hold() then return end
     if event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
         -- Blizzard fires no action bar event when a cooldown is shortened /
         -- reset: SPELL_UPDATE_COOLDOWN counts as an action bar cooldown event
         RequestCooldownPass()
+        -- Forever: stance buttons show the global cooldown too
+        if FOREVER and event == "ACTIONBAR_UPDATE_COOLDOWN" then Later("stance", DoStance) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_STOP"
         or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
         -- "cast kick": one next-frame pass that bypasses the throttle
@@ -996,6 +1130,10 @@ local function OnEvent(_, event, arg1, arg2, arg3)
     elseif STANCE_PAINT[event] then
         Later("stance", DoStance)
         if event == "UPDATE_SHAPESHIFT_FORMS" then AB:CheckStanceCount() end
+    elseif FOREVER and (event == "ACTIONBAR_UPDATE_USABLE" or event == "SPELL_UPDATE_USABLE") then
+        UsableRecheck(0.2)
+    elseif FOREVER and event == "PLAYER_TARGET_CHANGED" then
+        UsableRecheck(0.05)
     end
 
     if CONTENT_EVENTS[event] then
@@ -1047,6 +1185,7 @@ local function OnControl(_, event, arg1)
         if event == "PLAYER_REGEN_ENABLED" then
             AB:ReassertEmpower()
             if AB.FixExtraMouse then AB:FixExtraMouse() end
+            if FOREVER and stanceReanchor then AB:QueueStanceGuard() end
         end
     elseif event == "CVAR_UPDATE" then
         if arg1 == "ActionButtonUseKeyDown" then
@@ -1089,6 +1228,12 @@ function AB:StartDispatcher()
                           "UNIT_SPELLCAST_EMPOWER_STOP", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "UNIT_PET" }) do
         pcall(d.RegisterUnitEvent, d, ev, "player")
     end
+    if FOREVER then
+        -- usable re-check (see UsableRecheck)
+        for _, ev in ipairs({ "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_USABLE", "PLAYER_TARGET_CHANGED" }) do
+            pcall(d.RegisterEvent, d, ev)
+        end
+    end
     -- second frame for pet auras (unit filter per frame)
     local pa = CreateFrame("Frame")
     pcall(pa.RegisterUnitEvent, pa, "UNIT_AURA", "pet")
@@ -1115,6 +1260,7 @@ function AB:StartDispatcher()
         end)
     end
     HookAssist()
+    HookStanceBar()
 
     GUI:On("UNLOCK_CHANGED", self, function()
         GUI:RunOOC(function()
@@ -1128,4 +1274,36 @@ function AB:StartDispatcher()
     end)
     GUI:On("THEME_CHANGED", self, function() AB:RefreshGlobal() end)
     self.lastForms = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
+end
+
+-------------------------------------------------------------------------------
+-- WoW Forever: one full refresh once a dual spec switch has settled (all
+-- work skipped inside the window is caught up here). Registered at load, so a
+-- setup that was deferred by the switch resumes as well.
+-------------------------------------------------------------------------------
+function AB:AfterTalentSwap()
+    if self.setupAfterSwap then
+        self.setupAfterSwap = nil
+        GUI:RunOOC(function() AB:Setup() end, "ab-setup")
+        return
+    end
+    if not self.isSetup then return end
+    if self.stanceLayoutAfterSwap then
+        self.stanceLayoutAfterSwap = nil
+        self:RefreshBar("StanceBar")     -- build / layout / visibility / style (out of combat)
+    end
+    self:CheckStanceCount()          -- the switch can change the forms
+    self:FullRefresh()
+    self:QueueStanceGuard()
+    QueueSyncChecked()
+    if self.keybindsAfterSwap then
+        self.keybindsAfterSwap = nil
+        self:UpdateKeybinds(true)
+    else
+        Later("bindroute", DoBindRoute)  -- flyout slots may have changed
+    end
+end
+
+if FOREVER and GUI.Compat and GUI.Compat.OnTalentSwapDone then
+    GUI.Compat.OnTalentSwapDone(function() AB:AfterTalentSwap() end)
 end

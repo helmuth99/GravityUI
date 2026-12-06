@@ -32,15 +32,34 @@ local function Where(openWorld)
              scenario = true, in_combat = true }
 end
 
+-- WoW Forever: defaults of the keys only the classic catalogue (Data.lua) uses.
+-- Retail: the table is returned untouched.
+local function ForeverDefaults(d)
+    if not GUI.isForever then return d end
+    local function Put(t, k, v) if t[k] == nil then t[k] = v end end
+    Put(d.raidbuffs.enabled, "spirit", true)
+    Put(d.raidbuffs.enabled, "shadowprot", false)
+    for k, v in pairs({ fv_blessing = true, fv_pala_aura = true, fv_rfury = false, fv_inner_fire = true,
+                        fv_mage_armor = true, fv_demon_armor = true, fv_aspect = true, fv_trueshot = true,
+                        fv_thorns = false }) do
+        Put(d.auras.enabled, k, v)
+    end
+    for k, v in pairs({ mindnumbing = true, frostbrand = true, rockbiter = true }) do Put(d.specials.enabled, k, v) end
+    Put(d.consumables.enabled, "elixir", true)
+    Put(d.lastUsed, "elixir", 0)
+    return d
+end
+
 local BR = GUI:NewModule("BuffReminder", {
     retailOnly = true,   -- WoW Forever: needs its own classic buff catalog
+    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label = "Buff Reminder",
     desc  = "Missing buffs and consumables, ready check consumables and the raid status window.",
     key   = "buffreminder",
     order = 50,
     enabledByDefault = true,
     liveToggle = true,
-    defaults = {
+    defaults = ForeverDefaults({
         reminders = {
             enabled = true,
             showUnder = 5,            -- minutes; 0 = only when expired
@@ -126,7 +145,7 @@ local BR = GUI:NewModule("BuffReminder", {
             announce = "auto",        -- auto | raid | party | say
         },
         lastUsed = { flask = 0, food = 0, weapon = 0, damage = 0, heal = 0 },
-    },
+    }),
 })
 
 local U = GUI.Utils
@@ -195,6 +214,12 @@ BR.dismissed = {}      -- [reminder key] = true until the next loading screen
 BR.inCombat = false
 
 function BR:UpdateSpec()
+    if GUI.isForever then
+        -- one spec per class: the class decides, the role is the group role
+        self.specID = nil
+        self.role = GUI.Compat.GetRole()
+        return
+    end
     local idx = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization and Call(C_SpecializationInfo.GetSpecialization))
         or Call(GetSpecialization)
     local id, role
@@ -219,6 +244,7 @@ BR.preKey = false
 local preKeyInstance
 
 local function ActiveKey()
+    if GUI.isForever then return false end     -- no Mythic+ on WoW Forever
     return C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and Call(C_ChallengeMode.IsChallengeModeActive) and true or false
 end
 
@@ -243,6 +269,7 @@ function BR:UpdatePreKey()
 end
 
 local function Housing()
+    if GUI.isForever then return false end     -- no housing on WoW Forever
     return C_Housing and C_Housing.IsInsideHouseOrPlot and Call(C_Housing.IsInsideHouseOrPlot) and true or false
 end
 
@@ -294,6 +321,7 @@ local function Whitelist()
     if WHITELIST then return WHITELIST end
     local D = BR.Data
     WHITELIST = {}
+    if GUI.isForever then return WHITELIST end  -- WoW Forever keeps none of them readable
     for _, b in ipairs(D.RAID_BUFFS) do for _, id in ipairs(b.auras) do WHITELIST[id] = true end end
     for id in pairs(D.FLASK_BUFFS) do WHITELIST[id] = true end
     for _, list in pairs(D.POISONS) do for _, p in ipairs(list) do WHITELIST[p.spell] = true end end
@@ -343,6 +371,7 @@ end
 
 -- start of an evaluation pass
 function BR:BeginPass()
+    if GUI.isForever then self.role = GUI.Compat.GetRole() end   -- group role can change any time
     local P = {}
     P.inCombat = self.inCombat or InCombatLockdown() and true or false
     P.activeKey = ActiveKey()
@@ -504,6 +533,82 @@ function BR:FormState(set)
 end
 
 -------------------------------------------------------------------------------
+-- WoW Forever: spell ranks
+--   A buff family (Data.lua) lists every rank and group version (auraSet)
+--   and the spells whose names cover all of them (names). The ID set is read
+--   from the pass scan; the name lookup also finds ranks / NPC casts the list
+--   misses. Secret or not yet loaded names = unknown, never 'missing'.
+-------------------------------------------------------------------------------
+local spellNames = {}
+local function FamilyName(id)
+    local n = spellNames[id]
+    if n then return n end
+    n = C_Spell and Plain(Call(C_Spell.GetSpellName, id))
+    if type(n) ~= "string" or n == "" then return nil end
+    spellNames[id] = n
+    return n
+end
+
+-- highest known spell of a rank list (lowest rank first), nil = none known
+function BR:HighestKnown(list)
+    if not list then return nil end
+    for i = #list, 1, -1 do
+        if self:Known(list[i]) then return list[i] end
+    end
+    return nil
+end
+
+-- state, info of a family on a unit (state nil = cannot tell)
+function BR:FamilyAura(unit, fam)
+    local P = self.pass
+    local scan
+    if UnitIsUnit(unit, "player") then
+        scan = P and P.player
+    elseif P then
+        scan = P.unitScans[unit]
+        if scan == nil then
+            scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
+            P.unitScans[unit] = scan
+        end
+    end
+    if scan then
+        for id, info in pairs(scan.byId) do
+            if fam.auraSet[id] then return true, info end
+        end
+    end
+    local byName = C_UnitAuras and C_UnitAuras.GetAuraDataBySpellName
+    if not (byName and fam.names) then
+        if scan then return false end
+        return nil
+    end
+    local complete = true
+    for _, id in ipairs(fam.names) do
+        local name = FamilyName(id)
+        if name then
+            local ok, a = pcall(byName, unit, name, "HELPFUL")
+            if not ok or issecretvalue(a) then return nil end
+            if a then return true, ReadAura(a) or {} end
+        else
+            complete = false
+        end
+    end
+    if not complete then return nil end
+    return false
+end
+
+-- Well Fed on a unit: the food icon, the 'Well Fed' name or a food buff
+-- with its own name (state nil = cannot tell)
+function BR:FvWellFed(unit)
+    local D = self.Data
+    local s, info = self:UnitAuraIcon(unit, D.WELL_FED_ICON)
+    if s then return true, info end
+    local s2, info2 = self:FamilyAura(unit, D.WELL_FED_FAMILY)
+    if s2 then return true, info2 end
+    if s == nil or s2 == nil then return nil end
+    return false
+end
+
+-------------------------------------------------------------------------------
 -- Group
 -------------------------------------------------------------------------------
 -- list of { unit, class, role, self } for every group member (me included)
@@ -590,6 +695,8 @@ function BR:Under(rem, dur)
     local thr = self:Threshold()
     if thr <= 0 then return false end
     if dur and dur > 0 and dur < thr then return false end      -- short buffs never remind early
+    -- WoW Forever: many buffs last exactly 5 min (= the default threshold)
+    if GUI.isForever and dur and dur > 0 and dur <= thr then return false end
     if rem < thr then return true end
     local wake = rem - thr
     if not self.nextExpiry or wake < self.nextExpiry then self.nextExpiry = wake end
@@ -644,6 +751,7 @@ local function Watched()
     for _, id in ipairs(D.DAMAGE_POTIONS) do w[id] = "damage" end
     for _, id in ipairs(D.MANA_POTIONS) do w[id] = "damage" end
     for _, id in ipairs(D.HEAL_POTIONS) do w[id] = "heal" end
+    for _, id in ipairs(D.ELIXIR_ITEMS or {}) do w[id] = "elixir" end   -- WoW Forever only
     return w
 end
 local watched
@@ -713,7 +821,10 @@ function BR:RequestRefresh(delay)
     pending = true
     C_Timer.After(delay or 0.2, function()
         pending = false
-        if BR:IsEnabled() then BR:Refresh() end
+        if not BR:IsEnabled() then return end
+        -- WoW Forever dual-spec switch: no spell queries now (OnTalentSwapDone refreshes)
+        if GUI.Compat.IsTalentSwapping() then return end
+        BR:Refresh()
     end)
 end
 
@@ -862,6 +973,8 @@ local SIMPLE = {
     "UPDATE_SHAPESHIFT_FORMS", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
     "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", "PLAYER_MAP_CHANGED", "GROUP_JOINED", "GROUP_LEFT",
 }
+-- WoW Forever: roles come from the group role
+if GUI.isForever then SIMPLE[#SIMPLE + 1] = "PLAYER_ROLES_ASSIGNED" end
 
 -- SPELL_UPDATE_COOLDOWN: registered by SyncWatchers while cooldownWatch is set
 function OnSimple(_, event, unit)
@@ -983,6 +1096,13 @@ end
 
 function BR:OnProfileChanged()
     self:Apply()
+end
+
+-- WoW Forever: one full pass once a dual-spec switch has settled
+if GUI.isForever then
+    GUI.Compat.OnTalentSwapDone(function()
+        if BR:IsEnabled() then BR:UpdateSpec(); BR:RequestRefresh(0) end
+    end)
 end
 
 GUI:On("PROFILE_SECTION_RESET", BR, function(_, _, key)

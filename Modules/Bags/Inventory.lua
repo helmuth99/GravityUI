@@ -18,7 +18,7 @@ local VIEWS = { "categories", "onebag", "perbag" }
 local VIEW_LABEL = { categories = "Categories", onebag = "One bag", perbag = "Per bag" }
 B.VIEWS, B.VIEW_LABEL = VIEWS, VIEW_LABEL
 
-local REAGENT = B.REAGENT
+local REAGENT = B.REAGENT_BAG   -- (false on WoW Forever: the fifth bag is a plain bag there)
 
 -- an item panel is open: every real stack stays clickable (no merging)
 function B:ItemPanelOpen()
@@ -114,8 +114,10 @@ function B:CategorySections(all, opts)
                     local reagentTile = B.DB().reagentTile ~= false or opts.bank
                     for _, e in ipairs(g) do
                         local kind = (e.rec.bag == REAGENT) and "r" or "n"
+                        -- WoW Forever: free slots of quivers / ammo / soul / profession bags apart
+                        if GUI.isForever and B.IsSpecialBag(e.rec.bag) then kind = "s" end
                         count[kind] = (count[kind] or 0) + 1
-                        if not firstOf[kind] and (kind == "n" or reagentTile) then
+                        if not firstOf[kind] and (kind ~= "r" or reagentTile) then
                             firstOf[kind] = e
                             tiles[#tiles + 1] = e
                         end
@@ -124,6 +126,9 @@ function B:CategorySections(all, opts)
                         local isR = e.rec.bag == REAGENT
                         e.free = count[isR and "r" or "n"]
                         e.freeKind = isR and "reagent" or (opts.bank and "bank" or "bags")
+                        if GUI.isForever and B.IsSpecialBag(e.rec.bag) then
+                            e.free, e.freeKind = count.s, "special"
+                        end
                     end
                     g = tiles
                 end
@@ -182,7 +187,8 @@ local function FreeCounts()
     for _, bag in ipairs(B.INVENTORY) do
         local n = D:NumSlots(bag)
         local f = D:FreeSlots(bag)
-        if bag == REAGENT then
+        -- (WoW Forever: special bags - quiver, ammo, soul, profession - count apart)
+        if bag == REAGENT or (GUI.isForever and n > 0 and B.IsSpecialBag(bag)) then
             rtotal, rfree = rtotal + n, rfree + f
         else
             total, free = total + n, free + f
@@ -206,7 +212,7 @@ local function FreeText()
     local txt = B.GlyphMarkup("bag", 13, r, g, b) .. " " .. B.Hex(r, g, b) .. B.FreeFormat(free, total) .. "|r"
     if rtotal > 0 and mode == "both" then
         local dr, dg, db_ = T:Color("textDim")
-        txt = txt .. "   " .. B.GlyphMarkup("reagent", 13, dr, dg, db_) .. " " .. B.Hex(dr, dg, db_) .. B.FreeFormat(rfree, rtotal) .. "|r"
+        txt = txt .. "   " .. B.GlyphMarkup(GUI.isForever and "bag" or "reagent", 13, dr, dg, db_) .. " " .. B.Hex(dr, dg, db_) .. B.FreeFormat(rfree, rtotal) .. "|r"
     end
     return txt
 end
@@ -219,7 +225,9 @@ local function FreeTip(_, tt)
     tt:AddDoubleLine(B.GlyphMarkup("bag", 13, r, g, b) .. " Bags", B.FreeFormat(free, total), r, g, b, 1, 1, 1)
     if rtotal > 0 then
         local dr, dg, db_ = T:Color("textDim")
-        tt:AddDoubleLine(B.GlyphMarkup("reagent", 13, dr, dg, db_) .. " Reagent bag", B.FreeFormat(rfree, rtotal),
+        local glyph = GUI.isForever and "bag" or "reagent"
+        local label = GUI.isForever and " Special bags" or " Reagent bag"
+        tt:AddDoubleLine(B.GlyphMarkup(glyph, 13, dr, dg, db_) .. label, B.FreeFormat(rfree, rtotal),
             dr, dg, db_, 1, 1, 1)
     end
 end

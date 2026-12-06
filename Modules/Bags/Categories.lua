@@ -58,6 +58,24 @@ C.DEFAULT_ORDER = { "new", "sets", "weapons", "armor", "boe", "consumables", "en
 -- off on a fresh profile (still listed, can be switched on)
 C.DEFAULT_OFF = { housing = true }
 
+-- WoW Forever: no reagent bag (the fifth bag is a plain bag) and no housing;
+-- an own category for ammo and the content of quivers / ammo pouches / soul bags
+local function Without(list, drop, add, after)
+    local out = {}
+    for _, k in ipairs(list) do
+        if not drop[k] then out[#out + 1] = k end
+        if k == after then out[#out + 1] = add end
+    end
+    return out
+end
+if GUI.isForever then
+    local drop = { reagentbag = true, housing = true }
+    C.BUILTIN.reagentbag, C.BUILTIN.housing = nil, nil
+    C.BUILTIN.special = { label = "Ammo & Special Bags" }
+    C.PRIORITY = Without(C.PRIORITY, drop, "special", "new")
+    C.DEFAULT_ORDER = Without(C.DEFAULT_ORDER, drop, "special", "consumables")
+end
+
 -------------------------------------------------------------------------------
 -- Rules
 -------------------------------------------------------------------------------
@@ -99,6 +117,12 @@ local RULES = {
     housing = function(_, s) return s and s.classID == CL.housing end,
     containers = function(r, s) return r.hasLoot or (s and s.classID == CL.container) end,
 }
+if GUI.isForever then
+    local PROJECTILE = CLASS.Projectile or 6
+    local QUIVER = CLASS.Quiver or 11
+    RULES.special = function(r, s) return B.IsAmmoBag(r.bag) or (s and s.classID == PROJECTILE) or false end
+    RULES.containers = function(r, s) return r.hasLoot or (s and (s.classID == CL.container or s.classID == QUIVER)) end
+end
 
 -------------------------------------------------------------------------------
 -- Custom categories: { key, name, match = "flask, phial, 191380", enabled }

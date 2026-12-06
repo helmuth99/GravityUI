@@ -103,8 +103,12 @@ function B.Reminders(L)
     S:Toggle("Show tooltips", Get(ref, "tooltips"), Set(ref, "tooltips"))
     S:Slider("Show below (min)", 0, 60, 1, Get(ref, "showUnder"), Set(ref, "showUnder"),
         "Remind when a buff has less time left than this. 0 = only when it expired. Not used in combat or during a Mythic+ key.")
-    S:Slider("Show below before a key (min)", 0, 60, 1, Get(ref, "showUnderPreKey"), Set(ref, "showUnderPreKey"),
-        "Used in a Mythic dungeon before the key starts (until the first pull) - high enough to last the whole key.")
+    if GUI.isForever then
+        S:Skip()     -- no Mythic+ keys on WoW Forever
+    else
+        S:Slider("Show below before a key (min)", 0, 60, 1, Get(ref, "showUnderPreKey"), Set(ref, "showUnderPreKey"),
+            "Used in a Mythic dungeon before the key starts (until the first pull) - high enough to last the whole key.")
+    end
     S:Toggle("Important buffs on the cursor", Get(ref, "cursor"), Set(ref, "cursor"),
         "Raid buffs you can cast and Paladin beacons follow the mouse cursor instead of sitting in the bar (display only).")
     S:Toggle("Cursor only in combat", Get(ref, "cursorCombatOnly"), Set(ref, "cursorCombatOnly"))
@@ -113,6 +117,10 @@ function B.Reminders(L)
     S:Skip()
     Note(S, "Left-click a reminder to apply it (out of combat). Middle-click hides it until the next loading screen. "
         .. "Reminders never show in rested areas, on flying mounts, in vehicles or while dead.")
+    if GUI.isForever then
+        Note(S, "WoW Forever: buffs of the highest rank you know are cast. Group buffs cannot be read in combat there: "
+            .. "in combat the raid buff reminders keep the state from before the pull.")
+    end
 end
 
 function B.Display(L)
@@ -200,7 +208,51 @@ function B.Auras(L)
     WhereSection(L, "auras")
 end
 
+-- WoW Forever: poisons are items, shaman imbues ranked spells, no rites / Earth Shield orbit
+local function SpecialsForever(L)
+    local spec = Ref("specials", "enabled")
+    local function Toggles(S, list)
+        for _, e in ipairs(list) do
+            S:Toggle(e.label, function() return spec()[e.key] and true or false end,
+                function(v) spec()[e.key] = v and true or false; Apply() end, e.tip)
+        end
+    end
+    local D = BR.Data
+    local S = L:Section("Rogue Poisons")
+    local list = {}
+    for _, key in ipairs(D.FV_POISON_KEYS) do
+        list[#list + 1] = { key = key, label = D.FV_POISONS[key].label,
+            tip = "Poison item for weapons without a poison (main hand prefers Instant, off hand Deadly). Out of combat." }
+    end
+    Toggles(S, list)
+    WhereSection(L, "rogue", "Rogue: where to show")
+    S = L:Section("Shaman Imbues & Shield")
+    list = {}
+    for _, im in ipairs(D.FV_IMBUES) do
+        list[#list + 1] = { key = im.key, label = BR:SpellName(im.spells[1]), tip = "Main hand; the first enabled one you know is cast." }
+    end
+    list[#list + 1] = { key = D.FV_SHIELD.key, label = BR:SpellName(D.FV_SHIELD.lines[1][1]), tip = "Out of combat." }
+    Toggles(S, list)
+    WhereSection(L, "shaman", "Shaman: where to show")
+    S = L:Section("Pets")
+    Toggles(S, { { key = "pet", label = "Missing pet", tip = "Hunter, Warlock." },
+                 { key = "pet_passive", label = "Passive pet" } })
+    WhereSection(L, "pets", "Pets: where to show")
+    S = L:Section("Warlock")
+    Toggles(S, { { key = "wrong_pet", label = "Wrong demon", tip = "The summoned demon is not one of the allowed demons below." } })
+    local dref = Ref("specials", "demons")
+    for _, dm in ipairs(D.DEMONS) do
+        S:Toggle("Allowed: " .. dm.label, function() return dref()[dm.key] and true or false end,
+            function(v) dref()[dm.key] = v and true or false; Apply() end,
+            "No demon or all demons allowed = never reminded. Left-click summons the first allowed demon.")
+    end
+    WhereSection(L, "warlock", "Warlock: where to show")
+    S = L:Section("Paladin")
+    Note(S, "Rites: " .. GUI.UNSUPPORTED_TEXT .. ". Blessings and paladin auras are under Class Auras.")
+end
+
 function B.Specials(L)
+    if GUI.isForever then return SpecialsForever(L) end
     local spec = Ref("specials", "enabled")
     local function Toggles(S, list)
         for _, e in ipairs(list) do
@@ -269,7 +321,34 @@ local function WeaponItems()
     return out
 end
 
+-- WoW Forever: flask, elixir, food, oils / stones, healthstones
+local function ConsumablesForever(L)
+    local en = Ref("consumables", "enabled")
+    local ref = Ref("consumables")
+    local function T2(S, key, label, tip)
+        S:Toggle(label, function() return en()[key] and true or false end,
+            function(v) en()[key] = v and true or false; Apply() end, tip)
+    end
+    local S = L:Section("Consumables")
+    T2(S, "flask", "Flask", "Only when a flask is in your bags (raids: always).")
+    S:Dropdown("Preferred flask", FlaskItems, Get(ref, "preferredFlask"), Set(ref, "preferredFlask"))
+    T2(S, "elixir", "Elixir", "While no elixir is active and one is in your bags (last used first).")
+    S:Skip()
+    T2(S, "food", "Food (Well Fed)")
+    S:Dropdown("Preferred food", FoodItems, Get(ref, "preferredFood"), Set(ref, "preferredFood"))
+    T2(S, "weapon_enchant", "Weapon oil / stone",
+        "Per weapon, the item must fit the weapon type. Poisons and shaman imbues do not count. "
+        .. "Only when one is in your bags (raids: always).")
+    S:Dropdown("Preferred weapon item", WeaponItems, Get(ref, "preferredWeapon"), Set(ref, "preferredWeapon"))
+    T2(S, "healthstone", "Healthstones", "When a Warlock is in your group and you have none.")
+    S:Toggle("Show without item in bags", Get(ref, "showWithoutItem"), Set(ref, "showWithoutItem"),
+        "Off: the food reminder hides when you carry no matching food.")
+    Note(S, "Augment runes, Inky Black Potion, Coach's Whistle and runeforges: " .. GUI.UNSUPPORTED_TEXT .. ".")
+    WhereSection(L, "consumables")
+end
+
 function B.Consumables(L)
+    if GUI.isForever then return ConsumablesForever(L) end
     local en = Ref("consumables", "enabled")
     local ref = Ref("consumables")
     local function T2(S, key, label, tip)
@@ -331,7 +410,9 @@ function B.RCItems(L)
         S:Toggle(BR.READYCHECK_LABELS[k], function() return ref()[k] and true or false end,
             function(v) ref()[k] = v and true or false; Apply() end,
             (k == "vantus" and "Only in raids with a known vantus rune.") or (k == "healthstone" and "With a Warlock in the group or when you carry some.")
-            or (k == "damage" and "Last used / best combat potion in your bags (healers: mana potions first).") or nil)
+            or (k == "damage" and (GUI.isForever and "Last used / best rage potion in your bags (mana users: mana potions first)."
+                or "Last used / best combat potion in your bags (healers: mana potions first)."))
+            or (k == "rune" and GUI.isForever and "Last used / best elixir in your bags; any active elixir counts.") or nil)
     end
 end
 
@@ -409,7 +490,10 @@ function B.RSColumns(L)
     local S = L:Section("Columns")
     for _, c in ipairs({ { "durability", "Durability" }, { "food", "Food" }, { "flask", "Flask" }, { "rune", "Augment rune" },
                          { "weapon", "Weapon enhancement" }, { "vantus", "Vantus rune (raids)" }, { "buffs", "Raid buffs" } }) do
-        S:Toggle(c[2], function() return ref()[c[1]] and true or false end, function(v) ref()[c[1]] = v and true or false; Apply() end)
+        if GUI.isForever and c[1] == "rune" then c[2] = "Elixir" end
+        if not (GUI.isForever and c[1] == "vantus") then     -- no vantus runes on WoW Forever
+            S:Toggle(c[2], function() return ref()[c[1]] and true or false end, function(v) ref()[c[1]] = v and true or false; Apply() end)
+        end
     end
     local r = Ref("raidstatus")
     S:Slider("Icon spacing", 0, 12, 1, Get(r, "iconSpacing"), Set(r, "iconSpacing"), "Gap between the icon columns (icon size = row height).")

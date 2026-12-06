@@ -277,6 +277,7 @@ function CDM:UpdateOwnFrame(f)
 end
 
 function CDM:UpdateAllOwn()
+    if self.Swapping() then return end   -- Forever dual-spec switch: no cooldown queries
     for _, f in pairs(self.ownActive) do
         local ok, err = pcall(self.UpdateOwnFrame, self, f)
         if not ok then geterrorhandler()(err) end

@@ -41,6 +41,7 @@ function BR:WeaponCategory(slot)
     if not id then return nil end
     local _, _, _, _, _, classID, subclassID = Call(C_Item.GetItemInfoInstant, id)
     if classID ~= 2 then return nil end
+    if GUI.isForever and subclassID == self.Data.FISHING_POLE then return nil end
     return self.Data.WEAPON_CATEGORY[subclassID] or "NEUTRAL"
 end
 
@@ -402,8 +403,10 @@ local function CollectPets(list)
     local en = DB().specials.enabled
     if info.spec and BR.specID ~= info.spec then return end
     if info.needKnown and not BR:Known(info.needKnown) then return end
+    if GUI.isForever and not BR:Known(info.spell) then return end     -- leveling: no pet spell yet
     if BR.class == "HUNTER" and BR.specID == BR.Data.HUNTER_NOPET_SPEC and not BR:Known(BR.Data.HUNTER_PET_TALENT) then return end
-    if BR.class == "WARLOCK" and BR:Known(BR.Data.SACRIFICE_TALENT) and BR:PlayerAura({ BR.Data.SACRIFICE_AURA }) then return end
+    if BR.class == "WARLOCK" and BR:Known(BR.Data.SACRIFICE_TALENT)
+        and BR:PlayerAura(BR.Data.SACRIFICE_AURAS or { BR.Data.SACRIFICE_AURA }) then return end
     local hasPet = UnitExists("pet") and not Plain(UnitIsDead("pet"))
     local busy = IsMounted() or UnitHasVehicleUI("player") or BR:RecentlyDismounted()
     if BR:ShowCategory("pets") then
@@ -561,6 +564,308 @@ local function CollectConsumables(list)
 end
 
 -------------------------------------------------------------------------------
+-- WoW Forever (classic content). Retail never runs anything below.
+--   * group buffs are rank families (BR:FamilyAura); they cannot be read in
+--     combat there, so combat keeps the reminders of the last pass before it;
+--   * poisons / shaman imbues are weapon imbues, oils / stones temporary
+--     enchants: a weapon can carry one of each;
+--   * flasks, elixirs and weapon items are only reminded when they are in the
+--     bags (raids: also without), food follows 'show without item'.
+-------------------------------------------------------------------------------
+local fvHold = {}     -- raid buff reminders of the last pass out of combat
+local fvLine = {}     -- [aura key] = line last seen up (this session)
+
+-- ok, imbue seconds left, temporary enchant seconds left (ok false = unreadable)
+local function FvWeaponEnchants(slot)
+    local fn = C_Item and C_Item.GetWeaponEnchantInfo
+    local WS = Enum and Enum.WeaponSlot
+    local ET = Enum and Enum.ItemEnchantType
+    local ws = WS and ((slot == 16) and WS.MainHand or WS.OffHand)
+    if fn and ws and ET then
+        local ok, list = pcall(fn, ws)
+        if not ok or issecretvalue(list) then return false end
+        local imbue, temp
+        if type(list) == "table" then
+            for _, e in ipairs(list) do
+                if type(e) == "table" then
+                    local has, kind, left = e.hasEnchant, e.enchantType, e.timeLeft
+                    if issecretvalue(has) or issecretvalue(kind) or issecretvalue(left) then return false end
+                    if has and type(left) == "number" and left > 0 then
+                        if kind == ET.Imbue then imbue = left / 1000
+                        elseif kind == ET.Temporary then temp = left / 1000 end
+                    end
+                end
+            end
+        end
+        return true, imbue, temp
+    end
+    -- one enchant per weapon: it counts for both kinds
+    local has, rem = WeaponEnchant(slot)
+    if has then return true, rem, rem end
+    return true, nil, nil
+end
+BR.FvWeaponEnchants = FvWeaponEnchants
+
+local function ResolveElixir()
+    local last = DB().lastUsed.elixir
+    if Owned(last) then return last end
+    return BR:FirstOwned(BR.Data.ELIXIR_ITEMS or {})
+end
+BR.ResolveElixir = ResolveElixir
+
+-- group version (3+ missing, castable now) or the highest known rank on the first one missing it
+local function FvBuffCast(b, unit, lacking)
+    local g = (lacking or 0) >= 3 and BR:HighestKnown(b.group)
+    if g and C_Spell and C_Spell.IsSpellUsable then
+        local usable, noMana = Call(C_Spell.IsSpellUsable, g)
+        if Plain(usable) or Plain(noMana) then return g, unit or "player" end
+    end
+    return BR:HighestKnown(b.single), (not b.selfOnly and unit) or "player"
+end
+
+local function FvRaidBuffs(list)
+    local db = DB().raidbuffs
+    local P = BR.pass
+    if P.inCombat then
+        if BR:ShowCategory("raidbuffs") then
+            for _, e in ipairs(fvHold) do Add(list, e) end
+        end
+        return
+    end
+    wipe(fvHold)
+    if not BR:ShowCategory("raidbuffs") then return end
+    for _, b in ipairs(BR.Data.RAID_BUFFS) do
+        if db.enabled[b.key] then
+            local iCast = b.class == BR.class and (BR:HighestKnown(b.single) or BR:HighestKnown(b.group))
+            if iCast then
+                local missing, badge, first, lacking = false, nil, nil, 0
+                local state, info = BR:FamilyAura("player", b)
+                if state == false or (state and info and BR:Under(info.rem, info.dur)) then missing = true end
+                if P.inGroup and db.othersMissing and not b.selfOnly then
+                    BR.groupAuraWatch = true
+                    local have, total = 0, 0
+                    for _, u in ipairs(BR:Units()) do
+                        if BR:UnitValid(u.unit) and BR:UnitInRange(u.unit) and BR:Benefits(u, b.benefit) then
+                            local s = BR:FamilyAura(u.unit, b)
+                            if s ~= nil then
+                                total = total + 1
+                                if s then have = have + 1 elseif not first then first = u.unit end
+                            end
+                        end
+                    end
+                    if total > 0 and have < total then
+                        missing, badge, lacking = true, have .. "/" .. total, total - have
+                    end
+                end
+                if missing then
+                    local spell, unit = FvBuffCast(b, first, lacking)
+                    if spell then
+                        local e = { key = "raidbuff:" .. b.key, cat = "raidbuffs", icon = BR:SpellIcon(spell),
+                            label = b.short, action = { type = "spell", spell = spell, unit = unit },
+                            badge = badge, important = true, tip = { spell = spell } }
+                        fvHold[#fvHold + 1] = e
+                        Add(list, e)
+                    end
+                end
+            elseif db.iAmMissing and P.inGroup and not b.talent and b.class ~= BR.class
+                and BR:Benefits({ isPlayer = true, class = BR.class }, b.benefit)
+                and BR:ClassInGroup(b.class, true, true) and BR:FamilyAura("player", b) == false then
+                local e = { key = "raidbuff:" .. b.key, cat = "raidbuffs", icon = BR:SpellIcon(b.spell),
+                    label = b.short, request = db.request and BR:SpellName(b.spell) or nil, tip = { spell = b.spell },
+                    tipExtra = db.request and "Click: ask for it in group chat." or nil }
+                fvHold[#fvHold + 1] = e
+                Add(list, e)
+            end
+        end
+    end
+end
+
+local function FvLineCast(a)
+    local idx = fvLine[a.key]
+    local s = idx and a.lines[idx] and BR:HighestKnown(a.lines[idx])
+    if s then return s end
+    for _, line in ipairs(a.lines) do
+        s = BR:HighestKnown(line)
+        if s then return s end
+    end
+    return nil
+end
+
+local function FvAuras(list)
+    local db = DB().auras
+    local P = BR.pass
+    for _, a in ipairs(BR.Data.AURAS) do
+        local cat = a.category or "auras"
+        if a.class == BR.class and db.enabled[a.key] and not (a.ooc and P.restricted)
+            and not (a.noPvP and P.pvp) and BR:ShowCategory(cat) then
+            local cast = FvLineCast(a)
+            if cast then
+                local state, info = BR:FamilyAura("player", a)
+                if a.formFallback and (state == nil or P.inCombat) then
+                    local f = BR:FormState(a.auraSet)
+                    if f ~= nil then state = f end
+                end
+                if state and info and info.spellId then
+                    for i, line in ipairs(a.lines) do
+                        for _, id in ipairs(line) do
+                            if id == info.spellId then fvLine[a.key] = i end
+                        end
+                    end
+                end
+                if state == false or (state and info and BR:Under(info.rem, info.dur)) then
+                    Add(list, { key = "aura:" .. a.key, cat = cat, icon = BR:SpellIcon(cast), label = a.short,
+                        action = { type = "spell", spell = cast, unit = "player" }, tip = { spell = cast } })
+                end
+            end
+        end
+    end
+end
+
+local function FvRogue(list)
+    local D = BR.Data
+    if BR.class ~= "ROGUE" or BR.pass.inCombat or not BR:ShowCategory("rogue") then return end
+    if not BR:Known(D.FV_POISON_SKILL) then return end
+    local en = DB().specials.enabled
+    for _, slot in ipairs({ 16, 17 }) do
+        if BR:WeaponCategory(slot) then
+            local ok, imbue = FvWeaponEnchants(slot)
+            if ok and (not imbue or BR:Under(imbue, D.FV_POISON_TOTAL)) then
+                local fallback, owned, label
+                for _, key in ipairs(D.FV_POISON_ORDER[slot]) do
+                    local p = D.FV_POISONS[key]
+                    if p and en[key] then
+                        local id = BR:FirstOwned(p.items)
+                        if id then owned, label = id, p.label break end
+                        if not fallback then fallback = p end
+                    end
+                end
+                local item = owned or (fallback and fallback.items[#fallback.items])
+                if item then
+                    ItemEntry(list, "special:rogue_" .. slot, "rogue", item, slot == 16 and "MH Poison" or "OH Poison",
+                        false, owned == nil, { macro = ("/use item:%d\n/use %d"):format(item, slot) })
+                end
+            end
+        end
+    end
+end
+
+local function FvShaman(list)
+    local D = BR.Data
+    if BR.class ~= "SHAMAN" or not BR:ShowCategory("shaman") then return end
+    local P = BR.pass
+    local en = DB().specials.enabled
+    if not P.inCombat and BR:WeaponCategory(16) then
+        local ok, imbue = FvWeaponEnchants(16)
+        if ok and (not imbue or BR:Under(imbue, D.FV_IMBUE_TOTAL)) then
+            for _, im in ipairs(D.FV_IMBUES) do
+                local spell = en[im.key] and BR:HighestKnown(im.spells)
+                if spell then
+                    Add(list, { key = "special:" .. im.key, cat = "shaman", icon = BR:SpellIcon(spell), label = "Weapon",
+                        action = { type = "spell", spell = spell, unit = "player" }, tip = { spell = spell } })
+                    break
+                end
+            end
+        end
+    end
+    if P.restricted or en[D.FV_SHIELD.key] == false then return end
+    local spell = BR:HighestKnown(D.FV_SHIELD.lines[1])
+    if not spell then return end
+    local state, info = BR:FamilyAura("player", D.FV_SHIELD)
+    if state == false or (state and info and BR:Under(info.rem, info.dur)) then
+        Add(list, { key = "special:" .. D.FV_SHIELD.key, cat = "shaman", icon = BR:SpellIcon(spell), label = "Shield",
+            action = { type = "spell", spell = spell, unit = "player" }, tip = { spell = spell } })
+    end
+end
+
+local function FvConsumables(list)
+    local D = BR.Data
+    local P = BR.pass
+    local c = DB().consumables
+    local en = c.enabled
+    local show = BR:ShowCategory("consumables")
+    local auraOK = not P.restricted and not P.aurasSecret and not P.pvp
+    local raid = P.instanceType == "raid"
+
+    if show and not P.pvp then
+        if en.flask and auraOK then
+            local state, info = BR:PlayerAuraSet(D.FLASK_BUFFS)
+            if state == false or (state and info and BR:Under(info.rem, info.dur)) then
+                local id, sub, missing = ResolveFlask()
+                if not missing or raid then ItemEntry(list, "consumable:flask", "consumables", id, "Flask", sub, missing) end
+            end
+        end
+        if en.elixir and auraOK then
+            local state, info = BR:PlayerAuraSet(D.ELIXIR_BUFFS)
+            if state == false or (state and info and BR:Under(info.rem, info.dur)) then
+                local id = ResolveElixir()
+                if id then ItemEntry(list, "consumable:elixir", "consumables", id, "Elixir", false, false) end
+            end
+        end
+        if en.food and auraOK then
+            local eating = false
+            for icon in pairs(D.EATING_ICONS) do
+                if BR:PlayerAuraIcon(icon) then eating = true end
+            end
+            local state, info = BR:FvWellFed("player")
+            if eating and state ~= true then
+                Add(list, { key = "consumable:food", cat = "consumables", icon = 133950, label = "Eating", eating = true,
+                    tip = { text = "Eating..." } })
+            elseif state == false or (state and info and BR:Under(info.rem, info.dur)) then
+                local id, sub, missing = ResolveFood()
+                ItemEntry(list, "consumable:food", "consumables", id, "Food", sub, missing)
+            end
+        end
+        if en.weapon_enchant and not P.inCombat then
+            for _, slot in ipairs({ 16, 17 }) do
+                local cat = BR:WeaponCategory(slot)
+                if cat then
+                    local ok, _, temp = FvWeaponEnchants(slot)
+                    if ok and (not temp or BR:Under(temp, D.FV_TEMP_TOTAL)) then
+                        local id, sub, missing = ResolveWeapon(cat)
+                        if id and (not missing or raid) then
+                            ItemEntry(list, "consumable:weapon_enchant_" .. slot, "consumables", id,
+                                slot == 16 and "Main" or "Off", sub, missing,
+                                { macro = ("/use item:%d\n/use %d"):format(id, slot) })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- healthstones: a warlock in the group (or me), none in my bags
+    if show and en.healthstone and P.inGroup then
+        local warlock = BR.class == "WARLOCK"
+        if (warlock or BR:ClassInGroup("WARLOCK", true)) and (warlock or not P.inCombat) then
+            local n = 0
+            for _, id in ipairs(D.HEALTHSTONES) do n = n + BR:ItemCount(id) end
+            if n == 0 then
+                local e = { key = "consumable:healthstone", cat = "consumables", icon = D.HEALTHSTONE_ICON,
+                    label = "HS", tip = { item = D.HEALTHSTONES[#D.HEALTHSTONES - 2] } }
+                local create = warlock and BR:HighestKnown(D.CREATE_HEALTHSTONES)
+                if create then
+                    e.action = { type = "spell", spell = create }
+                elseif not warlock and DB().raidbuffs.request then
+                    e.request = "Healthstones"
+                    e.tipExtra = "Click: ask for healthstones in group chat."
+                end
+                Add(list, e)
+            end
+        end
+    end
+end
+
+local function FvCollect(list)
+    FvRaidBuffs(list)
+    FvAuras(list)
+    FvRogue(list)
+    FvShaman(list)
+    CollectPets(list)
+    FvConsumables(list)
+    return list
+end
+
+-------------------------------------------------------------------------------
 -- Entry point
 -------------------------------------------------------------------------------
 -- reasons to show nothing at all
@@ -579,6 +884,7 @@ function BR:Collect()
     self:BeginPass()
     self.groupAuraWatch, self.cooldownWatch = false, false
     if self:HardHidden() then return list end
+    if GUI.isForever then return FvCollect(list) end
     CollectRaidBuffs(list)
     CollectAuras(list)
     CollectRogue(list)
@@ -592,6 +898,15 @@ end
 -- sample reminders for Edit Mode / the options preview
 function BR:PreviewList()
     local D = self.Data
+    if GUI.isForever then
+        return {
+            { key = "preview:ai", cat = "raidbuffs", icon = self:SpellIcon(1459), label = "Intellect", badge = "14/20", important = true, tip = { spell = 1459 } },
+            { key = "preview:flask", cat = "consumables", icon = self:ItemIcon(13510), label = "Flask", count = 1, tip = { item = 13510 } },
+            { key = "preview:elixir", cat = "consumables", icon = self:ItemIcon(13452), label = "Elixir", count = 4, tip = { item = 13452 } },
+            { key = "preview:food", cat = "consumables", icon = self:ItemIcon(13931), label = "Food", count = 0, countColor = RED, desat = true, tip = { item = 13931 } },
+            { key = "preview:weapon", cat = "consumables", icon = self:ItemIcon(20749), label = "Main", count = 5, countColor = AMBER, tip = { item = 20749 } },
+        }
+    end
     return {
         { key = "preview:ai", cat = "raidbuffs", icon = self:SpellIcon(1459), label = "Intellect", badge = "14/20", important = true, tip = { spell = 1459 } },
         { key = "preview:flask", cat = "consumables", icon = self:ItemIcon(D.FLASKS[3].items[1]), label = "Flask", count = 3, quality = 2, tip = { item = D.FLASKS[3].items[1] } },

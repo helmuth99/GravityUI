@@ -13,6 +13,11 @@ local T = GUI.Theme
 
 local issecretvalue = issecretvalue or function() return false end
 
+-- WoW Forever has no extra action bar / zone ability: Blizzard's frames there
+-- are left alone completely (no mover, no hooks, no keybind mirror).
+local NO_EXTRA = not GUI:HasFeature("extraActionBar")
+AB.NO_EXTRA = NO_EXTRA
+
 -------------------------------------------------------------------------------
 -- Flat skin for Blizzard-owned buttons (extra action / zone ability)
 -------------------------------------------------------------------------------
@@ -79,12 +84,14 @@ end
 -- swallows clicks and hover on our buttons underneath. Blizzard's secure code
 -- turns its mouse back on in combat -> off again after every combat.
 function AB:FixExtraMouse()
+    if NO_EXTRA then return end
     if not self.db.extra.enabled or InCombatLockdown() then return end
     local f = _G.ExtraActionBarFrame
     if f and f.IsMouseEnabled and f:IsMouseEnabled() then f:EnableMouse(false) end
 end
 
 function AB:StyleExtra()
+    if NO_EXTRA then return end
     local cfg = self.db.extra
     local eab = _G.ExtraActionButton1
     if eab then
@@ -103,6 +110,7 @@ end
 -- Hotkey + cooldown of ExtraActionButton1. Written AFTER Blizzard's update
 -- and only when a key exists (Blizzard blanks it while GetBindingKey is nil).
 function AB:RefreshExtraButton()
+    if NO_EXTRA then return end
     local eab = _G.ExtraActionButton1
     if not eab or not self.db.extra.enabled then return end
     local cfg = self.db.extra
@@ -127,6 +135,7 @@ end
 
 -- Keep the container in our holder (out of combat, keyed)
 function AB:CaptureExtra()
+    if NO_EXTRA then return end
     GUI:RunOOC(function()
         local c = _G.ExtraAbilityContainer
         local holder = GUI:GetMover("AB_ExtraAbilities")
@@ -162,6 +171,7 @@ local function ZoneKeyText(btn, text)
 end
 
 function AB:ApplyZoneKeybind()
+    if NO_EXTRA then return end
     if not self.db.extra.enabled then return end
     if InCombatLockdown() then
         GUI:RunOOC(function() AB:ApplyZoneKeybind() end, "ab-zonekey")
@@ -209,6 +219,7 @@ function AB:RefreshExtraKeybinds()
 end
 
 function AB:SetupExtra()
+    if NO_EXTRA then return end
     local cfg = self.db.extra
     if not cfg.enabled or self.extraSetup then return end
     local info = self.SPECIAL.extra

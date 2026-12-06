@@ -34,7 +34,7 @@ end
 function CDM:AddBarGlow()
     local list = self:BarGlowList(true)
     if not list then
-        self:Print("Your specialization is not known yet - try again in a moment.")
+        self:Print("Your " .. self.SPEC_WORD .. " is not known yet - try again in a moment.")
         return nil
     end
     local g = self.db.barGlow
@@ -187,6 +187,7 @@ local function SigOf(e)
 end
 
 local function Evaluate()
+    if CDM.Swapping() then return end   -- Forever dual-spec switch: no action slot reads
     if mapDirty then RebuildButtonMap() end
     RebuildActive()
     wipe(want)

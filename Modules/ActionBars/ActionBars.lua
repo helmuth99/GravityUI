@@ -209,7 +209,8 @@ DEFAULTS.bars.StanceBar.count.show = false
 DEFAULTS.bars.StanceBar.hotkey.size = 9
 
 local AB = GUI:NewModule("ActionBars", {
-    retailOnly = true,   -- WoW Forever: paging / stance / dual spec path not adapted yet (Phase 3)
+    retailOnly = true,   -- WoW Forever: own path exists (see AB.Swapping / GUI.isForever), release after client test
+    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label    = "Action Bars",
     desc     = "Action bars 1-10, pet and stance bar, extra action, zone ability, vehicle leave, micro menu and bags.",
     order    = 20,
@@ -223,6 +224,19 @@ AB.frames   = {}     -- barKey -> secure bar frame
 AB.buttons  = {}     -- barKey -> { button, ... }
 AB.slotButtons = {}  -- action slot -> own button (bars 1-10)
 AB.active   = {}     -- own action buttons of enabled bars (dispatcher list)
+
+-------------------------------------------------------------------------------
+-- WoW Forever: dual spec (talent group) switch window. While it is open no
+-- action / spell / cooldown / stance query runs and stance buttons are not
+-- re-anchored (the client crashed on those during the switch); one full
+-- refresh follows once it has settled. Always false on Retail.
+-------------------------------------------------------------------------------
+if GUI.isForever and GUI.Compat and GUI.Compat.IsTalentSwapping then
+    local IsSwapping = GUI.Compat.IsTalentSwapping
+    AB.Swapping = function() return IsSwapping() and true or false end
+else
+    AB.Swapping = function() return false end
+end
 
 -- Per-frame state lives here, never on the frames themselves.
 local frameData = U.WeakTable()
@@ -464,7 +478,18 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
+-- WoW Forever: "Show Numbers for Cooldowns" defaults to off there (Retail:
+-- on). Turned on once per account so the cooldown numbers of our buttons show;
+-- afterwards the player's choice in Blizzard's options is respected.
+function AB:ForeverCooldownNumbers()
+    local g = GUI.db and GUI.db.global
+    if not g or g.abForeverCdNumbers then return end
+    g.abForeverCdNumbers = true
+    if GetCVar("countdownForCooldowns") == "0" then pcall(SetCVar, "countdownForCooldowns", "1") end
+end
+
 function AB:OnEnable()
+    if GUI.isForever then self:ForeverCooldownNumbers() end
     -- One tick after PLAYER_LOGIN (Edit Mode applies its layout first; doing
     -- this inside PLAYER_LOGIN runs into Edit Mode's secret taint). Secure
     -- frames can only be built out of combat: after a reload in combat the

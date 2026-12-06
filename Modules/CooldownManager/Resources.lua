@@ -814,6 +814,7 @@ end
 
 function RES:Resolve()
     if not self.isSetup then return end
+    if CDM.Swapping() then self:QueueResolve(0.5) return end   -- Forever dual-spec switch
     self:SpecID()
     local changed = false
     for _, key in ipairs(BAR_KEYS) do
@@ -1236,6 +1237,10 @@ function RES:RegisterEvents()
     end
     for _, ev in ipairs(VALUE_EVENTS) do
         pcall(GUI.RegisterEvent, GUI, ev, Events, function(_, event, ...) Dispatch(event, ...) end)
+    end
+    if GUI.isForever then
+        -- WoW Forever: combo points moving to another target fire no power event
+        pcall(GUI.RegisterEvent, GUI, "COMBO_TARGET_CHANGED", Events, function(_, event, ...) Dispatch(event, ...) end)
     end
     for _, ev in ipairs(RESOLVE_EVENTS) do
         pcall(GUI.RegisterEvent, GUI, ev, Events, function() RES:QueueResolve(0.2) end)

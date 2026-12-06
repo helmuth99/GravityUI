@@ -521,17 +521,39 @@ local function PowerPipSource(id, ptype, token, extra)
 end
 
 -- combo points (+ charged points)
+-- WoW Forever keeps combo points on the target: read with GetComboPoints, also
+-- on target swaps / COMBO_TARGET_CHANGED and a light poll in combat
+local FOREVER_TARGET_COMBO = GUI.isForever and type(GetComboPoints) == "function"
+
+local function ComboValue()
+    if FOREVER_TARGET_COMBO then
+        local v = Num(GetComboPoints, "player", "target")
+        if v == nil then v = 0 end
+        return v
+    end
+    return UnitPower("player", P_COMBO)
+end
+
 local function ComboSource()
     local src = PowerPipSource("combo", P_COMBO, "COMBO_POINTS")
     if not src then return nil end
     src.events.UNIT_POWER_POINT_CHARGE = true
     src.events.PLAYER_TARGET_CHANGED = true
+    if FOREVER_TARGET_COMBO then
+        src.events.COMBO_TARGET_CHANGED = true
+        src.events.UNIT_SPELLCAST_SUCCEEDED = true
+        src.tick = function(_, w, s)
+            s.acc = (s.acc or 0) + 1
+            if s.acc % 4 == 0 then s.update(RES, w, s) end
+            return RES.inCombat
+        end
+    end
     src.update = function(_, w, s, event)
         if event == "UNIT_MAXPOWER" then
             local m = UnitPowerMax("player", P_COMBO)
             if Plain(m) and m ~= s.n then RES:QueueResolve(0) end
         end
-        local cur = UnitPower("player", P_COMBO)
+        local cur = ComboValue()
         RES:SetPips(w, cur)
         -- charged points: a plain list of pip indices
         local list = GetUnitChargedPowerPoints and Num(GetUnitChargedPowerPoints, "player")
@@ -909,6 +931,12 @@ RES.MaxStacks = MaxStacks
 -------------------------------------------------------------------------------
 RES.resolvers.classres = function()
     local class, spec = RES.class, Spec()
+    if GUI.isForever then
+        -- WoW Forever: combo points are the only class resource (Rogue, Druid in Cat Form)
+        if class == "ROGUE" then return ComboSource() end
+        if class == "DRUID" and DisplayPower() == P_ENERGY then return ComboSource() end
+        return nil
+    end
     local h = HybridActive()
     if h then return PowerBarSource("hybrid" .. h.ptype, h.ptype, h.token) end
     if class == "ROGUE" then return ComboSource() end

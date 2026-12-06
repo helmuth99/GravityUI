@@ -15,6 +15,8 @@ CDM.broken = true
 local W = GUI.Widgets
 local T = GUI.Theme
 local ID = CDM.ID
+local SPEC = CDM.SPEC_WORD   -- "specialization" (Retail) / "talent group" (WoW Forever)
+local UNSUPPORTED = "|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r"
 
 local function Items(list)
     local out = {}
@@ -157,7 +159,7 @@ function B.Bar(L, key, _, _, inHeader)
     else
         S:Toggle("Sync with Blizzard Cooldown Settings", function() return CDM:IsSynced(key) end,
             function(v) CDM:SetBarSync(key, v) end,
-            "This specialization. On: icons and order follow Blizzard's Cooldown Settings live (hide / move to another group still work). "
+            "This " .. SPEC .. ". On: icons and order follow Blizzard's Cooldown Settings live (hide / move to another group still work). "
             .. "Off: your own list and order (a snapshot of Blizzard's list); new Blizzard entries are not added automatically.")
         S:Button(nil, "Sync now", function()
             if CDM:SyncBarNow(key) == "confirm" then
@@ -168,7 +170,7 @@ function B.Bar(L, key, _, _, inHeader)
         BlizzButton(S, "Blizzard's Cooldown Manager decides which spells are tracked. Spells you add or move here are routed on top of that.")
     end
 
-    S = L:Section("Icons (this specialization)")
+    S = L:Section("Icons (this " .. SPEC .. ")")
     local strip = CDM:CreateIconStrip(S, S:GetWidth() - 28, key)
     S:Custom(nil, strip, true)
     local family = CDM:BarFamily(key)
@@ -268,8 +270,11 @@ function B.Icons(L, key)
         S:Color("Active swipe color", CGet(ref, "activeColor"), CSet(ref, "activeColor", R), true)
     else
         S:Skip()
-        S:Dropdown("Pandemic indicator", PANDEMIC_ITEMS, Get(ref, "pandemic"), Set(ref, "pandemic", R),
-            "Blizzard's border when refreshing the buff now gains the most duration.")
+        -- WoW Forever: no pandemic indicator
+        if GUI:HasFeature("pandemic") then
+            S:Dropdown("Pandemic indicator", PANDEMIC_ITEMS, Get(ref, "pandemic"), Set(ref, "pandemic", R),
+                "Blizzard's border when refreshing the buff now gains the most duration.")
+        end
     end
 end
 
@@ -392,14 +397,14 @@ local function BuildGeneral(content, width)
     S:Button(nil, "Check Edit Mode layout", function() CDM:CheckEditModeLayout(true) end, nil,
         "Blizzard's cooldown viewers must stay visible (\"Always\") in your Edit Mode layout.")
     S:Toggle("Check the layout at login", Get(g, "editModeCheck"), Set(g, "editModeCheck"))
-    S:Button(nil, "Reset this spec", function()
-        Confirm("Reset Core, Utility and Auras of this specialization to Blizzard's layout? Your own groups, items, trinkets and racials stay.",
+    S:Button(nil, GUI.isForever and "Reset this talent group" or "Reset this spec", function()
+        Confirm("Reset Core, Utility and Auras of this " .. SPEC .. " to Blizzard's layout? Your own groups, items, trinkets and racials stay.",
             function() CDM:Repopulate() end)
-    end, "danger", "Clears your order and hidden spells in Core, Utility and Auras (this specialization only).")
-    S:Button(nil, "Sync to all specs", function()
+    end, "danger", "Clears your order and hidden spells in Core, Utility and Auras (this " .. SPEC .. " only).")
+    S:Button(nil, GUI.isForever and "Sync to both talent groups" or "Sync to all specs", function()
         local n = CDM:SyncGeneric()
-        CDM:Print(("Copied %d item / trinket / racial entries to your other specializations."):format(n))
-    end, nil, "Copies items, trinkets, racial and healthstone entries of this specialization to every other one (adds only).")
+        CDM:Print(("Copied %d item / trinket / racial entries to your other " .. SPEC .. "s."):format(n))
+    end, nil, "Copies items, trinkets, racial and healthstone entries of this " .. SPEC .. " to every other one (adds only).")
 
     S = L:Section("Text")
     S:Dropdown("Font", FontItems, Get(g, "font"), Set(g, "font", function() CDM:RefreshAll(true) end),
@@ -411,7 +416,7 @@ local function BuildGeneral(content, width)
     S:Dropdown("Glow color", GLOW_COLORS, Get(pg, "colorMode"), Set(pg, "colorMode", function() CDM:RefreshProcGlows() end))
     S:Color("Custom glow color", CGet(pg, "color"), CSet(pg, "color", function() CDM:RefreshProcGlows() end))
 
-    S = L:Section("Hidden Spells (this specialization)")
+    S = L:Section("Hidden Spells (this " .. SPEC .. ")")
     local hidden = CDM:CreateHiddenList(S, S:GetWidth() - 28)
     S:Custom(nil, hidden, true)
 
@@ -789,6 +794,11 @@ end
 local function RR() CDM:RefreshRotation() end
 
 local function BuildRotation(L)
+    if not GUI:HasFeature("assistedCombat") then
+        -- WoW Forever: no Assisted Combat suggestions
+        L:Text(UNSUPPORTED .. " The rotation helper uses Blizzard's Assisted Combat suggestions.")
+        return
+    end
     local ref = DBRef("rotation")
     local br, hl = DBRef("rotation", "border"), DBRef("rotation", "highlight")
     local S = L:Section("Rotation Helper Icon")
@@ -824,7 +834,7 @@ local function BuildBarGlows(L, D)
     local S = L:Section("Action Highlights")
     S:Button(nil, "Add highlight", function()
         if CDM:AddBarGlow() then D:Rebuild() end
-    end, "primary", "Adds a new highlight for this specialization.")
+    end, "primary", "Adds a new highlight for this " .. SPEC .. ".")
     local gd = DBRef("barGlow")
     S:Dropdown("Default glow style", GLOW_STYLES, Get(gd, "style"), Set(gd, "style"), "Used by new highlights.")
     L:Text("Highlights an ability on your GravityUI action bars and in your icon groups while a buff is active (or missing). "
@@ -832,9 +842,9 @@ local function BuildBarGlows(L, D)
 
     local list = CDM:BarGlowList(false) or {}
     if not CDM.specID then
-        L:Text("|cffff5555Your specialization is not known yet.|r")
+        L:Text("|cffff5555Your " .. SPEC .. " is not known yet.|r")
     elseif #list == 0 then
-        L:Text("No highlights for this specialization yet.")
+        L:Text("No highlights for this " .. SPEC .. " yet.")
     end
     local function R() CDM:RefreshBarGlows() end
     for i, e in ipairs(list) do
@@ -890,9 +900,9 @@ local function BuildMovement(L)
     S:Color("Color", CGet(tx, "color"), CSet(tx, "color", MV))
 
     local spells = CDM:MovementSpells(true)
-    S = L:Section("Abilities (this specialization)")
+    S = L:Section(GUI.isForever and "Abilities (this class)" or "Abilities (this specialization)")
     if #spells == 0 then
-        L:Text("No mobility abilities known for this specialization.")
+        L:Text(GUI.isForever and "No mobility abilities known for this class." or "No mobility abilities known for this specialization.")
     end
     for _, id in ipairs(spells) do
         S:Toggle(CDM:SpellName(id) or ("Spell " .. id), function() return not CDM.db.movement.off[id] end,
@@ -914,6 +924,11 @@ local function SoundItems()
 end
 
 local function BuildFreeMovement(L)
+    if GUI.isForever then
+        -- WoW Forever: no Time Spiral / Spatial Paradox
+        L:Text("Free Movement Alert: " .. UNSUPPORTED)
+        return
+    end
     local ref, tx = DBRef("movement", "freeMove"), function() return CDM.db.movement.freeMove.text end
     local S = L:Section("Free Movement Alert")
     S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", FMR),

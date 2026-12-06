@@ -273,8 +273,14 @@ function B.Paging(L, key)
     end
     S:Toggle("Disable form paging", Get(ref, "disableFormPaging"), Set(ref, "disableFormPaging", R),
         "Bar 1 stays on its page in druid forms / stealth etc.")
-    S:Toggle("Disable skyriding paging", Get(ref, "disableSkyridingPaging"), Set(ref, "disableSkyridingPaging", R),
-        "Bar 1 does not switch to the skyriding abilities while mounted.")
+    if GUI.isForever then
+        -- no skyriding there; every stance / form pages like Blizzard's bar
+        S:Skip()
+        L:Text("WoW Forever: without an own choice Bar 1 follows every stance / form like Blizzard's bar (stance / form 1-4 -> page 7-10).")
+    else
+        S:Toggle("Disable skyriding paging", Get(ref, "disableSkyridingPaging"), Set(ref, "disableSkyridingPaging", R),
+            "Bar 1 does not switch to the skyriding abilities while mounted.")
+    end
 
     S = L:Section("Target Paging")
     for _, st in ipairs(states.target) do
@@ -324,6 +330,12 @@ end
 local function Reload() GUI:RequestReload() end
 
 function B.Extra(L)
+    if AB.NO_EXTRA then
+        local S = L:Section("Extra Action Button")
+        S:Skip()
+        L:Text(GUI.UNSUPPORTED_TEXT .. ": extra action button and zone ability. Blizzard's frames are left untouched.")
+        return
+    end
     local ref = DBRef("extra")
     local function R() AB:RefreshSpecial("extra") end
     local S = L:Section("Extra Action Button")

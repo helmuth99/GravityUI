@@ -34,6 +34,15 @@ CDM.MOVEMENT = {
     WARRIOR     = { [71] = { 6544 }, [72] = { 6544 }, [73] = { 6544 } },
 }
 
+-- WoW Forever (classic classes, no specs): class -> movement abilities (rank 1
+-- ids; every rank shares the cooldown)
+CDM.MOVEMENT_FOREVER = {
+    DRUID   = { 1850, 16979 },     -- Dash, Feral Charge
+    MAGE    = { 1953 },            -- Blink
+    ROGUE   = { 2983 },            -- Sprint
+    WARRIOR = { 100, 20252 },      -- Charge, Intercept
+}
+
 local M = { lines = {}, list = {} }
 
 local function DB() return CDM.db.movement end
@@ -44,6 +53,7 @@ function CDM:MovementSpells(all)
     local _, class = UnitClass("player")
     local byClass = class and self.MOVEMENT[class]
     local list = byClass and self.specID and byClass[self.specID]
+    if GUI.isForever then list = class and self.MOVEMENT_FOREVER[class] end
     if not list then return out end
     local seen = {}
     for _, id in ipairs(list) do
@@ -94,6 +104,8 @@ end
 
 local acc, idle = 0, 0
 local function Update()
+    -- Forever dual-spec switch: no cooldown queries, keep the lines as they are
+    if CDM.Swapping() then return 1 end
     local db = DB()
     local n = 0
     if db.enabled and (not db.onlyInCombat or CDM.inCombat) then
@@ -171,7 +183,10 @@ function CDM:SetupMovement()
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", Events, Wake, "player")
     GUI:On("CDM_SPEC_CHANGED", Events, function() CDM:RefreshMovement() end)
     GUI:On("UNLOCK_CHANGED", Events, function() CDM:RefreshMovement() end)
-    self:AddHandler("SPELLS_CHANGED", function() M.list = CDM:MovementSpells() end)
+    self:AddHandler("SPELLS_CHANGED", function()
+        if CDM.Swapping() then return end   -- AfterTalentSwap refreshes
+        M.list = CDM:MovementSpells()
+    end)
     self:RefreshMovement()
     self:SetupFreeMovement()
 end
@@ -398,6 +413,8 @@ end
 
 function CDM:SetupFreeMovement()
     if FM.frame then return end
+    -- WoW Forever: no Time Spiral / Spatial Paradox (alert and mover stay off)
+    if GUI.isForever then return end
     local holder = GUI:CreateMover(FM_MOVER, "Free Movement Alert", 320, 32, { "BOTTOM", "CENTER", 0, 128 })
     local f = CreateFrame("Frame", nil, UIParent)
     f:SetPoint("CENTER", holder, "CENTER")

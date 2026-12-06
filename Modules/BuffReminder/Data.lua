@@ -267,3 +267,238 @@ D.BUCKETS = {
     { key = "scenario",          label = "Scenarios" },
     { key = "in_combat",         label = "In combat" },
 }
+
+-------------------------------------------------------------------------------
+-- WoW Forever: classic catalogue (replaces the tables above on that client)
+--   Spells have ranks there. A family lists every rank / group version
+--   (auraSet) and the spells whose names cover all of them (names); casts
+--   use the highest known rank (BR:HighestKnown). Item / spell IDs: WoW
+--   Forever 1.60 (classic IDs plus the client's own additions).
+-------------------------------------------------------------------------------
+if GUI.isForever then
+    local function Icon(item)
+        local ok, v = pcall(C_Item.GetItemIconByID, item)
+        if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) then return v end
+        return 134400
+    end
+    local function Join(...)
+        local out = {}
+        for i = 1, select("#", ...) do
+            local t = select(i, ...)
+            if t then for _, v in ipairs(t) do out[#out + 1] = v end end
+        end
+        return out
+    end
+    -- raid buff family: single / group = trainable ranks (lowest first), ids = every spell giving it
+    local function Buff(b)
+        b.spell = b.single[1]
+        b.auras = Join(b.ids, b.single, b.group)
+        b.auraSet = Set(b.auras)
+        return b
+    end
+    -- class aura: lines = alternatives (any of them counts), ranks lowest first;
+    -- the first rank of each line names the line, also = extra versions (group / NPC)
+    local function Lines(a)
+        a.kind = "self"
+        a.names, a.auras = {}, {}
+        for _, line in ipairs(a.lines) do
+            a.names[#a.names + 1] = line[1]
+            for _, id in ipairs(line) do a.auras[#a.auras + 1] = id end
+        end
+        for _, id in ipairs(a.also or {}) do
+            a.names[#a.names + 1] = id
+            a.auras[#a.auras + 1] = id
+        end
+        a.auraSet = Set(a.auras)
+        a.spell = a.lines[1][1]
+        return a
+    end
+
+    local MANA = Set({ "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "SHAMAN", "WARLOCK" })
+
+    -- group buffs: not readable in combat there (reminders keep the last state)
+    D.RAID_BUFFS = {
+        Buff({ key = "motw", class = "DRUID", short = "Mark", stat = "Armor, attributes and resistances",
+               names = { 1126, 21849 }, single = { 1126, 5232, 6756, 5234, 8907, 9884, 9885 }, group = { 21849, 21850 },
+               ids = { 5286, 5287, 8908, 16878, 24752, 364163, 1291335, 1310503 } }),
+        Buff({ key = "bshout", class = "WARRIOR", short = "Shout", stat = "Attack Power (party, 2 min)", selfOnly = true,
+               names = { 6673 }, single = { 6673, 5242, 6192, 11549, 11550, 11551, 25289 }, group = {},
+               ids = { 9128, 24438, 25101, 26043, 26099, 27578 } }),
+        Buff({ key = "fort", class = "PRIEST", short = "Fortitude", stat = "Stamina",
+               names = { 1243, 21562 }, single = { 1243, 1244, 1245, 2791, 10937, 10938 }, group = { 21562, 21564 },
+               ids = { 10939, 10940, 13864, 23947, 23948, 450086 } }),
+        Buff({ key = "ai", class = "MAGE", short = "Intellect", stat = "Intellect", benefit = "mana",
+               names = { 1459, 23028 }, single = { 1459, 1460, 1461, 10156, 10157 }, group = { 23028 },
+               ids = { 13326, 16876, 364161 } }),
+        Buff({ key = "spirit", class = "PRIEST", short = "Spirit", stat = "Spirit (talent)", benefit = "mana", talent = true,
+               names = { 14752, 27681 }, single = { 14752, 14818, 14819, 27841 }, group = { 27681 },
+               ids = { 16875 } }),
+        Buff({ key = "shadowprot", class = "PRIEST", short = "Shadow Prot.", stat = "Shadow resistance",
+               names = { 976, 27683 }, single = { 976, 10957, 10958 }, group = { 27683 }, ids = {} }),
+    }
+    D.BENEFIT_SPECS = { mana = {} }
+    D.BENEFIT_CLASSES = { mana = MANA }
+    D.BENEFIT_ROLE_EXCLUDE = { mana = {} }
+
+    -- class buffs on myself (any line counts; the click casts the line seen last,
+    -- else the first line known)
+    D.AURAS = {
+        Lines({ key = "fv_blessing", class = "PALADIN", short = "Blessing", ooc = true,
+                lines = { { 19742, 19850, 19852, 19853, 19854, 25290 },          -- Wisdom
+                          { 20217 },                                             -- Kings
+                          { 19740, 19834, 19835, 19836, 19837, 19838, 25291 },   -- Might
+                          { 19977, 19978, 19979 },                               -- Light
+                          { 20911, 20912, 20913, 20914 },                        -- Sanctuary
+                          { 1038 } },                                            -- Salvation
+                also = { 25894, 25918, 25898, 1213408, 25782, 25916, 25890, 25899, 25895, 1912 } }),
+        Lines({ key = "fv_pala_aura", class = "PALADIN", short = "Aura", ooc = true, noPvP = true,
+                lines = { { 465, 10290, 643, 10291, 1032, 10292, 10293 },        -- Devotion
+                          { 7294, 10298, 10299, 10300, 10301 },                  -- Retribution
+                          { 19746 },                                             -- Concentration
+                          { 20218 },                                             -- Sanctity
+                          { 19876, 19895, 19896 }, { 19888, 19897, 19898 }, { 19891, 19899, 19900 } } }),
+        Lines({ key = "fv_rfury", class = "PALADIN", short = "Fury", ooc = true, lines = { { 25780 } } }),
+        Lines({ key = "fv_inner_fire", class = "PRIEST", short = "Inner Fire", ooc = true,
+                lines = { { 588, 7128, 602, 1006, 10951, 10952 } } }),
+        Lines({ key = "shadowform", class = "PRIEST", short = "Shadowform", formFallback = true, lines = { { 15473 } } }),
+        Lines({ key = "fv_mage_armor", class = "MAGE", short = "Armor", ooc = true,
+                lines = { { 6117, 22782, 22783 },                                -- Mage Armor
+                          { 7302, 7320, 10219, 10220 },                          -- Ice Armor
+                          { 168, 7300, 7301 } } }),                              -- Frost Armor
+        Lines({ key = "fv_demon_armor", class = "WARLOCK", short = "Armor", ooc = true,
+                lines = { { 706, 1086, 11733, 11734, 11735 }, { 687, 696 } } }),
+        Lines({ key = "fv_aspect", class = "HUNTER", short = "Aspect",
+                lines = { { 13165, 14318, 14319, 14320, 14321, 14322, 25296 },   -- Hawk
+                          { 13163 },                                             -- Monkey
+                          { 34074, 415423 }, { 5118 }, { 13159 }, { 20043, 20190 },
+                          { 13161, 1299445, 1299446, 1299447 }, { 469145 } } }),
+        Lines({ key = "fv_trueshot", class = "HUNTER", short = "Trueshot",
+                lines = { { 19506, 20905, 20906 } }, also = { 1299346, 1299348 } }),
+        Lines({ key = "fv_thorns", class = "DRUID", short = "Thorns", ooc = true,
+                lines = { { 467, 782, 1075, 8914, 9756, 9910 } } }),
+    }
+
+    -- rogue poisons are items on the weapon (imbue); items best first
+    D.FV_POISON_SKILL = 2842
+    D.FV_POISONS = {
+        instant     = { label = "Instant Poison",      items = { 8928, 8927, 8926, 6950, 6949, 6947 } },
+        deadly      = { label = "Deadly Poison",       items = { 20844, 8985, 8984, 2893, 2892 } },
+        wound       = { label = "Wound Poison",        items = { 10922, 10921, 10920, 10918 } },
+        crippling   = { label = "Crippling Poison",    items = { 3776, 3775 } },
+        mindnumbing = { label = "Mind-numbing Poison", items = { 9186, 6951, 5237 } },
+    }
+    D.FV_POISON_KEYS = { "instant", "deadly", "wound", "crippling", "mindnumbing" }
+    D.FV_POISON_ORDER = { [16] = { "instant", "deadly", "wound", "crippling", "mindnumbing" },
+                          [17] = { "deadly", "instant", "crippling", "wound", "mindnumbing" } }
+    D.FV_POISON_TOTAL = 1800
+    -- shaman weapon imbues (main hand) and Lightning Shield
+    D.FV_IMBUES = {
+        { key = "windfury",    spells = { 8232, 8235, 10486, 16362 } },
+        { key = "flametongue", spells = { 8024, 8027, 8030, 16339, 16341, 16342 } },
+        { key = "frostbrand",  spells = { 8033, 8038, 10456, 16355, 16356 } },
+        { key = "rockbiter",   spells = { 8017, 8018, 8019, 10399, 16314, 16315, 16316 } },
+    }
+    D.FV_IMBUE_TOTAL = 300
+    D.FV_SHIELD = Lines({ key = "shield_basic", short = "Shield", lines = { { 324, 325, 905, 945, 8134, 10431, 10432 } },
+                          also = { 408510 } })
+    D.WEAPON_SPELLS = {}     -- imbues and temporary enchants are separate there
+
+    D.PET = {
+        HUNTER  = { spell = 883, icon = 132161, label = "Pet" },
+        WARLOCK = { spell = 688, icon = 136218, label = "Demon" },
+    }
+    D.SACRIFICE_TALENT = 18788
+    D.SACRIFICE_AURAS = { 18789, 18790, 18791, 18792 }
+    D.DEMONS = {
+        { key = "imp",        spell = 688, label = "Imp" },
+        { key = "voidwalker", spell = 697, label = "Voidwalker" },
+        { key = "sayaad",     spell = 712, label = "Succubus" },
+        { key = "felhunter",  spell = 691, label = "Felhunter" },
+    }
+
+    -- flasks (raid consumables)
+    D.FLASKS = {
+        { key = "titans",    label = "Flask of the Titans",           buff = 17626, items = { 13510 } },
+        { key = "wisdom",    label = "Flask of Distilled Wisdom",     buff = 17627, items = { 13511 } },
+        { key = "supreme",   label = "Flask of Supreme Power",        buff = 17628, items = { 13512 } },
+        { key = "chromatic", label = "Flask of Chromatic Resistance", buff = 17629, items = { 13513 } },
+    }
+    D.FLASK_BUFFS = Set({ 17626, 17627, 17628, 17629 })
+    D.FLASK_ICON = Icon(13510)
+
+    -- elixirs (no battle / guardian split there: any elixir counts); item, aura - best first
+    D.ELIXIRS = {
+        { 13452, 17538 }, { 9206, 11405 }, { 13454, 17539 }, { 9264, 11474 }, { 21546, 1310077 },
+        { 17708, 21920 }, { 250343, 1250972 }, { 13447, 17535 }, { 9179, 11396 }, { 20007, 24363 },
+        { 13445, 11348 }, { 3825, 3593 }, { 9187, 11334 }, { 9155, 11390 }, { 12820, 17038 }, { 246948, 17038 },
+        { 250328, 1250918 }, { 250351, 1250986 }, { 250350, 1250985 }, { 250342, 1250971 }, { 250341, 1250948 },
+        { 250333, 1250926 }, { 250332, 1250925 }, { 250331, 1250924 }, { 250330, 1250922 }, { 250335, 1250931 },
+        { 250334, 1250928 }, { 250329, 1250920 }, { 250348, 1250981 }, { 250338, 1250941 }, { 250336, 1250932 },
+        { 20004, 24361 }, { 8951, 11349 }, { 8949, 11328 }, { 6373, 7844 }, { 3826, 3223 }, { 6662, 8212 },
+        { 3389, 3220 }, { 3391, 3164 }, { 3390, 3160 }, { 3388, 3222 }, { 2458, 2378 }, { 2457, 2374 },
+        { 2454, 2367 }, { 5997, 673 }, { 3382, 3219 },
+    }
+    D.ELIXIR_ITEMS, D.ELIXIR_BUFFS = {}, {}
+    for _, e in ipairs(D.ELIXIRS) do
+        D.ELIXIR_ITEMS[#D.ELIXIR_ITEMS + 1] = e[1]
+        D.ELIXIR_BUFFS[e[2]] = true
+    end
+    D.ELIXIR_ICON = Icon(13452)
+    -- the "augment rune" slot of the ready check / raid status shows the elixir there
+    D.RUNE_BUFFS, D.RUNE_ITEMS, D.RUNE_ICON, D.RUNE_LABEL = D.ELIXIR_BUFFS, D.ELIXIR_ITEMS, D.ELIXIR_ICON, "Elixir"
+
+    -- food: Well Fed (icon or name) plus food buffs with names of their own
+    D.FOOD_BUFFS = { 18192, 18194, 22730, 25661, 18125, 18141 }
+    D.WELL_FED_FAMILY = { names = { 19705 }, auraSet = Set(Join({ 19705 }, D.FOOD_BUFFS)) }
+    D.FOODS = {
+        21023, 20452, 13928, 18254, 13931, 13932, 13927, 12218, 12216, 18045, 13810, 13813,
+        13851, 17222, 12215, 12214, 12213, 12212, 12210, 6038, 3729, 3728, 3727, 4457, 12224,
+        5527, 3666, 3726, 3663, 3662, 4594, 5476, 5477, 5479, 5480, 12209, 2687, 2684, 724,
+        3220, 1017, 2888, 5474, 6888, 5472, 2680,
+    }
+
+    -- temporary weapon enchants (oils / stones); best first
+    D.WEAPON_ITEMS = {
+        { key = "brilliant_wizard_oil", label = "Brilliant Wizard Oil",         cat = "NEUTRAL", items = { 20749 } },
+        { key = "brilliant_mana_oil",   label = "Brilliant Mana Oil",           cat = "NEUTRAL", items = { 20748 } },
+        { key = "elemental_stone",      label = "Elemental Sharpening Stone",   cat = "NEUTRAL", items = { 18262, 287980 } },
+        { key = "dense_sharpening",     label = "Dense Sharpening Stone",       cat = "BLADED",  items = { 12404 } },
+        { key = "dense_weightstone",    label = "Dense Weightstone",            cat = "BLUNT",   items = { 12643 } },
+        { key = "blessed_wizard_oil",   label = "Blessed Wizard Oil",           cat = "NEUTRAL", items = { 23123 } },
+        { key = "consecrated_stone",    label = "Consecrated Sharpening Stone", cat = "NEUTRAL", items = { 23122 } },
+        { key = "wizard_oil",           label = "Wizard Oil",                   cat = "NEUTRAL", items = { 20750, 287979, 20746, 20744 } },
+        { key = "mana_oil",             label = "Mana Oil",                     cat = "NEUTRAL", items = { 20747, 20745 } },
+        { key = "sharpening_stone",     label = "Sharpening Stone",             cat = "BLADED",  items = { 7964, 2871, 2863, 287978, 2862 } },
+        { key = "weightstone",          label = "Weightstone",                  cat = "BLUNT",   items = { 7965, 3241, 3240, 3239 } },
+        { key = "shadow_oil",           label = "Shadow Oil",                   cat = "NEUTRAL", items = { 3824 } },
+        { key = "frost_oil",            label = "Frost Oil",                    cat = "NEUTRAL", items = { 3829 } },
+    }
+    D.WEAPON_ICON = Icon(20749)
+    D.WEAPON_ITEM_SET = {}
+    for _, w in ipairs(D.WEAPON_ITEMS) do
+        for _, id in ipairs(w.items) do D.WEAPON_ITEM_SET[id] = w end
+    end
+    D.FV_TEMP_TOTAL = 1800
+    D.FISHING_POLE = 20
+    D.ENCHANT_ITEM, D.ENCHANT_SPELL = {}, {}
+
+    -- healthstones (Major .. Minor, each with the two improved stones); create spells lowest first
+    D.HEALTHSTONES = { 9421, 19012, 19013, 5510, 19010, 19011, 5509, 19008, 19009, 5511, 19006, 19007, 5512, 19004, 19005 }
+    D.HEALTHSTONE_ICON = Icon(5512)
+    D.CREATE_HEALTHSTONES = { 6201, 6202, 5699, 11729, 11730 }
+
+    -- potions (ready check): rage potions for the "combat potion" slot, mana potions for mana users
+    D.DAMAGE_POTIONS = { 13442, 5633, 5631 }
+    D.MANA_POTIONS = { 13444, 13443, 6149, 3827, 3385, 2455 }
+    D.HEAL_POTIONS = { 13446, 3928, 1710, 929, 858, 118 }
+    D.POTION_ICON, D.HEAL_POTION_ICON = Icon(13444), Icon(13446)
+
+    D.VANTUS_ITEMS, D.VANTUS_BUFFS = {}, {}
+
+    D.BUCKETS = {
+        { key = "open_world",        label = "Open world" },
+        { key = "raid_normal_lfr",   label = "Raids" },
+        { key = "dungeon_nonmythic", label = "Dungeons" },
+        { key = "in_combat",         label = "In combat" },
+    }
+end

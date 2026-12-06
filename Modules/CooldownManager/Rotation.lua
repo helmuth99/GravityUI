@@ -14,8 +14,13 @@ local ID, SafeCall, Bool = CDM.ID, CDM.SafeCall, CDM.Bool
 local U = GUI.Utils
 
 local MOVER = "CDM_RotationIcon"
-local GCD_SPELL = 61304
 local R = {}
+
+-- reference spell of the global cooldown (61304 on Retail)
+local function GCDSpell()
+    local C = GUI.Compat
+    return (C and C.GetGCDSpell and C.GetGCDSpell()) or 61304
+end
 
 local function DB() return CDM.db.rotation end
 
@@ -175,9 +180,10 @@ local function Update()
                 f.key:SetText(CDM:KeyForSpell(spell) or "")
             end
             if db.showGCD and C_Spell and C_Spell.GetSpellCooldown then
-                local ok, info = pcall(C_Spell.GetSpellCooldown, GCD_SPELL)
+                local gcd = GCDSpell()
+                local ok, info = pcall(C_Spell.GetSpellCooldown, gcd)
                 local active = ok and info and not issecretvalue(info) and Bool(info.isActive, false)
-                local dur = active and C_Spell.GetSpellCooldownDuration and SafeCall(C_Spell.GetSpellCooldownDuration, GCD_SPELL)
+                local dur = active and C_Spell.GetSpellCooldownDuration and SafeCall(C_Spell.GetSpellCooldownDuration, gcd)
                 if dur then f.Cooldown:SetCooldownFromDurationObject(dur) else f.Cooldown:Clear() end
             else
                 f.Cooldown:Clear()
@@ -237,6 +243,8 @@ end
 
 function CDM:SetupRotation()
     if R.frame then return end
+    -- WoW Forever: no Assisted Combat / Assisted Highlight (icon, mover and highlight stay off)
+    if not GUI:HasFeature("assistedCombat") then return end
     Build()
     if EventRegistry and EventRegistry.RegisterCallback then
         for _, ev in ipairs({ "AssistedCombatManager.OnAssistedHighlightSpellChange",

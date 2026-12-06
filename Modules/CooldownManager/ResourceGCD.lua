@@ -1,6 +1,7 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Cooldown Manager: Resources - GCD bar
---   A thin bar that runs with the global cooldown (spell 61304). The game
+--   A thin bar that runs with the global cooldown (spell 61304; WoW Forever:
+--   GUI.Compat.GetGCDSpell). The game
 --   drives the fill from a duration object (StatusBar:SetTimerDuration), so
 --   no values are read in Lua and it keeps working while cooldown data is
 --   secret. Only the plain isActive flag decides when the bar is shown.
@@ -16,7 +17,6 @@ local issecretvalue = issecretvalue or function() return false end
 local pcall, type, max = pcall, type, math.max
 
 local MOVER = "RES_GCD"
-local GCD_SPELL = 61304
 local WINDOW = 1.6                -- longest possible GCD
 local SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark"
 
@@ -24,6 +24,13 @@ local G = {}
 RES.GCD = G
 
 local function DB() return RES:GCDDB() end
+
+-- reference spell of the global cooldown (61304 on Retail, WoW Forever differs)
+local function GCDSpell()
+    local C = GUI.Compat
+    return (C and C.GetGCDSpell and C.GetGCDSpell()) or 61304
+end
+local Swapping = CDM.Swapping
 
 local function Num(fn, ...)
     if not fn then return nil end
@@ -34,7 +41,7 @@ end
 -- true / false when known, nil when the game only answers with secrets
 local function ReadGCD()
     if not (C_Spell and C_Spell.GetSpellCooldown) then return false end
-    local ok, info = pcall(C_Spell.GetSpellCooldown, GCD_SPELL)
+    local ok, info = pcall(C_Spell.GetSpellCooldown, GCDSpell())
     if not ok or type(info) ~= "table" then return false end
     local active = info.isActive
     if issecretvalue(active) then active = nil end
@@ -84,7 +91,7 @@ local function Idle()
     if not sb then return end
     -- a finished timer keeps painting its last state: re-arm a fresh duration
     -- in the direction that paints the idle look, then set the plain value
-    local dur = C_Spell and C_Spell.GetSpellCooldownDuration and Num(C_Spell.GetSpellCooldownDuration, GCD_SPELL)
+    local dur = not Swapping() and C_Spell and C_Spell.GetSpellCooldownDuration and Num(C_Spell.GetSpellCooldownDuration, GCDSpell())
     if dur and sb.SetTimerDuration then pcall(sb.SetTimerDuration, sb, dur, nil, Direction(db, db.idleFull)) end
     if sb.ClearTimerDuration then pcall(sb.ClearTimerDuration, sb) end
     sb:SetMinMaxValues(0, 1)
@@ -97,7 +104,7 @@ local function Arm(info)
     local sb = G.sb
     local now = GetTime()
     local armed = false
-    local dur = C_Spell.GetSpellCooldownDuration and Num(C_Spell.GetSpellCooldownDuration, GCD_SPELL)
+    local dur = C_Spell.GetSpellCooldownDuration and Num(C_Spell.GetSpellCooldownDuration, GCDSpell())
     if dur and sb.SetTimerDuration then
         armed = pcall(sb.SetTimerDuration, sb, dur, nil, Direction(db))
     end
@@ -114,6 +121,10 @@ local function Arm(info)
     RES:ApplyGCDVisibility()
     RES:Job("gcd", function(t)
         if not G.active then return false end
+        if Swapping() then
+            if t > G.windowEnd then Idle() return false end
+            return true
+        end
         local active = ReadGCD()
         if active == false or t > G.windowEnd then
             Idle()
@@ -131,6 +142,7 @@ end
 local function Capture(fromCooldownEvent)
     local db = DB()
     if not db.enabled or not G.sb then return end
+    if Swapping() then return end   -- Forever dual-spec switch: no cooldown queries
     if db.instantOnly and CastingNow() then return end
     local active, info = ReadGCD()
     if active == true then
@@ -232,6 +244,7 @@ function RES:SetupGCD()
         end
     end
     local function Stop()
+        if Swapping() then return end
         local active = ReadGCD()
         if active == false and G.active then Idle() end
     end

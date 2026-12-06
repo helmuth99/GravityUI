@@ -22,6 +22,11 @@ local NOTREADY = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local ORDER = { "food", "flask", "mh", "oh", "rune", "healthstone", "damage", "heal", "vantus" }
 local LABELS = { food = "Food", flask = "Flask", mh = "Main hand", oh = "Off hand", rune = "Augment rune",
                  healthstone = "Healthstone", damage = "Combat potion", heal = "Healing potion", vantus = "Vantus rune" }
+if GUI.isForever then
+    -- WoW Forever: no vantus runes; the rune slot shows the elixir (Data.lua)
+    ORDER = { "food", "flask", "mh", "oh", "rune", "healthstone", "damage", "heal" }
+    LABELS.rune = "Elixir"
+end
 BR.READYCHECK_ITEMS, BR.READYCHECK_LABELS = ORDER, LABELS
 
 local RC = { slots = {}, clicks = {} }
@@ -100,6 +105,13 @@ local function BestPotion(list, lastKey)
     return BR:FirstOwned(list)
 end
 
+-- WoW Forever: every mana user wants mana potions in the combat potion slot
+local function UsesMana()
+    local mana = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
+    local max = Plain(Call(UnitPowerMax, "player", mana))
+    return type(max) == "number" and max > 0
+end
+
 -- state per slot: { show, ready (true/false/nil), icon, rem, count, item, spell, action, note }
 local function Evaluate()
     local D = BR.Data
@@ -110,7 +122,9 @@ local function Evaluate()
     -- food
     do
         local st = { show = true, icon = D.FOOD_ICON }
-        local state, info = BR:PlayerAuraIcon(D.WELL_FED_ICON)
+        local state, info
+        if GUI.isForever then state, info = BR:FvWellFed("player")
+        else state, info = BR:PlayerAuraIcon(D.WELL_FED_ICON) end
         local id, _, missing = BR.ResolveFood()
         st.item = id
         if state then
@@ -197,6 +211,7 @@ local function Evaluate()
         for _, id in ipairs(D.HEALTHSTONES) do n = n + BR:ItemCount(id) end
         local lock = BR.class == "WARLOCK" or BR:ClassInGroup("WARLOCK")
         local item = (BR:ItemCount(D.HEALTHSTONES[2]) > 0) and D.HEALTHSTONES[2] or D.HEALTHSTONES[1]
+        if GUI.isForever then item = BR:FirstOwned(D.HEALTHSTONES) or D.HEALTHSTONES[1] end
         s.healthstone = { show = lock or n > 0, icon = D.HEALTHSTONE_ICON, count = n, ready = n > 0, item = item }
     end
 
@@ -204,7 +219,7 @@ local function Evaluate()
     do
         local list = {}
         for _, id in ipairs(D.DAMAGE_POTIONS) do list[#list + 1] = id end
-        if BR.role == "HEALER" then
+        if BR.role == "HEALER" or (GUI.isForever and UsesMana()) then
             list = {}
             for _, id in ipairs(D.MANA_POTIONS) do list[#list + 1] = id end
             for _, id in ipairs(D.DAMAGE_POTIONS) do list[#list + 1] = id end
@@ -240,7 +255,7 @@ local function PreviewStates()
     return {
         food = { show = true, ready = true, rem = 1500, icon = D.FOOD_ICON, count = 4, preview = true },
         flask = { show = true, ready = true, rem = 420, icon = BR:ItemIcon(D.FLASKS[3].items[1]), count = 2, preview = true },
-        mh = { show = true, ready = false, icon = BR:ItemIcon(243734), count = 6, preview = true },
+        mh = { show = true, ready = false, icon = BR:ItemIcon(GUI.isForever and 20749 or 243734), count = 6, preview = true },
         oh = { show = false },
         rune = { show = true, ready = false, icon = BR:ItemIcon(D.RUNE_ITEMS[1]), count = 0, preview = true },
         healthstone = { show = true, ready = true, icon = D.HEALTHSTONE_ICON, count = 3, preview = true },

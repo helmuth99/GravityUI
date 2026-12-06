@@ -559,6 +559,7 @@ function CDM:RebuildKeybinds()
     keybindPending = true
     C_Timer.After(0.5, function()
         keybindPending = false
+        if CDM.Swapping() then return end   -- Forever dual-spec switch: AfterTalentSwap rebuilds
         if InCombatLockdown() then
             GUI:RunOOC(function() CDM:RebuildKeybinds() end, "cdm-keybinds")
             return

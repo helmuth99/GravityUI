@@ -51,6 +51,24 @@ AB.CLASS_PAGING_DEFAULTS = {
     ROGUE = { stealth = 7 },
 }
 
+-- WoW Forever pages bar 1 by the stance / form offset for EVERY class
+-- (druid forms, warrior stances, rogue stealth, priest shadowform): bonus
+-- bar N -> page 6 + N, like Blizzard's own bar there. Covered after any
+-- explicit per-form pick. The option lists show the classic forms.
+local FOREVER_FORM_PAGING = "[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9; [bonusbar:4] 10"
+if GUI.isForever then
+    local cls = AB.PAGING_STATES.class
+    cls.EVOKER = nil
+    cls.WARRIOR[#cls.WARRIOR + 1] = { id = "berserker", macro = "[bonusbar:3]", label = "Berserker Stance" }
+    cls.PRIEST = { { id = "shadow", macro = "[bonusbar:1]", label = "Shadowform" } }
+    AB.CLASS_PAGING_DEFAULTS = {
+        DRUID   = { prowl = 7, cat = 7, tree = 8, bear = 9, moonkin = 10 },
+        ROGUE   = { stealth = 7 },
+        WARRIOR = { battle = 7, defensive = 8, berserker = 9 },
+        PRIEST  = { shadow = 7 },
+    }
+end
+
 -- Does bar 1 page differently from Blizzard's native page? Then its keys
 -- must be click-routed (the native command would fire Blizzard's page).
 function AB:HasCustomPaging()
@@ -70,8 +88,12 @@ function AB:PagingConditions()
     local parts = {
         "[overridebar] " .. GetOverrideBarIndex(),
         "[vehicleui][possessbar] " .. GetVehicleBarIndex(),
-        "[shapeshift] " .. GetTempShapeshiftBarIndex(),
     }
+    -- Forever: no temp shapeshift page (forms page by bonus bar there; v1
+    -- ran without this condition on that client)
+    if not GUI.isForever then
+        parts[#parts + 1] = "[shapeshift] " .. GetTempShapeshiftBarIndex()
+    end
     local custom = d.pagingCustom and U.Trim(d.pagingCustom) or ""
     if custom ~= "" then
         parts[#parts + 1] = custom
@@ -91,6 +113,7 @@ function AB:PagingConditions()
                 if page then parts[#parts + 1] = st.macro .. " " .. page end
             end
         end
+        if GUI.isForever then parts[#parts + 1] = FOREVER_FORM_PAGING end
     end
     if not d.disableSkyridingPaging then
         parts[#parts + 1] = "[bonusbar:5] 11"
@@ -173,6 +196,12 @@ end
 -- Build bar + buttons (out of combat, once per bar)
 function AB:BuildBar(info)
     if self.buttons[info.key] then return end
+    -- Forever: Blizzard's stance buttons are not reparented inside a dual
+    -- spec switch (built once it has settled, AB:AfterTalentSwap)
+    if info.isStance and self.Swapping() then
+        self.stanceLayoutAfterSwap = true
+        return
+    end
     local frame = self:CreateBarFrame(info)
     local list = {}
     for i = 1, info.count do
@@ -207,6 +236,11 @@ function AB:LayoutBar(key)
     local info, d = self:Info(key), self:BarDB(key)
     local frame, list = self.frames[key], self.buttons[key]
     if not (frame and list) then return end
+    -- Forever: no stance button re-anchoring inside a dual spec switch
+    if info.isStance and self.Swapping() then
+        self.stanceLayoutAfterSwap = true
+        return
+    end
 
     local n = self:VisibleCount(key)
     local px = GUI:Pixel(UIParent)
@@ -226,7 +260,8 @@ function AB:LayoutBar(key)
             col, row = (i - 1) % perRow, floor((i - 1) / perRow)
         end
         btn:ClearAllPoints()
-        btn:SetPoint(corner, frame, corner, xMul * col * (w + sp), yMul * row * (h + sp))
+        local ox, oy = xMul * col * (w + sp), yMul * row * (h + sp)
+        btn:SetPoint(corner, frame, corner, ox, oy)
         btn:SetSize(w, h)
         if btn.SpellActivationAlert then
             btn.SpellActivationAlert:ClearAllPoints()
@@ -244,7 +279,15 @@ function AB:LayoutBar(key)
         -- cutoff / empty handling: own buttons through the restricted snippet,
         -- adopted Blizzard buttons directly
         if info.isPetBar or info.isStance then
-            if i <= n then
+            if GUI.isForever then
+                -- no "statehidden" writes on Blizzard's buttons there (taint);
+                -- the stance guard re-asserts this layout (Dispatch.lua)
+                if btn:GetAttribute("statehidden") then btn:SetAttributeNoHandler("statehidden", nil) end
+                if info.isStance then
+                    self:FD(btn).stanceLayout = { point = corner, frame = frame, x = ox, y = oy, w = w, h = h, show = i <= n }
+                end
+                if i <= n then btn:Show() else btn:Hide() end
+            elseif i <= n then
                 btn:SetAttributeNoHandler("statehidden", nil)
                 btn:Show()
             else
@@ -638,6 +681,11 @@ function AB:UpdateKeybinds(force)
     end
     if not self.bindOwner then self.bindOwner = CreateFrame("Frame", "GravityUIv2BindOwner", UIParent) end
     if self:IsHousingEditorActive() then return end
+    -- Forever: no action queries inside a dual spec switch (runs after it)
+    if self.Swapping() then
+        self.keybindsAfterSwap = true
+        return
+    end
 
     local entries = {}
     local customMain = self:HasCustomPaging()
@@ -725,6 +773,11 @@ function AB:Setup()
     if self.isSetup then return end
     if InCombatLockdown() then
         GUI:RunOOC(function() AB:Setup() end, "ab-setup")
+        return
+    end
+    -- Forever: no stance reparenting / action queries inside a dual spec switch
+    if self.Swapping() then
+        self.setupAfterSwap = true
         return
     end
     self:Dispose()

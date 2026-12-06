@@ -84,6 +84,16 @@ CDM.PRESETS = {
 }
 CDM.PRESET_ORDER = { "healthstone" }
 
+if GUI.isForever then
+    -- WoW Forever (classic content): classic racial ids, healthstone ranks (best first)
+    for race, ids in pairs({ Human = { 20600 }, NightElf = { 20580 }, Troll = { 20554, 26296 } }) do
+        local list = CDM.RACIALS[race]
+        for _, id in ipairs(ids) do list[#list + 1] = id end
+    end
+    CDM.PRESETS.healthstone.ids = { 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509,
+                                    19007, 19006, 5511, 19005, 19004, 5512 }
+end
+
 local racialCache, racialGen
 function CDM:ResolveRacial()
     if racialGen == (self.resGen or 0) and racialCache ~= nil then return racialCache or nil end
@@ -223,7 +233,7 @@ end
 -- Add (or move) an entry to the end of a bar (or before index `at`)
 function CDM:AddEntry(key, e, at)
     if not self.specID then
-        self:Print("Your specialization is not known yet - try again in a moment.")
+        self:Print("Your " .. self.SPEC_WORD .. " is not known yet - try again in a moment.")
         return false
     end
     if not self:EntryAllowed(key, e) then return false end
@@ -416,6 +426,14 @@ end
 
 local function ClassSpecIDs()
     local out = {}
+    if GUI.isForever then
+        -- WoW Forever: the store keys are the talent groups
+        local C = GUI.Compat
+        for _, e in ipairs(C and C.ProfileSpecList and C.ProfileSpecList() or {}) do
+            if ID(e.id) then out[#out + 1] = e.id end
+        end
+        return out
+    end
     local _, _, classID = UnitClass("player")
     if not classID or not GetNumSpecializationsForClassID then return out end
     local n = SafeCall(GetNumSpecializationsForClassID, classID) or 0
@@ -555,7 +573,7 @@ end
 function CDM:SetBarSync(key, on)
     if not self:IsBuiltin(key) then return end
     if not self.specID then
-        self:Print("Your specialization is not known yet - try again in a moment.")
+        self:Print("Your " .. self.SPEC_WORD .. " is not known yet - try again in a moment.")
         return
     end
     local b = self:BarSpecDB(key, true)

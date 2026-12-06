@@ -365,7 +365,7 @@ function CDM:CreateIconStrip(parent, width, key)
                 info:SetText("Drag to reorder, click to select, right-click to remove.")
             end
         else
-            info:SetText("Waiting for your specialization...")
+            info:SetText("Waiting for your " .. CDM.SPEC_WORD .. "...")
         end
         W:SetEnabled(moveTo, sel ~= nil)
         W:SetEnabled(remove, sel ~= nil)
@@ -409,7 +409,7 @@ function CDM:CreateHiddenList(parent, width)
     f.buttons = {}
     local empty = W:Text(f, 11, "textDim")
     empty:SetPoint("TOPLEFT", 0, -8)
-    empty:SetText("No hidden spells in this specialization.")
+    empty:SetText("No hidden spells in this " .. CDM.SPEC_WORD .. ".")
     local hint = W:Text(f, 11, "textDim")
     hint:SetPoint("BOTTOMLEFT", 0, 2)
     hint:SetText("Click a spell to show it again.")

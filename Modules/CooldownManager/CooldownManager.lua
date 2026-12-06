@@ -185,6 +185,7 @@ local DEFAULTS = {
 
 local CDM = GUI:NewModule("CooldownManager", {
     retailOnly = true,   -- WoW Forever: spec store / resources not adapted yet
+    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label    = "Cooldown Manager",
     desc     = "Restyles Blizzard's Cooldown Manager: icon groups for cooldowns and auras, aura timers, action highlights and helpers.",
     order    = 30,
@@ -200,6 +201,8 @@ CDM.VIEWERS        = VIEWERS
 CDM.BUFFBAR_VIEWER = BUFFBAR_VIEWER
 CDM.BarDefaults    = BarDefaults
 CDM.MAX_CUSTOM_BARS = MAX_CUSTOM_BARS
+-- WoW Forever: one spec per class, the per-spec lists follow the talent group (dual spec)
+CDM.SPEC_WORD      = GUI.isForever and "talent group" or "specialization"
 -- options tabs from other files (e.g. Resources), read by Options.lua; see there
 CDM.extraTabs = CDM.extraTabs or {}
 
@@ -245,6 +248,13 @@ function CDM.SafeCall(fn, ...)
     local ok, v = pcall(fn, ...)
     if not ok or issecretvalue(v) then return nil end
     return v
+end
+
+-- WoW Forever dual-spec switch in progress: no spell / action cooldown
+-- queries until it settles (the client crashed on them). Retail: always false.
+function CDM.Swapping()
+    local C = GUI.Compat
+    return (C and C.IsTalentSwapping and C.IsTalentSwapping()) or false
 end
 
 -------------------------------------------------------------------------------
@@ -295,6 +305,11 @@ end
 -- Spec
 -------------------------------------------------------------------------------
 function CDM:LiveSpecID()
+    if GUI.isForever then
+        -- WoW Forever: every class has one spec; the store key is the talent group (1 / 2)
+        local C = GUI.Compat
+        return CDM.ID(C and C.ProfileSpecKey and C.ProfileSpecKey())
+    end
     local idx
     if C_SpecializationInfo and C_SpecializationInfo.GetSpecialization then
         idx = CDM.SafeCall(C_SpecializationInfo.GetSpecialization)
@@ -317,6 +332,7 @@ function CDM:SpecDB(create, specID)
     specID = specID or self.specID
     if not specID or not self.db then return nil end
     local s = self.db.specs[specID]
+    if not s and GUI.isForever and specID == self.specID then s = self:AdoptForeverSpec(specID) end
     if not s and create then
         s = { bars = {}, hidden = { cd = {}, buff = {} }, barGlows = {} }
         self.db.specs[specID] = s
@@ -328,6 +344,19 @@ function CDM:SpecDB(create, specID)
         s.hidden.buff = s.hidden.buff or {}
         s.barGlows = s.barGlows or {}
     end
+    return s
+end
+
+-- WoW Forever: lists imported under the class spec id (148x) seed a talent
+-- group that has no own lists yet (copied, the source stays untouched)
+function CDM:AdoptForeverSpec(group)
+    local C = GUI.Compat
+    local sid = CDM.ID(C and C.GetSpecID and C.GetSpecID())
+    if not sid or sid == group then return nil end
+    local src = self.db.specs[sid]
+    if type(src) ~= "table" then return nil end
+    local s = U.DeepCopy(src)
+    self.db.specs[group] = s
     return s
 end
 
@@ -391,6 +420,7 @@ local THROTTLE, FAST = 0.2, 0.05
 
 driver:SetScript("OnUpdate", function(self)
     if not dirty then self:Hide() return end
+    if CDM.Swapping() then return end   -- Forever dual-spec switch: the pass waits
     local now = GetTime()
     if now < nextAllowed then return end
     dirty = false
@@ -539,7 +569,8 @@ function CDM:Setup()
     self.specID = self:LiveSpecID()
 
     -- Blizzard's Cooldown Manager must be on: it computes everything we show
-    if GetCVar("cooldownViewerEnabled") ~= "1" then
+    local cv = GetCVar("cooldownViewerEnabled")
+    if cv ~= "1" and not (GUI.isForever and cv == nil) then
         GUI:RunOOC(function()
             SetCVar("cooldownViewerEnabled", "1")
             CDM:Print("Enabled Blizzard's Cooldown Manager (required by the GravityUI icon groups). Reload if the groups stay empty.")
@@ -565,6 +596,9 @@ function CDM:Setup()
         C_Timer.After(t, function() CDM:Changed(false) end)
     end
     C_Timer.After(4, function() if CDM.CheckEditModeLayout then CDM:CheckEditModeLayout() end end)
+    if GUI.isForever and GUI.Compat and GUI.Compat.OnTalentSwapDone then
+        GUI.Compat.OnTalentSwapDone(function() CDM:AfterTalentSwap() end)
+    end
 
     GUI:On("THEME_CHANGED", self, function() CDM:RefreshAll(true) end)
     GUI:On("COLORS_CHANGED", self, function() CDM:RefreshAll(true) end)
@@ -628,12 +662,31 @@ function CDM:OnEvent(event, ...)
     end
 end
 
+-- WoW Forever: everything skipped during the dual-spec switch, once afterwards
+function CDM:AfterTalentSwap()
+    if not self.isSetup then return end
+    local live = self:LiveSpecID()
+    if live and live ~= self.specID then
+        self.specID = live
+        GUI:Fire("CDM_SPEC_CHANGED", live)
+        if self.RefreshBarGlows then self:RefreshBarGlows() end
+        if self.RefreshOptionsBars then self:RefreshOptionsBars() end
+    end
+    self.resGen = (self.resGen or 0) + 1
+    if self.RebuildKeybinds then self:RebuildKeybinds() end
+    if self.RefreshMovement then self:RefreshMovement() end
+    if self.UpdateAllOwn and self.ownActive then self:UpdateAllOwn() end
+    if self.RES and self.RES.QueueResolve then self.RES:QueueResolve(0) end
+    self:Changed(false)
+end
+
 local talentToken = 0
 local function TalentRebuild()
     talentToken = talentToken + 1
     local my = talentToken
     C_Timer.After(0.5, function()
         if my ~= talentToken then return end
+        if CDM.Swapping() then return end   -- AfterTalentSwap runs when it settles
         CDM.resGen = (CDM.resGen or 0) + 1
         if CDM.RebuildKeybinds then CDM:RebuildKeybinds() end
         CDM:Changed(false)
@@ -648,6 +701,7 @@ function CDM:RegisterEvents()
     if self.eventsRegistered then return end
 
     self:AddHandler("SPELLS_CHANGED", function()
+        if CDM.Swapping() then return end   -- AfterTalentSwap runs when it settles
         local live = CDM:LiveSpecID()
         if live and live ~= CDM.specID then
             CDM.specID = live
