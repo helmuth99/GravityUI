@@ -20,12 +20,14 @@ GUI.DISCORD_URL = "https://discord.gg/nBwzzHc"
 -- leaves both commands alone (Core/Slash.lua).
 do
     local v1 = false
-    if C_AddOns and C_AddOns.IsAddOnLoaded then
+    -- once this addon itself is called "GravityUI" (v1 replaced), there is no v1
+    GUI.isV1Replaced = (ADDON_NAME == "GravityUI")
+    if not GUI.isV1Replaced and C_AddOns and C_AddOns.IsAddOnLoaded then
         local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "GravityUI")
         v1 = ok and loaded and true or false
     end
     -- second signal: v1 sets this at file level (debug export command)
-    if not v1 and rawget(_G, "SLASH_GUIEXPORT1") == "/gui" then v1 = true end
+    if not GUI.isV1Replaced and not v1 and rawget(_G, "SLASH_GUIEXPORT1") == "/gui" then v1 = true end
     GUI.v1OwnsSlash = v1
     GUI.slash       = v1 and "/gui2" or "/gui"
 end

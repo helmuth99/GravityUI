@@ -15,6 +15,7 @@ local _, GUI = ...
 local U = GUI.Utils
 
 function GUI:IsV1Loaded()
+    if self.isV1Replaced then return false end      -- we are "GravityUI" ourselves
     if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return false end
     local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "GravityUI")
     return ok and loaded and true or false
