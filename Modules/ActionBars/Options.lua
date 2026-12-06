@@ -389,6 +389,53 @@ end
 -------------------------------------------------------------------------------
 -- General tab
 -------------------------------------------------------------------------------
+-- WoW Forever: shaman totem bar (Blizzard's call totem bar, Totem.lua)
+function B.Totem(L)
+    local ref = DBRef("totem")
+    local mo = function() return AB.db.totem.mouseover end
+    local function R() AB:RefreshSpecial("totem") end
+    local S = L:Section("Totem Bar")
+    local _, class = UnitClass("player")
+    if not AB.db.totem or class ~= "SHAMAN" then
+        S:Skip()
+        L:Text("Shamans only.")
+        return
+    end
+    S:Toggle("Manage totem bar", Get(ref, "enabled"), Set(ref, "enabled", Reload),
+        "Places and styles Blizzard's totem bar (Call of the Elements, element slots with their totem lists, Totemic Recall). Off: Blizzard's bar is left untouched (reload).")
+    S:Dropdown("Show", BLIZZ_VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", R),
+        "Hidden: the bar is invisible, its key bindings keep working.")
+    S:Slider("Button size", 16, 64, 1, Get(ref, "size"), Set(ref, "size", R))
+    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", R))
+    S:Dropdown("Orientation", ORIENT_ITEMS, Get(ref, "orientation"), Set(ref, "orientation", R))
+    S:Dropdown("Totem lists (vertical bar)", Items({ { "RIGHT", "Open to the right" }, { "LEFT", "Open to the left" } }),
+        Get(ref, "flyoutSide"), Set(ref, "flyoutSide", R))
+    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R))
+
+    S = L:Section("Look")
+    S:Toggle("Skin buttons", Get(ref, "skin"), Set(ref, "skin", R), "Flat border and cropped icons like the action bars.")
+    S:Toggle("Keybind text", Get(ref, "hotkey"), Set(ref, "hotkey", R))
+    S:Slider("Keybind text size", 6, 24, 1, Get(ref, "hotkeySize"), Set(ref, "hotkeySize", R))
+    S:Toggle("Cooldown numbers", Get(ref, "timer"), Set(ref, "timer", R))
+    S:Slider("Cooldown number size", 6, 24, 1, Get(ref, "timerSize"), Set(ref, "timerSize", R))
+
+    S = L:Section("Mouseover Fade")
+    local fadeRows = {
+        S:Slider("Faded opacity", 0, 1, 0.05, Get(mo, "fadeAlpha"), Set(mo, "fadeAlpha", R)),
+        S:Slider("Fade in (seconds)", 0, 2, 0.05, Get(mo, "fadeIn"), Set(mo, "fadeIn", R)),
+        S:Slider("Fade out (seconds)", 0, 2, 0.05, Get(mo, "fadeOut"), Set(mo, "fadeOut", R)),
+        S:Slider("Fade out delay (seconds)", 0, 3, 0.1, Get(mo, "delay"), Set(mo, "delay", R)),
+        S:Toggle("Fully visible in combat", Get(mo, "showInCombat"), Set(mo, "showInCombat", R)),
+    }
+    AddRefresh(L, function()
+        for _, r in ipairs(fadeRows) do W:SetEnabled(r, ref().visibility == "mouseover") end
+    end)
+    L:Text("Changes to position, size and layout apply out of combat.")
+end
+
+-------------------------------------------------------------------------------
+-- General tab
+-------------------------------------------------------------------------------
 local function BuildGeneral(content, width)
     local L = W:Layout(content, width)
     local g = GlobalRef()
@@ -486,6 +533,8 @@ function AB:EditTabs(key)
         return { { key = "settings", label = "Settings", build = Tab(key, B.Vehicle) } }
     elseif key == "micro" or key == "bags" then
         return { { key = "settings", label = "Settings", build = Tab(key, B.BlizzBar) } }
+    elseif key == "totem" then
+        return { { key = "settings", label = "Settings", build = Tab(key, B.Totem) } }
     end
     local tabs = {
         { key = "layout",     label = "Layout",     build = Tab(key, B.Layout) },
@@ -500,6 +549,17 @@ function AB:EditTabs(key)
     return tabs
 end
 
+local SPECIAL_TABS = {
+    { key = "extra",   label = "Extra Abilities", build = Tab("extra", B.Extra) },
+    { key = "vehicle", label = "Vehicle Leave",   build = Tab("vehicle", B.Vehicle) },
+    { key = "micro",   label = "Micro Menu",      build = Tab("micro", B.BlizzBar) },
+    { key = "bags",    label = "Bag Bar",         build = Tab("bags", B.BlizzBar) },
+}
+-- WoW Forever: shaman totem bar
+if AB.SPECIAL.totem then
+    SPECIAL_TABS[#SPECIAL_TABS + 1] = { key = "totem", label = "Totem Bar", build = Tab("totem", B.Totem) }
+end
+
 GUI.Options:RegisterPage({
     key = "actionbars", label = "Action Bars", order = 20, group = "Modules",
     module = "ActionBars",
@@ -510,11 +570,6 @@ GUI.Options:RegisterPage({
         { key = "bars1",    label = "Bars 1-5",     subtabs = BarSubtabs({ "MainBar", "Bar2", "Bar3", "Bar4", "Bar5" }) },
         { key = "bars2",    label = "Bars 6-10",    subtabs = BarSubtabs({ "Bar6", "Bar7", "Bar8", "Bar9", "Bar10" }) },
         { key = "petstance", label = "Pet & Stance", subtabs = BarSubtabs({ "PetBar", "StanceBar" }) },
-        { key = "special",  label = "Special", subtabs = {
-            { key = "extra",   label = "Extra Abilities", build = Tab("extra", B.Extra) },
-            { key = "vehicle", label = "Vehicle Leave",   build = Tab("vehicle", B.Vehicle) },
-            { key = "micro",   label = "Micro Menu",      build = Tab("micro", B.BlizzBar) },
-            { key = "bags",    label = "Bag Bar",         build = Tab("bags", B.BlizzBar) },
-        } },
+        { key = "special",  label = "Special", subtabs = SPECIAL_TABS },
     },
 })

@@ -461,6 +461,7 @@ function AB:BlizzBarFadeTargets()
             self.fadeTargets[key] = nil
         end
     end
+    if self.TotemFadeTarget then self:TotemFadeTarget() end   -- WoW Forever (Totem.lua)
 end
 
 -------------------------------------------------------------------------------
@@ -475,6 +476,7 @@ function AB:SetupSpecial()
     self:SetupVehicle()
     self:SetupBlizzBar("micro")
     self:SetupBlizzBar("bags")
+    if self.SetupTotemBar then self:SetupTotemBar() end   -- WoW Forever (Totem.lua)
     self:UpdateFadeTargets()
 end
 
@@ -490,5 +492,7 @@ function AB:RefreshSpecial(key)
         self:CaptureBlizzBar(key)
         self:ApplyBlizzBarVisibility(key)
         self:UpdateFadeTargets()
+    elseif key == "totem" and self.RefreshTotemBar then
+        self:RefreshTotemBar()
     end
 end

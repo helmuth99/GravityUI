@@ -33,6 +33,7 @@
     <Script file="ActionBars\Dispatch.lua"/>
     <Script file="ActionBars\Bars.lua"/>
     <Script file="ActionBars\Extra.lua"/>
+    <Script file="ActionBars\Totem.lua"/>
     <Script file="ActionBars\Options.lua"/>
     <!-- M3: Cooldown Manager -->
     <Script file="CooldownManager\CooldownManager.lua"/>
