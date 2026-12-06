@@ -407,6 +407,28 @@ function NP:LayoutAuras(frame, d, tdb)
     self:UpdateAuraVisibility(frame, d)
 end
 
+-- Containers that can't be seen are switched off completely: no aura
+-- processing for e.g. dozens of friendly name-only plates in a city. While
+-- off, oUF's per-plate update (SetUnit / ForceUpdate / Enable on resume) hits
+-- instance no-ops; the real methods come back when the container is needed.
+local function noop() end
+local function SetSuspended(el, off, unit)
+    if (el.guiOff and true or false) == off then return end   -- unit changes stay with oUF
+    if off then
+        el.guiReal = el.guiReal or { SetEnabled = el.SetEnabled, SetUnit = el.SetUnit, ForceUpdate = el.ForceUpdate }
+        pcall(el.guiReal.SetEnabled, el, false)
+        el.SetEnabled, el.SetUnit, el.ForceUpdate = noop, noop, noop
+        el.guiOff = true
+    else
+        local real = el.guiReal
+        el.SetEnabled, el.SetUnit = nil, nil          -- back to the container's own methods
+        el.ForceUpdate = real and real.ForceUpdate or el.ForceUpdate
+        el.guiOff = nil
+        pcall(el.SetEnabled, el, true)
+        if unit and el:GetUnit() ~= unit then pcall(el.SetUnit, el, unit) end
+    end
+end
+
 function NP:UpdateAuraVisibility(frame, d)
     if not d.auras then return end
     local tdb = self:TypeDB(d.ptype)
@@ -420,7 +442,9 @@ function NP:UpdateAuraVisibility(frame, d)
         else
             on = base and tdb.auras[kind]
         end
-        el:SetShown(on and true or false)
+        on = on and true or false
+        el:SetShown(on)
+        if d.unit then SetSuspended(el, not on, d.unit) end
     end
 end
 

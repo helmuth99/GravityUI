@@ -218,6 +218,9 @@ function NP:UpdateHealthColor(frame)
     local d = self:FD(frame)
     local unit = d.unit or frame.__unit
     if not unit or not d.ptype then return end
+    -- bar hidden (name-only / hidden type): nothing to color; a later layout
+    -- that shows the bar is followed by a full oUF / forced color update
+    if not frame.Health:IsShown() then return end
     local r, g, b = self:ResolveHealthColor(frame, unit, d)
     if r then frame.Health:SetStatusBarColor(r, g, b) end
 end
@@ -297,6 +300,7 @@ function NP:IsQuestMob(frame)
     local unit = d.unit
     local db = self.db
     if not unit or self.inInstance or (d.ptype ~= "enemyNPC" and d.ptype ~= "friendlyNPC")
+        or self:TypeDB(d.ptype).nameOnly
         or not (db.colors.quest.enabled or db.icons.quest.enabled) then
         return false
     end
@@ -313,10 +317,12 @@ function NP:QueueQuestRefresh()
         questPending = false
         for frame in pairs(NP.plates) do
             local d = NP:FD(frame)
-            d.quest = nil
-            if d.unit then
-                NP:UpdateIcons(frame)
-                NP:UpdateHealthColor(frame)
+            if d.quest ~= nil then
+                d.quest = nil
+                if d.unit then
+                    NP:UpdateIcons(frame)
+                    NP:UpdateHealthColor(frame)
+                end
             end
         end
     end)

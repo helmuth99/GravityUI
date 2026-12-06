@@ -438,6 +438,8 @@ end
 -------------------------------------------------------------------------------
 -- Ticker (only while a key runs)
 -------------------------------------------------------------------------------
+local RUN_EVENTS = { "SCENARIO_CRITERIA_UPDATE", "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "PLAYER_REGEN_DISABLED",
+                     "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }
 local ticker
 local pullQueued = false
 
@@ -458,11 +460,17 @@ end
 function TM:StartTicker()
     if ticker then return end
     ticker = C_Timer.NewTicker(0.1, function() TM:Tick() end)
+    -- run-only events (nameplates / combat for the pull count): registered
+    -- while a key runs, not all the time (cities: dozens of plate events)
+    if self.eventsOn then
+        for _, e in ipairs(RUN_EVENTS) do GUI:RegisterEvent(e, TM, "OnEvent") end
+    end
 end
 
 function TM:StopTicker()
     if ticker then ticker:Cancel() end
     ticker = nil
+    for _, e in ipairs(RUN_EVENTS) do GUI:UnregisterEvent(e, TM) end
 end
 
 function TM:QueuePull()
@@ -1341,16 +1349,12 @@ function TM:OnEvent(event, ...)
     end
 end
 
-local RUN_EVENTS = { "SCENARIO_CRITERIA_UPDATE", "CHALLENGE_MODE_DEATH_COUNT_UPDATED", "PLAYER_REGEN_DISABLED",
-                     "PLAYER_REGEN_ENABLED", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED" }
-
 function TM:Enable()
     self.enabled = true
     self:Build()
     GUI:SetMoverEnabled(MP.TIMER_MOVER, DB().enabled)
     if not DB().enabled then return end
     for _, e in ipairs(EVENTS) do GUI:RegisterEvent(e, TM, "OnEvent") end
-    for _, e in ipairs(RUN_EVENTS) do GUI:RegisterEvent(e, TM, "OnEvent") end
     self.eventsOn = true
     if not self.purged then
         self.purged = true

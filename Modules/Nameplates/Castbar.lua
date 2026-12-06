@@ -445,7 +445,7 @@ function NP:LayoutCastbar(frame, d, tdb)
     if not cb then return end
     local db = self.db
     local cfg = db.castbar
-    d.noCast = not (tdb.castbar and tdb.show)
+    d.noCast = not (tdb.castbar and tdb.show) or tdb.nameOnly
     if d.noCast then cb:Hide() end
 
     local health = frame.Health

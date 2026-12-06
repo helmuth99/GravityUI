@@ -621,9 +621,11 @@ function PR:RegisterEvents()
             Roster()
         end
     end)
-    self:RegisterEvent("UNIT_NAME_UPDATE", function()
-        -- sorted name lists depend on names
-        if PR.sortUsesNames then PR:QueueSortUpdate() end
+    self:RegisterEvent("UNIT_NAME_UPDATE", function(_, _, unit)
+        -- sorted name lists depend on names (group units only: this event
+        -- also fires for every nameplate unit, e.g. crowds in cities)
+        if not PR.sortUsesNames or type(unit) ~= "string" or issecretvalue(unit) then return end
+        if unit == "player" or unit:find("^party") or unit:find("^raid") then PR:QueueSortUpdate() end
     end)
 end
 

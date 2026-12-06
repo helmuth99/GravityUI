@@ -381,6 +381,7 @@ function NP:UpdateStates(frame, targetBase, focusBase, mouseBase)
 end
 
 function NP:RefreshStates(colorsToo)
+    if self.InvalidateStateCache then self:InvalidateStateCache() end
     local tb, fb, mb = PlateOf("target"), PlateOf("focus"), PlateOf("mouseover")
     self.hasTarget = UnitExists("target") and true or false
     for frame in pairs(self.plates) do
@@ -399,6 +400,7 @@ end
 -- mouseover has no "left" event: a short ticker runs while a plate is hovered
 local mouseTicker
 function NP:UpdateMouseover()
+    if self.InvalidateStateCache then self:InvalidateStateCache() end
     local mb = PlateOf("mouseover")
     for frame in pairs(self.plates) do
         local d = self:FD(frame)
@@ -529,19 +531,42 @@ function NP:SetupPlate(frame, unit, force)
     if force then self:Step(self.UpdateHealthColor, self, frame) end
 end
 
+-- many plates arrive in the same frame (flying into a crowd): the target /
+-- focus / mouseover plates are looked up once per frame, the delayed type
+-- re-check runs as one batch
+local stateStamp, stTarget, stFocus, stMouse
+local typeCheck, typeCheckPending = {}, false
+local function RunTypeChecks()
+    typeCheckPending = false
+    for frame, unit in pairs(typeCheck) do
+        typeCheck[frame] = nil
+        if NP:FD(frame).unit == unit then NP:Step(NP.CheckType, NP, frame) end
+    end
+end
+
 function NP:OnPlateAdded(frame, unit)
     self.plates[frame] = true
     self.byUnit[unit] = frame
     local d = self:FD(frame)
     d.casting = false
     d.quest = nil
-    self:UpdateStates(frame, PlateOf("target"), PlateOf("focus"), PlateOf("mouseover"))
+    local now = GetTime()
+    if stateStamp ~= now then
+        stateStamp, stTarget, stFocus, stMouse = now, PlateOf("target"), PlateOf("focus"), PlateOf("mouseover")
+    end
+    self:UpdateStates(frame, stTarget, stFocus, stMouse)
     self:SetupPlate(frame, unit)
     if d.isTarget and self.UpdateClassPower then self:UpdateClassPower() end
     -- second look shortly after: hostility data can arrive after the plate
-    C_Timer.After(0.3, function()
-        if d.unit == unit then NP:CheckType(frame) end
-    end)
+    typeCheck[frame] = unit
+    if not typeCheckPending then
+        typeCheckPending = true
+        C_Timer.After(0.3, RunTypeChecks)
+    end
+end
+
+function NP:InvalidateStateCache()
+    stateStamp = nil
 end
 
 function NP:OnPlateRemoved(frame, unit)
@@ -927,8 +952,39 @@ function NP:OnEnable()
     C_Timer.After(0, function() GUI:RunOOC(function() NP:Spawn() end, "np-spawn") end)
 end
 
+-- /gui2 perf: the nameplate hot paths (only wrapped while profiling runs)
+function NP:RegisterPerfHooks()
+    local P = GUI.Perf
+    if self.perfHooked or not P then return end
+    self.perfHooked = true
+    for _, m in ipairs({ "Style", "OnPlateAdded", "OnPlateRemoved", "SetupPlate", "LayoutPlate", "UpdatePlateContent",
+                         "UpdateHighlight", "UpdateAlphaScale", "UpdateAuraVisibility", "HealthColorPath",
+                         "HealthPostUpdate", "RefreshStates", "UpdateMouseover", "RebuildAuras" }) do
+        P:Wrap(self, m, "NP:" .. m)
+    end
+    -- whole oUF driver event (callbacks + oUF's UpdateAllElements)
+    local orig
+    P:AddHook({
+        start = function()
+            local drv = NP.driver
+            orig = drv and drv:GetScript("OnEvent")
+            if not orig then return end
+            drv:SetScript("OnEvent", function(f, event, ...)
+                local t = debugprofilestop()
+                orig(f, event, ...)
+                P:Add("oUF nameplate driver: " .. tostring(event), debugprofilestop() - t)
+            end)
+        end,
+        stop = function()
+            if orig and NP.driver then NP.driver:SetScript("OnEvent", orig) end
+            orig = nil
+        end,
+    })
+end
+
 function NP:Spawn()
     if self.spawned then return end
+    self:RegisterPerfHooks()
     local oUF = GUI.oUF
     if not (oUF and oUF.SpawnNamePlates and oUF.RegisterStyle and C_NamePlate) then
         self:Print("Nameplates need the oUF nameplate driver; not available on this client.")

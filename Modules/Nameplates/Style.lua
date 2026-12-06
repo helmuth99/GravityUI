@@ -583,32 +583,46 @@ end
 -------------------------------------------------------------------------------
 -- Highlights: border, glow, arrows, wash (target > focus; mouseover wash)
 -------------------------------------------------------------------------------
+function NP:SetWash(d, wash, texName, c, alpha)
+    texName = texName or ""
+    if d.washTex ~= texName then
+        d.washTex = texName
+        wash:SetTexture(self:OverlayTexture(texName), "REPEAT", "REPEAT")
+        wash:SetHorizTile(texName == "stripes")
+        wash:SetVertTile(texName == "stripes")
+        wash:SetBlendMode(texName == "" and "ADD" or "BLEND")
+    end
+    wash:SetVertexColor(c[1], c[2], c[3], alpha)
+    wash:Show()
+end
 function NP:UpdateHighlight(frame)
     local d = self:FD(frame)
     local db = self.db
     local h = db.highlight
     local tg, fo, mo = h.target, h.focus, h.mouseover
     local health = frame.Health
+    local tdb = self:TypeDB(d.ptype)
+    local visible = tdb.show and not tdb.nameOnly
 
-    local bc, size = db.border.color, db.border.size
-    if d.isTarget and tg.border then
-        bc, size = tg.borderColor, tg.borderSize
-    elseif d.isFocus and fo.border then
-        bc = fo.borderColor
+    if visible then
+        local bc, size = db.border.color, db.border.size
+        if d.isTarget and tg.border then
+            bc, size = tg.borderColor, tg.borderSize
+        elseif d.isFocus and fo.border then
+            bc = fo.borderColor
+        end
+        if d.borderSize ~= size then
+            d.borderSize = size
+            self:SetEdge(health, size)
+        end
+        self:SetEdge(health, nil, bc[1], bc[2], bc[3], 1)
     end
-    if d.borderSize ~= size then
-        d.borderSize = size
-        self:SetEdge(health, size)
-    end
-    self:SetEdge(health, nil, bc[1], bc[2], bc[3], 1)
     if not frame.GUIGlow then return end   -- decoration failed to build (error reported once)
 
     local glow = frame.GUIGlow
     local gc, ga
     if d.isTarget and tg.glow then gc, ga = tg.glowColor, tg.glowAlpha
     elseif d.isFocus and fo.glow then gc, ga = fo.glowColor, fo.glowAlpha end
-    local tdb = self:TypeDB(d.ptype)
-    local visible = tdb.show and not tdb.nameOnly
     if gc and visible then
         glow:SetVertexColor(gc[1], gc[2], gc[3], ga)
         glow:Show()
@@ -623,22 +637,10 @@ function NP:UpdateHighlight(frame)
     end
 
     local wash = frame.GUIWash
-    local function Wash(texName, c, alpha)
-        local flat = not texName or texName == ""
-        if d.washTex ~= (texName or "") then
-            d.washTex = texName or ""
-            wash:SetTexture(self:OverlayTexture(texName), "REPEAT", "REPEAT")
-            wash:SetHorizTile(texName == "stripes")
-            wash:SetVertTile(texName == "stripes")
-            wash:SetBlendMode(flat and "ADD" or "BLEND")
-        end
-        wash:SetVertexColor(c[1], c[2], c[3], alpha)
-        wash:Show()
-    end
-    if d.isMouse and mo.enabled and not d.isTarget then
-        Wash(mo.texture, mo.color, mo.alpha)
-    elseif d.isTarget and tg.wash then
-        Wash("", tg.washColor, tg.washAlpha)
+    if visible and d.isMouse and mo.enabled and not d.isTarget then
+        self:SetWash(d, wash, mo.texture, mo.color, mo.alpha)
+    elseif visible and d.isTarget and tg.wash then
+        self:SetWash(d, wash, "", tg.washColor, tg.washAlpha)
     else
         wash:Hide()
     end
