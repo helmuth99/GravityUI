@@ -143,8 +143,10 @@ function RM:Layout(p)
     local nameH = math.max(db.name.size or 13, f.name:GetStringHeight() or 13)
     local b = f.button
     local bh = db.buttonHeight
+    -- a protected frame may only anchor to frames, never to regions (texts)
+    local top = 10 + (db.title.size or 11) + 8 + nameH + 8
     b:ClearAllPoints()
-    b:SetPoint("TOP", f.name, "BOTTOM", 0, -8)
+    b:SetPoint("TOP", f, "TOP", 0, -top)
     b:SetSize(w - 20, bh)
     local isz = bh - 12
     b.icon:ClearAllPoints()
@@ -155,7 +157,8 @@ function RM:Layout(p)
     b.icon:SetDesaturated(not known)
     b.icon:SetAlpha(known and 1 or 0.5)
     b.cd:ClearAllPoints()
-    b.cd:SetAllPoints(b.icon)
+    b.cd:SetPoint("LEFT", b, "LEFT", 6, 0)
+    b.cd:SetSize(isz, isz)
     local s, d = D.Cooldown(p.spell)
     if s then b.cd:SetCooldown(s, d) else b.cd:Clear() end
     T:ApplyTextFont(b.label, db.button)
@@ -164,10 +167,10 @@ function RM:Layout(p)
     b.label:SetText(known and "Teleport" or "Teleport (not learned)")
     b.label:SetTextColor(known and 1 or 0.6, known and 1 or 0.6, known and 1 or 0.6)
     b:SetAttribute("spell", p.spell)
-    local h = 10 + (db.title.size or 11) + 8 + nameH + 8 + bh + 10
+    local h = top + bh + 10
     if db.offLink then
         f.off:ClearAllPoints()
-        f.off:SetPoint("TOP", b, "BOTTOM", 0, -4)
+        f.off:SetPoint("TOP", f, "TOP", 0, -(top + bh + 4))
         f.off:Show()
         h = h + 18
     else
@@ -196,7 +199,7 @@ function RM:Update()
     GUI:RunOOC(function()
         local db = DB()
         local on = MP:IsEnabled() and db.enabled
-        local preview = on and (MP.previewReminder or GUI:IsUnlocked())
+        local preview = on and (MP.previewReminder or GUI:IsUnlocked()) and not MP:Filtered(MP.REMINDER_MOVER)
         local p = (on and pending) or (preview and RM:Sample()) or nil
         RM.sample = (not pending and preview) and p or nil
         if p then
@@ -287,8 +290,9 @@ function RM:OnEvent(event, ...)
     end
 end
 
-local EVENTS = { "LFG_LIST_JOINED_GROUP", "LFG_LIST_ACTIVE_ENTRY_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
-                 "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }
+local EVENTS = {}
+for _, e in ipairs({ "LFG_LIST_JOINED_GROUP", "LFG_LIST_ACTIVE_ENTRY_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
+                     "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do EVENTS[e] = "OnEvent" end
 
 local castFrame = CreateFrame("Frame")
 castFrame:SetScript("OnEvent", function(_, _, _, _, spellID)
@@ -302,10 +306,8 @@ function RM:Refresh()
     self:Build()
     local on = MP:IsEnabled() and DB().enabled
     GUI:SetMoverEnabled(MP.REMINDER_MOVER, on and true or false)
-    GUI:UnregisterAllEvents(RM)
-    castFrame:UnregisterAllEvents()
+    MP:SetEvents(RM, on and EVENTS or nil)
     if on then
-        for _, e in ipairs(EVENTS) do pcall(GUI.RegisterEvent, GUI, e, RM, "OnEvent") end
         castFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
         -- a /reload must not offer the current listing again
         if not self.seeded then
@@ -314,13 +316,14 @@ function RM:Refresh()
             if p then shownSpell = p.spell end
         end
     else
+        castFrame:UnregisterAllEvents()
         pending = nil
     end
     self:Update()
 end
 
 function RM:Disable()
-    GUI:UnregisterAllEvents(RM)
+    MP:SetEvents(RM, nil)
     castFrame:UnregisterAllEvents()
     pending = nil
     self:Update()

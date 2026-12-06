@@ -327,35 +327,36 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
+local function OnPlateRemoved(_, _, unit) KP:DropPlate(unit) end
+local function OnTargetChanged() KP:ShowPreview() end
+local function OnReadyCheck() KP:OnReadyCheck() end
+
 function KP:Refresh()
     local k = MP:KickDB()
     local wanted = MP:IsEnabled() and k.enabled
     local platesOn = wanted and k.plates.show
-    local preview = platesOn and MP:PreviewKick()
-    local live = platesOn and not preview and MP:KickAllowed()
+    local preview = platesOn and MP:PreviewKick() and not MP:Filtered(MP.KICK_MOVER)
+    local live = platesOn and not MP:PreviewKick() and MP:KickAllowed()
     if live then KE:Subscribe(KP, handlers) else KE:Unsubscribe(KP) end
-    GUI:UnregisterAllEvents(KP)
-    if live or preview then
-        GUI:RegisterEvent("NAME_PLATE_UNIT_REMOVED", KP, function(_, _, unit) KP:DropPlate(unit) end)
-    end
+    local map = {}
+    if live or preview then map.NAME_PLATE_UNIT_REMOVED = OnPlateRemoved end
+    if preview then map.PLAYER_TARGET_CHANGED = OnTargetChanged end
+    if wanted and (tonumber(k.focusMarker) or 0) > 0 then map.READY_CHECK = OnReadyCheck end
+    MP:SetEvents(KP, map)
     if preview then
-        GUI:RegisterEvent("PLAYER_TARGET_CHANGED", KP, function() KP:ShowPreview() end)
         self:ShowPreview()
     elseif self.icons.preview1 then
         self:Drop(self.icons.preview1)
         self:Drop(self.icons.preview2)
     end
     if not (live or preview) then self:DropAll() end
-    if wanted and (tonumber(k.focusMarker) or 0) > 0 then
-        GUI:RegisterEvent("READY_CHECK", KP, function() KP:OnReadyCheck() end)
-    end
     lift:SetShown(live or preview)
     self:RelayoutAll()
 end
 
 function KP:Disable()
     KE:Unsubscribe(KP)
-    GUI:UnregisterAllEvents(KP)
+    MP:SetEvents(KP, nil)
     self:DropAll()
     lift:Hide()
 end

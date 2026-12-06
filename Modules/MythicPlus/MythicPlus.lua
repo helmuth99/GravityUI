@@ -284,6 +284,35 @@ function MP:UpdateTracker()
 end
 
 -------------------------------------------------------------------------------
+-- Event sets of the parts: only what changed is (un)registered. Refresh runs
+-- inside event dispatches too (e.g. PLAYER_REGEN_DISABLED leaves Edit Mode ->
+-- UNLOCK_CHANGED); unregistering and registering the same owner again while
+-- that event's handler list is iterated breaks the iteration.
+-------------------------------------------------------------------------------
+local evState = setmetatable({}, { __mode = "k" })
+
+function MP:SetEvents(owner, map)
+    local cur = evState[owner] or {}
+    evState[owner] = cur
+    for e in pairs(cur) do
+        if not (map and map[e]) then
+            GUI:UnregisterEvent(e, owner)
+            cur[e] = nil
+        end
+    end
+    for e, h in pairs(map or {}) do
+        if cur[e] ~= h then
+            if pcall(GUI.RegisterEvent, GUI, e, owner, h) then cur[e] = h end
+        end
+    end
+end
+
+-- an Edit Mode filter hides this element (only while Edit Mode is open)
+function MP:Filtered(key)
+    return GUI.IsMoverFiltered and GUI:IsMoverFiltered(key) or false
+end
+
+-------------------------------------------------------------------------------
 -- Class colors / names
 -------------------------------------------------------------------------------
 function MP.ClassColor(class)
@@ -335,6 +364,10 @@ function MP:OnProfileChanged()
 end
 
 GUI:On("UNLOCK_CHANGED", MP, function()
+    if MP:IsEnabled() then MP:Refresh() end
+end)
+
+GUI:On("EDITMODE_FILTER_CHANGED", MP, function()
     if MP:IsEnabled() then MP:Refresh() end
 end)
 

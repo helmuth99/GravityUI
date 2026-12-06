@@ -743,6 +743,7 @@ end
 -------------------------------------------------------------------------------
 function TM:Visible()
     if not (MP:IsEnabled() and DB().enabled) then return false end
+    if MP:Filtered(MP.TIMER_MOVER) then return false end   -- Edit Mode filter
     if run then return true end
     return MP:PreviewTimer()
 end

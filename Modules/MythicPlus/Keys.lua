@@ -477,6 +477,7 @@ end
 function K:ShouldShow()
     local db = DB()
     if not (MP:IsEnabled() and db.enabled) then return false end
+    if MP:Filtered(MP.KEYS_MOVER) then return false end
     if self.preview then return true end
     if not Bool(IsInGroup()) or Bool(IsInRaid()) then return false end
     if self.postRun and db.postRun then return true end
@@ -550,27 +551,28 @@ function K:Refresh()
     local on = MP:IsEnabled()
     GUI:SetMoverEnabled(MP.KEYS_MOVER, on and db.enabled)
     self.preview = on and db.enabled and (MP.previewKeys or GUI:IsUnlocked()) or false
-    GUI:UnregisterAllEvents(K)
+    local map
     if on then
         if not self.prefixes and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
             self.prefixes = true
             C_ChatInfo.RegisterAddonMessagePrefix(PREFIX_LKS)
             C_ChatInfo.RegisterAddonMessagePrefix(PREFIX_V1)
         end
-        local need = db.enabled or db.chat or db.share
-        if need then
-            for _, e in ipairs(EVENTS) do pcall(GUI.RegisterEvent, GUI, e, K, "OnEvent") end
+        map = {}
+        if db.enabled or db.chat or db.share then
+            for _, e in ipairs(EVENTS) do map[e] = "OnEvent" end
         end
         if db.chat then
-            for e in pairs(REPLY) do GUI:RegisterEvent(e, K, "OnEvent") end
+            for e in pairs(REPLY) do map[e] = "OnEvent" end
         end
         self:HookLib()
     end
+    MP:SetEvents(K, map)
     self:Update()
 end
 
 function K:Disable()
-    GUI:UnregisterAllEvents(K)
+    MP:SetEvents(K, nil)
     self.preview = false
     if self.frame then GUI:RunOOC(function() K.frame:Hide() end, "mp:keys") end
     GUI:SetMoverEnabled(MP.KEYS_MOVER, false)

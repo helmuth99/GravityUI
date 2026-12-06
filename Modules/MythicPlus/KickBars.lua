@@ -415,6 +415,7 @@ function KB:Refresh()
     GUI:SetMoverEnabled(MP.KICK_MOVER, wanted and true or false)
     local preview = wanted and MP:PreviewKick()
     local live = wanted and not preview and MP:KickAllowed()
+    local filtered = MP:Filtered(MP.KICK_MOVER)
     if live then
         KE:Subscribe(KB, handlers)
     else
@@ -422,7 +423,7 @@ function KB:Refresh()
     end
     if (self.preview or false) ~= (preview or false) then self:ReleaseAllLayers() end
     self.preview = preview
-    if preview or live then
+    if (preview or live) and not filtered then
         self:Layout()
         self.frame:Show()
     else
@@ -433,18 +434,14 @@ function KB:Refresh()
 end
 
 -- the content filter is re-checked on zone changes
+local function OnZone()
+    C_Timer.After(0.5, function() if MP:IsEnabled() then KB:Refresh(); if MP.KP then MP.KP:Refresh() end end end)
+end
+local ZONE_EVENTS = { PLAYER_ENTERING_WORLD = OnZone, ZONE_CHANGED_NEW_AREA = OnZone,
+                      CHALLENGE_MODE_START = OnZone, CHALLENGE_MODE_COMPLETED = OnZone }
+
 function KB:WatchZone(on)
-    if on and not self.watching then
-        self.watching = true
-        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED" }) do
-            GUI:RegisterEvent(e, KB, function()
-                C_Timer.After(0.5, function() if MP:IsEnabled() then KB:Refresh(); if MP.KP then MP.KP:Refresh() end end end)
-            end)
-        end
-    elseif not on and self.watching then
-        self.watching = false
-        GUI:UnregisterAllEvents(KB)
-    end
+    MP:SetEvents(KB, on and ZONE_EVENTS or nil)
 end
 
 function KB:Enable()
