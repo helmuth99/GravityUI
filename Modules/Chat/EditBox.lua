@@ -111,7 +111,12 @@ local function SkinOne(cf)
     if type(eb) ~= "table" or not eb.GetObjectType then return end
     local d = DB().editBox
     if not touched[eb] then
-        touched[eb] = { height = CH.Num(eb:GetHeight()), fontObject = eb.GetFontObject and eb:GetFontObject() or nil }
+        -- only a named (global) font object may be restored: an edit box with
+        -- SetFont returns its own anonymous font instance, and SetFontObject
+        -- with that makes it inherit from itself (client stack overflow)
+        local fo = eb.GetFontObject and eb:GetFontObject() or nil
+        if fo and (fo == eb or not (fo.GetName and fo:GetName())) then fo = nil end
+        touched[eb] = { height = CH.Num(eb:GetHeight()), fontObject = fo }
     end
     -- the box itself
     local s = Skin(eb)
@@ -157,6 +162,7 @@ function CH:RestoreEditBoxes()
             end
             if orig.height and orig.height > 0 then eb:SetHeight(orig.height) end
             local fontObj = orig.fontObject or rawget(_G, "ChatFontNormal")
+            if fontObj == eb or not (fontObj and fontObj.GetName and fontObj:GetName()) then fontObj = rawget(_G, "ChatFontNormal") end
             if fontObj then pcall(eb.SetFontObject, eb, fontObj) end
         end
     end

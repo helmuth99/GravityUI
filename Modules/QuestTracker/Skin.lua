@@ -36,7 +36,11 @@ local function StyleFont(fs, kind)
     if On() then
         local stamp = gen .. kind
         if fontGen[fs] == stamp then return end
-        if fontOrig[fs] == nil then fontOrig[fs] = fs:GetFontObject() or false end
+        if fontOrig[fs] == nil then
+            local fo = fs:GetFontObject()
+            -- only named font objects (an anonymous one could be the string's own instance)
+            fontOrig[fs] = (fo and fo ~= fs and fo.GetName and fo:GetName()) and fo or false
+        end
         local cfg = DB().texts[kind]
         T:ApplyTextFont(fs, cfg, cfg.size)
         fontGen[fs] = stamp
