@@ -1,0 +1,484 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Unit frame options (one page, one tab per frame)
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local UF = GUI:GetModule("UnitFrames")
+local W = GUI.Widgets
+local U = GUI.Utils
+
+local function Items(list)
+    local out = {}
+    for _, e in ipairs(list) do out[#out + 1] = { value = e[1], text = e[2] } end
+    return out
+end
+
+local HEALTH_MODES = Items({
+    { "darkgrey", "Dark - grey missing health" }, { "dark", "Dark - class color missing health" },
+    { "class", "Class / reaction color" }, { "custom", "Custom color" },
+})
+local COLOR_MODES = Items({ { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
+local BORDER_COLORS = Items({ { "theme", "Theme border" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
+local TEXT_COLORS = Items({ { "white", "Theme text" }, { "class", "Class / reaction" }, { "power", "Power color" }, { "custom", "Custom" } })
+local HOVER_STYLES = Items({ { "highlight", "Highlight" }, { "border", "Border" }, { "both", "Highlight + border" } })
+local TOOLTIP_MODES = Items({ { "always", "Always" }, { "ooc", "Out of combat only" }, { "never", "Never" } })
+local TOP_BOTTOM = Items({ { "TOP", "Top" }, { "BOTTOM", "Bottom" } })
+local LEFT_RIGHT = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" } })
+local PORTRAIT_MODES = Items({ { "none", "None" }, { "2d", "2D portrait" }, { "3d", "3D model" }, { "class", "Class icon" } })
+local COMBAT_STYLES = Items({ { "blizzard", "Blizzard icon" }, { "dot", "Glowing dot" } })
+local RESTING_STYLES = Items({ { "text", "Modern \"zzz\" text" }, { "blizzard", "Blizzard icon" } })
+local CP_COLORS = Items({ { "power", "Resource colors" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
+local CHANNELS = Items({ { "Master", "Master" }, { "SFX", "Sound effects" }, { "Dialog", "Dialog" }, { "Music", "Music" }, { "Ambience", "Ambience" } })
+
+local function PointItems()
+    local out = {}
+    for _, p in ipairs(UF.POINTS) do out[#out + 1] = { value = p, text = p:sub(1, 1) .. p:sub(2):lower() } end
+    return out
+end
+
+local function TextItems()
+    local out = {}
+    for _, k in ipairs(UF.TEXT_ORDER) do out[#out + 1] = { value = k, text = UF.TEXTS[k].text } end
+    return out
+end
+
+local function StatusbarItems()
+    local out = { { value = "", text = "Theme default" } }
+    for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
+    return out
+end
+
+local function SoundItems()
+    local out = { { value = "None", text = "None (Blizzard raid warning)" } }
+    for _, name in ipairs(GUI.Media:List("sound")) do
+        if name ~= "None" then out[#out + 1] = { value = name, text = name } end
+    end
+    return out
+end
+
+-- getters/setters for {r,g,b} tables
+local function CGet(t, k) return function() local c = t[k] return c[1], c[2], c[3] end end
+local function CSet(t, k, after) return function(r, g, b) t[k] = { r, g, b }; after() end end
+local function Get(t, k) return function() return t[k] end end
+local function Set(t, k, after) return function(v) t[k] = v; if after then after() end end end
+local function Reload() GUI:RequestReload() end
+
+-------------------------------------------------------------------------------
+-- Reusable section builders
+-------------------------------------------------------------------------------
+local function TextSection(L, title, cfg, R)
+    local S = L:Section(title)
+    S:Dropdown("Content", TextItems, Get(cfg, "content"), Set(cfg, "content", R))
+    S:Dropdown("Color", TEXT_COLORS, Get(cfg, "color"), Set(cfg, "color", R))
+    S:Slider("Font size", 6, 32, 1, Get(cfg, "size"), Set(cfg, "size", R))
+    S:Color("Custom color", CGet(cfg, "customColor"), CSet(cfg, "customColor", R), false, "Used when Color is set to Custom.")
+    S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
+    S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
+end
+
+local function IndicatorRows(S, cfg, R, label)
+    S:Toggle("Show " .. label, Get(cfg, "enabled"), Set(cfg, "enabled", R))
+    S:Slider(label .. " size", 6, 48, 1, Get(cfg, "size"), Set(cfg, "size", R))
+    S:Dropdown(label .. " anchor", PointItems, Get(cfg, "point"), Set(cfg, "point", R))
+    S:Skip()
+    S:Slider(label .. " offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
+    S:Slider(label .. " offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
+end
+
+local function AuraSection(L, title, cfg, R, RB)
+    -- structural aura settings rebuild the aura container live (RB), no reload
+    local S = L:Section(title)
+    S:Toggle("Enable", Get(cfg, "enabled"), Set(cfg, "enabled", RB))
+    S:Toggle("Only mine", Get(cfg, "onlyPlayer"), Set(cfg, "onlyPlayer", RB))
+    S:Slider("Icon size", 12, 60, 1, Get(cfg, "size"), Set(cfg, "size", RB))
+    S:Slider("Max icons", 1, 40, 1, Get(cfg, "max"), Set(cfg, "max", RB))
+    S:Dropdown("Position", TOP_BOTTOM, Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Above or below the frame.")
+    S:Dropdown("Grow direction", Items({ { "RIGHT", "Right" }, { "LEFT", "Left" } }), Get(cfg, "growth"), Set(cfg, "growth", RB))
+    S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB))
+    S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB))
+    S:Slider("Duration text size", 6, 20, 1, Get(cfg, "durationSize"), Set(cfg, "durationSize", RB))
+    S:Slider("Stack text size", 6, 20, 1, Get(cfg, "stackSize"), Set(cfg, "stackSize", RB))
+    S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
+    S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
+end
+
+-------------------------------------------------------------------------------
+-- General tab
+-------------------------------------------------------------------------------
+local function BuildGeneral(content, width)
+    local L = W:Layout(content, width)
+    local db = UF.db
+    local function RA() UF:RefreshAll() end
+
+    if not UF:IsEnabled() then
+        L:Text("|cffff5555The Unit Frames module is disabled.|r Use the power button next to \"Unit Frames\" in the sidebar.")
+    end
+
+    local S = L:Section("Preview")
+    S:Toggle("Test mode", function() return UF.testMode end, function(v) UF:SetTestMode(v) end,
+        "Shows Target, Target of Target and Focus with your character plus test casts. Also active in Edit Mode.")
+    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary")
+
+    S = L:Section("Health Bar")
+    S:Dropdown("Health color", HEALTH_MODES, Get(db, "healthColorMode"), Set(db, "healthColorMode", RA))
+    S:Toggle("Smooth bars", Get(db, "smooth"), Set(db, "smooth", RA), "Animate health and power changes.")
+    S:Color("Dark bar color", CGet(db, "darkHealthColor"), CSet(db, "darkHealthColor", RA), false, "Fill color in the dark modes.")
+    S:Color("Missing health color", CGet(db, "missingHealthColor"), CSet(db, "missingHealthColor", RA), false,
+        "Missing part in \"Dark - grey missing health\".")
+    S:Color("Custom health color", CGet(db, "customHealthColor"), CSet(db, "customHealthColor", RA))
+
+    S = L:Section("Absorbs")
+    S:Toggle("Show absorb shields", Get(db, "absorbs"), Set(db, "absorbs", RA))
+    S:Color("Absorb color", CGet(db, "absorbColor"), CSet(db, "absorbColor", RA))
+    S:Slider("Absorb opacity", 0.1, 1, 0.05, Get(db, "absorbAlpha"), Set(db, "absorbAlpha", RA))
+    S:Color("Heal absorb color", CGet(db, "healAbsorbColor"), CSet(db, "healAbsorbColor", RA))
+
+    local cc = db.classificationColors
+    S = L:Section("Classification Border Colors")
+    S:Color("Elite", CGet(cc, "elite"), CSet(cc, "elite", RA), false, "Used when \"Color border by classification\" is on.")
+    S:Color("Rare", CGet(cc, "rare"), CSet(cc, "rare", RA))
+    S:Color("Boss", CGet(cc, "boss"), CSet(cc, "boss", RA))
+    return L
+end
+
+-------------------------------------------------------------------------------
+-- Alias helpers
+-------------------------------------------------------------------------------
+local function ParseAliases(text)
+    local list, seen = {}, {}
+    for part in (text or ""):gmatch("[^,%s]+") do
+        if part:match("^[%a_][%w_]*$") and not seen[part] then
+            seen[part] = true
+            list[#list + 1] = part
+        end
+    end
+    return list
+end
+
+local function AliasStatusText(unit)
+    local parts = {}
+    for _, n in ipairs(UF:UnitDB(unit).aliases) do
+        local st = UF.aliasState[n]
+        if st == "ok" then parts[#parts + 1] = "|cff55ff55" .. n .. "|r"
+        elseif st == "taken" then parts[#parts + 1] = "|cffff5555" .. n .. " (used by another addon)|r"
+        else parts[#parts + 1] = "|cffaaaaaa" .. n .. " (after reload)|r" end
+    end
+    if #parts == 0 then return "No aliases set." end
+    return "Active: " .. table.concat(parts, ", ")
+end
+
+
+-------------------------------------------------------------------------------
+-- Per-unit section builders. Used by the options window (all sections in one
+-- tab) AND the Edit Mode panel (grouped into small tabs) - same code, same
+-- values, so both stay in sync.
+-------------------------------------------------------------------------------
+local function AddRefresh(L, fn)
+    local base = L.Refresh
+    function L:Refresh()
+        base(self)
+        fn()
+    end
+end
+
+local B = {}
+
+function B.Copy(L, unit)
+    local info = UF.INFO[unit]
+    local copyFrom
+    local others = {}
+    for _, other in ipairs(UF.UNITS) do
+        if other ~= unit then
+            copyFrom = copyFrom or other
+            others[#others + 1] = { value = other, text = UF.INFO[other].label }
+        end
+    end
+    local S = L:Section("Copy Settings")
+    S:Dropdown("Copy settings from", others, function() return copyFrom end, function(v) copyFrom = v end,
+        "Copies size, bars, texts, colors, castbar, auras and icons. Enable state, alias names and positions stay as they are.")
+    S:Button(nil, "Copy to " .. info.label, function()
+        local src = copyFrom
+        StaticPopup_Show("GRAVITYUIV2_CONFIRM",
+            ("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(UF.INFO[src].label, info.label),
+            nil, { fn = function()
+                UF:CopyUnitSettings(src, unit)
+                GUI:NotifySettingsChanged()
+            end })
+    end, "primary")
+end
+
+function B.Frame(L, unit)
+    local info = UF.INFO[unit]
+    local udb = UF:UnitDB(unit)
+    local function R() UF:Refresh(unit) end
+
+    local S = L:Section("Frame")
+    S:Toggle("Enable " .. info.label .. " frame", Get(udb, "enabled"), Set(udb, "enabled", Reload),
+        "When disabled, Blizzard's default frame is used (reload). Global name: " .. info.name)
+    S:Dropdown("Tooltip", TOOLTIP_MODES, Get(udb, "tooltip"), Set(udb, "tooltip"))
+    S:Slider("Width", 40, 600, 1, Get(udb, "width"), Set(udb, "width", R))
+    S:Slider("Height", 10, 150, 1, Get(udb, "height"), Set(udb, "height", R))
+    S:Slider("Health bar opacity", 0.1, 1, 0.05, Get(udb, "healthOpacity"), Set(udb, "healthOpacity", R))
+    S:Toggle("Reverse health fill", Get(udb, "healthReverse"), Set(udb, "healthReverse", R))
+    if unit == "player" then
+        S:Toggle("Fade out of combat", Get(udb.oocFade, "enabled"), Set(udb.oocFade, "enabled", R),
+            "Fades the frame while out of combat and without a target.")
+        S:Slider("Faded opacity", 0, 1, 0.05, Get(udb.oocFade, "alpha"), Set(udb.oocFade, "alpha", R))
+    else
+        S:Slider("Out of range opacity", 0.1, 1, 0.05, Get(udb, "rangeAlpha"), Set(udb, "rangeAlpha", R))
+    end
+
+    local b = udb.border
+    S = L:Section("Border")
+    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", R))
+    S:Dropdown("Border color", BORDER_COLORS, Get(b, "color"), Set(b, "color", R))
+    S:Color("Custom border color", CGet(b, "customColor"), CSet(b, "customColor", R))
+    if unit ~= "player" then
+        S:Toggle("Color by classification", Get(b, "classification"), Set(b, "classification", R),
+            "Elite, rare and boss units get a colored border (colors on the General tab).")
+    end
+
+    local hv = udb.hover
+    S = L:Section("Mouseover")
+    S:Toggle("Hover effect", Get(hv, "enabled"), Set(hv, "enabled", R))
+    S:Dropdown("Style", HOVER_STYLES, Get(hv, "style"), Set(hv, "style", R))
+    S:Dropdown("Color", COLOR_MODES, Get(hv, "color"), Set(hv, "color", R))
+    S:Color("Custom color", CGet(hv, "customColor"), CSet(hv, "customColor", R))
+    S:Slider("Highlight strength", 0.02, 0.6, 0.02, Get(hv, "alpha"), Set(hv, "alpha", R))
+
+    local p = udb.power
+    S = L:Section("Power Bar")
+    S:Toggle("Show power bar", Get(p, "enabled"), Set(p, "enabled", R))
+    S:Dropdown("Position", TOP_BOTTOM, Get(p, "position"), Set(p, "position", R))
+    S:Slider("Height", 1, 40, 1, Get(p, "height"), Set(p, "height", R))
+    S:Slider("Opacity", 0.1, 1, 0.05, Get(p, "opacity"), Set(p, "opacity", R))
+    S:Toggle("Reverse fill", Get(p, "reverse"), Set(p, "reverse", R))
+end
+
+function B.Texts(L, unit)
+    local udb = UF:UnitDB(unit)
+    local function R() UF:Refresh(unit) end
+    TextSection(L, "Left Text", udb.texts.left, R)
+    TextSection(L, "Right Text", udb.texts.right, R)
+    TextSection(L, "Center Text", udb.texts.center, R)
+    TextSection(L, "Power Bar Text", udb.powerText, R)
+end
+
+function B.Icons(L, unit)
+    local udb = UF:UnitDB(unit)
+    local function R() UF:Refresh(unit) end
+
+    local pt = udb.portrait
+    local S = L:Section("Portrait")
+    S:Dropdown("Portrait", PORTRAIT_MODES, Get(pt, "mode"), Set(pt, "mode", R))
+    S:Dropdown("Side", LEFT_RIGHT, Get(pt, "side"), Set(pt, "side", R))
+    S:Slider("Gap to frame", -10, 20, 1, Get(pt, "gap"), Set(pt, "gap", R))
+
+    S = L:Section("Raid Marker")
+    IndicatorRows(S, udb.raidMarker, R, "Raid marker")
+    if udb.leader and unit ~= "targettarget" and unit ~= "pet" then
+        S = L:Section("Leader Icon")
+        IndicatorRows(S, udb.leader, R, "Leader icon")
+    end
+    if unit == "player" then
+        local c = udb.combat
+        S = L:Section("Combat Indicator")
+        IndicatorRows(S, c, R, "Combat icon")
+        S:Dropdown("Style", COMBAT_STYLES, Get(c, "style"), Set(c, "style", R))
+        S:Color("Dot color", CGet(c, "color"), CSet(c, "color", R))
+
+        local r = udb.resting
+        S = L:Section("Resting Indicator")
+        IndicatorRows(S, r, R, "Resting icon")
+        S:Dropdown("Style", RESTING_STYLES, Get(r, "style"), Set(r, "style", R))
+        S:Color("Text color", CGet(r, "color"), CSet(r, "color", R))
+        S:Toggle("Pulse animation", Get(r, "pulse"), Set(r, "pulse", R))
+
+        local cp = udb.classPower
+        S = L:Section("Class Resource (runes, combo points ...)")
+        S:Toggle("Show class resource", Get(cp, "enabled"), Set(cp, "enabled", R))
+        S:Dropdown("Position", TOP_BOTTOM, Get(cp, "position"), Set(cp, "position", R))
+        S:Slider("Height", 2, 30, 1, Get(cp, "height"), Set(cp, "height", R))
+        S:Slider("Spacing", 0, 12, 1, Get(cp, "spacing"), Set(cp, "spacing", R))
+        S:Slider("Gap to frame", -20, 40, 1, Get(cp, "offset"), Set(cp, "offset", R))
+        S:Dropdown("Color", CP_COLORS, Get(cp, "colorMode"), Set(cp, "colorMode", R))
+        S:Color("Custom color", CGet(cp, "customColor"), CSet(cp, "customColor", R))
+    end
+end
+
+function B.Castbar(L, unit)
+    local udb = UF:UnitDB(unit)
+    local info = UF.INFO[unit]
+    local cb = udb.castbar
+    if not cb then return end
+    local function R() UF:Refresh(unit) end
+    local moverKey, frameKey = "Castbar_" .. unit, "UF_" .. unit
+    local function Pos() return GUI:GetMoverPosition(moverKey) end
+    local function Attached()
+        local p = Pos()
+        return p and p.rel == "mover:" .. frameKey
+    end
+
+    local S = L:Section("Castbar")
+    S:Toggle("Enable castbar", Get(cb, "enabled"), Set(cb, "enabled", R))
+    S:Toggle("Attach below " .. info.label .. " frame", function() return Attached() end,
+        function(v)
+            if v then GUI:AttachMover(moverKey, frameKey, "TOP", "BOTTOM", 0, -4 * GUI:Pixel(UIParent), true)
+            else GUI:DetachMover(moverKey) end
+        end,
+        "Same as anchoring it to the frame in Edit Mode. Detached castbars are moved freely in Edit Mode.")
+    S:Toggle("Same width as frame", function() local p = Pos() return p and p.matchWidth or false end,
+        function(v)
+            local p = Pos()
+            if not p then return end
+            p.matchWidth = v and true or nil
+            GUI:SetMoverPosition(moverKey, p)
+        end, "Only while the castbar is anchored to a frame.")
+    S:Slider("Gap to frame", -20, 40, 1,
+        function() local p = Pos() return (p and Attached()) and GUI.Utils.Round(-p.y / GUI:Pixel(UIParent)) or 4 end,
+        function(v)
+            local p = Pos()
+            if not (p and Attached()) then return end
+            p.y = -v * GUI:Pixel(UIParent)
+            GUI:SetMoverPosition(moverKey, p)
+        end, "Pixels between frame and castbar (only while attached).")
+    local widthSlider = S:Slider("Width", 40, 700, 1, Get(cb, "width"), Set(cb, "width", R),
+        "Locked while \"Same width as frame\" is active.")
+    S:Slider("Height", 6, 80, 1, Get(cb, "height"), Set(cb, "height", R))
+    S:Dropdown("Bar texture", StatusbarItems, Get(cb, "texture"), Set(cb, "texture", R))
+    S:Toggle("Spell icon", Get(cb, "icon"), Set(cb, "icon", R))
+    S:Dropdown("Icon side", LEFT_RIGHT, Get(cb, "iconSide"), Set(cb, "iconSide", R))
+    S:Toggle("Spark", Get(cb, "spark"), Set(cb, "spark", R))
+    S:Toggle("Reverse fill", Get(cb, "reverse"), Set(cb, "reverse", R))
+
+    S = L:Section("Castbar Colors")
+    S:Dropdown("Fill color", COLOR_MODES, Get(cb, "colorMode"), Set(cb, "colorMode", R))
+    S:Color("Custom fill color", CGet(cb, "color"), CSet(cb, "color", R))
+    if unit ~= "player" then
+        S:Color("Not interruptible", CGet(cb, "lockedColor"), CSet(cb, "lockedColor", R))
+    end
+    S:Color("Interrupted / failed", CGet(cb, "failedColor"), CSet(cb, "failedColor", R))
+    S:Color("Background", CGet(cb, "bgColor"), CSet(cb, "bgColor", R))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(cb, "bgAlpha"), Set(cb, "bgAlpha", R))
+
+    S = L:Section("Castbar Texts")
+    local n, t = cb.name, cb.time
+    S:Toggle("Spell name", Get(n, "show"), Set(n, "show", R))
+    S:Toggle("Cast time", Get(t, "show"), Set(t, "show", R))
+    S:Slider("Spell name size", 6, 30, 1, Get(n, "size"), Set(n, "size", R))
+    S:Slider("Cast time size", 6, 30, 1, Get(t, "size"), Set(t, "size", R))
+    S:Color("Spell name color", CGet(n, "color"), CSet(n, "color", R))
+    S:Color("Cast time color", CGet(t, "color"), CSet(t, "color", R))
+    S:Slider("Spell name X", -100, 100, 1, Get(n, "x"), Set(n, "x", R))
+    S:Slider("Cast time X", -100, 100, 1, Get(t, "x"), Set(t, "x", R))
+    S:Slider("Spell name Y", -40, 40, 1, Get(n, "y"), Set(n, "y", R))
+    S:Slider("Cast time Y", -40, 40, 1, Get(t, "y"), Set(t, "y", R))
+
+    if unit == "focus" then
+        local fs = UF.db.focusSound
+        S = L:Section("Cast Sound (kick alert)")
+        S:Toggle("Play sound when focus casts", Get(fs, "enabled"), Set(fs, "enabled"),
+            "Works even when the focus castbar is disabled.")
+        S:Toggle("Only interruptible casts", Get(fs, "onlyInterruptible"), Set(fs, "onlyInterruptible"),
+            "Skips casts that cannot be interrupted. In instances Blizzard may hide this information - then every cast plays the sound.")
+        S:Dropdown("Sound", SoundItems, Get(fs, "sound"), function(v) fs.sound = v; UF:PlayFocusSound() end)
+        S:Dropdown("Sound channel", CHANNELS, Get(fs, "channel"), Set(fs, "channel"))
+        S:Button(nil, "Test sound", function() UF:PlayFocusSound() end)
+    end
+
+    AddRefresh(L, function()
+        local p = Pos()
+        W:SetEnabled(widthSlider, not (p and p.matchWidth and Attached()))
+    end)
+end
+
+function B.Auras(L, unit)
+    local udb = UF:UnitDB(unit)
+    local function R() UF:Refresh(unit) end
+    local function RB() UF:QueueAuraRebuild(unit) end
+    AuraSection(L, "Debuffs", udb.debuffs, R, RB)
+    AuraSection(L, "Buffs", udb.buffs, R, RB)
+end
+
+function B.Aliases(L, unit, content, width)
+    local udb = UF:UnitDB(unit)
+    local S = L:Section("Alias Names (for other addons)")
+    local status
+    local function UpdateStatus() if status then status.text:SetText(AliasStatusText(unit)) end end
+    local edit = S:Edit("Aliases (comma separated)",
+        function() return table.concat(udb.aliases, ", ") end,
+        function(v) UF:SetAliases(unit, ParseAliases(v)); UpdateStatus() end, true,
+        "Some addons can only anchor to frames of known UIs (e.g. ElvUF_Player). Names listed here point to this frame. " ..
+        "Only use this if you need it - some addons detect UIs by these names. Names used by a loaded addon are skipped.")
+    for _, name in ipairs(UF.ALIAS_SUGGESTIONS[unit]) do
+        S:Button(nil, "+ " .. name, function()
+            local list = U.DeepCopy(udb.aliases)
+            for _, nm in ipairs(list) do if nm == name then return end end
+            list[#list + 1] = name
+            UF:SetAliases(unit, list)
+            edit:Refresh()
+            UpdateStatus()
+        end)
+    end
+    status = W:Label(content, AliasStatusText(unit), 11, "textDim", width - 28)
+    L:Add(status)
+    AddRefresh(L, UpdateStatus)
+end
+
+-- builds a tab from a list of builders
+local function Tab(unit, ...)
+    local parts = { ... }
+    return function(content, width)
+        local L = W:Layout(content, width)
+        for _, fn in ipairs(parts) do fn(L, unit, content, width) end
+        return L
+    end
+end
+
+-- Options window: everything for one frame in one tab
+-- Options window: one tab per frame, split into short sub-tabs
+-- (same grouping as the Edit Mode panel)
+local function UnitSubtabs(unit)
+    local list = {
+        { key = "frame", label = "Frame", build = Tab(unit, B.Frame) },
+        { key = "texts", label = "Texts", build = Tab(unit, B.Texts) },
+        { key = "icons", label = "Icons", build = Tab(unit, B.Icons) },
+    }
+    if GUI.defaults.profile.unitframes.units[unit].castbar then   -- (runs at load: use defaults)
+        list[#list + 1] = { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) }
+    end
+    list[#list + 1] = { key = "auras", label = "Auras", build = Tab(unit, B.Auras) }
+    list[#list + 1] = { key = "copy", label = "Copy & Aliases", build = Tab(unit, B.Copy, B.Aliases) }
+    return list
+end
+
+-- Edit Mode panel tabs (registered by the module when the movers exist)
+function UF:EditTabs(unit)
+    return {
+        { key = "frame", label = "Frame", build = Tab(unit, B.Frame) },
+        { key = "texts", label = "Texts", build = Tab(unit, B.Texts) },
+        { key = "icons", label = "Icons", build = Tab(unit, B.Icons) },
+        { key = "auras", label = "Auras", build = Tab(unit, B.Auras) },
+        { key = "copy",  label = "Copy",  build = Tab(unit, B.Copy) },
+    }
+end
+
+function UF:CastbarEditTabs(unit)
+    return {
+        { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) },
+    }
+end
+
+GUI.Options:RegisterPage({
+    key = "unitframes", label = "Unit Frames", order = 10, group = "Modules",
+    module = "UnitFrames",
+    desc = "Player, Target, Target of Target and Focus frames with castbars.",
+    keywords = "player target focus castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover",
+    tabs = {
+        { key = "general",      label = "General",          build = BuildGeneral },
+        { key = "player",       label = "Player",           subtabs = UnitSubtabs("player") },
+        { key = "target",       label = "Target",           subtabs = UnitSubtabs("target") },
+        { key = "targettarget", label = "Target of Target", subtabs = UnitSubtabs("targettarget") },
+        { key = "focus",        label = "Focus",            subtabs = UnitSubtabs("focus") },
+        { key = "pet",          label = "Pet",              subtabs = UnitSubtabs("pet") },
+    },
+})

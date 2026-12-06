@@ -1,0 +1,161 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Module system
+--
+--   local M = GUI:NewModule("UnitFrames", {
+--       label    = "Unit Frames",
+--       desc     = "Player, Target, Target of Target and Focus frames",
+--       order    = 10,
+--       defaults = { ... },          -- stored in profile[key]
+--       key      = "unitframes",     -- optional, defaults to lower-case name
+--       enabledByDefault = true,
+--       liveToggle = false,          -- true = Enable/Disable without /reload
+--   })
+--   function M:OnInitialize() end   -- once, after DB is ready (always called)
+--   function M:OnEnable() end       -- when enabled (login or live toggle)
+--   function M:OnDisable() end      -- live toggle only
+--   function M:OnProfileChanged() end
+--
+-- A disabled module must not create frames or register events.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+
+GUI.modules = {}
+local ordered = {}
+
+local Module = {}
+Module.__index = Module
+
+function Module:IsEnabled()
+    return self.enabled == true
+end
+
+function Module:IsEnabledInProfile()
+    local v = GUI.db.profile.modules[self.name]
+    if v == nil then return self.info.enabledByDefault ~= false end
+    return v
+end
+
+function Module:Enable()
+    if self.enabled then return end
+    self.enabled = true
+    if self.OnEnable then
+        local ok, err = pcall(self.OnEnable, self)
+        if not ok then geterrorhandler()(err) end
+    end
+    GUI:Fire("MODULE_ENABLED", self.name)
+end
+
+function Module:Disable()
+    if not self.enabled then return end
+    self.enabled = false
+    GUI:UnregisterAllEvents(self)
+    if self.OnDisable then
+        local ok, err = pcall(self.OnDisable, self)
+        if not ok then geterrorhandler()(err) end
+    end
+    GUI:Fire("MODULE_DISABLED", self.name)
+end
+
+-- Convenience: module-scoped event helpers
+function Module:RegisterEvent(event, handler) GUI:RegisterEvent(event, self, handler) end
+function Module:UnregisterEvent(event) GUI:UnregisterEvent(event, self) end
+function Module:RegisterUnitEvent(event, handler, u1, u2) GUI:RegisterUnitEvent(event, self, handler, u1, u2) end
+function Module:Print(...) GUI:Print("|cFF808080[" .. self.info.label .. "]|r", ...) end
+
+function GUI:NewModule(name, info)
+    assert(not self.modules[name], "Module already exists: " .. name)
+    info = info or {}
+    info.label = info.label or name
+    info.order = info.order or 100
+    local m = setmetatable({ name = name, info = info, key = info.key or name:lower(), enabled = false }, Module)
+    if info.defaults then
+        self:RegisterDefaults(m.key, info.defaults)
+    end
+    self.modules[name] = m
+    ordered[#ordered + 1] = m
+    return m
+end
+
+function GUI:GetModule(name)
+    return self.modules[name]
+end
+
+function GUI:IterateModules()
+    table.sort(ordered, function(a, b)
+        if a.info.order ~= b.info.order then return a.info.order < b.info.order end
+        return a.name < b.name
+    end)
+    return ipairs(ordered)
+end
+
+-------------------------------------------------------------------------------
+-- Lifecycle (called from Boot)
+-------------------------------------------------------------------------------
+function GUI:InitializeModules()
+    for _, m in self:IterateModules() do
+        m.db = self.db.profile[m.key]
+        if m.OnInitialize then
+            local ok, err = pcall(m.OnInitialize, m)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+end
+
+function GUI:EnableModules()
+    for _, m in self:IterateModules() do
+        if m:IsEnabledInProfile() then m:Enable() end
+    end
+end
+
+-- Toggle from the options. Returns true when a reload is required.
+function GUI:SetModuleEnabled(name, enabled)
+    local m = self.modules[name]
+    if not m then return false end
+    self.db.profile.modules[name] = enabled and true or false
+    if m.info.liveToggle then
+        if enabled then m:Enable() else m:Disable() end
+        return false
+    end
+    if enabled ~= m:IsEnabled() then
+        self:RequestReload()
+        return true
+    end
+    return false
+end
+
+GUI:On("PROFILE_CHANGED", GUI.modules, function()
+    local needReload = false
+    for _, m in GUI:IterateModules() do
+        m.db = GUI.db.profile[m.key]
+        local want = m:IsEnabledInProfile()
+        if want ~= m:IsEnabled() then
+            if m.info.liveToggle then
+                if want then m:Enable() else m:Disable() end
+            else
+                needReload = true
+            end
+        elseif m:IsEnabled() and m.OnProfileChanged then
+            local ok, err = pcall(m.OnProfileChanged, m)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    if needReload then GUI:RequestReload() end
+end)
+
+-------------------------------------------------------------------------------
+-- Reload prompt
+-------------------------------------------------------------------------------
+StaticPopupDialogs["GRAVITYUIV2_RELOAD"] = {
+    text = "|cFF30D1FFGravity|rUI\n\nA UI reload is required to apply this change.",
+    button1 = RELOADUI or "Reload UI",
+    button2 = LATER or "Later",
+    OnAccept = function() ReloadUI() end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+function GUI:RequestReload()
+    StaticPopup_Show("GRAVITYUIV2_RELOAD")
+end

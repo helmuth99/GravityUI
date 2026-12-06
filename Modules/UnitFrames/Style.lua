@@ -1,0 +1,417 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Unit frame style (oUF style function + layout)
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local UF = GUI:GetModule("UnitFrames")
+local T = GUI.Theme
+local U = GUI.Utils
+
+local Interp = Enum.StatusBarInterpolation
+
+UF.POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
+local SLOT_POINT = { left = "LEFT", right = "RIGHT", center = "CENTER" }
+local SLOT_JUSTIFY = { left = "LEFT", right = "RIGHT", center = "CENTER" }
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+function UF:Bar(parent, name)
+    local sb = CreateFrame("StatusBar", name, parent)
+    sb:SetStatusBarTexture(T:Statusbar())
+    T:Bind(sb, function(b, th)
+        if not b.guiCustomTexture then b:SetStatusBarTexture(th:Statusbar()) end
+    end, "texture")
+    return sb
+end
+
+local function BgTexture(bar)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetTexture(GUI.Media.tex.white)
+    return bg
+end
+
+-- class color of a unit (nil when unknown or secret)
+-- oUF 14 keeps the active unit in frame.__unit (no .unit field)
+function UF:FrameUnit(frame)
+    return frame.__unit or frame.unit or frame:GetAttribute("unit")
+end
+
+function UF:UnitClassColor(unit)
+    if not unit or not UnitIsPlayer(unit) then return end
+    local _, class = UnitClass(unit)
+    if not class or (issecretvalue and issecretvalue(class)) then return end
+    local r, g, b = GUI.Colors:Class(class)
+    if r then return r, g, b end
+    local c = C_ClassColor.GetClassColor(class)
+    if c then return c:GetRGB() end
+end
+
+-- Resolve a color mode ("accent" | "class" | "custom" | "theme") to r, g, b
+function UF:ResolveColor(mode, custom, unit, fallbackKey)
+    if mode == "accent" then return T:Accent() end
+    if mode == "class" then
+        local r, g, b = self:UnitClassColor(unit)
+        if r then return r, g, b end
+        return T:Accent()
+    end
+    if mode == "custom" and custom then return custom[1], custom[2], custom[3] end
+    return T:Color(fallbackKey or "border")
+end
+
+-------------------------------------------------------------------------------
+-- Texts (left / right / center slot + power text)
+-------------------------------------------------------------------------------
+function UF:BuildTag(cfg)
+    local preset = self.TEXTS[cfg.content] or self.TEXTS.none
+    local tag = preset.tag
+    if tag == "" then return "" end
+    if cfg.color == "class" then
+        if tag:find("[gui:name]", 1, true) then
+            tag = tag:gsub("%[gui:name%]", "[gui:namecolor][gui:name]")
+        else
+            tag = "[gui:namecolor]" .. tag
+        end
+    elseif cfg.color == "power" then
+        tag = "[gui:powercolor]" .. tag
+    end
+    return tag
+end
+
+function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth)
+    -- font first: oUF updates the tag immediately and needs a font
+    T:ApplyFont(fs, cfg.size)
+    local tag = self:BuildTag(cfg)
+    if fs.guiTag ~= tag then
+        if fs.guiTag and fs.guiTag ~= "" then frame:Untag(fs) end
+        fs.guiTag = tag
+        if tag ~= "" then frame:Tag(fs, tag) end
+    end
+    fs:SetShown(tag ~= "")
+    if tag == "" then fs:SetText("") end
+
+    if cfg.color == "custom" then
+        local c = cfg.customColor
+        fs:SetTextColor(c[1], c[2], c[3])
+    else
+        fs:SetTextColor(T:Color("text"))
+    end
+    fs:ClearAllPoints()
+    fs:SetPoint(point, anchor, point, cfg.x, cfg.y)
+    fs:SetJustifyH(justify)
+    if maxWidth then fs:SetWidth(maxWidth) end
+    if fs.UpdateTag then fs:UpdateTag() end
+end
+
+-------------------------------------------------------------------------------
+-- Health coloring (class / dark / darkgrey / custom) + border update
+-------------------------------------------------------------------------------
+local function PostHealthColor(element, unit, color)
+    local db = UF.db
+    local mode = db.healthColorMode
+    local r, g, b = 0.5, 0.5, 0.5
+    if color then r, g, b = color:GetRGB() end
+
+    if mode == "dark" then
+        local d = db.darkHealthColor
+        element:SetStatusBarColor(d[1], d[2], d[3])
+        element.bg:SetVertexColor(r * 0.75, g * 0.75, b * 0.75, 1)
+    elseif mode == "darkgrey" then
+        local d, m = db.darkHealthColor, db.missingHealthColor
+        element:SetStatusBarColor(d[1], d[2], d[3])
+        element.bg:SetVertexColor(m[1], m[2], m[3], 1)
+    elseif mode == "custom" then
+        local c = db.customHealthColor
+        element:SetStatusBarColor(c[1], c[2], c[3])
+        element.bg:SetVertexColor(c[1] * 0.2, c[2] * 0.2, c[3] * 0.2, 1)
+    else
+        element.bg:SetVertexColor(r * 0.18, g * 0.18, b * 0.18, 1)
+    end
+
+    local frame = element.__owner
+    if frame then UF:UpdateBorder(frame, frame.guiUnit, unit) end
+end
+
+local function PostPowerColor(element, unit, color)
+    local r, g, b = 0.4, 0.4, 0.4
+    if color then r, g, b = color:GetRGB() end
+    element.bg:SetVertexColor(r * 0.2, g * 0.2, b * 0.2, 1)
+end
+
+local CLASSIFICATION_KEY = { elite = "elite", rareelite = "elite", rare = "rare", worldboss = "boss" }
+
+function UF:UpdateBorder(frame, unitKey, realUnit)
+    unitKey = unitKey or frame.guiUnit
+    if not unitKey then return end
+    local bdb = self:UnitDB(unitKey).border
+    local r, g, b = self:ResolveColor(bdb.color, bdb.customColor, realUnit or UF:FrameUnit(frame), "border")
+    local u = realUnit or UF:FrameUnit(frame)
+    if bdb.classification and u then
+        local key = CLASSIFICATION_KEY[UnitClassification(u) or ""]
+        local c = key and self.db.classificationColors[key]
+        if c then r, g, b = c[1], c[2], c[3] end
+    end
+    frame.guiBorderColor = { r, g, b }
+    if not frame.guiHoverBorder then
+        GUI:SetBorderColor(frame, r, g, b, 1)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Hover + tooltip
+-------------------------------------------------------------------------------
+local function OnEnter(self)
+    local unitKey = self.guiUnit
+    local udb = unitKey and UF:UnitDB(unitKey)
+    if not udb then return end
+
+    local hv = udb.hover
+    if hv.enabled then
+        local r, g, b = UF:ResolveColor(hv.color, hv.customColor, UF:FrameUnit(self))
+        if hv.style == "highlight" or hv.style == "both" then
+            self.guiHighlight:SetVertexColor(r, g, b, hv.alpha)
+            self.guiHighlight:Show()
+        end
+        if hv.style == "border" or hv.style == "both" then
+            self.guiHoverBorder = true
+            GUI:SetBorderColor(self, r, g, b, 1)
+        end
+    end
+
+    local mode = udb.tooltip
+    if mode == "never" or (mode == "ooc" and InCombatLockdown()) then return end
+    local u = UF:FrameUnit(self)
+    if not u or not UnitExists(u) then return end
+    GameTooltip_SetDefaultAnchor(GameTooltip, self)
+    GameTooltip:SetUnit(u)
+    GameTooltip:Show()
+end
+
+local function OnLeave(self)
+    self.guiHighlight:Hide()
+    if self.guiHoverBorder then
+        self.guiHoverBorder = nil
+        local c = self.guiBorderColor
+        if c then GUI:SetBorderColor(self, c[1], c[2], c[3], 1) end
+    end
+    GameTooltip:Hide()
+end
+
+-------------------------------------------------------------------------------
+-- Style function (called once per frame by oUF)
+-------------------------------------------------------------------------------
+function UF:Style(frame, unit)
+    local udb = self:UnitDB(unit)
+    frame.guiUnit = unit
+
+    frame:RegisterForClicks("AnyUp")
+    frame:SetScript("OnEnter", OnEnter)
+    frame:SetScript("OnLeave", OnLeave)
+
+    GUI:CreateBackdrop(frame, { shadow = true })
+    T:Bind(frame, function(f, th)
+        GUI:SetBackdropColor(f, th:Color("panel"))
+        GUI:SetShadowShown(f, th:Get().shadows)
+        UF:UpdateBorder(f, unit)
+    end, "style")
+
+    -- Health
+    local health = self:Bar(frame)
+    health.bg = BgTexture(health)
+    health.colorDisconnected = true
+    health.colorTapping = true
+    health.colorClass = true
+    health.colorReaction = true
+    health.colorHealth = true
+    health.PostUpdateColor = PostHealthColor
+    frame.Health = health
+    if self.db.absorbs then self:EnsureAbsorbs(frame) end
+
+    -- Power (+ separator line)
+    local power = self:Bar(frame)
+    power.bg = BgTexture(power)
+    power.colorPower = true
+    power.colorDisconnected = true
+    power.frequentUpdates = true
+    power.PostUpdateColor = PostPowerColor
+    frame.GUIPower = power
+    if udb.power.enabled then frame.Power = power end
+    local sep = frame:CreateTexture(nil, "BORDER")
+    sep:SetTexture(GUI.Media.tex.white)
+    frame.PowerSep = sep
+
+    -- Text layers
+    local textLayer = CreateFrame("Frame", nil, health)
+    textLayer:SetAllPoints(health)
+    textLayer:SetFrameLevel(health:GetFrameLevel() + 6)
+    frame.TextLayer = textLayer
+    frame.GUITexts = {}
+    for slot in pairs(SLOT_POINT) do
+        local fs = textLayer:CreateFontString(nil, "OVERLAY")
+        fs:SetWordWrap(false)
+        frame.GUITexts[slot] = fs
+    end
+    local powerLayer = CreateFrame("Frame", nil, power)
+    powerLayer:SetAllPoints(power)
+    powerLayer:SetFrameLevel(power:GetFrameLevel() + 6)
+    frame.PowerText = powerLayer:CreateFontString(nil, "OVERLAY")
+    frame.PowerText:SetWordWrap(false)
+
+    -- Mouseover highlight
+    local hl = textLayer:CreateTexture(nil, "BACKGROUND")
+    hl:SetAllPoints(health)
+    hl:SetTexture(GUI.Media.tex.white)
+    hl:SetBlendMode("ADD")
+    hl:Hide()
+    frame.guiHighlight = hl
+
+    if unit ~= "player" then
+        frame.Range = { insideAlpha = 1, outsideAlpha = udb.rangeAlpha }
+    end
+
+    self:CreateIndicators(frame, unit)
+    self:CreatePortrait(frame, unit)
+    if unit == "player" then self:CreateClassPower(frame) end
+    self:CreateAuras(frame, unit)
+    if udb.castbar then self:CreateCastbar(frame, unit) end
+
+    self:Layout(frame, unit)
+    frame.guiStyled = true
+end
+
+-------------------------------------------------------------------------------
+-- Absorb bars (created on demand, so the option works without reload)
+-------------------------------------------------------------------------------
+function UF:EnsureAbsorbs(frame)
+    local health = frame.Health
+    if not frame.GUIAbsorb then
+        local absorb = CreateFrame("StatusBar", nil, health)
+        absorb:SetStatusBarTexture(GUI.Media.tex.stripe)
+        absorb:SetPoint("TOP")
+        absorb:SetPoint("BOTTOM")
+        absorb:SetPoint("LEFT", health:GetStatusBarTexture(), "RIGHT")
+        frame.GUIAbsorb = absorb
+
+        local healAbsorb = CreateFrame("StatusBar", nil, health)
+        healAbsorb:SetStatusBarTexture(GUI.Media.tex.white)
+        healAbsorb:SetReverseFill(true)
+        healAbsorb:SetPoint("TOP")
+        healAbsorb:SetPoint("BOTTOM")
+        healAbsorb:SetPoint("RIGHT", health:GetStatusBarTexture(), "RIGHT")
+        frame.GUIHealAbsorb = healAbsorb
+    end
+    health.DamageAbsorb = frame.GUIAbsorb
+    health.HealAbsorb = frame.GUIHealAbsorb
+    frame.GUIAbsorb:Show()
+    frame.GUIHealAbsorb:Show()
+end
+
+function UF:RemoveAbsorbs(frame)
+    local health = frame.Health
+    health.DamageAbsorb, health.HealAbsorb = nil, nil
+    if frame.GUIAbsorb then frame.GUIAbsorb:Hide() end
+    if frame.GUIHealAbsorb then frame.GUIHealAbsorb:Hide() end
+end
+
+-------------------------------------------------------------------------------
+-- Layout (sizes, power, texts, colors) - also used for live refresh
+-------------------------------------------------------------------------------
+function UF:Layout(frame, unit)
+    local udb = self:UnitDB(unit)
+    local db = self.db
+    local px = GUI:Pixel(frame)
+    local bsize = udb.border.size
+    local inset = px * math.max(bsize, 0)
+
+    frame:SetSize(udb.width, udb.height)
+    GUI:SetMoverSize("UF_" .. unit, udb.width, udb.height)
+    GUI:SetBorderSize(frame, bsize)
+    self:UpdateBorder(frame, unit)
+
+    local pcfg = udb.power
+    local showPower = pcfg.enabled
+    local powerH = showPower and pcfg.height or 0
+    local gap = showPower and (powerH + math.max(px, inset)) or 0
+
+    local health = frame.Health
+    health:ClearAllPoints()
+    if showPower and pcfg.position == "TOP" then
+        health:SetPoint("TOPLEFT", inset, -(inset + gap))
+        health:SetPoint("BOTTOMRIGHT", -inset, inset)
+    else
+        health:SetPoint("TOPLEFT", inset, -inset)
+        health:SetPoint("BOTTOMRIGHT", -inset, inset + gap)
+    end
+    health:SetReverseFill(udb.healthReverse)
+    health:SetAlpha(udb.healthOpacity)
+    health.smoothing = db.smooth and Interp.ExponentialEaseOut or Interp.Immediate
+
+    local innerW = udb.width - inset * 2
+    if db.absorbs then self:EnsureAbsorbs(frame) else self:RemoveAbsorbs(frame) end
+    if health.DamageAbsorb then
+        health.DamageAbsorb:SetWidth(innerW)
+        local c = db.absorbColor
+        health.DamageAbsorb:SetStatusBarColor(c[1], c[2], c[3], db.absorbAlpha)
+    end
+    if health.HealAbsorb then
+        health.HealAbsorb:SetWidth(innerW)
+        local c = db.healAbsorbColor
+        health.HealAbsorb:SetStatusBarColor(c[1], c[2], c[3], 0.6)
+    end
+
+    local power = frame.GUIPower
+    power:ClearAllPoints()
+    if pcfg.position == "TOP" then
+        power:SetPoint("TOPLEFT", inset, -inset)
+        power:SetPoint("TOPRIGHT", -inset, -inset)
+    else
+        power:SetPoint("BOTTOMLEFT", inset, inset)
+        power:SetPoint("BOTTOMRIGHT", -inset, inset)
+    end
+    power:SetHeight(math.max(powerH, 1))
+    power:SetReverseFill(pcfg.reverse)
+    power:SetAlpha(pcfg.opacity)
+    power.smoothing = health.smoothing
+
+    local sep = frame.PowerSep
+    sep:ClearAllPoints()
+    if pcfg.position == "TOP" then
+        sep:SetPoint("TOPLEFT", power, "BOTTOMLEFT")
+        sep:SetPoint("TOPRIGHT", power, "BOTTOMRIGHT")
+    else
+        sep:SetPoint("BOTTOMLEFT", power, "TOPLEFT")
+        sep:SetPoint("BOTTOMRIGHT", power, "TOPRIGHT")
+    end
+    sep:SetHeight(math.max(px, inset))
+    local br = frame.guiBorderColor or { T:Color("border") }
+    sep:SetVertexColor(br[1], br[2], br[3], 1)
+
+    if showPower then
+        if not frame.Power then frame.Power = power end
+        if frame.guiStyled and not frame:IsElementEnabled("Power") then frame:EnableElement("Power") end
+        power:Show()
+        sep:Show()
+    else
+        if frame:IsElementEnabled("Power") then frame:DisableElement("Power") end
+        power:Hide()
+        sep:Hide()
+    end
+
+    -- texts
+    for slot, fs in pairs(frame.GUITexts) do
+        local maxW = (slot == "center") and math.floor(udb.width * 0.8) or math.floor(udb.width * 0.62)
+        self:ApplyText(frame, fs, udb.texts[slot], frame.TextLayer, SLOT_POINT[slot], SLOT_JUSTIFY[slot], maxW)
+    end
+    local pt = udb.powerText
+    local ppoint = (pt.x < 0 and "RIGHT") or (pt.x > 0 and "LEFT") or "CENTER"
+    self:ApplyText(frame, frame.PowerText, pt, power, ppoint, ppoint == "CENTER" and "CENTER" or ppoint)
+    if not showPower then frame.PowerText:Hide() end
+
+    if frame.Range then frame.Range.outsideAlpha = udb.rangeAlpha end
+
+    self:LayoutIndicators(frame, unit)
+    if frame.guiStyled then self:RebuildPortrait(frame, unit) end
+    self:LayoutPortrait(frame, unit)
+    if frame.GUIClassPower then self:LayoutClassPower(frame) end
+    self:LayoutAuras(frame, unit)
+end

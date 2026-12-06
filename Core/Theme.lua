@@ -1,0 +1,138 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Theme
+-- Single source of truth for every design-related color, font and texture.
+-- Every module reads from here, so changing the accent color updates the
+-- whole UI live.
+--
+--   local T = GUI.Theme
+--   T:Accent()                 -> r, g, b
+--   T:Color("bg")              -> r, g, b, a
+--   T:Font(size, outline)      -> path, size, flags
+--   T:ApplyFont(fontString, size, outline)
+--   T:Bind(object, function(object, T) ... end)   -- re-run on THEME_CHANGED
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local U = GUI.Utils
+
+local T = {}
+GUI.Theme = T
+
+GUI:RegisterDefaults("theme", {
+    accent          = { 0.000, 0.643, 1.000 },   -- #00A4FF "Gravity Blue"
+    useClassAccent  = false,
+    bg              = { 0.055, 0.059, 0.071, 0.94 },  -- window background
+    panel           = { 0.090, 0.094, 0.110, 1.00 },  -- cards / sections
+    panelLight      = { 0.130, 0.137, 0.157, 1.00 },  -- controls, hover
+    border          = { 0.000, 0.000, 0.000, 1.00 },
+    text            = { 0.930, 0.935, 0.950 },
+    textDim         = { 0.580, 0.600, 0.640 },
+    font            = "Gravity",
+    fontSize        = 12,
+    fontOutline     = "",                 -- "", "OUTLINE", "THICKOUTLINE"
+    fontShadow      = true,
+    statusbar       = "Gravity Smooth",
+    shadows         = true,               -- soft drop shadow behind frames
+})
+
+local function DB()
+    return GUI.db and GUI.db.profile.theme or GUI.defaults.profile.theme
+end
+
+function T:Get()
+    return DB()
+end
+
+function T:Accent()
+    local db = DB()
+    if db.useClassAccent then
+        local _, class = UnitClass("player")
+        return U.ClassColor(class)
+    end
+    local c = db.accent
+    return c[1], c[2], c[3]
+end
+
+function T:AccentHex()
+    return U.ToHex(self:Accent())
+end
+
+-- Text wrapped in the accent color
+function T:AccentText(text)
+    return ("|cff%s%s|r"):format(self:AccentHex(), text)
+end
+
+function T:Color(key)
+    local c = DB()[key]
+    if type(c) ~= "table" then return 1, 1, 1, 1 end
+    return c[1], c[2], c[3], c[4] or 1
+end
+
+function T:Font(size, outline)
+    local db = DB()
+    local flags = outline
+    if flags == nil then flags = db.fontOutline end
+    return GUI.Media:Font(db.font), size or db.fontSize, flags or ""
+end
+
+function T:ApplyFont(fs, size, outline, colorKey)
+    local path, sz, flags = self:Font(size, outline)
+    fs:SetFont(path, sz, flags)
+    if not fs:GetFont() then
+        fs:SetFont(STANDARD_TEXT_FONT, sz, flags)
+    end
+    if DB().fontShadow then
+        fs:SetShadowColor(0, 0, 0, 0.85)
+        fs:SetShadowOffset(1, -1)
+    else
+        fs:SetShadowOffset(0, 0)
+    end
+    if colorKey then
+        fs:SetTextColor(self:Color(colorKey))
+    end
+end
+
+function T:Statusbar()
+    return GUI.Media:Statusbar(DB().statusbar)
+end
+
+-------------------------------------------------------------------------------
+-- Live binding: objects re-styled whenever the theme changes
+-------------------------------------------------------------------------------
+local bound = setmetatable({}, { __mode = "k" })   -- obj -> { [tag] = fn }
+
+-- tag lets one object carry several independent bindings (e.g. "style", "accent")
+function T:Bind(obj, fn, tag)
+    local list = bound[obj]
+    if not list then
+        list = {}
+        bound[obj] = list
+    end
+    list[tag or "default"] = fn
+    fn(obj, self)
+end
+
+function T:Unbind(obj, tag)
+    if tag then
+        if bound[obj] then bound[obj][tag] = nil end
+    else
+        bound[obj] = nil
+    end
+end
+
+-- Call after changing any theme value
+function T:Changed()
+    for obj, list in pairs(bound) do
+        for _, fn in pairs(list) do
+            local ok, err = pcall(fn, obj, self)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+    GUI:Fire("THEME_CHANGED")
+end
+
+GUI:On("PROFILE_CHANGED", T, function() T:Changed() end)
+
+-- Class accent follows the player class (only matters at login)
+GUI:RegisterEvent("PLAYER_LOGIN", T, function()
+    if DB().useClassAccent then T:Changed() end
+end)

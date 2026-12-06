@@ -1,0 +1,50 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Init
+-- Namespace, constants and the global handle.
+-------------------------------------------------------------------------------
+local ADDON_NAME, GUI = ...
+
+_G.GravityUIv2 = GUI
+
+GUI.name        = ADDON_NAME
+GUI.title       = "GravityUI"
+GUI.version     = C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version") or "dev"
+if GUI.version:find("@") then GUI.version = "dev" end
+
+GUI.mediaPath   = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
+GUI.slash       = "/gui2"
+
+-- Client flags (v2 targets Retail; Forever support comes later)
+local _, _, _, tocVersion = GetBuildInfo()
+GUI.tocVersion  = tocVersion or 0
+GUI.isRetail    = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE) and GUI.tocVersion >= 120000
+
+-- Brand colors (fallbacks; the live accent always comes from GUI.Theme)
+GUI.BRAND = {
+    accent = { 0.188, 0.820, 1.000 },   -- #30D1FF
+    hex    = "30D1FF",
+}
+
+-------------------------------------------------------------------------------
+-- Printing
+-------------------------------------------------------------------------------
+local PREFIX = "|cFF30D1FFGravity|r|cFFFFFFFFUI|r|cFF808080:|r "
+
+function GUI:Print(...)
+    local out = {}
+    for i = 1, select("#", ...) do
+        out[#out + 1] = tostring((select(i, ...)))
+    end
+    DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. table.concat(out, " "))
+end
+
+function GUI:Printf(fmt, ...)
+    self:Print(fmt:format(...))
+end
+
+-- Debug output, only when /gui2 debug is on
+function GUI:Debug(...)
+    if self.db and self.db.global and self.db.global.debug then
+        self:Print("|cFFFFAA00[debug]|r", ...)
+    end
+end

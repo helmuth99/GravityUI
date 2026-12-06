@@ -1,0 +1,26 @@
+<Bindings>
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON1" header="GRAVITYUIV2_BAR9" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON2" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON3" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON4" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON5" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON6" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON7" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON8" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON9" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON10" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON11" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR9_BUTTON12" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON1" header="GRAVITYUIV2_BAR10" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON2" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON3" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON4" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON5" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON6" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON7" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON8" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON9" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON10" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON11" category="ADDONS" />
+	<Binding name="GRAVITYUIV2_BAR10_BUTTON12" category="ADDONS" />
+</Bindings>

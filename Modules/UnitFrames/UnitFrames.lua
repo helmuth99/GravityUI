@@ -1,0 +1,416 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Unit Frames (module core)
+-- Player, Target, Target of Target and Focus, built on the embedded oUF
+-- framework (secure buttons, secret-safe values). Look & options are ours.
+--
+-- Frames get fixed global names (GravityUI_Player ...) plus optional
+-- user-defined alias names, so third-party addons that anchor to e.g.
+-- "ElvUF_Player" find our frames.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local U = GUI.Utils
+
+local UNITS = { "player", "target", "targettarget", "focus", "pet" }
+
+local INFO = {
+    player       = { name = "GravityUI_Player",       label = "Player",           pos = { "BOTTOM", "BOTTOM", -300, 270 } },
+    target       = { name = "GravityUI_Target",       label = "Target",           pos = { "BOTTOM", "BOTTOM", 300, 270 } },
+    targettarget = { name = "GravityUI_TargetTarget", label = "Target of Target", pos = { "BOTTOM", "BOTTOM", 520, 270 } },
+    focus        = { name = "GravityUI_Focus",        label = "Focus",            pos = { "BOTTOM", "BOTTOM", -300, 400 } },
+    pet          = { name = "GravityUI_Pet",          label = "Pet",              pos = { "BOTTOM", "BOTTOM", -520, 270 } },
+}
+
+local CASTBAR_POS = {
+    player = { "BOTTOM", "BOTTOM", 0, 200 },
+    -- target castbar sits directly below the target frame and follows its width
+    target = { point = "TOP", rel = "mover:UF_target", relPoint = "BOTTOM", x = 0, y = -4, matchWidth = true },
+    focus  = { "CENTER", "CENTER", 0, 140 },
+    pet    = { point = "TOP", rel = "mover:UF_pet", relPoint = "BOTTOM", x = 0, y = -4, matchWidth = true },
+}
+
+local ALIAS_SUGGESTIONS = {
+    player       = { "ElvUF_Player", "SUFUnitplayer" },
+    target       = { "ElvUF_Target", "SUFUnittarget" },
+    targettarget = { "ElvUF_TargetTarget", "SUFUnittargettarget" },
+    focus        = { "ElvUF_Focus", "SUFUnitfocus" },
+    pet          = { "ElvUF_Pet", "SUFUnitpet" },
+}
+
+-------------------------------------------------------------------------------
+-- Default builders
+-------------------------------------------------------------------------------
+local function Text(content, x, y, color, size)
+    return { content = content, size = size or 12, x = x or 0, y = y or 0,
+             color = color or "white", customColor = { 1, 1, 1 } }
+end
+
+local function Indicator(enabled, size, point, x, y)
+    return { enabled = enabled, size = size, point = point, x = x, y = y }
+end
+
+local function Auras(enabled, size, max, anchor, onlyPlayer)
+    return { enabled = enabled, size = size, max = max, anchor = anchor, growth = "RIGHT",
+             x = 0, y = 0, spacing = 3, onlyPlayer = onlyPlayer, duration = true,
+             durationSize = 10, stackSize = 11 }
+end
+
+local function Castbar(w, h)
+    return {
+        enabled = true,
+        width = w, height = h,
+        icon = true, iconSide = "LEFT",
+        texture = "",                      -- "" = theme statusbar
+        colorMode = "accent",              -- accent | class | custom
+        color = { 0.0, 0.643, 1.0 },
+        lockedColor = { 0.52, 0.53, 0.58 },
+        failedColor = { 0.95, 0.25, 0.25 },
+        bgColor = { 0.06, 0.06, 0.07 }, bgAlpha = 0.9,
+        reverse = false, spark = true,
+        name = { show = true, size = 11, x = 6, y = 0, color = { 1, 1, 1 } },
+        time = { show = true, size = 11, x = -6, y = 0, color = { 1, 1, 1 } },
+    }
+end
+
+local function UnitDefaults(w, h, o)
+    local t = {
+        enabled = true, width = w, height = h,
+        healthReverse = false, healthOpacity = 1,
+        power = { enabled = true, height = 7, position = "BOTTOM", reverse = false, opacity = 1 },
+        border = { size = 1, color = "theme", customColor = { 0, 0, 0 }, classification = false },
+        hover = { enabled = true, style = "highlight", color = "accent", customColor = { 1, 1, 1 }, alpha = 0.12 },
+        tooltip = "always",                 -- always | ooc | never
+        rangeAlpha = 0.45,
+        oocFade = { enabled = false, alpha = 0.35 },
+        texts = {
+            left   = Text("name", 6, 0, "class"),
+            right  = Text("hp", -6, 0, "white"),
+            center = Text("none", 0, 0, "white"),
+        },
+        powerText = Text("none", -4, 0, "power", 10),
+        portrait = { mode = "none", side = "LEFT", gap = 1 },
+        raidMarker = Indicator(true, 18, "TOP", 0, 1),
+        leader = Indicator(true, 14, "TOPLEFT", 8, 1),
+        debuffs = Auras(false, 24, 8, "TOP", true),
+        buffs = Auras(false, 22, 8, "BOTTOM", false),
+        aliases = {},
+    }
+    for k, v in pairs(o or {}) do t[k] = v end
+    return t
+end
+
+local playerDefaults = UnitDefaults(260, 44, {
+    castbar = Castbar(260, 22),
+    combat = { enabled = true, style = "blizzard", size = 18, point = "TOPRIGHT", x = -8, y = 1, color = { 1, 0.25, 0.25 } },
+    resting = { enabled = true, style = "text", size = 13, point = "TOPLEFT", x = 26, y = 2, color = { 0.0, 0.643, 1.0 }, pulse = true },
+    classPower = { enabled = true, height = 7, spacing = 2, position = "TOP", offset = 3, colorMode = "power", customColor = { 1, 0.8, 0.2 } },
+})
+
+local targetDefaults = UnitDefaults(260, 44, {
+    castbar = Castbar(260, 22),
+    texts = { left = Text("namelevel", 6, 0, "class"), right = Text("hpperc", -6, 0, "white"), center = Text("none", 0, 0, "white") },
+    debuffs = Auras(true, 26, 16, "TOP", true),
+})
+targetDefaults.border.classification = true
+
+local totDefaults = UnitDefaults(130, 26, {
+    texts = { left = Text("name", 6, 0, "class", 11), right = Text("none", -6, 0, "white", 11), center = Text("none", 0, 0, "white", 11) },
+})
+totDefaults.power.enabled = false
+totDefaults.power.height = 4
+
+local focusDefaults = UnitDefaults(190, 34, {
+    castbar = Castbar(240, 24),
+    texts = { left = Text("name", 6, 0, "class"), right = Text("perc", -6, 0, "white"), center = Text("none", 0, 0, "white") },
+    debuffs = Auras(true, 22, 8, "TOP", true),
+})
+focusDefaults.power.height = 5
+
+local petDefaults = UnitDefaults(130, 26, {
+    texts = { left = Text("name", 6, 0, "class", 11), right = Text("perc", -6, 0, "white", 11), center = Text("none", 0, 0, "white", 11) },
+    castbar = Castbar(130, 14),
+})
+petDefaults.power.height = 4
+petDefaults.castbar.enabled = false
+petDefaults.castbar.name.size = 10
+petDefaults.castbar.time.size = 10
+focusDefaults.border.classification = true
+
+local UF = GUI:NewModule("UnitFrames", {
+    label = "Unit Frames",
+    desc  = "Player, Target, Target of Target and Focus frames with castbars.",
+    order = 10,
+    defaults = {
+        healthColorMode    = "darkgrey",            -- class | dark | darkgrey | custom
+        customHealthColor  = { 0.20, 0.75, 0.35 },
+        darkHealthColor    = { 0.11, 0.115, 0.13 },
+        missingHealthColor = { 0.45, 0.45, 0.47 },
+        smooth             = true,
+        absorbs            = true,
+        absorbColor        = { 1, 1, 1 },
+        absorbAlpha        = 0.45,
+        healAbsorbColor    = { 0.6, 0.05, 0.05 },
+        classificationColors = {
+            elite = { 1, 0.78, 0.2 }, rare = { 0.75, 0.8, 1 }, boss = { 1, 0.3, 0.3 },
+        },
+        units = {
+            player = playerDefaults,
+            target = targetDefaults,
+            targettarget = totDefaults,
+            focus = focusDefaults,
+            pet = petDefaults,
+        },
+        focusSound = { enabled = true, sound = "Gravity: Focus", channel = "Master", onlyInterruptible = false },
+    },
+})
+
+UF.UNITS = UNITS
+UF.INFO = INFO
+UF.CASTBAR_POS = CASTBAR_POS
+UF.ALIAS_SUGGESTIONS = ALIAS_SUGGESTIONS
+UF.frames = {}       -- unit -> oUF frame
+UF.castbars = {}     -- unit -> castbar
+
+-- Text presets (oUF tag strings, see Tags.lua). Secret values are only ever
+-- combined by oUF through SetFormattedText, never in Lua.
+UF.TEXTS = {
+    none       = { text = "None",                tag = "" },
+    name       = { text = "Name",                tag = "[gui:name]" },
+    namelevel  = { text = "Level + Name",        tag = "[gui:level] [gui:name]" },
+    level      = { text = "Level",               tag = "[gui:level]" },
+    hp         = { text = "Health",              tag = "[gui:hp]" },
+    perc       = { text = "Health %",            tag = "[gui:perhp]" },
+    hpperc     = { text = "Health | %",          tag = "[gui:hp] | [gui:perhp]" },
+    perchp     = { text = "% | Health",          tag = "[gui:perhp] | [gui:hp]" },
+    hpmax      = { text = "Health / Max",        tag = "[gui:hp] / [gui:maxhp]" },
+    deficit    = { text = "Missing health",      tag = "[gui:missinghp]" },
+    power      = { text = "Power",               tag = "[gui:power]" },
+    powerperc  = { text = "Power %",             tag = "[gui:perpp]" },
+    powermax   = { text = "Power / Max",         tag = "[gui:power] / [gui:maxpower]" },
+    status     = { text = "Status (Dead, AFK…)", tag = "[gui:status]" },
+    classif    = { text = "Classification",      tag = "[gui:classification]" },
+}
+UF.TEXT_ORDER = { "none", "name", "namelevel", "level", "hp", "perc", "hpperc", "perchp", "hpmax",
+                  "deficit", "power", "powerperc", "powermax", "status", "classif" }
+
+function UF:UnitDB(unit)
+    return self.db.units[unit]
+end
+
+-------------------------------------------------------------------------------
+-- Aliases: extra global names pointing at our frames
+-------------------------------------------------------------------------------
+UF.aliasState = {}   -- [aliasName] = "ok" | "taken"
+
+function UF:ApplyAliases(unit)
+    local frame = self.frames[unit]
+    if not frame then return end
+    for _, name in ipairs(self:UnitDB(unit).aliases) do
+        name = U.Trim(name)
+        if name ~= "" then
+            local existing = _G[name]
+            if existing == nil or existing == frame then
+                _G[name] = frame
+                self.aliasState[name] = "ok"
+            else
+                self.aliasState[name] = "taken"
+            end
+        end
+    end
+end
+
+function UF:RemoveAlias(unit, name)
+    if _G[name] and _G[name] == self.frames[unit] then
+        _G[name] = nil
+    end
+    self.aliasState[name] = nil
+end
+
+function UF:SetAliases(unit, list)
+    local udb = self:UnitDB(unit)
+    local keep = {}
+    for _, n in ipairs(list) do keep[n] = true end
+    for _, old in ipairs(udb.aliases) do
+        if not keep[old] then self:RemoveAlias(unit, old) end
+    end
+    udb.aliases = list
+    self:ApplyAliases(unit)
+end
+
+-------------------------------------------------------------------------------
+-- Settings migration (dev builds): unit sections from the first M1 test build
+-- used a flat schema (power = true, leftText = ...). Reset those to defaults.
+-------------------------------------------------------------------------------
+function UF:OnInitialize()
+    local defaults = GUI.defaults.profile.unitframes.units
+    for _, unit in ipairs(UNITS) do
+        local udb = self.db.units[unit]
+        if type(udb) ~= "table" or type(udb.power) ~= "table" or type(udb.texts) ~= "table" then
+            local aliases = type(udb) == "table" and udb.aliases or nil
+            self.db.units[unit] = U.DeepCopy(defaults[unit])
+            if aliases then self.db.units[unit].aliases = aliases end
+        end
+    end
+    self.db.classColoredNames = nil
+end
+
+-------------------------------------------------------------------------------
+-- Spawning
+-------------------------------------------------------------------------------
+local styleRegistered = false
+
+function UF:Spawn()
+    local oUF = GUI.oUF
+    if not styleRegistered then
+        oUF:RegisterStyle("GravityUIv2", function(frame, unit) UF:Style(frame, unit) end)
+        styleRegistered = true
+    end
+    oUF:SetActiveStyle("GravityUIv2")
+
+    for _, unit in ipairs(UNITS) do
+        local udb = self:UnitDB(unit)
+        if udb.enabled and not self.frames[unit] then
+            local info = INFO[unit]
+            local holder = GUI:CreateMover("UF_" .. unit, info.label .. " Frame", udb.width, udb.height, info.pos)
+            local frame = oUF:Spawn(unit, info.name)
+            frame:SetPoint("CENTER", holder, "CENTER")
+            frame.guiUnit = unit
+            self.frames[unit] = frame
+            self:ApplyAliases(unit)
+            if self.EditTabs then GUI:SetMoverSettings("UF_" .. unit, self:EditTabs(unit)) end
+            -- migrate the old "attach to frame" castbar option to an Edit Mode anchor
+            local cdb = udb.castbar
+            if cdb and cdb.attach ~= nil then
+                if cdb.attach then
+                    GUI:AttachMover("Castbar_" .. unit, "UF_" .. unit, "TOP", "BOTTOM", 0, -(cdb.attachOffset or 4) * GUI:Pixel(UIParent), true)
+                end
+                cdb.attach, cdb.attachOffset = nil, nil
+            end
+        end
+    end
+    self:UpdateOOCFade()
+end
+
+function UF:OnEnable()
+    GUI:RunOOC(function() UF:Spawn() end, "uf-spawn")
+    self:EnableFocusSound()
+    GUI:On("THEME_CHANGED", self, function() UF:RefreshAll() end)
+    GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked) UF:SetTestMode(unlocked) end)
+    self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF:UpdateOOCFade() end)
+    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF:UpdateOOCFade() end)
+    self:RegisterEvent("PLAYER_TARGET_CHANGED", function() UF:UpdateOOCFade() end)
+end
+
+function UF:OnProfileChanged()
+    self:OnInitialize()
+    self:RefreshAll()
+end
+
+-------------------------------------------------------------------------------
+-- Out-of-combat fade (player frame)
+-------------------------------------------------------------------------------
+function UF:UpdateOOCFade()
+    local frame = self.frames.player
+    if not frame then return end
+    local cfg = self:UnitDB("player").oocFade
+    if cfg.enabled and not InCombatLockdown() and not UnitExists("target") and not self.testMode then
+        frame:SetAlpha(cfg.alpha)
+    else
+        frame:SetAlpha(1)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Test mode: show target / ToT / focus with the player as unit (preview),
+-- plus fake casts on every castbar. Turned on together with unlock mode.
+-------------------------------------------------------------------------------
+local TEST_UNITS = { "target", "targettarget", "focus", "pet" }
+
+function UF:SetTestMode(on)
+    on = on and true or false
+    if on == (self.testMode or false) then return end
+    if InCombatLockdown() then return end
+    self.testMode = on
+    for _, unit in ipairs(TEST_UNITS) do
+        local frame = self.frames[unit]
+        if frame then
+            if on then
+                UnregisterUnitWatch(frame)
+                frame:SetAttribute("unit", "player")
+                frame:Show()
+            else
+                frame:SetAttribute("unit", unit)
+                RegisterUnitWatch(frame)
+            end
+            frame:UpdateAllElements("GUI_TestMode")
+        end
+    end
+    for unit, cb in pairs(self.castbars) do
+        if on then self:ShowTestCast(cb, unit) else cb:Hide() end
+    end
+    self:UpdateOOCFade()
+end
+
+-------------------------------------------------------------------------------
+-- Copy settings between frames (e.g. Target like Player, ToT like Focus).
+-- Unit-specific things (enabled, aliases, positions) stay untouched; only keys
+-- both frames have are copied. Values are written in place so open option
+-- pages keep working.
+-------------------------------------------------------------------------------
+local COPY_SKIP = { enabled = true, aliases = true }
+
+local function CopyInto(dst, src)
+    for k, v in pairs(src) do
+        if dst[k] ~= nil then
+            if type(v) == "table" and type(dst[k]) == "table" then
+                CopyInto(dst[k], v)
+            else
+                dst[k] = U.DeepCopy(v)
+            end
+        end
+    end
+end
+
+local function StructureKey(udb)
+    local function aura(a) return a and table.concat({ tostring(a.enabled), tostring(a.onlyPlayer), a.size, a.max, a.anchor, a.growth, a.spacing, tostring(a.duration), a.durationSize, a.stackSize }, ",") or "" end
+    return table.concat({ udb.portrait.mode, aura(udb.debuffs), aura(udb.buffs), udb.resting and udb.resting.style or "" }, "|")
+end
+
+function UF:CopyUnitSettings(from, to)
+    if from == to then return end
+    local src, dst = self:UnitDB(from), self:UnitDB(to)
+    local before = StructureKey(dst)
+    for k, v in pairs(src) do
+        if not COPY_SKIP[k] and dst[k] ~= nil then
+            if type(v) == "table" and type(dst[k]) == "table" then
+                CopyInto(dst[k], v)
+            else
+                dst[k] = U.DeepCopy(v)
+            end
+        end
+    end
+    self:Refresh(to)
+    -- auras / portrait / resting style are rebuilt live as well
+    if StructureKey(dst) ~= before then self:QueueAuraRebuild(to) end
+end
+
+-------------------------------------------------------------------------------
+-- Live refresh after option changes
+-------------------------------------------------------------------------------
+function UF:Refresh(unit)
+    local frame = self.frames[unit]
+    if not frame then return end
+    GUI:NotifySettingsChanged()
+    GUI:RunOOC(function()
+        UF:Layout(frame, unit)
+        if UF.castbars[unit] then
+            UF:LayoutCastbar(UF.castbars[unit], unit)
+            if UF.testMode then UF:ShowTestCast(UF.castbars[unit], unit) end
+        end
+        frame:UpdateAllElements("GUI_Refresh")
+        if unit == "player" then UF:UpdateOOCFade() end
+    end, "uf-refresh-" .. unit)
+end
+
+function UF:RefreshAll()
+    for _, unit in ipairs(UNITS) do self:Refresh(unit) end
+end

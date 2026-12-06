@@ -1,0 +1,1007 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Action Bars: live button state
+--   one central dispatcher (content, cooldowns, charges, counts), range,
+--   usable colors, proc glows, assisted highlight, pet / stance painting,
+--   bar dormancy and the control events (bindings, grid, vehicle, combat).
+-- Secret values (12.x): cooldowns only through duration objects, issecretvalue
+-- before every comparison, reads that may throw are pcall'd.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local AB = GUI:GetModule("ActionBars")
+
+local issecretvalue = issecretvalue or function() return false end
+local GetTime, pcall, ipairs, pairs = GetTime, pcall, ipairs, pairs
+
+local CAB = C_ActionBar or {}
+local IsUsable = CAB.IsUsableAction or IsUsableAction
+local InRange = CAB.IsActionInRange or IsActionInRange
+local GetDisplayCount = CAB.GetActionDisplayCount
+local LCG = LibStub and LibStub("LibCustomGlow-1.0", true)
+
+local function Secret(v) return issecretvalue(v) end
+
+-- HasAction that never throws; unknown / secret counts as "has an action"
+local function HasActionSafe(a)
+    if not a then return false end
+    local ok, v = pcall(HasAction, a)
+    if not ok or Secret(v) then return true end
+    return v and true or false
+end
+AB.HasActionSafe = HasActionSafe
+
+-------------------------------------------------------------------------------
+-- Small schedulers
+-------------------------------------------------------------------------------
+local nextFrame = {}
+-- run fn once on the next frame (coalesced per key)
+local function Later(key, fn)
+    if nextFrame[key] then return end
+    nextFrame[key] = true
+    C_Timer.After(0, function()
+        nextFrame[key] = nil
+        fn()
+    end)
+end
+AB.Later = Later
+
+-- leading edge + exactly one trailing flush (the final state always paints)
+local function Throttle(interval, fn)
+    local last, trailing = 0, false
+    return function()
+        local now = GetTime()
+        if now - last >= interval then
+            last = now
+            fn()
+        elseif not trailing then
+            trailing = true
+            C_Timer.After(interval - (now - last), function()
+                trailing = false
+                last = GetTime()
+                fn()
+            end)
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Slot -> buttons map (fast path; every hit re-checks the live attribute, so
+-- a stale map can only skip, never paint the wrong button)
+-------------------------------------------------------------------------------
+local slotMap, slotMapDirty = {}, true
+
+function AB:MarkSlotMapDirty() slotMapDirty = true end
+
+local function ButtonsForSlot(slot)
+    if slotMapDirty then
+        wipe(slotMap)
+        for _, btn in ipairs(AB.active) do
+            local a = btn:GetAttribute("action")
+            if a then
+                slotMap[a] = slotMap[a] or {}
+                table.insert(slotMap[a], btn)
+            end
+        end
+        slotMapDirty = false
+    end
+    return slotMap[slot]
+end
+
+-------------------------------------------------------------------------------
+-- Usable / range / cooldown icon coloring
+-------------------------------------------------------------------------------
+local function NotLearned(a)
+    local ok, res = pcall(function()
+        local kind, id, sub = GetActionInfo(a)
+        if Secret(kind) or Secret(id) then return false end
+        local spellID = (kind == "spell" and id) or (kind == "macro" and sub == "spell" and id) or nil
+        if not spellID or spellID == 0 then return false end
+        if IsSpellKnownOrOverridesKnown then return not IsSpellKnownOrOverridesKnown(spellID) end
+        if IsPlayerSpell then return not IsPlayerSpell(spellID) end
+        return false
+    end)
+    return ok and res and true or false
+end
+
+-- "ok" | "mana" | "unusable" | "notlearned" | nil (unknown / secret)
+local function UsableState(a)
+    if not IsUsable then return "ok" end
+    local ok, u, nm = pcall(IsUsable, a)
+    if not ok or Secret(u) or Secret(nm) then return nil end
+    if u then return "ok" end
+    if nm then return "mana" end
+    if NotLearned(a) then return "notlearned" end
+    return "unusable"
+end
+
+function AB:ApplyIconColor(btn)
+    local fd = self:FD(btn)
+    if not fd.own or not fd.barKey then return end
+    local icon = btn.icon
+    if not icon then return end
+    local g = self:Global()
+    if fd.empty then
+        icon:SetVertexColor(1, 1, 1)
+        icon:SetDesaturated(false)
+        return
+    end
+    local desat = false
+    if fd.rangeOut and g.rangeColoring then
+        local c = g.rangeColor
+        icon:SetVertexColor(c[1], c[2], c[3])
+    else
+        local state = UsableState(btn:GetAttribute("action"))
+        if state == nil then
+            -- secret: leave Blizzard's own coloring
+        elseif not g.usableColoring or state == "ok" then
+            icon:SetVertexColor(1, 1, 1)
+        elseif state == "mana" then
+            local c = g.manaColor
+            icon:SetVertexColor(c[1], c[2], c[3])
+        elseif state == "notlearned" then
+            local c = g.notLearnedColor
+            icon:SetVertexColor(c[1], c[2], c[3])
+            desat = true
+        else
+            local c = g.unusableColor
+            icon:SetVertexColor(c[1], c[2], c[3])
+            desat = g.desaturateUnusable and true or false
+        end
+    end
+    if desat then
+        icon:SetDesaturated(true)
+    elseif fd.cdDesat then
+        -- value may be secret: passed straight to the setter, never compared
+        icon:SetDesaturation(fd.cdDesat[1])
+    else
+        icon:SetDesaturated(false)
+    end
+end
+
+-- Step curve over the TOTAL cooldown duration: 0 for the global cooldown,
+-- 1 for real cooldowns. Evaluated by the client, so secret durations work.
+local dimCurve
+local function DimCurve()
+    if dimCurve ~= nil then return dimCurve or nil end
+    dimCurve = false
+    if C_CurveUtil and C_CurveUtil.CreateCurve and Enum and Enum.LuaCurveType then
+        local ok, c = pcall(C_CurveUtil.CreateCurve)
+        if ok and c then
+            pcall(c.SetType, c, Enum.LuaCurveType.Step)
+            pcall(c.AddPoint, c, 0, 0)
+            pcall(c.AddPoint, c, 1.65, 1)     -- GCD (1.5 s) + margin
+            dimCurve = c
+        end
+    end
+    return dimCurve or nil
+end
+
+function AB:RefreshCooldownVisual(btn)
+    local fd = self:FD(btn)
+    fd.cdDesat = nil
+    if self:Global().cooldownDesaturate and fd.cdLive and fd.cdDur then
+        local curve = DimCurve()
+        if curve and fd.cdDur.EvaluateTotalDuration then
+            local ok, v = pcall(fd.cdDur.EvaluateTotalDuration, fd.cdDur, curve, 0)
+            if ok then fd.cdDesat = { v } end
+        end
+    end
+    self:ApplyIconColor(btn)
+end
+
+-------------------------------------------------------------------------------
+-- Cooldowns / charges / counts / content
+-------------------------------------------------------------------------------
+local function ChargeCooldown(btn)
+    local fd = AB:FD(btn)
+    if not fd.chargeCD then
+        local cd = CreateFrame("Cooldown", nil, btn, "CooldownFrameTemplate")
+        cd:SetAllPoints(btn.cooldown or btn)
+        cd:SetFrameLevel(((btn.cooldown and btn.cooldown:GetFrameLevel()) or btn:GetFrameLevel()) + 1)
+        pcall(cd.SetDrawSwipe, cd, false)
+        pcall(cd.SetDrawEdge, cd, true)
+        pcall(cd.SetHideCountdownNumbers, cd, true)
+        cd:EnableMouse(false)
+        fd.chargeCD = cd
+    end
+    return fd.chargeCD
+end
+
+local function PaintCharges(btn, a)
+    local fd = AB:FD(btn)
+    if not CAB.GetActionCharges then return end
+    local ok, ch = pcall(CAB.GetActionCharges, a)
+    local max = ok and ch and ch.maxCharges
+    if max and not Secret(max) and max > 1 then
+        local ccd = ChargeCooldown(btn)
+        local dur = CAB.GetActionChargeDuration and CAB.GetActionChargeDuration(a)
+        local active = ch.isActive
+        if dur and (Secret(active) or active) then
+            ccd:SetCooldownFromDurationObject(dur)
+        else
+            pcall(ccd.Clear, ccd)
+        end
+    elseif fd.chargeCD then
+        pcall(fd.chargeCD.Clear, fd.chargeCD)
+    end
+end
+
+function AB:PushCooldown(btn, a)
+    local fd = self:FD(btn)
+    local cd = btn.cooldown
+    local info = CAB.GetActionCooldown and CAB.GetActionCooldown(a)
+    -- isActive is never secret; the duration object carries the secret timing
+    if info and info.isActive then
+        local dur = CAB.GetActionCooldownDuration and CAB.GetActionCooldownDuration(a)
+        if dur and cd then cd:SetCooldownFromDurationObject(dur) end
+        fd.cdLive, fd.cdDur = true, dur
+        if fd.cdFontPending then
+            C_Timer.After(0, function() AB:ApplyCooldownFont(btn) end)
+        end
+    else
+        if cd then pcall(cd.Clear, cd) end
+        fd.cdLive, fd.cdDur = nil, nil
+    end
+    PaintCharges(btn, a)
+    self:RefreshCooldownVisual(btn)
+end
+
+local function PaintCount(btn, a, has)
+    local c = btn.Count
+    if not c then return end
+    if not has then c:SetText("") return end
+    local v
+    if GetDisplayCount then
+        local ok, res = pcall(GetDisplayCount, a)
+        if not ok then return end
+        v = res
+    else
+        return
+    end
+    -- test secrecy BEFORE any nil / zero coercion (coercing first threw and froze the count)
+    if Secret(v) then
+        c:SetText(v)
+    else
+        c:SetText(v or "")
+    end
+end
+
+local function PaintName(btn, a, has)
+    local n = btn.Name
+    if not n then return end
+    if not has then n:SetText("") return end
+    local ok, t = pcall(GetActionText, a)
+    if not ok then return end
+    if Secret(t) then n:SetText(t) else n:SetText(t or "") end
+end
+
+-- Content repaint after slot / page / spec changes. Never calls the mixin's
+-- Update / UpdateAction: those SetAttribute in combat and push secret
+-- cooldown values through tainted code.
+function AB:RefreshButton(btn)
+    local fd = self:FD(btn)
+    local a = btn:GetAttribute("action")
+    if not a then return end
+    local has = HasActionSafe(a)
+    fd.empty = not has
+    local icon = btn.icon
+    if icon then
+        if has then
+            icon:SetTexture(GetActionTexture(a))
+            icon:Show()
+        else
+            icon:Hide()
+        end
+    end
+    PaintName(btn, a, has)
+    PaintCount(btn, a, has)
+    if has then
+        self:PushCooldown(btn, a)
+    else
+        if btn.cooldown then pcall(btn.cooldown.Clear, btn.cooldown) end
+        if fd.chargeCD then pcall(fd.chargeCD.Clear, fd.chargeCD) end
+        fd.cdLive, fd.cdDur, fd.cdDesat = nil, nil, nil
+        -- stale checked state on vehicle / override pages
+        if btn.GetChecked then pcall(btn.SetChecked, btn, false) end
+    end
+    self:ApplyIconColor(btn)
+    self:UpdateHotkeyText(btn)
+end
+
+function AB:UpdateBarContent(key)
+    local info = self:Info(key)
+    if not info or not self.buttons[key] then return end
+    if info.isPetBar then self:PaintPet() return end
+    if info.isStance then self:PaintStance() return end
+    for _, btn in ipairs(self.buttons[key]) do self:RefreshButton(btn) end
+end
+
+local function CooldownPass()
+    for _, btn in ipairs(AB.active) do
+        if btn:IsVisible() and not AB:FD(btn).empty then
+            local a = btn:GetAttribute("action")
+            if a then AB:PushCooldown(btn, a) end
+        end
+    end
+end
+local RequestCooldownPass = Throttle(0.1, CooldownPass)
+
+local function CountPass()
+    for _, btn in ipairs(AB.active) do
+        local a = btn:GetAttribute("action")
+        if a then PaintCount(btn, a, not AB:FD(btn).empty) end
+    end
+end
+
+local IconPass = Throttle(0.5, function()
+    for _, btn in ipairs(AB.active) do
+        local a = btn:GetAttribute("action")
+        if a and not AB:FD(btn).empty and btn.icon then btn.icon:SetTexture(GetActionTexture(a)) end
+    end
+    AB:QueueGlowRescan()
+end)
+
+-- Re-sync the checked highlight (targeting spells, auto attack, auto repeat)
+local function SyncChecked()
+    for _, btn in ipairs(AB.active) do
+        if btn:IsShown() and not AB:FD(btn).empty then
+            pcall(function()
+                local a = btn:GetAttribute("action")
+                local on = IsCurrentAction(a) or IsAutoRepeatAction(a)
+                if Secret(on) then return end
+                -- macros (e.g. @cursor) can report "current" long after the
+                -- spell was placed: only while really targeting
+                if on and GetActionInfo(a) == "macro" and not IsAutoRepeatAction(a)
+                    and not (SpellIsTargeting and SpellIsTargeting()) then
+                    on = false
+                end
+                btn:SetChecked(on and true or false)
+                -- release a stale locked pushed state (ground target cancelled with ESC)
+                if not on and btn:GetButtonState() == "PUSHED" and not IsMouseButtonDown() then
+                    btn:SetButtonState("NORMAL", false)
+                end
+            end)
+        end
+    end
+end
+
+function AB:FullRefresh()
+    if not self.isSetup then return end
+    self:MarkSlotMapDirty()
+    for _, btn in ipairs(self.active) do self:RefreshButton(btn) end
+    self:PaintPet()
+    self:PaintStance()
+    self:ReacquireRange()
+    self:QueueGlowRescan()
+    self:QueueAssist()
+    SyncChecked()
+end
+
+-- insecure follow-up of a secure page swap (bar's state-page edge)
+function AB:OnPageChanged(key)
+    self:MarkSlotMapDirty()
+    Later("page-" .. key, function()
+        AB:UpdateBarContent(key)
+        AB:ReacquireRange()
+        AB:QueueGlowRescan()
+        AB:QueueAssist()
+    end)
+end
+
+-- hidden bars stop their buttons' events; revealed bars repaint from live state
+function AB:SetBarDormant(key, dormant)
+    local info = self:Info(key)
+    local list = self.buttons[key]
+    if not info or not list then return end
+    if info.isPetBar or info.isStance then
+        if not dormant then Later("reveal-" .. key, function() AB:UpdateBarContent(key) end) end
+        return
+    end
+    for _, btn in ipairs(list) do
+        if dormant then
+            self:UnregisterButtonEvents(btn, self.ACTION_EVENTS)
+        else
+            self:RegisterButtonEvents(btn, self.ACTION_EVENTS)
+        end
+    end
+    Later("reveal-" .. key, function()
+        if not dormant then AB:UpdateBarContent(key) end
+        AB:ReacquireRange()
+        AB:QueueGlowRescan()
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Range: EnableActionRangeCheck per slot -> ACTION_RANGE_CHECK_UPDATE. The
+-- enable sends no initial event, so every acquire is followed by a sweep.
+-------------------------------------------------------------------------------
+local rangeSlots = {}
+
+local function SetRangeOut(btn, out)
+    local fd = AB:FD(btn)
+    if (fd.rangeOut or false) == out then return end
+    fd.rangeOut = out or nil
+    if not out and btn.UpdateUsable then
+        -- let Blizzard restore its usable dim, our hook re-colors afterwards
+        pcall(btn.UpdateUsable, btn)
+    end
+    AB:ApplyIconColor(btn)
+end
+
+function AB:RangeSweep()
+    if not self.isSetup then return end
+    local on = self:Global().rangeColoring
+    for _, btn in ipairs(self.active) do
+        local out = false
+        local a = btn:GetAttribute("action")
+        if on and a and InRange and not self:FD(btn).empty and btn:IsVisible() then
+            local ok, r = pcall(InRange, a)
+            if ok and not Secret(r) and r == false then out = true end
+        end
+        SetRangeOut(btn, out)
+    end
+end
+
+function AB:ReacquireRange()
+    if not self.isSetup then return end
+    local want = {}
+    if self:Global().rangeColoring and CAB.EnableActionRangeCheck then
+        for _, btn in ipairs(self.active) do
+            local a = btn:GetAttribute("action")
+            if a and btn:IsVisible() and not self:FD(btn).empty then want[a] = true end
+        end
+    end
+    if CAB.EnableActionRangeCheck then
+        for slot in pairs(rangeSlots) do
+            if not want[slot] then
+                pcall(CAB.EnableActionRangeCheck, slot, false)
+                rangeSlots[slot] = nil
+            end
+        end
+        for slot in pairs(want) do
+            if not rangeSlots[slot] then
+                pcall(CAB.EnableActionRangeCheck, slot, true)
+                rangeSlots[slot] = true
+            end
+        end
+    end
+    self:RangeSweep()
+end
+
+local function OnRangeEvent(slot, inRange, checksRange)
+    if Secret(slot) then AB:RangeSweep() return end
+    if Secret(inRange) or Secret(checksRange) then return end
+    local out = (checksRange and not inRange) and true or false
+    local list = ButtonsForSlot(slot)
+    if not list then return end
+    for _, btn in ipairs(list) do
+        if btn:GetAttribute("action") == slot then SetRangeOut(btn, out and AB:Global().rangeColoring) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Proc glows: own wrapper per button, only the button's CURRENT spell is
+-- matched (base / override fallbacks give phantom glows).
+-------------------------------------------------------------------------------
+local glowing = {}
+
+local function ButtonSpellID(btn)
+    local ok, id = pcall(function()
+        local a = btn:GetAttribute("action")
+        if not a or not HasActionSafe(a) then return nil end
+        local kind, sid, sub = GetActionInfo(a)
+        if Secret(kind) or Secret(sid) then return nil end
+        if kind == "spell" then return sid end
+        if kind == "macro" then
+            if sub == "spell" then return sid end
+            local name = GetActionText(a)
+            local index = name and not Secret(name) and GetMacroIndexByName(name)
+            if index and index > 0 then
+                if GetMacroItem and GetMacroItem(index) then return nil end
+                return GetMacroSpell and GetMacroSpell(index)
+            end
+        end
+        return nil
+    end)
+    if ok and not Secret(id) then return id end
+    return nil
+end
+
+local function GlowWrapper(btn)
+    local fd = AB:FD(btn)
+    if not fd.glow then
+        local w = CreateFrame("Frame", nil, btn)
+        w:SetAllPoints(btn)
+        w:SetFrameLevel(btn:GetFrameLevel() + 10)
+        w:EnableMouse(false)
+        fd.glow = w
+    end
+    return fd.glow
+end
+
+local function GlowColor()
+    local g = AB:Global().glow
+    if g.colorMode == "default" then return nil end
+    local r, gg, b = AB:ResolveColor(g.colorMode, g.color)
+    return { r, gg, b, 1 }
+end
+
+local function StopGlow(btn)
+    local w = AB:FD(btn).glow
+    if not w or not LCG then return end
+    pcall(LCG.ProcGlow_Stop, w, "gui")
+    pcall(LCG.ButtonGlow_Stop, w)
+    pcall(LCG.PixelGlow_Stop, w, "gui")
+    pcall(LCG.AutoCastGlow_Stop, w, "gui")
+end
+
+local function StartGlow(btn)
+    if not LCG then return end
+    local g = AB:Global().glow
+    local w = GlowWrapper(btn)
+    local color = GlowColor()
+    if g.style == "button" then
+        pcall(LCG.ButtonGlow_Start, w, color)
+    elseif g.style == "pixel" then
+        pcall(LCG.PixelGlow_Start, w, color, 8, 0.25, nil, 2, 0, 0, false, "gui")
+    elseif g.style == "autocast" then
+        pcall(LCG.AutoCastGlow_Start, w, color, 4, 0.125, 1, 0, 0, "gui")
+    else
+        pcall(LCG.ProcGlow_Start, w, { color = color, key = "gui", startAnim = false })
+    end
+end
+
+local function ShowGlow(btn)
+    if glowing[btn] or not AB:Global().glow.enabled then return end
+    glowing[btn] = true
+    StartGlow(btn)
+end
+
+local function HideGlow(btn)
+    if not glowing[btn] then return end
+    glowing[btn] = nil
+    StopGlow(btn)
+end
+
+local function Overlayed(id)
+    local iso = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
+    if not iso or not id then return false end
+    local ok, v = pcall(iso, id)
+    return ok and not Secret(v) and v and true or false
+end
+
+local function GlowRescan(withFallback)
+    for btn in pairs(glowing) do
+        local id = ButtonSpellID(btn)
+        if not id or not Overlayed(id) or not btn:IsVisible() then HideGlow(btn) end
+    end
+    if not AB:Global().glow.enabled then return end
+    for _, btn in ipairs(AB.active) do
+        if not glowing[btn] and btn:IsVisible() then
+            local id = ButtonSpellID(btn)
+            local on = id and Overlayed(id)
+            if not on and id and withFallback then
+                -- login scan only: procs that started before we existed
+                local ov = C_SpellBook and C_SpellBook.FindSpellOverrideByID and C_SpellBook.FindSpellOverrideByID(id)
+                local base = C_Spell and C_Spell.GetBaseSpell and C_Spell.GetBaseSpell(id)
+                on = (ov and not Secret(ov) and ov ~= id and Overlayed(ov)) or (base and not Secret(base) and base ~= id and Overlayed(base))
+            end
+            if on then ShowGlow(btn) end
+        end
+    end
+end
+
+local glowLast, glowPending = 0, false
+function AB:QueueGlowRescan()
+    if glowPending then return end
+    glowPending = true
+    local wait = math.max(0, 0.25 - (GetTime() - glowLast))
+    C_Timer.After(wait, function()
+        glowPending = false
+        glowLast = GetTime()
+        GlowRescan(false)
+    end)
+end
+
+function AB:RefreshGlowStyle()
+    for btn in pairs(glowing) do
+        StopGlow(btn)
+        if self:Global().glow.enabled then StartGlow(btn) else glowing[btn] = nil end
+    end
+    self:QueueGlowRescan()
+end
+
+local function OnGlowEvent(event, spellID)
+    if Secret(spellID) then AB:QueueGlowRescan() return end
+    if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
+        if not AB:Global().glow.enabled then return end
+        for _, btn in ipairs(AB.active) do
+            if btn:IsVisible() and ButtonSpellID(btn) == spellID then ShowGlow(btn) end
+        end
+    else
+        local hide = {}
+        for btn in pairs(glowing) do
+            local id = ButtonSpellID(btn)
+            if not id or id == spellID or not Overlayed(id) then hide[#hide + 1] = btn end
+        end
+        for _, btn in ipairs(hide) do HideGlow(btn) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Assisted highlight. Our buttons are not in Blizzard's broadcaster list, so
+-- the assisted combat manager never highlights them: paint it ourselves.
+-------------------------------------------------------------------------------
+local assisted = {}
+
+local function SameSpell(a, b)
+    if not a or not b then return false end
+    if a == b then return true end
+    local gb = C_Spell and C_Spell.GetBaseSpell
+    if not gb then return false end
+    local ba, bb = gb(a), gb(b)
+    if Secret(ba) or Secret(bb) then return false end
+    return (ba and ba == b) or (bb and bb == a) or (ba and bb and ba == bb) or false
+end
+
+local function UpdateAssist()
+    local spell
+    local cvar = C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("assistedCombatHighlight")
+    if cvar and C_AssistedCombat and C_AssistedCombat.GetNextCastSpell then
+        local ok, s = pcall(C_AssistedCombat.GetNextCastSpell)
+        if ok and not Secret(s) and type(s) == "number" and s > 0 then spell = s end
+    end
+    for _, btn in ipairs(AB.active) do
+        local want = false
+        if spell and btn:IsVisible() then
+            local okSame, same = pcall(SameSpell, ButtonSpellID(btn), spell)
+            want = okSame and same
+        end
+        if want and not assisted[btn] then
+            assisted[btn] = true
+            if LCG then pcall(LCG.PixelGlow_Start, GlowWrapper(btn), { 0.2, 0.6, 1, 1 }, 10, 0.2, nil, 2, 0, 0, false, "assist") end
+        elseif not want and assisted[btn] then
+            assisted[btn] = nil
+            if LCG then pcall(LCG.PixelGlow_Stop, GlowWrapper(btn), "assist") end
+        end
+    end
+end
+local AssistThrottled = Throttle(0.15, UpdateAssist)
+function AB:QueueAssist() AssistThrottled() end
+
+local function HookAssist()
+    if AB.assistHooked or not EventRegistry or not EventRegistry.RegisterCallback then return end
+    AB.assistHooked = true
+    for _, ev in ipairs({ "AssistedCombatManager.OnAssistedHighlightSpellChange",
+                          "AssistedCombatManager.OnSetUseAssistedHighlight", "ActionButton.OnActionChanged" }) do
+        pcall(EventRegistry.RegisterCallback, EventRegistry, ev, function() AB:QueueAssist() end, AB)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Pet / stance painting (their Blizzard bars are unregistered)
+-------------------------------------------------------------------------------
+local function PaintPetButton(btn, i)
+    local name, texture, isToken, isActive, autoCastAllowed, autoCastEnabled = GetPetActionInfo(i)
+    local icon = btn.icon or btn.Icon
+    if icon then
+        if texture then
+            icon:SetTexture(isToken and _G[texture] or texture)
+            icon:Show()
+        else
+            icon:Hide()
+        end
+    end
+    btn:SetChecked(isActive and true or false)
+    local ac = btn.AutoCastOverlay
+    if ac then
+        ac:SetShown(autoCastAllowed and true or false)
+        if ac.ShowAutoCastEnabled then ac:ShowAutoCastEnabled(autoCastEnabled and true or false) end
+    end
+    if icon and texture then
+        local usable = GetPetActionSlotUsable and GetPetActionSlotUsable(i)
+        if usable then
+            icon:SetVertexColor(1, 1, 1)
+            icon:SetDesaturated(false)
+        else
+            icon:SetVertexColor(0.4, 0.4, 0.4)
+            icon:SetDesaturated(true)
+        end
+    end
+    if btn.cooldown and GetPetActionCooldown then
+        local start, duration, enable = GetPetActionCooldown(i)
+        if CooldownFrame_Set then CooldownFrame_Set(btn.cooldown, start, duration, enable) end
+    end
+    local _ = name
+end
+
+function AB:PaintPet()
+    local list = self.buttons.PetBar
+    if not list or not self:IsBarEnabled("PetBar") then return end
+    for i, btn in ipairs(list) do
+        pcall(PaintPetButton, btn, i)
+        self:UpdateHotkeyText(btn)
+    end
+end
+
+local function PaintStanceButton(btn, i)
+    local texture, isActive, isCastable = GetShapeshiftFormInfo(i)
+    local icon = btn.icon or btn.Icon
+    if icon then
+        if texture then icon:SetTexture(texture) end
+        icon:Show()
+        if not Secret(isCastable) then
+            icon:SetDesaturated(not isCastable)
+            local v = isCastable and 1 or 0.4
+            icon:SetVertexColor(v, v, v)
+        end
+    end
+    if not Secret(isActive) then btn:SetChecked(isActive and true or false) end
+    if btn.cooldown and GetShapeshiftFormCooldown then
+        local start, duration, enable = GetShapeshiftFormCooldown(i)
+        if CooldownFrame_Set then CooldownFrame_Set(btn.cooldown, start, duration, enable) end
+    end
+end
+
+function AB:PaintStance()
+    local list = self.buttons.StanceBar
+    if not list or not self:IsBarEnabled("StanceBar") then return end
+    local n = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
+    for i, btn in ipairs(list) do
+        if i <= n then pcall(PaintStanceButton, btn, i) end
+        self:UpdateHotkeyText(btn)
+    end
+end
+
+-- number of forms changed (learned / talents / spec): relayout out of combat
+function AB:CheckStanceCount()
+    local n = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
+    if n == self.lastForms then return end
+    self.lastForms = n
+    GUI:RunOOC(function()
+        if AB:IsBarEnabled("StanceBar") then
+            AB:LayoutBar("StanceBar")
+            AB:ApplyVisibility("StanceBar")
+            AB:PaintStance()
+        end
+    end, "ab-stance-count")
+end
+
+-------------------------------------------------------------------------------
+-- Blizzard override / vehicle buttons: cooldown + hotkey on entry
+-------------------------------------------------------------------------------
+local function PaintOverrideButtons()
+    for i = 1, 6 do
+        local btn = _G["OverrideActionBarButton" .. i]
+        if btn then
+            AB:ForceCooldownPaint(btn)
+            local hk = btn.HotKey
+            local key = GetBindingKey("ACTIONBUTTON" .. i)
+            if hk and key then
+                hk:SetText(AB:FormatKey(key))
+                hk:Show()
+            end
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Event wiring
+-------------------------------------------------------------------------------
+local CONTENT_EVENTS = {
+    PLAYER_ENTERING_WORLD = true, UPDATE_SHAPESHIFT_FORM = true, UPDATE_VEHICLE_ACTIONBAR = true,
+    UPDATE_OVERRIDE_ACTIONBAR = true, ACTIONBAR_PAGE_CHANGED = true, UPDATE_BONUS_ACTIONBAR = true,
+    SPELLS_CHANGED = true,
+}
+local PET_PAINT = {
+    PET_BAR_UPDATE = true, PET_BAR_UPDATE_COOLDOWN = true, PET_BAR_UPDATE_USABLE = true, PET_UI_UPDATE = true,
+    PET_ATTACK_START = true, PET_ATTACK_STOP = true, PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true,
+    PLAYER_FARSIGHT_FOCUS_CHANGED = true,
+}
+local STANCE_PAINT = {
+    UPDATE_SHAPESHIFT_FORMS = true, UPDATE_SHAPESHIFT_COOLDOWN = true, UPDATE_SHAPESHIFT_USABLE = true,
+}
+local VEHICLE_EVENTS = {
+    UNIT_ENTERED_VEHICLE = true, UNIT_EXITED_VEHICLE = true, UPDATE_VEHICLE_ACTIONBAR = true,
+    UPDATE_OVERRIDE_ACTIONBAR = true, UPDATE_EXTRA_ACTIONBAR = true,
+}
+
+local dirtySlots = {}
+local slotStamp = {}
+
+local function FlushSlots()
+    for slot in pairs(dirtySlots) do
+        local list = ButtonsForSlot(slot)
+        if list then
+            for _, btn in ipairs(list) do
+                if btn:GetAttribute("action") == slot then AB:RefreshButton(btn) end
+            end
+        end
+    end
+    wipe(dirtySlots)
+    AB:ReacquireRange()
+    AB:QueueGlowRescan()
+    AB:QueueAssist()
+end
+
+local function OnSlotChanged(slot)
+    if not slot or Secret(slot) or slot == 0 then
+        Later("full", function() AB:FullRefresh() end)
+        return
+    end
+    dirtySlots[slot] = true
+    -- per-slot throttle: the assisted combat slot fires ~11 times a second
+    local now = GetTime()
+    local last = slotStamp[slot] or 0
+    slotStamp[slot] = now
+    if now - last < 0.25 then
+        C_Timer.After(0.25, function() Later("slots", FlushSlots) end)
+    else
+        Later("slots", FlushSlots)
+    end
+end
+
+local function OnEvent(_, event, arg1, arg2, arg3)
+    if event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then
+        -- Blizzard fires no action bar event when a cooldown is shortened /
+        -- reset: SPELL_UPDATE_COOLDOWN counts as an action bar cooldown event
+        RequestCooldownPass()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_STOP"
+        or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+        -- "cast kick": one next-frame pass that bypasses the throttle
+        Later("castkick", CooldownPass)
+        C_Timer.After(0.15, SyncChecked)
+    elseif event == "CURRENT_SPELL_CAST_CHANGED" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL"
+        or event == "PLAYER_ENTER_COMBAT" or event == "PLAYER_LEAVE_COMBAT" then
+        Later("checked", SyncChecked)
+        C_Timer.After(0.15, SyncChecked)
+    elseif event == "SPELL_UPDATE_CHARGES" then
+        CountPass()
+        RequestCooldownPass()
+    elseif event == "BAG_UPDATE_DELAYED" then
+        CountPass()
+    elseif event == "SPELL_UPDATE_ICON" then
+        IconPass()
+    elseif event == "ACTIONBAR_SLOT_CHANGED" then
+        OnSlotChanged(arg1)
+        Later("bindroute", function() AB:UpdateKeybinds() end)
+    elseif event == "ACTION_RANGE_CHECK_UPDATE" then
+        OnRangeEvent(arg1, arg2, arg3)
+    elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
+        OnGlowEvent(event, arg1)
+    elseif PET_PAINT[event] or (event == "UNIT_PET" and arg1 == "player") or (event == "UNIT_AURA" and arg1 == "pet") then
+        Later("pet", function() AB:PaintPet() end)
+    elseif STANCE_PAINT[event] then
+        Later("stance", function() AB:PaintStance() end)
+        if event == "UPDATE_SHAPESHIFT_FORMS" then AB:CheckStanceCount() end
+    end
+
+    if CONTENT_EVENTS[event] then
+        -- content events arrive before secure paging settles: one frame later
+        Later("full", function() AB:FullRefresh() end)
+        if event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then AB:CheckStanceCount() end
+        if event == "PLAYER_ENTERING_WORLD" or event == "UPDATE_SHAPESHIFT_FORM" then
+            Later("stance", function() AB:PaintStance() end)
+            Later("pet", function() AB:PaintPet() end)
+        end
+        if event == "UPDATE_SHAPESHIFT_FORM" then
+            -- range data is stale during a form shift
+            C_Timer.After(0.1, function() AB:RangeSweep() end)
+        end
+    end
+    if VEHICLE_EVENTS[event] and (event ~= "UNIT_ENTERED_VEHICLE" and event ~= "UNIT_EXITED_VEHICLE" or arg1 == "player") then
+        Later("vehicle", function()
+            AB:UpdateBroadcasterNeed()
+            PaintOverrideButtons()
+        end)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Control events (bindings, grid, combat edges, CVars, housing editor)
+-------------------------------------------------------------------------------
+local function OnControl(_, event, arg1)
+    if event == "ACTIONBAR_SHOWGRID" then
+        AB:QueueGrid(true)
+    elseif event == "ACTIONBAR_HIDEGRID" then
+        AB:QueueGrid(false)
+    elseif event == "UPDATE_BINDINGS" then
+        if AB.housingOpen then return end
+        Later("bindings", function()
+            AB:UpdateKeybinds()
+            AB:RefreshAllKeybindText()
+            if AB.RefreshExtraKeybinds then AB:RefreshExtraKeybinds() end
+        end)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        -- zoning briefly reports vehicleui / overridebar and clears overrides
+        C_Timer.After(0.2, function() AB:UpdateKeybinds(true) end)
+        Later("broadcaster", function() AB:UpdateBroadcasterNeed() end)
+        C_Timer.After(0.1, function() GlowRescan(true) end)
+        C_Timer.After(2, function() GlowRescan(true) end)
+    elseif event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
+        AB:UpdateBroadcasterNeed()     -- cooldown secrecy may change at combat edges
+        AB:EvaluateAllFades()
+        AB:QueueAssist()
+        if event == "PLAYER_REGEN_ENABLED" then
+            AB:ReassertEmpower()
+            if AB.FixExtraMouse then AB:FixExtraMouse() end
+        end
+    elseif event == "CVAR_UPDATE" then
+        if arg1 == "ActionButtonUseKeyDown" then
+            AB:ApplyKeyDown()
+        elseif arg1 == "assistedCombatHighlight" then
+            AB:QueueAssist()
+        end
+    elseif event == "HOUSE_EDITOR_MODE_CHANGED" then
+        if AB:IsHousingEditorActive() then
+            AB.housingOpen = true
+            AB:ClearKeybinds()
+        else
+            AB.housingOpen = nil
+            AB:UpdateKeybinds(true)   -- defers itself in combat
+        end
+    elseif event == "ADDON_LOADED" and arg1 == "Blizzard_QuickKeybind" then
+        AB:HookQuickKeybindFrame()
+    end
+end
+
+function AB:StartDispatcher()
+    if self.dispatcher then return end
+    local d = CreateFrame("Frame")
+    for _, ev in ipairs({
+        "ACTIONBAR_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN", "CURRENT_SPELL_CAST_CHANGED",
+        "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "PLAYER_ENTER_COMBAT", "PLAYER_LEAVE_COMBAT",
+        "SPELL_UPDATE_CHARGES", "SPELL_UPDATE_ICON", "BAG_UPDATE_DELAYED", "ACTIONBAR_SLOT_CHANGED",
+        "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR",
+        "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "SPELLS_CHANGED", "UPDATE_EXTRA_ACTIONBAR",
+        "ACTION_RANGE_CHECK_UPDATE", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+        "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "PET_BAR_UPDATE_USABLE", "PET_UI_UPDATE",
+        "PET_ATTACK_START", "PET_ATTACK_STOP", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
+        "PLAYER_FARSIGHT_FOCUS_CHANGED", "UNIT_PET",
+        "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_COOLDOWN", "UPDATE_SHAPESHIFT_USABLE",
+    }) do
+        pcall(d.RegisterEvent, d, ev)
+    end
+    for _, ev in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_INTERRUPTED",
+                          "UNIT_SPELLCAST_EMPOWER_STOP", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }) do
+        pcall(d.RegisterUnitEvent, d, ev, "player")
+    end
+    -- second frame for pet auras (unit filter per frame)
+    local pa = CreateFrame("Frame")
+    pcall(pa.RegisterUnitEvent, pa, "UNIT_AURA", "pet")
+    pa:SetScript("OnEvent", OnEvent)
+    d:SetScript("OnEvent", OnEvent)
+    self.dispatcher = d
+
+    local c = CreateFrame("Frame")
+    for _, ev in ipairs({ "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "UPDATE_BINDINGS", "PLAYER_ENTERING_WORLD",
+                          "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CVAR_UPDATE", "ADDON_LOADED" }) do
+        pcall(c.RegisterEvent, c, ev)
+    end
+    if C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid("HOUSE_EDITOR_MODE_CHANGED") then
+        c:RegisterEvent("HOUSE_EDITOR_MODE_CHANGED")
+    end
+    c:SetScript("OnEvent", OnControl)
+    self.control = c
+
+    -- Blizzard's proc alert on our buttons: alpha 0, we draw our own glow
+    -- (not hidden - its durations keep running)
+    if _G.ActionButtonSpellAlertManager and _G.ActionButtonSpellAlertManager.ShowAlert then
+        hooksecurefunc(_G.ActionButtonSpellAlertManager, "ShowAlert", function(_, btn)
+            if btn and AB:FD(btn).own and btn.SpellActivationAlert then btn.SpellActivationAlert:SetAlpha(0) end
+        end)
+    end
+    HookAssist()
+
+    GUI:On("UNLOCK_CHANGED", self, function()
+        GUI:RunOOC(function()
+            AB:ApplyAllVisibility()
+            AB:UpdateVehicleButton()
+            AB:ApplyBlizzBarVisibility("micro")
+            AB:ApplyBlizzBarVisibility("bags")
+            AB:ApplyGrid()
+        end, "ab-unlock")
+        AB:EvaluateAllFades()
+    end)
+    GUI:On("THEME_CHANGED", self, function() AB:RefreshGlobal() end)
+    self.lastForms = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
+end
