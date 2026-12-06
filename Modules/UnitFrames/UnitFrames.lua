@@ -67,6 +67,7 @@ local function Castbar(w, h)
         failedColor = { 0.95, 0.25, 0.25 },
         bgColor = { 0.06, 0.06, 0.07 }, bgAlpha = 0.9,
         reverse = false, spark = true,
+        latency = true, latencyColor = { 1, 0.2, 0.2, 0.35 },   -- player castbar only
         name = { show = true, size = 11, x = 6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
         time = { show = true, size = 11, x = -6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
     }

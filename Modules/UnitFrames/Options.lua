@@ -367,6 +367,14 @@ function B.Castbar(L, unit)
     S:Color("Interrupted / failed", CGet(cb, "failedColor"), CSet(cb, "failedColor", R))
     S:Color("Background", CGet(cb, "bgColor"), CSet(cb, "bgColor", R))
     S:Slider("Background opacity", 0, 1, 0.05, Get(cb, "bgAlpha"), Set(cb, "bgAlpha", R))
+    if unit == "player" then
+        S:Toggle("Show latency", Get(cb, "latency"), Set(cb, "latency", R),
+            "Marks the end of the cast that equals your latency (ping): from there you can already queue the next spell.")
+        S:Color("Latency color",
+            function() local c = cb.latencyColor or { 1, 0.2, 0.2, 0.35 } return c[1], c[2], c[3], c[4] or 0.35 end,
+            function(r, g, b, a) cb.latencyColor = { r, g, b, a or 0.35 }; R() end,
+            true)
+    end
 
     S = L:Section("Castbar Texts")
     local n, t = cb.name, cb.time

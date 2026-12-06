@@ -109,10 +109,13 @@ function UF:CreateCastbar(frame, unit)
     cb.TextLayer = textLayer
 
     if unit == "player" then
+        -- latency zone: the part of the cast you can already queue the next
+        -- spell into (your ping). Toggle + color in the castbar options.
         local safe = cb:CreateTexture(nil, "ARTWORK")
         safe:SetTexture(GUI.Media.tex.white)
         safe:SetVertexColor(1, 0.2, 0.2, 0.35)
         cb.SafeZone = safe
+        cb.guiSafeZone = safe
     end
 
     cb.timeToHold = 0.6
@@ -152,6 +155,15 @@ function UF:LayoutCastbar(cb, unit, frame)
         end
     end
     GUI:SetMoverEnabled("Castbar_" .. unit, cdb.enabled)
+
+    -- latency zone (player only)
+    if cb.guiSafeZone then
+        local on = cdb.latency ~= false
+        cb.SafeZone = on and cb.guiSafeZone or nil
+        if not on then cb.guiSafeZone:Hide() end
+        local c = cdb.latencyColor or { 1, 0.2, 0.2, 0.35 }
+        cb.guiSafeZone:SetVertexColor(c[1], c[2], c[3], c[4] or 0.35)
+    end
 
     -- look
     cb.guiCustomTexture = (cdb.texture ~= "" and cdb.texture ~= nil) or nil
