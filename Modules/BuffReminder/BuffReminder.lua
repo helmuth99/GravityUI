@@ -1,0 +1,902 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - Buff Reminder
+--   * Reminders: icons for missing raid buffs, class auras / extras and
+--     consumables. Left-click applies them out of combat (secure buttons),
+--     middle-click hides one until the next loading screen. Never shown in
+--     rested areas.
+--   * Ready Check: my consumables next to Blizzard's ready check (v1 feature).
+--   * Raid Status: food / flask / rune / weapon / durability / raid buffs of
+--     every group member, with announce and whisper buttons (v1 feature).
+--
+-- Files: Data (tables) - BuffReminder (state, aura helpers, events) -
+--        Collect (what is missing) - Icons (reminder bar) - ReadyCheck -
+--        RaidStatus (+ addon comms) - Options.
+--
+-- Midnight rules (secret values):
+--   * every aura read goes through pcall + issecretvalue; a secret field
+--     means "unknown", never "missing";
+--   * index scans of auras are only done while C_Secrets says auras are not
+--     secret; in restricted moments only GetPlayerAuraBySpellID is used and a
+--     miss is only trusted for spell IDs Blizzard keeps readable (raid buffs,
+--     flasks, poisons, imbues);
+--   * consumables that cannot be verified count as present (no false alarms
+--     in combat / during a key).
+--   * nothing is written onto Blizzard frames; per-frame state lives in our
+--     own tables.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+
+local function Where(openWorld)
+    return { open_world = openWorld, raid_mythic = true, raid_heroic = true, raid_normal_lfr = true,
+             dungeon_mythic = true, dungeon_nonmythic = true, timewalking = true, delve = true, lair = true,
+             scenario = true, in_combat = true }
+end
+
+local BR = GUI:NewModule("BuffReminder", {
+    label = "Buff Reminder",
+    desc  = "Missing buffs and consumables, ready check consumables and the raid status window.",
+    key   = "buffreminder",
+    order = 50,
+    enabledByDefault = true,
+    liveToggle = true,
+    defaults = {
+        reminders = {
+            enabled = true,
+            showUnder = 5,            -- minutes; 0 = only when expired
+            showUnderPreKey = 40,     -- minutes, before a Mythic+ key starts
+            tooltips = true,
+            cursor = false,           -- important reminders follow the mouse
+            cursorCombatOnly = false,
+            combatHint = true,        -- "click to use is disabled in combat"
+        },
+        display = {
+            size = 40, shape = "square", zoom = 0.07, crop = 10,
+            grow = "CENTER", spacing = 8, strata = "MEDIUM", alpha = 1,
+            border = { style = "pixel", size = 1, color = { 0, 0, 0, 1 } },
+            name  = { show = true, font = "", outline = "global", size = 12, color = { 1, 1, 1, 1 }, anchor = "BOTTOM", x = 0, y = -5 },
+            count = { show = true, font = "", outline = "global", size = 14, x = 0, y = 0 },
+            glow  = { type = "none", colorMode = "default", color = { 1, 0.79, 0.14, 1 } },
+        },
+        raidbuffs = {
+            enabled = { motw = true, bshout = true, fort = true, ai = true, bronze = true, sky = true },
+            othersMissing = true,     -- I can cast it: remind when group members miss it
+            iAmMissing = false,       -- someone else can cast it and I miss it
+            request = true,           -- left-click on a buff I miss asks for it in chat
+            requestText = "",         -- "" = "<spell> please!"; [spell] = spell name
+        },
+        auras = {
+            enabled = { moonkin_form = false, symbiotic = true, battle_stance = true, berserk_stance = true,
+                        def_stance = true, shadowform = true, devo_aura = true, bol = true, bof = true,
+                        som = true, blistering_scales = true, bestow_weyrnstone = true, timelessness = true,
+                        soulstone = false },
+        },
+        specials = {
+            enabled = { deadly = true, amplifying = true, instant = true, wound = true,
+                        numbing = true, atrophic = true, crippling = true,
+                        rite_adj = true, rite_sanc = true,
+                        flametongue = true, windfury = true, earthliving = true, tidecaller = true, tstrike = true,
+                        es_orbit = true, ls_ws_orbit = true, shield_basic = true, es_ally = false,
+                        pet = true, pet_passive = true, wrong_pet = true },
+            demons = { felguard = true, imp = false, voidwalker = false, sayaad = false, felhunter = false },
+        },
+        consumables = {
+            enabled = { flask = true, food = true, weapon_enchant = true, augment_rune = true, healthstone = true,
+                        inky_black = true, coaches_whistle = true, runeforge = true },
+            preferredFlask = "last",  -- "last" | flask key
+            preferredFood = 0,        -- 0 = last used | item ID
+            preferredWeapon = "last", -- "last" | weapon item key
+            showWithoutItem = true,
+            inkyZones = "",           -- comma separated map IDs
+        },
+        where = {
+            raidbuffs = Where(false), auras = Where(true), consumables = Where(false),
+            rogue = Where(true), paladin = Where(true), shaman = Where(true), pets = Where(true), warlock = Where(true),
+        },
+        sounds = { raidbuffs = "None", auras = "None", consumables = "None", rogue = "None",
+                   paladin = "None", shaman = "None", pets = "None", warlock = "None" },
+        readycheck = {
+            enabled = true,
+            attach = true,            -- sit on top of Blizzard's ready check window
+            size = 36, spacing = 3,
+            clickable = true,
+            showTime = true, showCount = true, showMarks = true,
+            expiring = 10,            -- minutes: orange glow below
+            items = { food = true, flask = true, mh = true, oh = true, rune = true, healthstone = true,
+                      damage = true, heal = true, vantus = true },
+            time  = { font = "", outline = "global", size = 11 },
+            count = { font = "", outline = "global", size = 11 },
+            lowMana = { enabled = true, threshold = 80, duration = 10, font = "", outline = "global", size = 48,
+                        color = { 0, 0.82, 1, 1 }, x = 0, y = 0 },
+        },
+        raidstatus = {
+            enabled = true,
+            autoShow = "always",      -- always | leader | never
+            hideDelay = 15,           -- seconds after the ready check (0 = keep open)
+            hideOnPull = true,
+            hideInCombat = true,
+            scale = 1, rowHeight = 20, fontSize = 12,
+            sort = "group",           -- group | name | class | missing
+            warnMinutes = 10,         -- food / flask below = warning color
+            durabilityWarn = 30,      -- percent
+            columns = { durability = true, food = true, flask = true, rune = true, weapon = true,
+                        vantus = true, buffs = true },
+            share = true,             -- send my durability / weapon state to group members (GravityUI)
+            announce = "auto",        -- auto | raid | party | say
+        },
+        lastUsed = { flask = 0, food = 0, weapon = 0, damage = 0, heal = 0 },
+    },
+})
+
+local U = GUI.Utils
+BR.U = U
+
+local issecretvalue = issecretvalue or function() return false end
+BR.issecretvalue = issecretvalue
+
+function BR.DB() return GUI.db.profile.buffreminder end
+local function DB() return GUI.db.profile.buffreminder end
+
+-------------------------------------------------------------------------------
+-- Small safe helpers
+-------------------------------------------------------------------------------
+local function Plain(v)
+    if v == nil or issecretvalue(v) then return nil end
+    return v
+end
+BR.Plain = Plain
+
+function BR.Call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
+    if not ok then return nil end
+    return a, b, c, d, e, f, g, h
+end
+local Call = BR.Call
+
+function BR:Known(spellID)
+    if not spellID then return false end
+    if IsPlayerSpell and Call(IsPlayerSpell, spellID) then return true end
+    if C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook and Call(C_SpellBook.IsSpellKnownOrInSpellBook, spellID) then
+        return true
+    end
+    if IsSpellKnown and Call(IsSpellKnown, spellID) then return true end
+    return false
+end
+
+function BR:SpellName(id)
+    return (C_Spell and Plain(Call(C_Spell.GetSpellName, id))) or ("Spell " .. tostring(id))
+end
+
+function BR:SpellIcon(id)
+    return (C_Spell and Plain(Call(C_Spell.GetSpellTexture, id))) or 134400
+end
+
+function BR:ItemName(id)
+    return (C_Item and Plain(Call(C_Item.GetItemNameByID, id))) or ("Item " .. tostring(id))
+end
+
+function BR:ItemIcon(id)
+    return (C_Item and Plain(Call(C_Item.GetItemIconByID, id))) or 134400
+end
+
+function BR:ItemQuality(id)
+    local fn = C_TradeSkillUI and C_TradeSkillUI.GetItemCraftedQualityByItemInfo
+    local q = Plain(Call(fn, id))
+    return type(q) == "number" and q > 0 and q or nil
+end
+
+-------------------------------------------------------------------------------
+-- Player state
+-------------------------------------------------------------------------------
+BR.class = select(2, UnitClass("player"))
+BR.dismissed = {}      -- [reminder key] = true until the next loading screen
+BR.inCombat = false
+
+function BR:UpdateSpec()
+    local idx = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization and Call(C_SpecializationInfo.GetSpecialization))
+        or Call(GetSpecialization)
+    local id, role
+    if idx then
+        if C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo then
+            local a, _, _, _, r = Call(C_SpecializationInfo.GetSpecializationInfo, idx)
+            id, role = a, r
+        end
+        if not id then
+            local a, _, _, _, r = Call(GetSpecializationInfo, idx)
+            id, role = a, r
+        end
+    end
+    self.specID = Plain(id)
+    self.role = Plain(role) or (GetSpecializationRole and idx and Plain(Call(GetSpecializationRole, idx))) or nil
+end
+
+-------------------------------------------------------------------------------
+-- Instance / content state
+-------------------------------------------------------------------------------
+BR.preKey = false
+local preKeyInstance
+
+local function ActiveKey()
+    return C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive and Call(C_ChallengeMode.IsChallengeModeActive) and true or false
+end
+
+function BR:InstanceInfo()
+    local name, itype, diff, _, maxP, _, _, instID, _, _, worldTier = Call(GetInstanceInfo)
+    return Plain(name), Plain(itype) or "none", Plain(diff) or 0, Plain(maxP) or 0, Plain(instID) or 0, Plain(worldTier)
+end
+
+-- Mythic 0 / keystone lobby: from zoning in until the first pull
+function BR:UpdatePreKey()
+    local _, itype, diff, _, instID = self:InstanceInfo()
+    local lobby = itype == "party" and (diff == 23 or (diff == 8 and not ActiveKey()))
+    if lobby then
+        if instID ~= preKeyInstance then
+            preKeyInstance = instID
+            self.preKey = true
+        end
+    else
+        preKeyInstance = nil
+        self.preKey = false
+    end
+end
+
+local function Housing()
+    return C_Housing and C_Housing.IsInsideHouseOrPlot and Call(C_Housing.IsInsideHouseOrPlot) and true or false
+end
+
+-- which "Where to show" bucket the player is in (nil = PvP: always shown)
+function BR:Bucket(P)
+    local itype, diff = P.instanceType, P.difficulty
+    if P.activeKey or (itype == "party" and (diff == 23 or diff == 8)) then return "dungeon_mythic" end
+    if itype == "party" then
+        if diff == 24 then return "timewalking" end
+        return "dungeon_nonmythic"
+    end
+    if itype == "raid" then
+        if diff == 33 or diff == 24 then return "timewalking" end
+        if diff == 16 or diff == 233 then return "raid_mythic" end
+        if diff == 15 or diff == 5 or diff == 6 then return "raid_heroic" end
+        return "raid_normal_lfr"
+    end
+    if diff == 208 then return "delve" end
+    if itype == "scenario" then
+        if Housing() then return "open_world" end
+        if P.worldTier then return "lair" end
+        return "scenario"
+    end
+    if itype == "pvp" or itype == "arena" then return nil end
+    return "open_world"
+end
+
+-------------------------------------------------------------------------------
+-- Aura access (one cache per evaluation pass)
+-------------------------------------------------------------------------------
+function BR:AurasRestricted()
+    if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+        local ok, v = pcall(C_Secrets.ShouldAurasBeSecret)
+        if ok and not issecretvalue(v) then return v and true or false end
+        return true
+    end
+    -- older clients: probe one index read
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", 1, "HELPFUL")
+        if not ok then return true end
+        if a and issecretvalue(a.spellId) then return true end
+    end
+    return false
+end
+
+-- spell IDs Blizzard keeps readable in restricted moments: a miss is real
+local WHITELIST
+local function Whitelist()
+    if WHITELIST then return WHITELIST end
+    local D = BR.Data
+    WHITELIST = {}
+    for _, b in ipairs(D.RAID_BUFFS) do for _, id in ipairs(b.auras) do WHITELIST[id] = true end end
+    for id in pairs(D.FLASK_BUFFS) do WHITELIST[id] = true end
+    for _, list in pairs(D.POISONS) do for _, p in ipairs(list) do WHITELIST[p.spell] = true end end
+    for _, id in ipairs({ 474754, 369459, 20707, 389581, 383798 }) do WHITELIST[id] = true end
+    return WHITELIST
+end
+
+local function ReadAura(a)
+    if type(a) ~= "table" then return nil end
+    local info = {}
+    info.spellId = Plain(a.spellId)
+    info.icon = Plain(a.icon)
+    info.instance = Plain(a.auraInstanceID)
+    local exp, dur = Plain(a.expirationTime), Plain(a.duration)
+    if type(exp) == "number" and exp > 0 then
+        info.rem = exp - GetTime()
+        info.dur = (type(dur) == "number" and dur > 0) and dur or nil
+    end
+    info.source = Plain(a.sourceUnit)
+    local mine = Plain(a.isFromPlayerOrPlayerPet)
+    if mine ~= nil then info.mine = mine and true or false end
+    return info
+end
+BR.ReadAura = ReadAura
+
+local function ScanUnit(unit, filter)
+    local byId, byIcon = {}, {}
+    if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
+    for i = 1, 80 do
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
+        if not ok then return nil end
+        if not a then break end
+        local info = ReadAura(a)
+        if info then
+            if info.spellId then
+                local old = byId[info.spellId]
+                if not old or (info.rem or 1e9) > (old.rem or 1e9) then byId[info.spellId] = info end
+            end
+            if info.icon then
+                local old = byIcon[info.icon]
+                if not old or (info.rem or 1e9) > (old.rem or 1e9) then byIcon[info.icon] = info end
+            end
+        end
+    end
+    return { byId = byId, byIcon = byIcon }
+end
+
+-- start of an evaluation pass
+function BR:BeginPass()
+    local P = {}
+    P.inCombat = self.inCombat or InCombatLockdown() and true or false
+    P.activeKey = ActiveKey()
+    P.restricted = P.inCombat or P.activeKey
+    P.aurasSecret = self:AurasRestricted()
+    local _, itype, diff, maxP, instID, worldTier = self:InstanceInfo()
+    P.instanceType, P.difficulty, P.maxPlayers, P.instanceID, P.worldTier = itype, diff, maxP, instID, worldTier
+    P.inInstance = itype ~= "none" and not Housing()
+    P.pvp = itype == "pvp" or itype == "arena"
+    P.inGroup = IsInGroup() and true or false
+    P.inRaid = IsInRaid() and true or false
+    P.preKey = self.preKey and not P.activeKey
+    P.bucket = self:Bucket(P)
+    P.units, P.unitScans, P.mine, P.items = nil, {}, {}, {}
+    if not P.aurasSecret then P.player = ScanUnit("player", "HELPFUL") end
+    self.pass = P
+    return P
+end
+
+-- state, info for the first of `ids` on me (state nil = cannot tell)
+function BR:PlayerAura(ids)
+    local P = self.pass
+    local scan = P and P.player
+    for _, id in ipairs(ids) do
+        if scan then
+            local info = scan.byId[id]
+            if info then return true, info end
+        else
+            local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+            if ok and a ~= nil then return true, ReadAura(a) or {} end
+        end
+    end
+    if scan then return false end
+    local wl = Whitelist()
+    for _, id in ipairs(ids) do
+        if not wl[id] then return nil end
+    end
+    return false
+end
+
+-- player aura by set (keys = spell IDs)
+function BR:PlayerAuraSet(set)
+    local P = self.pass
+    if P and P.player then
+        for id, info in pairs(P.player.byId) do
+            if set[id] then return true, info end
+        end
+        return false
+    end
+    local ids = {}
+    for id in pairs(set) do ids[#ids + 1] = id end
+    return self:PlayerAura(ids)
+end
+
+-- player aura by icon (Well Fed); nil = cannot tell
+function BR:PlayerAuraIcon(icon)
+    local P = self.pass
+    if not (P and P.player) then return nil end
+    local info = P.player.byIcon[icon]
+    if info then return true, info end
+    return false
+end
+
+-- auras of a group member (state nil = unknown)
+function BR:UnitAura(unit, ids, set)
+    if UnitIsUnit(unit, "player") then
+        if set then return self:PlayerAuraSet(set) end
+        return self:PlayerAura(ids)
+    end
+    local P = self.pass
+    local scan = P.unitScans[unit]
+    if scan == nil then
+        scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
+        P.unitScans[unit] = scan
+    end
+    if scan then
+        if set then
+            for id, info in pairs(scan.byId) do if set[id] then return true, info end end
+            return false
+        end
+        for _, id in ipairs(ids) do
+            local info = scan.byId[id]
+            if info then return true, info end
+        end
+        return false
+    end
+    -- restricted: targeted lookup for readable spell IDs where the client offers one
+    local fn = C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID
+    if not fn then return nil end
+    local wl = Whitelist()
+    local list = ids
+    if set then
+        list = {}
+        for id in pairs(set) do list[#list + 1] = id end
+    end
+    local allReadable = true
+    for _, id in ipairs(list) do
+        local ok, a = pcall(fn, unit, id, "HELPFUL")
+        if ok and a ~= nil then return true, ReadAura(a) or {} end
+        if not wl[id] then allReadable = false end
+    end
+    if allReadable then return false end
+    return nil
+end
+
+-- is any aura in `set` mine on this unit? (nil = unknown)
+function BR:MyAuraOn(unit, set)
+    local P = self.pass
+    local scan = P.mine[unit]
+    if scan == nil then
+        scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL|PLAYER") or false
+        P.mine[unit] = scan
+    end
+    if not scan then return nil end
+    for id, info in pairs(scan.byId) do
+        if set[id] then return true, info end
+    end
+    return false
+end
+
+-- icon shown in my aura list (Well Fed / eating) on another unit
+function BR:UnitAuraIcon(unit, icon)
+    if UnitIsUnit(unit, "player") then return self:PlayerAuraIcon(icon) end
+    local P = self.pass
+    local scan = P.unitScans[unit]
+    if scan == nil then
+        scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
+        P.unitScans[unit] = scan
+    end
+    if not scan then return nil end
+    local info = scan.byIcon[icon]
+    if info then return true, info end
+    return false
+end
+
+-- shapeshift / stance bar: is a form with one of these spell IDs active? (nil = not on the bar)
+function BR:FormState(set)
+    local n = Plain(Call(GetNumShapeshiftForms)) or 0
+    local found = nil
+    for i = 1, n do
+        local _, active, _, spellID = Call(GetShapeshiftFormInfo, i)
+        spellID = Plain(spellID)
+        if spellID and set[spellID] then
+            if Plain(active) then return true end
+            found = false
+        end
+    end
+    return found
+end
+
+-------------------------------------------------------------------------------
+-- Group
+-------------------------------------------------------------------------------
+-- list of { unit, class, role, self } for every group member (me included)
+function BR:Units()
+    local P = self.pass
+    if P and P.units then return P.units end
+    local list = {}
+    local function Add(unit)
+        if not UnitExists(unit) then return end
+        local _, class = UnitClass(unit)
+        local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+        list[#list + 1] = { unit = unit, class = Plain(class), role = Plain(role), isPlayer = UnitIsUnit(unit, "player") }
+    end
+    if IsInRaid() then
+        for i = 1, (GetNumGroupMembers() or 0) do Add("raid" .. i) end
+    else
+        Add("player")
+        for i = 1, (GetNumSubgroupMembers() or 0) do Add("party" .. i) end
+    end
+    if P then P.units = list end
+    return list
+end
+
+-- connected, alive player
+function BR:UnitValid(unit)
+    if not UnitExists(unit) then return false end
+    if not Plain(UnitIsPlayer(unit)) then return false end
+    if UnitIsConnected and Plain(UnitIsConnected(unit)) == false then return false end
+    if Plain(UnitIsDeadOrGhost(unit)) then return false end
+    return true
+end
+
+function BR:UnitInRange(unit)
+    if UnitIsUnit(unit, "player") then return true end
+    if UnitInRange then
+        local ok, inRange, checked = pcall(UnitInRange, unit)
+        if ok and not issecretvalue(inRange) and not issecretvalue(checked) and checked then
+            return inRange and true or false
+        end
+    end
+    if UnitIsVisible then
+        local v = Call(UnitIsVisible, unit)
+        if v ~= nil and not issecretvalue(v) then return v and true or false end
+    end
+    return true
+end
+
+-- does this unit profit from a filtered raid buff?
+function BR:Benefits(entry, kind)
+    if not kind then return true end
+    local D = self.Data
+    if entry.isPlayer and self.specID then return D.BENEFIT_SPECS[kind][self.specID] and true or false end
+    local class = entry.class
+    if not class then return true end
+    if not D.BENEFIT_CLASSES[kind][class] then return false end
+    local ex = D.BENEFIT_ROLE_EXCLUDE[kind][class]
+    local role = entry.isPlayer and self.role or entry.role
+    if ex and role and ex[role] then return false end
+    return true
+end
+
+function BR:ClassInGroup(class, validOnly, rangeOnly)
+    for _, e in ipairs(self:Units()) do
+        if e.class == class and not e.isPlayer then
+            if (not validOnly or self:UnitValid(e.unit)) and (not rangeOnly or self:UnitInRange(e.unit)) then return true end
+        end
+    end
+    return false
+end
+
+-------------------------------------------------------------------------------
+-- Thresholds ("Show below")
+-------------------------------------------------------------------------------
+function BR:Threshold()
+    local r = DB().reminders
+    local P = self.pass
+    return ((P and P.preKey) and r.showUnderPreKey or r.showUnder or 0) * 60
+end
+
+-- rem / dur in seconds; true when the aura is about to run out
+function BR:Under(rem, dur)
+    local P = self.pass
+    if not rem or (P and (P.inCombat or P.activeKey)) then return false end
+    local thr = self:Threshold()
+    if thr <= 0 then return false end
+    if dur and dur > 0 and dur < thr then return false end      -- short buffs never remind early
+    if rem < thr then return true end
+    local wake = rem - thr
+    if not self.nextExpiry or wake < self.nextExpiry then self.nextExpiry = wake end
+    return false
+end
+
+-------------------------------------------------------------------------------
+-- Where to show / sounds
+-------------------------------------------------------------------------------
+function BR:ShowCategory(cat)
+    local w = DB().where[cat]
+    if type(w) ~= "table" then return true end
+    local P = self.pass
+    if P.inCombat and w.in_combat == false then return false end
+    if P.bucket and w[P.bucket] == false then return false end
+    return true
+end
+
+function BR:PlayCategorySound(cat)
+    local name = DB().sounds[cat]
+    local path = name and GUI.Media:Sound(name)
+    if path then PlaySoundFile(path, "Master") end
+end
+
+-------------------------------------------------------------------------------
+-- Items / bags
+-------------------------------------------------------------------------------
+function BR:ItemCount(id)
+    local P = self.pass
+    local c = P and P.items[id]
+    if c then return c end
+    c = (C_Item and Plain(Call(C_Item.GetItemCount, id))) or 0
+    if P then P.items[id] = c end
+    return c
+end
+
+function BR:FirstOwned(list)
+    for _, id in ipairs(list) do
+        if self:ItemCount(id) > 0 then return id end
+    end
+    return nil
+end
+
+-- last used consumables: compare bag counts against the previous snapshot
+local snapshot
+local function Watched()
+    local D = BR.Data
+    local w = {}
+    for _, f in ipairs(D.FLASKS) do for _, id in ipairs(f.items) do w[id] = "flask" end end
+    for _, id in ipairs(D.FOODS) do w[id] = "food" end
+    for id in pairs(D.WEAPON_ITEM_SET) do w[id] = "weapon" end
+    for _, id in ipairs(D.DAMAGE_POTIONS) do w[id] = "damage" end
+    for _, id in ipairs(D.MANA_POTIONS) do w[id] = "damage" end
+    for _, id in ipairs(D.HEAL_POTIONS) do w[id] = "heal" end
+    return w
+end
+local watched
+
+function BR:SnapshotBags(compare)
+    watched = watched or Watched()
+    local now = {}
+    for id in pairs(watched) do
+        now[id] = (C_Item and Plain(Call(C_Item.GetItemCount, id))) or 0
+    end
+    if compare and snapshot then
+        local last = DB().lastUsed
+        for id, n in pairs(now) do
+            if n < (snapshot[id] or 0) then last[watched[id]] = id end
+        end
+    end
+    snapshot = now
+end
+
+-------------------------------------------------------------------------------
+-- Chat helpers (requests, announces, whispers)
+-------------------------------------------------------------------------------
+local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+
+function BR:GroupChannel()
+    if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInRaid() then return "RAID" end
+    if IsInGroup() then return "PARTY" end
+    return nil
+end
+
+function BR:Chat(msg, channel, target)
+    if not msg or msg == "" or not channel then return false end
+    local ok = pcall(SendChat, msg, channel, nil, target)
+    return ok
+end
+
+local requestThrottle = {}
+function BR:RequestBuff(key, spellName)
+    if not DB().raidbuffs.request then return end
+    local now = GetTime()
+    if requestThrottle[key] and now - requestThrottle[key] < 10 then return end
+    local channel = self:GroupChannel()
+    if not channel then return end
+    requestThrottle[key] = now
+    local custom = U.Trim(DB().raidbuffs.requestText or "")
+    local msg
+    if custom ~= "" and custom:lower():find("[spell]", 1, true) then
+        msg = custom:gsub("%[[Ss][Pp][Ee][Ll][Ll]%]", function() return spellName end)
+    else
+        msg = spellName .. " please!"
+    end
+    self:Chat(msg:sub(1, 255), channel)
+end
+
+-------------------------------------------------------------------------------
+-- Refresh scheduling
+-------------------------------------------------------------------------------
+local pending, expiryTimer, ticker = false, nil, nil
+
+function BR:RequestRefresh(delay)
+    if pending or not self:IsEnabled() then return end
+    pending = true
+    C_Timer.After(delay or 0.2, function()
+        pending = false
+        if BR:IsEnabled() then BR:Refresh() end
+    end)
+end
+
+function BR:Refresh()
+    if not GUI.db then return end
+    local list = (self.Collect and self:Collect()) or {}
+    if self.RenderReminders then self:RenderReminders(list) end
+    if expiryTimer then expiryTimer:Cancel(); expiryTimer = nil end
+    if self.nextExpiry then
+        expiryTimer = C_Timer.NewTimer(math.max(1, self.nextExpiry + 0.5), function()
+            expiryTimer = nil
+            BR:RequestRefresh(0)
+        end)
+    end
+end
+
+-- everything visual follows the settings (options / Edit Mode / profile)
+function BR:Apply()
+    if not self:IsEnabled() then return end
+    if self.StyleReminders then self:StyleReminders() end
+    if self.ApplyReadyCheck then self:ApplyReadyCheck() end
+    if self.ApplyRaidStatus then self:ApplyRaidStatus() end
+    self:Refresh()
+end
+
+-------------------------------------------------------------------------------
+-- Events
+-------------------------------------------------------------------------------
+local E = {}
+BR.E = E
+local lastDismount = 0
+BR.groupAuraWatch = false   -- set by Collect when group auras matter
+
+function E.PLAYER_ENTERING_WORLD()
+    wipe(BR.dismissed)
+    BR.inCombat = InCombatLockdown() and true or false
+    BR:UpdateSpec()
+    BR:UpdatePreKey()
+    BR:RequestRefresh(0.5)
+    C_Timer.After(2, function() if BR:IsEnabled() then BR:UpdatePreKey(); BR:RequestRefresh(0) end end)
+end
+
+function E.ZONE_CHANGED_NEW_AREA()
+    BR:UpdatePreKey()
+    BR:RequestRefresh(0.5)
+end
+
+function E.PLAYER_REGEN_DISABLED()
+    BR.inCombat = true
+    BR.preKey = false
+    if BR.EnterCombat then BR:EnterCombat() end
+    BR:RequestRefresh(0)
+end
+
+function E.PLAYER_REGEN_ENABLED()
+    BR.inCombat = false
+    if BR.LeaveCombat then BR:LeaveCombat() end
+    BR:RequestRefresh(0.3)
+end
+
+function E.ENCOUNTER_START()
+    BR.inCombat = true
+    BR.preKey = false
+    BR:RequestRefresh(0)
+end
+
+function E.ENCOUNTER_END()
+    BR.inCombat = InCombatLockdown() and true or false
+    BR:RequestRefresh(0.5)
+end
+
+function E.CHALLENGE_MODE_START()
+    BR.preKey = false
+    BR:RequestRefresh(0.5)
+end
+
+function E.SPELLS_CHANGED() BR:UpdateSpec(); BR:RequestRefresh(0.5) end
+E.PLAYER_SPECIALIZATION_CHANGED = E.SPELLS_CHANGED
+E.PLAYER_TALENT_UPDATE = E.SPELLS_CHANGED
+E.TRAIT_CONFIG_UPDATED = E.SPELLS_CHANGED
+
+function E.BAG_UPDATE_DELAYED()
+    BR:SnapshotBags(true)
+    BR:RequestRefresh(0.3)
+    if BR.UpdateReadyCheckFrame then BR:UpdateReadyCheckFrame() end
+end
+
+function E.PLAYER_MOUNT_DISPLAY_CHANGED()
+    if not IsMounted() then
+        lastDismount = GetTime()
+        C_Timer.After(2.1, function() BR:RequestRefresh(0) end)
+    end
+    BR:RequestRefresh(0.2)
+end
+
+function BR:RecentlyDismounted() return GetTime() - lastDismount < 2 end
+
+function E.UNIT_AURA(unit)
+    if unit == "player" then
+        BR:RequestRefresh(0.2)
+        if BR.UpdateReadyCheckFrame then BR:UpdateReadyCheckFrame(true) end
+    elseif BR.groupAuraWatch then
+        BR:RequestRefresh(0.4)
+    end
+    if BR.RaidStatusAura then BR:RaidStatusAura(unit) end
+end
+
+function E.READY_CHECK(...)
+    if BR.OnReadyCheck then BR:OnReadyCheck(...) end
+end
+function E.READY_CHECK_CONFIRM(...)
+    if BR.OnReadyCheckConfirm then BR:OnReadyCheckConfirm(...) end
+end
+function E.READY_CHECK_FINISHED(...)
+    if BR.OnReadyCheckFinished then BR:OnReadyCheckFinished(...) end
+end
+
+local SIMPLE = {
+    "PLAYER_UPDATE_RESTING", "PLAYER_LEVEL_CHANGED", "GROUP_ROSTER_UPDATE", "UNIT_INVENTORY_CHANGED",
+    "WEAPON_ENCHANT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE",
+    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "UNIT_PET", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORM",
+    "UPDATE_SHAPESHIFT_FORMS", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
+    "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", "PLAYER_MAP_CHANGED", "SPELL_UPDATE_COOLDOWN", "GROUP_JOINED", "GROUP_LEFT",
+}
+
+local function OnSimple(_, event, unit)
+    if (event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_PET" or event == "UNIT_ENTERED_VEHICLE"
+        or event == "UNIT_EXITED_VEHICLE") and unit ~= "player" then return end
+    if event == "SPELL_UPDATE_COOLDOWN" and not BR.cooldownWatch then return end
+    if event == "GROUP_ROSTER_UPDATE" and BR.RaidStatusRoster then BR:RaidStatusRoster() end
+    BR:RequestRefresh(0.4)
+    if (event == "UNIT_INVENTORY_CHANGED" or event == "WEAPON_ENCHANT_CHANGED") and BR.UpdateReadyCheckFrame then
+        BR:UpdateReadyCheckFrame(true)
+    end
+end
+
+-- unknown events (renamed by a patch) are skipped instead of erroring
+local function Valid(event)
+    if C_EventUtils and C_EventUtils.IsEventValid then
+        local ok, v = pcall(C_EventUtils.IsEventValid, event)
+        return ok and v and true or false
+    end
+    return true
+end
+
+function BR:RegisterAll()
+    for ev, fn in pairs(E) do
+        if type(fn) == "function" and ev:match("^[A-Z_]+$") and Valid(ev) then
+            local f = fn
+            GUI:RegisterEvent(ev, self, function(_, _, ...) f(...) end)
+        end
+    end
+    for _, ev in ipairs(SIMPLE) do
+        if not E[ev] and Valid(ev) then GUI:RegisterEvent(ev, self, OnSimple) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Lifecycle
+-------------------------------------------------------------------------------
+function BR:OnInitialize()
+    self:UpdateSpec()
+end
+
+function BR:OnEnable()
+    self:UpdateSpec()
+    self:UpdatePreKey()
+    if self.SetupReminders then self:SetupReminders() end
+    if self.SetupReadyCheck then self:SetupReadyCheck() end
+    if self.SetupRaidStatus then self:SetupRaidStatus() end
+    self:RegisterAll()
+    C_Timer.After(1, function() if BR:IsEnabled() then BR:SnapshotBags(false) end end)
+    if ticker then ticker:Cancel() end
+    ticker = C_Timer.NewTicker(20, function() BR:RequestRefresh(0) end)
+    self:Apply()
+end
+
+function BR:OnDisable()
+    GUI:UnregisterAllEvents(self)
+    if ticker then ticker:Cancel(); ticker = nil end
+    if expiryTimer then expiryTimer:Cancel(); expiryTimer = nil end
+    if self.HideReminders then self:HideReminders() end
+    if self.HideReadyCheck then self:HideReadyCheck() end
+    if self.HideRaidStatus then self:HideRaidStatus() end
+end
+
+function BR:OnProfileChanged()
+    self:Apply()
+end
+
+GUI:On("PROFILE_SECTION_RESET", BR, function(_, _, key)
+    if key == "buffreminder" and BR:IsEnabled() then BR:Apply() end
+end)
+GUI:On("UNLOCK_CHANGED", BR, function()
+    if BR:IsEnabled() then BR:Apply() end
+end)
+GUI:On("THEME_CHANGED", BR, function()
+    if BR:IsEnabled() then BR:Apply() end
+end)
+GUI:On("COLORS_CHANGED", BR, function()
+    if BR:IsEnabled() and BR.RenderRaidStatus then BR:RenderRaidStatus() end
+end)
