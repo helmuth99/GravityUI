@@ -225,6 +225,7 @@ local function SendSlot(skin, btn)
             skin:SecureHook(ib, "SetVertexColor", SlotBorder)
             skin:SecureHook(ib, "Show", SlotBorder)
             skin:SecureHook(ib, "Hide", SlotBorder)
+            skin:SecureHook(ib, "SetShown", SlotBorder)   -- SetItemButtonBorder
         end
     end
     CropSlot(btn)

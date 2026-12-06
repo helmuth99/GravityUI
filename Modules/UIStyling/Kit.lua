@@ -1227,6 +1227,8 @@ function Skin:ItemButton(btn, opts)
             hooksecurefunc(ib, "SetVertexColor", FromBorder)
             hooksecurefunc(ib, "Show", FromBorder)
             hooksecurefunc(ib, "Hide", FromBorder)
+            -- SetItemButtonBorder uses SetShown(asset ~= nil): empty slots
+            hooksecurefunc(ib, "SetShown", FromBorder)
             FromBorder()
         end
     end

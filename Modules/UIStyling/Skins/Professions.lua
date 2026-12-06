@@ -300,6 +300,7 @@ local function ReagentButton(skin, btn)
         borderOwner[ib] = btn
         skin:SecureHook(ib, "Show", OnBorderShown, "prof-ib-show")
         skin:SecureHook(ib, "Hide", OnBorderShown, "prof-ib-hide")
+        skin:SecureHook(ib, "SetShown", OnBorderShown, "prof-ib-shown")
     end
     skin:SecureHook(btn, "SetSlotQuality", OnSlotQuality, "prof-slot-quality")
     skin:SecureHook(btn, "SetItemButtonQuality", OnSlotQuality, "prof-item-quality")
