@@ -27,5 +27,12 @@
     <Script file="CooldownManager\BarGlows.lua"/>
     <Script file="CooldownManager\Movement.lua"/>
     <Script file="CooldownManager\OptionsWidgets.lua"/>
+    <!-- Cooldown Manager: Resources (own files, tab handed over via CDM.extraTabs) -->
+    <Script file="CooldownManager\Resources.lua"/>
+    <Script file="CooldownManager\ResourceTypes.lua"/>
+    <Script file="CooldownManager\ResourceExtras.lua"/>
+    <Script file="CooldownManager\ResourceGCD.lua"/>
+    <Script file="CooldownManager\ResourceTotems.lua"/>
+    <Script file="CooldownManager\ResourceOptions.lua"/>
     <Script file="CooldownManager\Options.lua"/>
 </Ui>
