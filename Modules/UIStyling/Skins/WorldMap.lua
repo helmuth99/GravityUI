@@ -23,6 +23,7 @@ local T = GUI.Theme
 
 local type, ipairs, pcall = type, ipairs, pcall
 local Usable = US.Usable
+local rewardShadow      -- { label, r, g, b, a }: Blizzard's shadow of the rewards label
 
 -------------------------------------------------------------------------------
 -- Helpers
@@ -198,6 +199,18 @@ local function SkinQuestLog(skin)
                         if rf.Label then
                             local r, g, b = T:Accent()
                             skin:Text(rf.Label, { color = { r, g, b } })
+                            -- parchment font shadow -> plain black (restored on Off)
+                            local lbl = rf.Label
+                            if not rewardShadow then
+                                local ok, sr, sg, sb, sa = pcall(lbl.GetShadowColor, lbl)
+                                if ok and type(sr) == "number" then rewardShadow = { lbl, sr, sg, sb, sa or 1 } end
+                            end
+                            skin:OnRestore(function()
+                                local o = rewardShadow
+                                if o then pcall(o[1].SetShadowColor, o[1], o[2], o[3], o[4], o[5]) end
+                                rewardShadow = nil
+                            end)
+                            pcall(lbl.SetShadowColor, lbl, 0, 0, 0, 0.75)
                         end
                     end
                 end

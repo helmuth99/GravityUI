@@ -244,6 +244,7 @@
     <Script file="UIStyling\Skins\Communities.lua"/>
     <Script file="UIStyling\Skins\Calendar.lua"/>
     <Script file="UIStyling\Skins\Bank.lua"/>
+    <Script file="UIStyling\Skins\GuildBank.lua"/>
     <Script file="UIStyling\Skins\Bags.lua"/>
     <Script file="UIStyling\Skins\WorldMap.lua"/>
     <Script file="UIStyling\Skins\Settings.lua"/>

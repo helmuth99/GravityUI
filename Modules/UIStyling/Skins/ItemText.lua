@@ -23,6 +23,7 @@ local PAGE_ART = { "ItemTextFramePageBg", "ItemTextMaterialTopLeft", "ItemTextMa
 local ItemTextSkin
 
 local saved = {}                         -- [tag] = Blizzard's color of the current page text
+local savedShadow = {}                   -- [tag] = Blizzard's shadow color
 
 local function IsFontString(r)
     local ok, kind = pcall(r.GetObjectType, r)
@@ -66,6 +67,16 @@ local function ColorPage(skin)
             if ok and type(cr) == "number" and not issecretvalue(cr) then saved[tag] = { cr, cg, cb } else saved[tag] = false end
         end
         pcall(html.SetTextColor, html, tag, r, g, b)
+        -- parchment shadow (light brown) -> plain black
+        if savedShadow[tag] == nil then
+            local ok, sr, sg, sb, sa = pcall(html.GetShadowColor, html, tag)
+            if ok and type(sr) == "number" and not issecretvalue(sr) then
+                savedShadow[tag] = { sr, sg, sb, sa or 1 }
+            else
+                savedShadow[tag] = false
+            end
+        end
+        pcall(html.SetShadowColor, html, tag, 0, 0, 0, 0.75)
     end
 end
 
@@ -75,14 +86,19 @@ local function UncolorPage()
         for tag, c in pairs(saved) do
             if c then pcall(html.SetTextColor, html, tag, c[1], c[2], c[3]) end
         end
+        for tag, c in pairs(savedShadow) do
+            if c then pcall(html.SetShadowColor, html, tag, c[1], c[2], c[3], c[4]) end
+        end
     end
     wipe(saved)
+    wipe(savedShadow)
 end
 
 -- ITEM_TEXT_BEGIN sets the colors of the new item's material
 local function OnItemTextEvent(_, event)
     if event == "ITEM_TEXT_BEGIN" then
         wipe(saved)
+        wipe(savedShadow)
         ColorPage(ItemTextSkin)
     end
 end

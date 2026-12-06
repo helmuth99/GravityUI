@@ -55,6 +55,31 @@ local function LightColor(skin)
     return { tr, tg, tb }
 end
 
+-- parchment fonts carry a light brown / yellow shadow: plain black instead
+-- (on the font string itself, the font objects stay Blizzard's)
+local shaded = U.WeakTable()     -- font string -> { r, g, b, a, x, y }
+local function Shade(fs)
+    if type(fs.GetShadowColor) ~= "function" then return end
+    if not shaded[fs] then
+        local ok, r, g, b, a = pcall(fs.GetShadowColor, fs)
+        local ok2, x, y = pcall(fs.GetShadowOffset, fs)
+        if not (ok and ok2) or not Readable(r, g, b) then return end
+        shaded[fs] = { r, g, b, (type(a) == "number" and not issecretvalue(a)) and a or 1, x or 0, y or 0 }
+    end
+    pcall(fs.SetShadowColor, fs, 0, 0, 0, 0.75)
+    pcall(fs.SetShadowOffset, fs, 1, -1)
+end
+
+local function Unshade(fs)
+    local o = shaded[fs]
+    if not o then return end
+    shaded[fs] = nil
+    if Usable(fs) then
+        pcall(fs.SetShadowColor, fs, o[1], o[2], o[3], o[4])
+        pcall(fs.SetShadowOffset, fs, o[5], o[6])
+    end
+end
+
 -- force: also bright texts, and a fixed color (inline |cff000000 codes of
 -- quest titles are ignored, like in Blizzard's dark mode)
 local function Lighten(fs, c, force, group)
@@ -73,6 +98,7 @@ local function Lighten(fs, c, force, group)
             fs:SetTextColor(c[1], c[2], c[3], a)
             e.set = { c[1], c[2], c[3] }
         end
+        Shade(fs)
         return
     end
     if not force and max(r, g, b) >= DARK then
@@ -82,6 +108,7 @@ local function Lighten(fs, c, force, group)
     lit[fs] = { o = { r, g, b, a }, set = { c[1], c[2], c[3] }, fixed = force and true or false, group = group }
     if force then pcall(fs.SetFixedColor, fs, true) end
     fs:SetTextColor(c[1], c[2], c[3], a)
+    Shade(fs)
 end
 
 local function IsFontString(r)
@@ -140,6 +167,7 @@ local function Revert(group)
                 end
                 if e.fixed then pcall(fs.SetFixedColor, fs, false) end
             end
+            Unshade(fs)
             lit[fs] = nil
         end
     end

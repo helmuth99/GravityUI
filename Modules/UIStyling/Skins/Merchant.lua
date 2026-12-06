@@ -28,6 +28,7 @@ local tint = U.WeakTable()               -- merchant item frame -> true while Bl
 local savedPoints = U.WeakTable()        -- moved region -> { points = {...}, w, h } (Blizzard's layout)
 
 local TEXT_X = 42                        -- text column right of the 37 px icon
+local UpdateCostBar                      -- forward (cost bar, below)
 local BUYBACK_TEXT_X = 38
 
 local function IsFontString(r)
@@ -180,6 +181,170 @@ local function OnMerchantUpdate()
     local skin = MerchantSkin
     for i = 1, NumItems() do skin:Safe(Layout, skin, G("MerchantItem" .. i), false) end
     skin:Safe(Layout, skin, G("MerchantBuyBackItem"), true)
+    skin:Safe(UpdateCostBar)
+end
+
+-------------------------------------------------------------------------------
+-- Currencies in the bottom bar
+--   * Blizzard's tokens (MerchantToken1..n, only for vendors whose costs are
+--     real currencies): theme font + cropped icon, Blizzard's layout / tooltip
+--   * vendors that charge items (ensembles, tokens as items, ...): Blizzard
+--     shows no stock at all. With "Show owned amounts" the bar left of the gold
+--     lists the cost items / currencies of this vendor with the amount owned
+--     (own buttons, tooltip via the cost link).
+-------------------------------------------------------------------------------
+local MAX_COSTS = 4
+local costBar                             -- own frame (created on demand)
+local costOwner = {}
+
+local function TokenCount()
+    local n = rawget(_G, "MAX_MERCHANT_CURRENCIES")
+    return (type(n) == "number" and not issecretvalue(n)) and n or 6
+end
+
+local function OnCurrencies()
+    local skin = MerchantSkin
+    for i = 1, TokenCount() do
+        local tok = G("MerchantToken" .. i)
+        if not Usable(tok) then break end
+        if tok.Count then skin:Text(tok.Count) end
+        if Usable(tok.Icon) then skin:Icon(tok.Icon, { parent = tok }) end
+    end
+end
+
+local function Readable(v) return v ~= nil and not issecretvalue(v) end
+
+local function Amount(link)
+    if type(link) ~= "string" then return nil end
+    if link:find("currency:", 1, true) then
+        local CI = rawget(_G, "C_CurrencyInfo")
+        local ok, info = pcall(CI and CI.GetCurrencyInfoFromLink, link)
+        local q = ok and type(info) == "table" and info.quantity
+        return (type(q) == "number" and Readable(q)) and q or nil
+    end
+    local CItem = rawget(_G, "C_Item")
+    local ok, n = pcall(CItem and CItem.GetItemCount, link, false, false, true)
+    return (ok and type(n) == "number" and Readable(n)) and n or nil
+end
+
+local function Format(n)
+    local f = rawget(_G, "BreakUpLargeNumbers")
+    if f then
+        local ok, s = pcall(f, n)
+        if ok and type(s) == "string" then return s end
+    end
+    return tostring(n)
+end
+
+-- unique cost items / currencies of the whole vendor (stable while paging)
+local function CostLinks()
+    local list, seen = {}, {}
+    local num = rawget(_G, "GetMerchantNumItems")
+    local info, item = rawget(_G, "GetMerchantItemCostInfo"), rawget(_G, "GetMerchantItemCostItem")
+    if not (num and info and item) then return list end
+    local ok, n = pcall(num)
+    if not ok or type(n) ~= "number" or issecretvalue(n) then return list end
+    for idx = 1, n do
+        local ok2, c = pcall(info, idx)
+        if ok2 and type(c) == "number" and Readable(c) then
+            for j = 1, c do
+                local ok3, tex, _, link = pcall(item, idx, j)
+                if ok3 and type(link) == "string" and Readable(link) and not seen[link] then
+                    seen[link] = true
+                    list[#list + 1] = { tex = tex, link = link }
+                    if #list >= MAX_COSTS then return list end
+                end
+            end
+        end
+    end
+    return list
+end
+
+local function CostEnter(btn)
+    if not btn.link then return end
+    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    pcall(GameTooltip.SetHyperlink, GameTooltip, btn.link)
+    GameTooltip:Show()
+end
+local function CostLeave() GameTooltip:Hide() end
+
+local function BuildCostBar(mf)
+    if costBar then return costBar end
+    costBar = CreateFrame("Frame", nil, mf)
+    costBar:SetHeight(20)
+    costBar.buttons = {}                             -- own frame: own fields
+    for i = 1, MAX_COSTS do
+        local b = CreateFrame("Button", nil, costBar)
+        b:SetSize(36, 16)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(14, 14)
+        b.icon:SetPoint("RIGHT", b, "RIGHT", 0, 0)
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.text = b:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        b.text:SetPoint("RIGHT", b.icon, "LEFT", -3, 0)
+        b.text:SetJustifyH("RIGHT")
+        b:SetScript("OnEnter", CostEnter)
+        b:SetScript("OnLeave", CostLeave)
+        costBar.buttons[i] = b
+    end
+    return costBar
+end
+
+local function HideCostBar()
+    if costBar then costBar:Hide() end
+end
+
+function UpdateCostBar()
+    local skin = MerchantSkin
+    local mf, inset, extra = G("MerchantFrame"), G("MerchantMoneyInset"), G("MerchantExtraCurrencyInset")
+    if not (Usable(mf) and Usable(inset)) or not skin:DB().showCostStock
+        or (Usable(extra) and extra:IsShown())                 -- Blizzard lists the currencies itself
+        or mf.selectedTab == 2 then                            -- buyback page
+        HideCostBar()
+        return
+    end
+    local list = CostLinks()
+    if #list == 0 then HideCostBar() return end
+    local bar = BuildCostBar(mf)
+    bar:ClearAllPoints()
+    bar:SetPoint("BOTTOMLEFT", mf, "BOTTOMLEFT", 5, 4)
+    bar:SetPoint("TOPRIGHT", inset, "TOPLEFT", -4, 0)
+    skin:Box(bar, { kind = "inset" })
+    local x = 6
+    for i, b in ipairs(bar.buttons) do
+        local e = list[i]
+        if e then
+            b.link = e.link
+            b.icon:SetTexture(e.tex)
+            skin:Text(b.text)
+            local n = Amount(e.link)
+            b.text:SetText(n and Format(n) or "?")
+            local w = math.ceil(b.text:GetStringWidth() or 20) + 20
+            b:SetWidth(w)
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", bar, "LEFT", x, 0)
+            x = x + w + 6
+            b:Show()
+        else
+            b.link = nil
+            b:Hide()
+        end
+    end
+    bar:Show()
+end
+
+local function OnCostEvent()
+    if MerchantSkin:IsActive() then MerchantSkin:Safe(UpdateCostBar) end
+end
+
+local function OnMerchantShow()
+    GUI:RegisterEvent("BAG_UPDATE_DELAYED", costOwner, OnCostEvent)
+    GUI:RegisterEvent("CURRENCY_DISPLAY_UPDATE", costOwner, OnCostEvent)
+end
+
+local function OnMerchantHide()
+    GUI:UnregisterEvent("BAG_UPDATE_DELAYED", costOwner)
+    GUI:UnregisterEvent("CURRENCY_DISPLAY_UPDATE", costOwner)
 end
 
 -- repair / sell junk: atlas icons (never cropped), flat slot box
@@ -216,6 +381,10 @@ local function Apply(skin)
     skin:SecureHook("SetItemButtonSlotVertexColor", OnSlotColor, "merchant-slot")
     skin:SecureHook("MerchantFrame_UpdateMerchantInfo", OnMerchantUpdate, "merchant-layout")
     skin:SecureHook("MerchantFrame_UpdateBuybackInfo", OnMerchantUpdate, "merchant-layout-buyback")
+    skin:SecureHook("MerchantFrame_UpdateCurrencies", function() OnCurrencies(); UpdateCostBar() end, "merchant-currencies")
+    skin:HookScript(mf, "OnShow", OnMerchantShow, "merchant-show")
+    skin:HookScript(mf, "OnHide", OnMerchantHide, "merchant-hide")
+    if mf:IsShown() then OnMerchantShow() end
     skin:Safe(Window, skin, mf)
 
     for i = 1, NumItems() do skin:Safe(Card, skin, G("MerchantItem" .. i), CARD_INSET) end
@@ -243,12 +412,15 @@ local function Apply(skin)
         local f = G(n)
         if Usable(f) then skin:FadeRegions(f) end
     end
+    OnCurrencies()
     OnMerchantUpdate()
 end
 
 local function Restore()
     for item in pairs(tint) do tint[item] = nil end
     RestorePoints()
+    HideCostBar()
+    OnMerchantHide()
 end
 
 MerchantSkin = US:RegisterSkin({
@@ -258,6 +430,7 @@ MerchantSkin = US:RegisterSkin({
     default = "gravity",
     defaults = {
         markUnusable = true,      -- red card border for items you cannot use or afford
+        showCostStock = true,     -- owned amounts of the vendor's cost items left of the gold
     },
     apply = Apply,
     restore = Restore,
@@ -265,6 +438,9 @@ MerchantSkin = US:RegisterSkin({
         local S = L:Section("Merchant")
         S:Toggle("Mark unusable items", H.Get(ref, "markUnusable"), H.Set(ref, "markUnusable"),
             "Red card border for items you cannot use or afford (Blizzard tints them red).")
+        S:Toggle("Show owned amounts", H.Get(ref, "showCostStock"), H.Set(ref, "showCostStock"),
+            "Vendors that charge items (not currencies): how many of each cost item you own, left of the gold. "
+                .. "Currency vendors keep Blizzard's currency list.")
     end,
     note = "Repair and sell junk icons keep Blizzard's icon art; only their slot gets the flat border.",
 })
