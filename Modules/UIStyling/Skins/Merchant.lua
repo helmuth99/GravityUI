@@ -25,6 +25,10 @@ local MerchantSkin
 
 local cards = U.WeakTable()              -- merchant item frame -> true
 local tint = U.WeakTable()               -- merchant item frame -> true while Blizzard marks it red
+local savedPoints = U.WeakTable()        -- moved region -> { points = {...}, w, h } (Blizzard's layout)
+
+local TEXT_X = 42                        -- text column right of the 37 px icon
+local BUYBACK_TEXT_X = 38
 
 local function IsFontString(r)
     local ok, kind = pcall(r.GetObjectType, r)
@@ -92,6 +96,92 @@ local function Card(skin, item, inset)
     PaintCard(item)
 end
 
+-------------------------------------------------------------------------------
+-- Cost layout: name (up to two lines) on top of the text column, gold and
+-- alternate currencies at its bottom, inside the card. Blizzard re-anchors the
+-- alternate currency frame on every page update, so this runs after
+-- MerchantFrame_UpdateMerchantInfo / _UpdateBuybackInfo. Blizzard's anchors are
+-- remembered and put back when the skin goes off.
+-------------------------------------------------------------------------------
+local function Save(r)
+    if savedPoints[r] then return end
+    local pts = {}
+    for i = 1, r:GetNumPoints() do
+        local p, rel, rp, x, y = r:GetPoint(i)
+        pts[#pts + 1] = { p, rel, rp, x, y }
+    end
+    local w, h = r:GetSize()
+    savedPoints[r] = { points = pts, w = w, h = h }
+end
+
+local function Put(r, point, rel, relPoint, x, y)
+    Save(r)
+    r:ClearAllPoints()
+    r:SetPoint(point, rel, relPoint, x, y)
+end
+
+local function RestorePoints()
+    for r, s in pairs(savedPoints) do
+        if Usable(r) then
+            r:ClearAllPoints()
+            for _, p in ipairs(s.points) do
+                if p[2] == nil or Usable(p[2]) then r:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
+            end
+            if type(s.w) == "number" and type(s.h) == "number" then r:SetSize(s.w, s.h) end
+        end
+        savedPoints[r] = nil
+    end
+end
+
+-- theme font on the cost texts (colors stay: gray / red = not affordable)
+local function CostFonts(skin, money, alt)
+    if Usable(money) then
+        local name = money:GetName()
+        for _, k in ipairs({ "GoldButton", "SilverButton", "CopperButton" }) do
+            local b = (name and G(name .. k)) or money[k]
+            local fs = Usable(b) and b.GetFontString and b:GetFontString()
+            if fs then skin:Text(fs) end
+        end
+    end
+    if Usable(alt) then
+        local name = alt:GetName()
+        for j = 1, 3 do
+            local b = name and G(name .. "Item" .. j)
+            if Usable(b) then
+                local fs = b.GetFontString and b:GetFontString()
+                if fs then skin:Text(fs) else TextRegions(skin, b) end
+            end
+        end
+    end
+end
+
+local function Layout(skin, item, buyback)
+    if not Usable(item) then return end
+    local name = item:GetName()
+    if not name then return end
+    local x = buyback and BUYBACK_TEXT_X or TEXT_X
+    local label = item.Name or G(name .. "Name")
+    if Usable(label) then
+        Put(label, "TOPLEFT", item, "TOPLEFT", x, -1)
+        label:SetPoint("TOPRIGHT", item, "TOPRIGHT", -3, -1)
+        label:SetHeight(buyback and 20 or 22)                  -- two lines of the small font
+    end
+    local money, alt = G(name .. "MoneyFrame"), G(name .. "AltCurrencyFrame")
+    local bottom = buyback and 2 or 6
+    if Usable(money) then Put(money, "BOTTOMLEFT", item, "BOTTOMLEFT", x, bottom) end
+    -- with gold shown Blizzard chains the currencies right of it; alone they take the gold's place
+    if Usable(alt) and not (Usable(money) and money:IsShown()) then
+        Put(alt, "BOTTOMLEFT", item, "BOTTOMLEFT", x, bottom)
+    end
+    CostFonts(skin, money, alt)
+end
+
+local function OnMerchantUpdate()
+    local skin = MerchantSkin
+    for i = 1, NumItems() do skin:Safe(Layout, skin, G("MerchantItem" .. i), false) end
+    skin:Safe(Layout, skin, G("MerchantBuyBackItem"), true)
+end
+
 -- repair / sell junk: atlas icons (never cropped), flat slot box
 local function ActionButton(skin, btn)
     if not Usable(btn) then return end
@@ -124,6 +214,8 @@ local function Apply(skin)
     local mf = G("MerchantFrame")
     if not Usable(mf) then return end
     skin:SecureHook("SetItemButtonSlotVertexColor", OnSlotColor, "merchant-slot")
+    skin:SecureHook("MerchantFrame_UpdateMerchantInfo", OnMerchantUpdate, "merchant-layout")
+    skin:SecureHook("MerchantFrame_UpdateBuybackInfo", OnMerchantUpdate, "merchant-layout-buyback")
     skin:Safe(Window, skin, mf)
 
     for i = 1, NumItems() do skin:Safe(Card, skin, G("MerchantItem" .. i), CARD_INSET) end
@@ -151,10 +243,12 @@ local function Apply(skin)
         local f = G(n)
         if Usable(f) then skin:FadeRegions(f) end
     end
+    OnMerchantUpdate()
 end
 
 local function Restore()
     for item in pairs(tint) do tint[item] = nil end
+    RestorePoints()
 end
 
 MerchantSkin = US:RegisterSkin({
