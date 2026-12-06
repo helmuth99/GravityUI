@@ -904,9 +904,41 @@ function CDM:MovementEditTabs()
     return { { key = "settings", label = "Settings", build = Tab(nil, BuildMovement) } }
 end
 
+-- Free movement alert (own mover; the same builder on the Mobility tab and in Edit Mode)
+local function FMR() CDM:RefreshFreeMovement() end
+
+local function SoundItems()
+    local out = { { value = "None", text = "None" } }
+    for _, it in ipairs(W:MediaItems("sound")) do out[#out + 1] = it end
+    return out
+end
+
+local function BuildFreeMovement(L)
+    local ref, tx = DBRef("movement", "freeMove"), function() return CDM.db.movement.freeMove.text end
+    local S = L:Section("Free Movement Alert")
+    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", FMR),
+        "Shows \"FREE MOVEMENT: 7.4s\" while Time Spiral grants a free cast of your movement ability, "
+        .. "or \"SPATIAL PARADOX\" while you can cast while moving.")
+    S:Button(nil, "Test alert", function() CDM:TestFreeMovement(6) end, nil, "Shows the alert for 6 seconds (with sound).")
+    S:Toggle("Play sound", Get(ref, "sound"), Set(ref, "sound", FMR), "Plays once when the alert appears.")
+    S:Dropdown("Sound", SoundItems, Get(ref, "soundFile"), Set(ref, "soundFile", FMR))
+    S:Toggle("Pulse", Get(ref, "pulse"), Set(ref, "pulse", FMR), "The text pulses between its color and white.")
+    S:Skip()
+    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tx, "font"), Set(tx, "font", FMR))
+    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tx, "outline"), Set(tx, "outline", FMR))
+    S:Slider("Font size", 10, 48, 1, Get(tx, "size"), Set(tx, "size", FMR))
+    S:Color("Color", CGet(tx, "color"), CSet(tx, "color", FMR))
+    L:Text("Position: \"Free Movement Alert\" in Edit Mode. In combat Blizzard may hide the buff itself; "
+        .. "then the alert follows the proc glow of your movement ability (10 seconds).")
+end
+
+function CDM:FreeMovementEditTabs()
+    return { { key = "settings", label = "Settings", build = Tab(nil, BuildFreeMovement) } }
+end
+
 local moveTab = {}
 local function BuildMovementTab(content, width)
-    local D = DynamicTab(function(L) BuildMovement(L) end)(content, width)
+    local D = DynamicTab(function(L) BuildMovement(L); BuildFreeMovement(L) end)(content, width)
     moveTab.D = D
     return D
 end

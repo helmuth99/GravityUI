@@ -431,7 +431,8 @@ local V1_TRACKED = {
     barColor = { 0, 0.57, 0.98, 1 }, iconSize = 16, iconBorderSize = 1, sparkColor = { 0.85, 0.85, 0.85, 1 },
     growDirection = "DOWN", spacing = 0,
 }
-local V1_MOVEMENT = { enabled = true, x = 0, y = 18, fontSize = 20 }
+local V1_MOVEMENT = { enabled = true, x = 0, y = 18, fontSize = 20,
+                      freeMovementAlert = true, freeMovementSound = true, freeMovementSoundFile = "Notice" }
 -- v1 keys its mobility overrides by the first id of a group
 local MOVEMENT_GROUPS = { [444347] = { 444347, 444010 } }
 
@@ -483,7 +484,18 @@ local function FromV1(v1, out, ctx)
         end
         ctx:SetMover(out, "CDM_Movement", ctx:Pos("v1", "CENTER", "UIParent", "CENTER", H.Num(c.x, 0), H.Num(c.y, 18)))
         ctx:Mapped("cooldownmanager", "cooldownText (enabled, fontSize, spellOverrides, x/y)", "cooldownmanager.movement + movers.CDM_Movement")
-        ctx:Unmapped("cooldownmanager", "cooldownText.freeMovementAlert/sounds/growDirection/useClassColor/onlyRaidDungeon",
+        -- free movement alert: v1's default "Notice" was never a registered sound
+        -- (v1 fell back to the raid warning) -> v2's default alert sound
+        local snd = H.Media(c.freeMovementSoundFile)
+        if not snd or snd == "Notice" then snd = "Gravity: Move" end
+        mv.freeMove = {
+            enabled = c.freeMovementAlert ~= false,
+            sound = c.freeMovementSound ~= false,
+            soundFile = snd,
+        }
+        ctx:Mapped("cooldownmanager", "cooldownText.freeMovementAlert/freeMovementSound/freeMovementSoundFile",
+            "cooldownmanager.movement.freeMove (position: own mover CDM_FreeMovement)")
+        ctx:Unmapped("cooldownmanager", "cooldownText.growDirection/useClassColor/onlyRaidDungeon",
             "no equivalent in v2 yet")
     end
     if v1.cdmCenterX ~= nil then ctx:Unmapped("cooldownmanager", "cdmCenterX", "compatibility switch for the external suite") end

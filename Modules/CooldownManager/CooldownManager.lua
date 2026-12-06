@@ -171,6 +171,15 @@ local DEFAULTS = {
         -- abilities that start switched off (explicit false = switched on)
         off          = { [2983] = true, [73325] = true, [106898] = true, [1850] = true, [252216] = true,
                          [212552] = true, [79206] = true, [58875] = true, [111400] = true },
+        -- alert while a free movement buff (Time Spiral / Spatial Paradox) is up
+        freeMove     = {
+            enabled   = true,
+            sound     = true,
+            soundFile = "Gravity: Move",
+            pulse     = true,
+            text      = { show = true, size = 22, point = "CENTER", x = 0, y = 0,
+                          color = { 0, 0.85, 1 }, font = "", outline = "global" },
+        },
     },
 }
 
