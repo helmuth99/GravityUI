@@ -12,7 +12,8 @@
 --   Tabs.lua      tab skin (drawn on own frames over Blizzard's tabs)
 --   EditBox.lua   input box skin, position, font, arrow key history
 --   Messages.lua  timestamps, links, channel names, name colors, tooltips,
---                 whisper sound, copy window, chat history, chat bubbles
+--                 whisper sound, copy window, chat history (chat bubbles
+--                 live in UI Styling)
 --   Position.lua  GravityUI Edit Mode mover + size of the main chat window
 --   Options.lua   options page + Edit Mode panel tabs
 --
@@ -99,7 +100,6 @@ local CH = GUI:NewModule("Chat", {
         idle = { enabled = false, delay = 15, strength = 40 },
         whisper = { sound = "None", replace = true },
         history = { enabled = false, lines = 100 },
-        bubbles = { enabled = true, font = "", outline = "OUTLINE", size = 8 },
 
         -- position (main window)
         move = false, width = 0, height = 0,
@@ -468,7 +468,6 @@ function CH:Refresh()
     if not GUI.db or not self:IsEnabled() or not ready or self:Blocked() then return end
     self:Apply()
     if self.ApplyMessages then self:ApplyMessages() end
-    if self.ApplyBubbles then self:ApplyBubbles() end
     if self.SetupMover then self:SetupMover() end
 end
 
@@ -510,7 +509,6 @@ function CH:OnDisable()
     if self.RestoreTabs then self:RestoreTabs() end
     if self.RestoreEditBoxes then self:RestoreEditBoxes() end
     if self.UpdateBar then self:UpdateBar() end
-    if self.ApplyBubbles then self:ApplyBubbles() end
     if self.DisablePosition then self:DisablePosition() end
 end
 

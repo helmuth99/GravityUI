@@ -1,0 +1,1172 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - UI Styling: Character Sheet
+-- CharacterFrame (paper doll, reputation, currency) in the GravityUI look:
+-- window box, tabs, close button, flat item slots (cropped icons, quality
+-- border), stats pane (category headers, rows, secondary stat format),
+-- equipment manager / titles panes, reputation and currency lists.
+--
+-- Slot overlays (shared with Skins\Inspect.lua through US.SlotOverlay):
+-- item name, item level + upgrade track, enchant / missing enchant, gem
+-- indicators, durability bar, item color backdrop.
+--
+-- Data sources (no scanning GameTooltip, no NotifyInspect):
+--   item level   C_Item.GetCurrentItemLevel(ItemLocation) for the player,
+--                item level line of C_TooltipInfo.GetInventoryItem, then
+--                C_Item.GetDetailedItemLevelInfo(link)
+--   track        C_TooltipInfo line "Upgrade Level: %s %d/%d"
+--   enchant      C_TooltipInfo enchant line (line type / ENCHANTED_TOOLTIP_LINE)
+--                + enchant id of the item link
+--   gems         C_Item.GetItemNumSockets / C_Item.GetItemGemID (+ socket lines)
+--   durability   GetInventoryItemDurability
+-- Results are cached per item link (the link changes with every enchant,
+-- gem or upgrade). Secret values are never compared, concatenated or used
+-- as table keys - such slots simply show no overlay.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local US = GUI:GetModule("UIStyling")
+if not US then return end
+
+local U = GUI.Utils
+
+local pcall, type, pairs, ipairs, tostring, tonumber, wipe = pcall, type, pairs, ipairs, tostring, tonumber, wipe
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
+local issecretvalue = issecretvalue or function() return false end
+local Usable = US.Usable
+local NewTex = US.NewTex
+
+-------------------------------------------------------------------------------
+-- Small helpers
+-------------------------------------------------------------------------------
+local function PlainString(v)
+    if type(v) ~= "string" or issecretvalue(v) then return nil end
+    return v
+end
+
+local function PlainNumber(v)
+    if type(v) ~= "number" or issecretvalue(v) then return nil end
+    return v
+end
+
+local function Call(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b, c, d = pcall(fn, ...)
+    if not ok then return nil end
+    return a, b, c, d
+end
+
+-- color table -> r, g, b, a (with fallbacks)
+local function Color(c, r, g, b, a)
+    if type(c) == "table" then
+        return c[1] or r, c[2] or g, c[3] or b, c[4] or a or 1
+    end
+    return r, g, b, a or 1
+end
+
+-- Blizzard format string -> Lua pattern ("Upgrade Level: %s %d/%d")
+local function FormatToPattern(fmt, anchorEnd)
+    if type(fmt) ~= "string" or fmt == "" then return nil end
+    local p = fmt:gsub("%%%d%$", "%%")                         -- positional (%1$s) -> %s
+    p = p:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1")            -- escape magic characters
+    p = p:gsub("%%s", "(.-)")
+    p = p:gsub("%%d", "(%%d+)")
+    return "^" .. p .. (anchorEnd and "$" or "")
+end
+
+local function StripCodes(s)
+    s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", "")
+    s = s:gsub("|A.-|a", ""):gsub("|T.-|t", ""):gsub("|n", " ")
+    return s:match("^%s*(.-)%s*$") or s
+end
+
+local function SetFont(fs, size, outline)
+    local p, s, f = US:FontPath(size, outline)
+    if not pcall(fs.SetFont, fs, p, s, f) or not fs:GetFont() then
+        pcall(fs.SetFont, fs, STANDARD_TEXT_FONT, s or size, f or "")
+    end
+    return s or size
+end
+
+-- own textures shown by this file (hidden on restore)
+local ownShown = U.WeakTable()
+local function Own(tex) ownShown[tex] = true return tex end
+
+-- panel scale (out of combat only, original scale restored)
+local scaleOrig = U.WeakTable()
+local function ApplyScale(skin, frame, want)
+    if not Usable(frame) then return end
+    local function Do()
+        if not skin:IsActive() or not Usable(frame) then return end
+        local cur = PlainNumber(frame:GetScale()) or 1
+        if scaleOrig[frame] == nil then scaleOrig[frame] = cur end
+        local w = U.Clamp(tonumber(want) or 1, 0.5, 1.5)
+        if abs(cur - w) > 0.001 then frame:SetScale(w) end
+    end
+    if InCombatLockdown() then GUI:RunOOC(Do, "uistyling-scale-" .. skin.key) else Do() end
+end
+
+local function RestoreScale(skin, frame)
+    if not Usable(frame) then return end
+    local function Do()
+        local orig = scaleOrig[frame]
+        if orig == nil or skin:IsActive() then return end
+        scaleOrig[frame] = nil
+        if abs((PlainNumber(frame:GetScale()) or 1) - orig) > 0.001 then frame:SetScale(orig) end
+    end
+    if InCombatLockdown() then GUI:RunOOC(Do, "uistyling-scale-" .. skin.key) else Do() end
+end
+
+-- ScrollBox rows: hook once per box (EachRow), afterwards just re-run
+local rowsHooked = U.WeakTable()
+local function Rows(skin, box, fn)
+    if not Usable(box) or type(box.ForEachFrame) ~= "function" then return end
+    if not rowsHooked[box] then
+        rowsHooked[box] = true
+        skin:EachRow(box, fn)
+        return
+    end
+    pcall(box.ForEachFrame, box, function(row) if Usable(row) then skin:Safe(fn, row) end end)
+end
+
+local function FadeKeys(skin, frame, keys, keep)
+    if not Usable(frame) then return end
+    for _, k in ipairs(keys) do
+        local r = frame[k]
+        if type(r) == "table" and r.SetAlpha then
+            if keep then skin:KeepFaded(r) else skin:Fade(r) end
+        end
+    end
+end
+
+local function FadeGlobals(skin, names)
+    for _, n in ipairs(names) do
+        local r = _G[n]
+        if type(r) == "table" and r.SetAlpha then skin:Fade(r) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Slot overlays (shared with Skins\Inspect.lua)
+-------------------------------------------------------------------------------
+local SO = {}
+US.SlotOverlay = SO
+
+local S_HEAD, S_SHOULDER, S_CHEST = INVSLOT_HEAD or 1, INVSLOT_SHOULDER or 3, INVSLOT_CHEST or 5
+local S_LEGS, S_FEET = INVSLOT_LEGS or 7, INVSLOT_FEET or 8
+local S_FINGER1, S_FINGER2 = INVSLOT_FINGER1 or 11, INVSLOT_FINGER2 or 12
+local S_MAIN, S_OFF = INVSLOT_MAINHAND or 16, INVSLOT_OFFHAND or 17
+local S_SHIRT, S_TABARD = INVSLOT_BODY or 4, INVSLOT_TABARD or 19
+
+-- button name suffix, inventory slot, side of the column ("left" column:
+-- text to the right; "right" column: text to the left; weapons below)
+SO.SLOTS = {
+    { "Head", S_HEAD, "left" },
+    { "Neck", INVSLOT_NECK or 2, "left" },
+    { "Shoulder", S_SHOULDER, "left" },
+    { "Back", INVSLOT_BACK or 15, "left" },
+    { "Chest", S_CHEST, "left" },
+    { "Shirt", S_SHIRT, "left" },
+    { "Tabard", S_TABARD, "left" },
+    { "Wrist", INVSLOT_WRIST or 9, "left" },
+    { "Hands", INVSLOT_HAND or 10, "right" },
+    { "Waist", INVSLOT_WAIST or 6, "right" },
+    { "Legs", S_LEGS, "right" },
+    { "Feet", S_FEET, "right" },
+    { "Finger0", S_FINGER1, "right" },
+    { "Finger1", S_FINGER2, "right" },
+    { "Trinket0", INVSLOT_TRINKET1 or 13, "right" },
+    { "Trinket1", INVSLOT_TRINKET2 or 14, "right" },
+    { "MainHand", S_MAIN, "mainhand" },
+    { "SecondaryHand", S_OFF, "offhand" },
+}
+
+-- slots that take a permanent enchant (Midnight)
+local ENCHANTABLE = {
+    [S_HEAD] = true, [S_SHOULDER] = true, [S_CHEST] = true, [S_LEGS] = true, [S_FEET] = true,
+    [S_FINGER1] = true, [S_FINGER2] = true, [S_MAIN] = true, [S_OFF] = true,
+}
+local NO_LEVEL = { [S_SHIRT] = true, [S_TABARD] = true }
+local NOT_A_WEAPON = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+
+local LT = (Enum and Enum.TooltipDataLineType) or {}
+local LT_SOCKET = LT.GemSocket or 3
+local LT_ENCHANT = LT.ItemEnchantmentPermanent
+
+local P_ILVL = FormatToPattern(ITEM_LEVEL) or "^Item Level (%d+)"
+local P_TRACK = FormatToPattern(ITEM_UPGRADE_FRAME_CURRENT_UPGRADE_FORMAT_STRING, true) or "^Upgrade Level: (.-) (%d+)/(%d+)$"
+local P_ENCH = FormatToPattern(ENCHANTED_TOOLTIP_LINE, true) or "^Enchanted: (.-)$"
+
+local function CleanEnchant(text)
+    text = StripCodes(text)
+    local m = text:match(P_ENCH)
+    if m then text = m end
+    text = text:gsub("^Enchant%s+[%w%s]-%s+%-%s+", "")
+    text = text:match("^%s*(.-)%s*$") or text
+    if text == "" then return nil end
+    return text
+end
+
+-- one C_TooltipInfo read per item link: item level, upgrade track, enchant, sockets
+local function ScanTooltip(unit, slot)
+    local data = C_TooltipInfo and Call(C_TooltipInfo.GetInventoryItem, unit, slot)
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    local r = { sockets = 0 }
+    for _, line in ipairs(data.lines) do
+        if type(line) == "table" then
+            local lt = PlainNumber(line.type)
+            if lt and lt == LT_SOCKET then r.sockets = r.sockets + 1 end
+            local raw = PlainString(line.leftText)
+            if raw and raw ~= "" then
+                local text = StripCodes(raw)
+                if not r.ilvl then
+                    local n = text:match(P_ILVL)
+                    if n then r.ilvl = tonumber(n) end
+                end
+                if not r.track then
+                    local t, c, m = text:match(P_TRACK)
+                    if t and c and m then r.track, r.cur, r.max = t, c, m end
+                end
+                if not r.enchant and ((LT_ENCHANT and lt == LT_ENCHANT) or text:match(P_ENCH)) then
+                    r.enchant = CleanEnchant(text)
+                end
+            end
+        end
+    end
+    return r
+end
+
+local cache, cacheCount = {}, 0
+local function Store(link, info)
+    if cacheCount > 400 then wipe(cache) cacheCount = 0 end
+    if not cache[link] then cacheCount = cacheCount + 1 end
+    cache[link] = info
+end
+
+local function ItemCached(link)
+    if not (Item and Item.CreateFromItemLink) then return true end
+    local ok, item = pcall(Item.CreateFromItemLink, Item, link)
+    if not ok or not item then return true end
+    if item.IsItemEmpty and item:IsItemEmpty() then return true end
+    return item:IsItemDataCached() and true or false
+end
+
+-- info for an equipped item (cached per link); returns info, complete
+local function ReadItem(unit, slot, link)
+    local hit = cache[link]
+    if hit then return hit, true end
+    local info = ScanTooltip(unit, slot) or { sockets = 0 }
+    local fromTooltip = info.ilvl ~= nil
+    info.name = link:match("|h%[(.-)%]|h")
+    if C_Item then
+        local _, _, _, equipLoc = Call(C_Item.GetItemInfoInstant, link)
+        info.equipLoc = PlainString(equipLoc)
+    end
+    local ench = tonumber(link:match("item:%-?%d+:(%-?%d+)") or "")
+    info.enchanted = (ench and ench ~= 0) or info.enchant ~= nil
+    -- gems: filled sockets by id, total from the socket count / socket lines
+    info.gems = {}
+    local filled = 0
+    if C_Item then
+        for i = 1, 4 do
+            local id = PlainNumber(Call(C_Item.GetItemGemID, link, i))
+            if id and id > 0 then info.gems[i] = id filled = i end
+        end
+        local n = PlainNumber(Call(C_Item.GetItemNumSockets, link)) or 0
+        info.sockets = max(info.sockets or 0, n)
+    end
+    info.sockets = min(max(info.sockets or 0, filled), 4)
+    if not info.ilvl and C_Item then
+        info.ilvl = PlainNumber(Call(C_Item.GetDetailedItemLevelInfo, link))
+    end
+    local complete = fromTooltip or ItemCached(link)
+    if complete and info.enchanted and not info.enchant and not ItemCached(link) then complete = false end
+    if complete then Store(link, info) end
+    return info, complete
+end
+
+local function PlayerItemLevel(slot)
+    if not (ItemLocation and C_Item and C_Item.GetCurrentItemLevel) then return nil end
+    local ok, loc = pcall(ItemLocation.CreateFromEquipmentSlot, ItemLocation, slot)
+    if not ok or not loc then return nil end
+    if C_Item.DoesItemExist and not Call(C_Item.DoesItemExist, loc) then return nil end
+    return PlainNumber(Call(C_Item.GetCurrentItemLevel, loc))
+end
+
+-- item data not loaded yet: refresh the slot once it is
+local pendingLoad = {}
+local function RequestLoad(link, fn)
+    if pendingLoad[link] or not (Item and Item.CreateFromItemLink) then return end
+    local ok, item = pcall(Item.CreateFromItemLink, Item, link)
+    if not ok or not item or (item.IsItemEmpty and item:IsItemEmpty()) or item:IsItemDataCached() then return end
+    pendingLoad[link] = true
+    item:ContinueOnItemLoad(function()
+        pendingLoad[link] = nil
+        pcall(fn)
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Overlay frames (own frames on the slot buttons, never Lua fields on them)
+-------------------------------------------------------------------------------
+local overlays = U.WeakTable()     -- slot button -> overlay
+local gemInfo = U.WeakTable()      -- own gem frame -> { id = gemID }
+local GEM = 10
+
+local function GemEnter(f)
+    local g = gemInfo[f]
+    if not g then return end
+    GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
+    if g.id then
+        GameTooltip:SetItemByID(g.id)
+    else
+        GameTooltip:SetText(EMPTY_SOCKET_PRISMATIC or "Empty Socket")
+    end
+    GameTooltip:Show()
+end
+local function GemLeave() GameTooltip:Hide() end
+
+local function NewGem(o)
+    local f = CreateFrame("Frame", nil, o.frame)
+    US.own[f] = true
+    f:SetSize(GEM, GEM)
+    f:SetFrameLevel(o.frame:GetFrameLevel() + 2)
+    f:EnableMouse(true)
+    local bg = NewTex(f, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetVertexColor(0, 0, 0, 1)
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    US.own[icon] = true
+    icon:SetPoint("TOPLEFT", 1, -1)
+    icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    f:SetScript("OnEnter", GemEnter)
+    f:SetScript("OnLeave", GemLeave)
+    gemInfo[f] = { icon = icon }
+    return f
+end
+
+local function GetOverlay(btn, side, owner)
+    local o = overlays[btn]
+    if o then return o end
+    local f = CreateFrame("Frame", nil, btn)
+    US.own[f] = true
+    f:SetAllPoints(btn)
+    f:SetFrameLevel(btn:GetFrameLevel() + 3)
+    f:EnableMouse(false)
+    o = { frame = f, side = side, owner = owner, gems = {}, state = {} }
+    o.backdrop = NewTex(f, "BACKGROUND", -2)
+    o.name = f:CreateFontString(nil, "OVERLAY")
+    o.level = f:CreateFontString(nil, "OVERLAY")
+    o.enchant = f:CreateFontString(nil, "OVERLAY")
+    o.texts = { o.name, o.level, o.enchant }
+    o.duraBg = NewTex(f, "OVERLAY", 5)
+    o.dura = NewTex(f, "OVERLAY", 6)
+    overlays[btn] = o
+    return o
+end
+
+-- text to the right of the slot (left column, off hand) or to the left
+local function TextRight(side) return side == "left" or side == "offhand" end
+local function IsWeapon(side) return side == "mainhand" or side == "offhand" end
+
+local function Layout(o, btn, cfg)
+    local size = SetFont(o.name, cfg.size, "OUTLINE")
+    SetFont(o.level, cfg.size, "OUTLINE")
+    SetFont(o.enchant, cfg.size, "OUTLINE")
+    local right = TextRight(o.side)
+    local width = IsWeapon(o.side) and 76 or 110
+    o.lineH = (size or cfg.size) + 2
+    o.gap = (cfg.showGems and not IsWeapon(o.side)) and 11 or 4
+    for _, fs in ipairs(o.texts) do
+        fs:SetWordWrap(false)
+        fs:SetShadowOffset(1, -1)
+        fs:SetShadowColor(0, 0, 0, 0.9)
+        fs:SetWidth(width)
+        fs:SetJustifyH(right and "LEFT" or "RIGHT")
+    end
+    -- backdrop behind the texts
+    local bd = o.backdrop
+    bd:ClearAllPoints()
+    bd:SetWidth(width + o.gap + 4)
+    if right then
+        bd:SetPoint("TOPLEFT", btn, "TOPRIGHT", 0, 0)
+        bd:SetPoint("BOTTOMLEFT", btn, "BOTTOMRIGHT", 0, 0)
+    else
+        bd:SetPoint("TOPRIGHT", btn, "TOPLEFT", 0, 0)
+        bd:SetPoint("BOTTOMRIGHT", btn, "BOTTOMLEFT", 0, 0)
+    end
+    -- durability bar on the outer edge of the icon
+    local outerLeft = o.side == "left" or o.side == "mainhand"
+    local pt = outerLeft and "LEFT" or "RIGHT"
+    local x = outerLeft and 1 or -1
+    o.duraBg:ClearAllPoints()
+    o.duraBg:SetPoint("TOP" .. pt, btn, "TOP" .. pt, x, -1)
+    o.duraBg:SetPoint("BOTTOM" .. pt, btn, "BOTTOM" .. pt, x, 1)
+    o.duraBg:SetWidth(2)
+    o.duraBg:SetVertexColor(0, 0, 0, 0.6)
+    o.dura:ClearAllPoints()
+    o.dura:SetPoint("BOTTOM" .. pt, btn, "BOTTOM" .. pt, x, 1)
+    o.dura:SetWidth(2)
+end
+
+-- stack the visible text lines, vertically centered on the slot
+local function Stack(o, btn)
+    local vis = {}
+    for _, fs in ipairs(o.texts) do if fs:IsShown() then vis[#vis + 1] = fs end end
+    local h = PlainNumber(btn:GetHeight()) or 37
+    local lh = o.lineH or 12
+    local top = max(0, (h - (#vis * lh - 2)) / 2)
+    local right = TextRight(o.side)
+    for i, fs in ipairs(vis) do
+        fs:ClearAllPoints()
+        if right then
+            fs:SetPoint("TOPLEFT", btn, "TOPRIGHT", o.gap, -(top + (i - 1) * lh))
+        else
+            fs:SetPoint("TOPRIGHT", btn, "TOPLEFT", -o.gap, -(top + (i - 1) * lh))
+        end
+    end
+end
+
+local function UpdateDurability(o, btn, slot, cfg, unit)
+    if not (cfg.showDurability and unit == "player") then
+        o.duraBg:Hide() o.dura:Hide()
+        return
+    end
+    local cur, mx = Call(GetInventoryItemDurability, slot)
+    cur, mx = PlainNumber(cur), PlainNumber(mx)
+    if not (cur and mx and mx > 0) then
+        o.duraBg:Hide() o.dura:Hide()
+        return
+    end
+    local pct = max(0, min(1, cur / mx))
+    local h = PlainNumber(btn:GetHeight()) or 37
+    o.dura:SetHeight(max(1, (h - 2) * pct))
+    if pct > 0.5 then
+        o.dura:SetVertexColor(0.2, 0.8, 0.2, 1)
+    elseif pct > 0.25 then
+        o.dura:SetVertexColor(0.85, 0.8, 0.2, 1)
+    else
+        o.dura:SetVertexColor(0.85, 0.2, 0.2, 1)
+    end
+    o.duraBg:Show() o.dura:Show()
+end
+
+local function SetGemIcon(g, id)
+    local icon = gemInfo[g].icon
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    icon:SetVertexColor(1, 1, 1, 1)
+    local tex = C_Item and PlainNumber(Call(C_Item.GetItemIconByID, id))
+    if tex then
+        icon:SetTexture(tex)
+    else
+        icon:SetColorTexture(0.5, 0.5, 0.5, 1)
+        if Item and Item.CreateFromItemID then
+            local ok, item = pcall(Item.CreateFromItemID, Item, id)
+            if ok and item then
+                item:ContinueOnItemLoad(function()
+                    local t = PlainNumber(Call(C_Item.GetItemIconByID, id))
+                    if t and gemInfo[g] and gemInfo[g].id == id then icon:SetTexture(t) end
+                end)
+            end
+        end
+    end
+end
+
+local function UpdateGems(o, btn, info, cfg)
+    local n = 0
+    local blizzard = btn.SocketDisplay
+    if cfg.showGems and not (Usable(blizzard) and blizzard:IsShown()) then
+        n = min(info.sockets or 0, IsWeapon(o.side) and 4 or 3)
+    end
+    local h = PlainNumber(btn:GetHeight()) or 37
+    local colTop = max(0, (h - (n * (GEM + 1) - 1)) / 2)
+    for i = 1, n do
+        local g = o.gems[i]
+        if not g then
+            g = NewGem(o)
+            o.gems[i] = g
+        end
+        g:ClearAllPoints()
+        if IsWeapon(o.side) then
+            local rowW = n * (GEM + 1) - 1
+            g:SetPoint("BOTTOMLEFT", btn, "TOP", -rowW / 2 + (i - 1) * (GEM + 1), -3)
+        elseif o.side == "left" then
+            g:SetPoint("TOPLEFT", btn, "TOPRIGHT", -2, -(colTop + (i - 1) * (GEM + 1)))
+        else
+            g:SetPoint("TOPRIGHT", btn, "TOPLEFT", 2, -(colTop + (i - 1) * (GEM + 1)))
+        end
+        local id = info.gems and info.gems[i]
+        local gi = gemInfo[g]
+        gi.id = id
+        if id then
+            SetGemIcon(g, id)
+        else
+            gi.icon:SetTexCoord(0, 1, 0, 1)
+            if not pcall(gi.icon.SetAtlas, gi.icon, "character-emptysocket") then
+                gi.icon:SetColorTexture(0.2, 0.2, 0.2, 1)
+            end
+            gi.icon:SetVertexColor(1, 1, 1, 1)
+        end
+        g:Show()
+    end
+    for i = n + 1, #o.gems do o.gems[i]:Hide() end
+end
+
+local function Enchantable(slot, info)
+    if not ENCHANTABLE[slot] then return false end
+    if slot == S_OFF and (not info.equipLoc or NOT_A_WEAPON[info.equipLoc]) then return false end
+    return true
+end
+
+local function MissingCounts(unit)
+    local lvl = PlainNumber(Call(UnitLevel, unit))
+    local cap = GetMaxLevelForPlayerExpansion and PlainNumber(Call(GetMaxLevelForPlayerExpansion))
+    if not (lvl and cap) then return true end
+    return lvl >= cap
+end
+
+local function EnchantColor(cfg, unit)
+    if cfg.enchantClass then
+        local _, cls = Call(UnitClass, unit)
+        cls = PlainString(cls)
+        if cls then
+            local r, g, b = U.ClassColor(cls)
+            if r then return r, g, b end
+        end
+    end
+    return cfg.enchantColor[1], cfg.enchantColor[2], cfg.enchantColor[3]
+end
+
+local function HideContent(o)
+    for _, fs in ipairs(o.texts) do fs:Hide() end
+    o.backdrop:Hide()
+    o.duraBg:Hide() o.dura:Hide()
+    for _, g in ipairs(o.gems) do g:Hide() end
+end
+
+-- overlay of one slot button. cfg = SO.Config(...); cfg.onPending(btn)
+-- is called when item data that was missing has loaded.
+function SO.Update(btn, unit, slot, side, cfg)
+    if not (Usable(btn) and cfg and unit and slot) then return end
+    local o = GetOverlay(btn, side, cfg.owner)
+    o.owner = cfg.owner
+    o.frame:Show()
+    local st = o.state
+    local link = PlainString(Call(GetInventoryItemLink, unit, slot))
+    if link and st.link == link and st.cfg == cfg and st.unit == unit and st.complete then
+        UpdateDurability(o, btn, slot, cfg, unit)
+        return
+    end
+    if o.cfg ~= cfg then
+        Layout(o, btn, cfg)
+        o.cfg = cfg
+    end
+    if not link then
+        HideContent(o)
+        st.link, st.cfg, st.unit, st.complete = nil, nil, nil, nil
+        return
+    end
+    local info, complete = ReadItem(unit, slot, link)
+    local right = TextRight(side)
+
+    local q = PlainNumber(Call(GetInventoryItemQuality, unit, slot))
+    local qr, qg, qb = 1, 1, 1
+    if q and C_Item and C_Item.GetItemQualityColor then
+        local r, g, b = Call(C_Item.GetItemQualityColor, q)
+        if r then qr, qg, qb = r, g, b end
+    end
+
+    -- line 1: item name
+    if cfg.showItemName and info.name and info.name ~= "" then
+        o.name:SetText(info.name)
+        o.name:SetTextColor(qr, qg, qb, 1)
+        o.name:Show()
+    else
+        o.name:Hide()
+    end
+
+    -- line 2: item level + upgrade track
+    local ilvl = info.ilvl
+    if unit == "player" then ilvl = PlayerItemLevel(slot) or ilvl end
+    if cfg.showItemLevel and ilvl and ilvl > 1 and not NO_LEVEL[slot] then
+        local txt = tostring(floor(ilvl + 0.5))
+        if info.track then
+            local tr = ("|cff%s(%s %s/%s)|r"):format(cfg.trackHex, info.track, info.cur, info.max)
+            txt = right and (txt .. " " .. tr) or (tr .. " " .. txt)
+        end
+        o.level:SetText(txt)
+        o.level:SetTextColor(1, 1, 1, 1)
+        o.level:Show()
+    else
+        o.level:Hide()
+    end
+
+    -- line 3: enchant / missing enchant
+    o.enchant:Hide()
+    if cfg.showEnchants and Enchantable(slot, info) then
+        if info.enchant or info.enchanted then
+            o.enchant:SetText(info.enchant or (ENCHANTS or "Enchanted"))
+            o.enchant:SetTextColor(EnchantColor(cfg, unit))
+            o.enchant:Show()
+        elseif MissingCounts(unit) then
+            o.enchant:SetText("No Enchant")
+            local c = cfg.noEnchantColor
+            o.enchant:SetTextColor(c[1], c[2], c[3], 1)
+            o.enchant:Show()
+        end
+    end
+    Stack(o, btn)
+
+    UpdateGems(o, btn, info, cfg)
+
+    -- item color backdrop
+    if cfg.showBackdrops then
+        local r, g, b, a
+        if cfg.backdropFixed then
+            r, g, b, a = cfg.backdropColor[1], cfg.backdropColor[2], cfg.backdropColor[3], cfg.backdropColor[4]
+        elseif q and q >= 2 then
+            r, g, b, a = qr * 0.4, qg * 0.4, qb * 0.4, 0.7
+        else
+            r, g, b, a = 0, 0, 0, 0.4
+        end
+        local solid, clear = CreateColor(r, g, b, a), CreateColor(r, g, b, 0)
+        if right then
+            o.backdrop:SetGradient("HORIZONTAL", solid, clear)
+        else
+            o.backdrop:SetGradient("HORIZONTAL", clear, solid)
+        end
+        o.backdrop:Show()
+    else
+        o.backdrop:Hide()
+    end
+
+    UpdateDurability(o, btn, slot, cfg, unit)
+
+    st.link, st.cfg, st.unit, st.complete = link, cfg, unit, complete
+    if not complete and cfg.onPending then
+        local fn = cfg.onPending
+        RequestLoad(link, function() fn(btn) end)
+    end
+end
+
+function SO.UpdateDurability(btn, slot, cfg)
+    local o = overlays[btn]
+    if o and o.frame:IsShown() and cfg then UpdateDurability(o, btn, slot, cfg, "player") end
+end
+
+function SO.HideAll(owner)
+    for _, o in pairs(overlays) do
+        if o.owner == owner then
+            o.frame:Hide()
+            o.state.link, o.state.cfg, o.state.complete = nil, nil, nil
+        end
+    end
+end
+
+-- settings snapshot for the overlays (rebuilt on every apply)
+function SO.Config(db, owner)
+    local tr, tg, tb = Color(db.upgradeTrackColor, 0.98, 0.6, 0.35)
+    local er, eg, eb = Color(db.enchantTextColor, 0, 0.573, 0.988)
+    local nr, ng, nb = Color(db.noEnchantTextColor, 0.5, 0.5, 0.5)
+    local br, bg, bb, ba = Color(db.backdropColor, 0, 0, 0, 0.4)
+    return {
+        owner = owner,
+        size = U.Clamp(tonumber(db.slotTextSize) or 10, 6, 24),
+        showItemName = db.showItemName ~= false,
+        showItemLevel = db.showItemLevel ~= false,
+        showEnchants = db.showEnchants ~= false,
+        showGems = db.showGems ~= false,
+        showDurability = db.showDurability and true or false,
+        showBackdrops = db.showBackdrops ~= false,
+        backdropFixed = db.backdropFixedColor and true or false,
+        backdropColor = { br, bg, bb, ba },
+        enchantClass = db.enchantClassColor and true or false,
+        enchantColor = { er, eg, eb },
+        noEnchantColor = { nr, ng, nb },
+        trackHex = U.ToHex(tr, tg, tb),
+    }
+end
+
+-------------------------------------------------------------------------------
+-- Character skin
+-------------------------------------------------------------------------------
+local SKIN                      -- the registered skin object
+local cfg                       -- overlay settings snapshot
+local slotOf = U.WeakTable()    -- slot button -> { id, side }
+local catLines = U.WeakTable()  -- stat category frame -> underline texture
+local sideLines = U.WeakTable() -- sidebar tab -> selected underline
+
+local function SlotUpdate(btn)
+    local s = slotOf[btn]
+    if not (s and cfg) then return end
+    SO.Update(btn, "player", s.id, s.side, cfg)
+end
+
+local function OnPending(btn)
+    if SKIN and SKIN:IsActive() and Usable(btn) and btn:IsVisible() then SlotUpdate(btn) end
+end
+
+local function RefreshSlots()
+    for btn in pairs(slotOf) do
+        if Usable(btn) and btn:IsVisible() then SlotUpdate(btn) end
+    end
+end
+
+local function RefreshDurability()
+    if not (SKIN and SKIN:IsActive() and cfg) then return end
+    for btn, s in pairs(slotOf) do
+        if Usable(btn) and btn:IsVisible() then SO.UpdateDurability(btn, s.id, cfg) end
+    end
+end
+
+-- stats pane --------------------------------------------------------------
+local function HeaderColor(db)
+    if db.headerClassColor then
+        local _, cls = Call(UnitClass, "player")
+        cls = PlainString(cls)
+        if cls then
+            local r, g, b = U.ClassColor(cls)
+            if r then return r, g, b end
+        end
+    end
+    local r, g, b = Color(db.headerColor, 0, 0.573, 0.988)
+    return r, g, b
+end
+
+local function TooltipGate(frame)
+    if SKIN and SKIN:DB().showTooltips == false and GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
+end
+
+local function StyleCategory(cat)
+    if not Usable(cat) then return end
+    local skin, db = SKIN, SKIN:DB()
+    if cat.Background then skin:Fade(cat.Background) end
+    local r, g, b = HeaderColor(db)
+    if cat.Title then skin:Text(cat.Title, { size = U.Clamp(tonumber(db.headerTextSize) or 12, 6, 24), color = { r, g, b } }) end
+    local line = catLines[cat]
+    if not line then
+        line = NewTex(cat, "ARTWORK")
+        catLines[cat] = line
+    end
+    Own(line)
+    line:ClearAllPoints()
+    line:SetPoint("BOTTOMLEFT", cat, "BOTTOMLEFT", 12, 6)
+    line:SetPoint("BOTTOMRIGHT", cat, "BOTTOMRIGHT", -12, 6)
+    line:SetHeight(GUI:Pixel(cat))
+    line:SetVertexColor(r, g, b, 0.4)
+    line:Show()
+end
+
+local function StyleStatRow(row)
+    if not Usable(row) then return end
+    local skin, db = SKIN, SKIN:DB()
+    local size = U.Clamp(tonumber(db.statsTextSize) or 11, 6, 24)
+    if row.Background then skin:Fade(row.Background) end
+    if row.Label then
+        local r, g, b = Color(db.statsTextColor, 0.953, 0.957, 0.965)
+        skin:Text(row.Label, { size = size, color = { r, g, b } })
+    end
+    if row.Value then skin:Text(row.Value, { size = size }) end
+    skin:HookScript(row, "OnEnter", TooltipGate)
+end
+
+-- rows of the ScrollBox variant of the stats pane (headers + stats)
+local function StyleStatElement(row)
+    if row.Title and not row.Value then StyleCategory(row) else StyleStatRow(row) end
+end
+
+local function StyleStats()
+    if not (SKIN and SKIN:IsActive()) then return end
+    local skin = SKIN
+    local pane = _G.CharacterStatsPane
+    if Usable(pane) then
+        if pane.ClassBackground then skin:Fade(pane.ClassBackground) end
+        StyleCategory(pane.ItemLevelCategory)
+        StyleCategory(pane.AttributesCategory)
+        StyleCategory(pane.EnhancementsCategory)
+        local ilf = pane.ItemLevelFrame
+        if Usable(ilf) then
+            if ilf.Background then skin:Fade(ilf.Background) end
+            if ilf.Value then skin:Text(ilf.Value) end
+            skin:HookScript(ilf, "OnEnter", TooltipGate)
+        end
+        local pool = pane.statsFramePool
+        if pool and type(pool.EnumerateActive) == "function" then
+            pcall(function()
+                for row in pool:EnumerateActive() do StyleStatRow(row) end
+            end)
+        end
+    end
+    for _, name in ipairs({ "CharacterStatsPaneScrollBox", "CharacterStatsPanePetScrollBox" }) do
+        local sb = _G[name]
+        if Usable(sb) then
+            if sb.ScrollBar then skin:ScrollBar(sb.ScrollBar) end
+            Rows(skin, sb.ScrollBox, StyleStatElement)
+        end
+    end
+end
+
+-- secondary stats: percent / rating / both (hook, Blizzard keeps the call)
+local RATINGS
+local function Ratings()
+    if RATINGS then return RATINGS end
+    RATINGS = {}
+    local function Add(label, ...)
+        if type(label) == "string" then RATINGS[label] = { ... } end
+    end
+    Add(STAT_CRITICAL_STRIKE, CR_CRIT_MELEE, CR_CRIT_RANGED, CR_CRIT_SPELL)
+    Add(STAT_HASTE, CR_HASTE_MELEE)
+    Add(STAT_MASTERY, CR_MASTERY)
+    Add(STAT_VERSATILITY, CR_VERSATILITY_DAMAGE_DONE)
+    Add(STAT_SPEED, CR_SPEED)
+    Add(STAT_LIFESTEAL, CR_LIFESTEAL)
+    Add(STAT_AVOIDANCE, CR_AVOIDANCE)
+    return RATINGS
+end
+
+local function BreakUp(n)
+    n = floor(n + 0.5)
+    if BreakUpLargeNumbers then
+        local s = Call(BreakUpLargeNumbers, n)
+        if s then return s end
+    end
+    return tostring(n)
+end
+
+local function FormatStat(statFrame, label, _, isPercentage, numericValue)
+    if not isPercentage or not SKIN then return end
+    if type(label) ~= "string" or issecretvalue(label) then return end
+    local fmt = SKIN:DB().secondaryStatFormat
+    if fmt ~= "percent" and fmt ~= "rating" and fmt ~= "both" then return end
+    local ids = Ratings()[label]
+    local pct = PlainNumber(numericValue)
+    if not (ids and pct) then return end
+    local value = type(statFrame) == "table" and statFrame.Value
+    if not Usable(value) then return end
+    local rating = 0
+    for _, id in ipairs(ids) do
+        local r = PlainNumber(Call(GetCombatRating, id))
+        if r and r > rating then rating = r end
+    end
+    local text
+    if fmt == "percent" then
+        text = ("%.2f%%"):format(pct)
+    elseif fmt == "rating" then
+        text = BreakUp(rating)
+    else
+        text = ("%s (%.1f%%)"):format(BreakUp(rating), pct)
+    end
+    value:SetText(text)
+end
+
+-- sidebar tabs (stats / titles / equipment manager) ---------------------------
+local function UpdateSidebar()
+    if not (SKIN and SKIN:IsActive()) then return end
+    local ab = US:DB().accentBar
+    local r, g, b = US.ColorMode(ab.color, ab.custom)
+    for i = 1, 3 do
+        local tab = _G["PaperDollSidebarTab" .. i]
+        local line = tab and sideLines[tab]
+        if line then
+            local frame = GetPaperDollSideBarFrame and Call(GetPaperDollSideBarFrame, i)
+            local sel = Usable(frame) and frame:IsShown()
+            line:SetVertexColor(r, g, b, 1)
+            line:SetHeight(GUI:Pixel(tab) * 2)
+            line:SetShown(sel and true or false)
+        end
+    end
+end
+
+local function SkinSidebar(skin)
+    local tabs = _G.PaperDollSidebarTabs
+    if Usable(tabs) then FadeKeys(skin, tabs, { "DecorLeft", "DecorRight" }) end
+    for i = 1, 3 do
+        local tab = _G["PaperDollSidebarTab" .. i]
+        if Usable(tab) then
+            FadeKeys(skin, tab, { "TabBg", "Hider", "Highlight" })
+            skin:Button(tab, { noFont = true, inset = { 1, 1, 1, 1 } })
+            local line = sideLines[tab]
+            if not line then
+                line = NewTex(tab, "OVERLAY", 7)
+                sideLines[tab] = line
+            end
+            Own(line)
+            line:ClearAllPoints()
+            line:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 2, 2)
+            line:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 2)
+        end
+    end
+    UpdateSidebar()
+end
+
+-- equipment manager / titles ------------------------------------------------
+local ROW_ART = { "BgTop", "BgBottom", "BgMiddle" }
+
+local function StyleGearRow(row)
+    local skin = SKIN
+    FadeKeys(skin, row, ROW_ART)
+    skin:Box(row, { kind = "panel", inset = { 0, 1, 0, 1 } })
+    if row.icon then skin:Icon(row.icon, { parent = row }) end
+    if row.text then skin:Text(row.text) end
+end
+
+local function StyleTitleRow(row)
+    FadeKeys(SKIN, row, ROW_ART)
+    if row.text then SKIN:Text(row.text) end
+end
+
+local function SkinPanes(skin)
+    local pdf = _G.PaperDollFrame
+    if not Usable(pdf) then return end
+    local em = pdf.EquipmentManagerPane
+    if Usable(em) then
+        if em.EquipSet then skin:Button(em.EquipSet) end
+        if em.SaveSet then skin:Button(em.SaveSet) end
+        if em.ScrollBar then skin:ScrollBar(em.ScrollBar) end
+        Rows(skin, em.ScrollBox, StyleGearRow)
+    end
+    local tp = pdf.TitleManagerPane
+    if Usable(tp) then
+        if tp.ScrollBar then skin:ScrollBar(tp.ScrollBar) end
+        Rows(skin, tp.ScrollBox, StyleTitleRow)
+    end
+end
+
+-- paper doll ----------------------------------------------------------------
+local MODEL_ART = {
+    "CharacterModelFrameBackgroundTopLeft", "CharacterModelFrameBackgroundTopRight",
+    "CharacterModelFrameBackgroundBotLeft", "CharacterModelFrameBackgroundBotRight",
+    "CharacterModelFrameBackgroundOverlay",
+    "PaperDollInnerBorderTopLeft", "PaperDollInnerBorderTopRight", "PaperDollInnerBorderBottomLeft",
+    "PaperDollInnerBorderBottomRight", "PaperDollInnerBorderLeft", "PaperDollInnerBorderRight",
+    "PaperDollInnerBorderTop", "PaperDollInnerBorderBottom", "PaperDollInnerBorderBottom2",
+}
+
+local function SkinSlots(skin)
+    for btn in pairs(slotOf) do
+        if Usable(btn) then
+            skin:FadeRegions(btn, { layers = { BACKGROUND = true } })
+            skin:ItemButton(btn)
+        end
+    end
+end
+
+local function SkinPaperDoll(skin)
+    FadeGlobals(skin, MODEL_ART)
+    if _G.CharacterLevelText then skin:Text(_G.CharacterLevelText) end
+    SkinSlots(skin)
+    SkinSidebar(skin)
+    SkinPanes(skin)
+    StyleStats()
+end
+
+-- window --------------------------------------------------------------------
+local function SkinWindow(skin)
+    local f = _G.CharacterFrame
+    skin:StripFrame(f)
+    skin:Box(f, { kind = "window" })
+    if f.GetTitleText then
+        local ok, fs = pcall(f.GetTitleText, f)
+        if ok and fs then skin:Title(fs) end
+    end
+    skin:CloseButton(f.CloseButton or _G.CharacterFrameCloseButton)
+    local ir = f.InsetRight or _G.CharacterFrameInsetRight
+    if Usable(ir) then
+        skin:FadeNineSlice(ir)
+        if ir.Bg then skin:Fade(ir.Bg) end
+        skin:FadeRegions(ir)
+        skin:Box(ir, { kind = "inset" })
+    end
+    for i = 1, 5 do
+        local tab = _G["CharacterFrameTab" .. i]
+        if Usable(tab) then skin:Tab(tab) end
+    end
+end
+
+-- reputation ------------------------------------------------------------------
+local HEADER_ART = { "Left", "Middle" }
+local HEADER_HL = { "HighlightLeft", "HighlightMiddle" }
+
+local function StyleHeaderRow(row)
+    local skin = SKIN
+    FadeKeys(skin, row, HEADER_ART)
+    FadeKeys(skin, row, HEADER_HL, true)
+    skin:Box(row, { kind = "panel", inset = { 0, 1, 0, 1 } })
+    if row.Name then skin:Text(row.Name) end
+end
+
+local function StyleRepRow(row)
+    local skin = SKIN
+    local c = row.Content
+    if not c then
+        if row.Left and row.Middle then StyleHeaderRow(row) end
+        return
+    end
+    local bar = c.ReputationBar
+    if Usable(bar) then
+        FadeKeys(skin, bar, { "LeftTexture", "RightTexture", "Background" })
+        skin:StatusBar(bar, { box = true, keepColor = true })
+        if bar.BarText then skin:Text(bar.BarText) end
+    end
+    if c.Name then skin:Text(c.Name) end
+end
+
+local function SkinDialog(skin, d)
+    if not Usable(d) then return end
+    skin:StripFrame(d)
+    skin:Box(d, { kind = "window", title = false })
+    if d.Title then skin:Title(d.Title) end
+    if d.CloseButton then skin:CloseButton(d.CloseButton) end
+end
+
+local function SkinReputation(skin)
+    local rf = _G.ReputationFrame
+    if not Usable(rf) then return end
+    if rf.filterDropdown then skin:Dropdown(rf.filterDropdown) end
+    if rf.ScrollBar then skin:ScrollBar(rf.ScrollBar) end
+    Rows(skin, rf.ScrollBox, StyleRepRow)
+    local d = rf.ReputationDetailFrame
+    if Usable(d) then
+        SkinDialog(skin, d)
+        if d.Divider then skin:Fade(d.Divider) end
+        for _, k in ipairs({ "AtWarCheckbox", "MakeInactiveCheckbox", "WatchFactionCheckbox" }) do
+            if d[k] then skin:CheckBox(d[k]) end
+        end
+        if d.ViewRenownButton then skin:Button(d.ViewRenownButton) end
+        if d.ScrollingDescriptionScrollBar then skin:ScrollBar(d.ScrollingDescriptionScrollBar) end
+    end
+end
+
+-- currency (Blizzard_TokenUI) ---------------------------------------------------
+local function StyleTokenRow(row)
+    local skin = SKIN
+    local c = row.Content
+    if not c then
+        if row.Left and row.Middle then
+            StyleHeaderRow(row)
+        elseif row.Text then
+            skin:Text(row.Text)
+        end
+        return
+    end
+    if c.CurrencyIcon then skin:Icon(c.CurrencyIcon, { parent = c }) end
+    if c.Name then skin:Text(c.Name) end
+    if c.Count then skin:Text(c.Count) end
+end
+
+local function SkinToken(skin)
+    local tf = _G.TokenFrame
+    if not Usable(tf) then return end
+    if tf.filterDropdown then skin:Dropdown(tf.filterDropdown) end
+    if tf.ScrollBar then skin:ScrollBar(tf.ScrollBar) end
+    Rows(skin, tf.ScrollBox, StyleTokenRow)
+    local p = _G.TokenFramePopup
+    if Usable(p) then
+        SkinDialog(skin, p)
+        for _, k in ipairs({ "InactiveCheckbox", "BackpackCheckbox" }) do
+            if p[k] then skin:CheckBox(p[k]) end
+        end
+        if p.CurrencyTransferToggleButton then skin:Button(p.CurrencyTransferToggleButton) end
+        local close = p.CloseButton or tf.CloseButton
+        if Usable(close) and close:GetParent() == p then skin:CloseButton(close) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Registration
+-------------------------------------------------------------------------------
+local tokenOwner = {}
+
+SKIN = US:RegisterSkin({
+    key = "character", label = "Character Sheet", order = 20,
+    desc = "Character window, item slot overlays (item level, enchants, gems), stats, reputation and currency.",
+    group = "windows",
+    default = "gravity",
+    v1 = "uiimprovements.character.enabled", v1Default = true,
+    defaults = {
+        panelScale = 1,
+        showItemName = true, showItemLevel = true, showEnchants = true, showGems = true,
+        showDurability = false,
+        showBackdrops = true, backdropFixedColor = false, backdropColor = { 0, 0, 0, 0.4 },
+        showTooltips = true,
+        secondaryStatFormat = "both",           -- blizzard | percent | rating | both
+        slotTextSize = 10, headerTextSize = 12, statsTextSize = 11,
+        statsTextColor = { 0.953, 0.957, 0.965, 1 },
+        headerClassColor = false, headerColor = { 0, 0.573, 0.988, 1 },
+        enchantClassColor = false, enchantTextColor = { 0, 0.573, 0.988, 1 },
+        noEnchantTextColor = { 0.5, 0.5, 0.5, 1 },
+        upgradeTrackColor = { 0.98, 0.6, 0.35, 1 },
+    },
+    note = "Keeps Blizzard's layout; overlays sit next to the slots. Stat format changes show on the next stats "
+        .. "update (reopen the window). The gear set icon picker and the currency transfer log keep Blizzard's look.",
+
+    setup = function(skin)
+        for _, s in ipairs(SO.SLOTS) do
+            local btn = _G["Character" .. s[1] .. "Slot"]
+            if Usable(btn) then slotOf[btn] = { id = s[2], side = s[3] } end
+        end
+        skin:SecureHook("PaperDollItemSlotButton_Update", SlotUpdate)
+        skin:SecureHook("PaperDollFrame_UpdateStats", StyleStats)
+        skin:SecureHook("PaperDollFrame_SetLabelAndText", FormatStat)
+        skin:SecureHook("PaperDollFrame_UpdateSidebarTabs", UpdateSidebar)
+        GUI:RegisterEvent("UPDATE_INVENTORY_DURABILITY", tokenOwner, RefreshDurability)
+        GUI:On("UISTYLING_ADDON_LOADED", tokenOwner, function(_, _, name)
+            if name == "Blizzard_TokenUI" and skin:IsActive() then skin:Safe(SkinToken, skin) end
+        end)
+    end,
+
+    apply = function(skin)
+        if not Usable(_G.CharacterFrame) then return end
+        local db = skin:DB()
+        cfg = SO.Config(db, "character")
+        cfg.onPending = OnPending
+        SkinWindow(skin)
+        SkinPaperDoll(skin)
+        SkinReputation(skin)
+        SkinToken(skin)
+        ApplyScale(skin, _G.CharacterFrame, db.panelScale)
+        RefreshSlots()
+    end,
+
+    restore = function(skin)
+        SO.HideAll("character")
+        for tex in pairs(ownShown) do pcall(tex.Hide, tex) end
+        RestoreScale(skin, _G.CharacterFrame)
+    end,
+
+    options = function(L, ref, H)
+        local S = L:Section("Character Sheet")
+        H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
+        S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
+            "Scale of the character window (applied out of combat).", "%.2f")
+
+        S = L:Section("Slot Overlays")
+        S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")
+        S:Toggle("Item level & upgrade track", H.Get(ref, "showItemLevel"), H.Set(ref, "showItemLevel"))
+        S:Toggle("Enchant status", H.Get(ref, "showEnchants"), H.Set(ref, "showEnchants"),
+            "Enchant name, or \"No Enchant\" on enchantable slots (at max level).")
+        S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"), "Socketed gems and empty sockets.")
+        S:Toggle("Durability bars", H.Get(ref, "showDurability"), H.Set(ref, "showDurability"))
+        S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"),
+            "Soft bar behind the texts in the item quality color.")
+        S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
+        S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
+        S:Slider("Slot text size", 6, 24, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"))
+
+        S = L:Section("Stats")
+        S:Toggle("Stat tooltips", H.Get(ref, "showTooltips"), H.Set(ref, "showTooltips"), "Tooltips on the stat rows.")
+        S:Dropdown("Secondary stat format", H.Items({ { "both", "Both (1,234 (19.5%))" }, { "percent", "Percentage (19.50%)" },
+            { "rating", "Rating (1,234)" }, { "blizzard", "Blizzard (20%)" } }),
+            H.Get(ref, "secondaryStatFormat"), H.Set(ref, "secondaryStatFormat"),
+            "Critical strike, haste, mastery, versatility, speed, leech, avoidance.")
+        S:Slider("Header text size", 6, 24, 1, H.Get(ref, "headerTextSize"), H.Set(ref, "headerTextSize"))
+        S:Slider("Stats text size", 6, 24, 1, H.Get(ref, "statsTextSize"), H.Set(ref, "statsTextSize"))
+        S:Color("Stats text color", H.CGet(ref, "statsTextColor"), H.CSet(ref, "statsTextColor"))
+        S:Toggle("Header class color", H.Get(ref, "headerClassColor"), H.Set(ref, "headerClassColor"))
+        S:Color("Header color", H.CGet(ref, "headerColor"), H.CSet(ref, "headerColor"))
+
+        S = L:Section("Text Colors")
+        S:Toggle("Enchant class color", H.Get(ref, "enchantClassColor"), H.Set(ref, "enchantClassColor"))
+        S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor"))
+        S:Color("No enchant color", H.CGet(ref, "noEnchantTextColor"), H.CSet(ref, "noEnchantTextColor"))
+        S:Color("Upgrade track color", H.CGet(ref, "upgradeTrackColor"), H.CSet(ref, "upgradeTrackColor"))
+    end,
+})

@@ -34,7 +34,7 @@ local CATEGORY = {
     mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
     combatlogging = "Group & Mythic+", grouptrackers = "Group & Mythic+",
     minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface", chat = "Interface",
-    tooltip = "Interface",
+    tooltip = "Interface", uistyling = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
     afkscreen = "Utilities",
 }

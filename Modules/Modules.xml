@@ -197,6 +197,33 @@
     <Script file="Tooltip\IDs.lua"/>
     <Script file="Tooltip\Preview.lua"/>
     <Script file="Tooltip\Options.lua"/>
+    <!-- UI Styling (Blizzard window skins, popups & menus, chat bubbles) -->
+    <Script file="UIStyling\UIStyling.lua"/>
+    <Script file="UIStyling\Kit.lua"/>
+    <Script file="UIStyling\Menus.lua"/>
+    <Script file="UIStyling\Popups.lua"/>
+    <Script file="UIStyling\Bubbles.lua"/>
+    <Script file="UIStyling\Skins\GameMenu.lua"/>
+    <Script file="UIStyling\Skins\ReadyCheck.lua"/>
+    <Script file="UIStyling\Skins\Loot.lua"/>
+    <Script file="UIStyling\Skins\Mail.lua"/>
+    <Script file="UIStyling\Skins\Character.lua"/>
+    <Script file="UIStyling\Skins\Inspect.lua"/>
+    <Script file="UIStyling\Skins\Merchant.lua"/>
+    <Script file="UIStyling\Skins\Trade.lua"/>
+    <Script file="UIStyling\Skins\Quest.lua"/>
+    <Script file="UIStyling\Skins\ItemText.lua"/>
+    <Script file="UIStyling\Skins\PowerBar.lua"/>
+    <Script file="UIStyling\Skins\Alerts.lua"/>
+    <Script file="UIStyling\Skins\StatusBars.lua"/>
+    <Script file="UIStyling\Skins\GroupFinder.lua"/>
+    <Script file="UIStyling\Skins\AdventureGuide.lua"/>
+    <Script file="UIStyling\Skins\GreatVault.lua"/>
+    <Script file="UIStyling\Skins\PlayerSpells.lua"/>
+    <Script file="UIStyling\Skins\Collections.lua"/>
+    <Script file="UIStyling\Skins\Achievements.lua"/>
+    <Script file="UIStyling\Skins\Professions.lua"/>
+    <Script file="UIStyling\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

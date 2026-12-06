@@ -303,6 +303,7 @@ local GROUP_OF_FOLDER = {
     GroupTrackers = "Group Trackers",
     CombatAlerts = "Combat Alerts",
     AFKScreen = "AFK Screen", Chat = "Chat", Tooltip = "Tooltip", Mail = "Mail",
+    UIStyling = "UI Styling",
 }
 local function DetectGroup(label)
     if type(label) == "string" and label:find("^Resources:") then return "Resources" end
@@ -315,7 +316,7 @@ local EDIT_PRESETS = {
     { key = "all",    label = "All" },
     { key = "combat", label = "Combat HUD", groups = { "Unit Frames", "Action Bars", "Cooldown Manager", "Resources", "Skyriding", "Combat Alerts" } },
     { key = "group",  label = "Group & Raid", groups = { "Party & Raid", "Buff Reminder", "World Marks", "Mythic+", "Damage Meter", "Group Trackers" } },
-    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "AFK Screen", "Other" } },
+    { key = "info",   label = "Info & Map", groups = { "Minimap", "Data Panels", "Quest Tracker", "Buffs & Debuffs", "Chat", "Tooltip", "Mail", "AFK Screen", "UI Styling", "Other" } },
 }
 
 local function FilterDB()

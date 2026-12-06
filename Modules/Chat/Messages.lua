@@ -19,8 +19,7 @@
 --   whisper      own sound for incoming whispers (own event frame)
 --   copy         copy window with the plain lines of a window
 --   history      plain lines of the last session (per character)
---   bubbles      chat bubble font (a global font object: works in instances
---                too, where the bubbles themselves are protected)
+--   (chat bubbles live in UI Styling > Chat Bubbles)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local CH = GUI:GetModule("Chat")
@@ -596,33 +595,6 @@ function CH:OnEnterWorld()
     BuildRoster()
     -- once per session, after Blizzard filled the windows
     if not restored then C_Timer.After(2, RestoreHistory) end
-end
-
--------------------------------------------------------------------------------
--- Chat bubbles: the font object every bubble uses
--------------------------------------------------------------------------------
-local bubbleOrig
-
-function CH:ApplyBubbles()
-    local font = rawget(_G, "ChatBubbleFont")
-    if not (font and font.SetFont) then return end
-    if not bubbleOrig then
-        local path, size, flags = font:GetFont()
-        if path then bubbleOrig = { path, size, flags } end
-    end
-    local d = DB().bubbles
-    if self:IsEnabled() and d.enabled then
-        local path, size, flags = CH.Font({ font = d.font, outline = d.outline, size = d.size })
-        pcall(font.SetFont, font, path, math.max(6, size or 8), flags)
-    elseif bubbleOrig then
-        pcall(font.SetFont, font, bubbleOrig[1], bubbleOrig[2], bubbleOrig[3] or "")
-    end
-end
-
--- Blizzard settings (CVars, not part of the profile)
-function CH:BubbleCVar(name, value)
-    if value == nil then return GetCVarBool and GetCVarBool(name) or false end
-    if SetCVar then pcall(SetCVar, name, value and "1" or "0") end
 end
 
 -------------------------------------------------------------------------------

@@ -1,9 +1,9 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Migration: Chat
 --
---   v1         : uiimprovements.chat (UI Styling > Chat) and styling.chatBubbles
---                (UI Styling > Chat Bubbles). v1 owned the chat look, so its
---                converter runs second and wins for everything v1 had (v1
+--   v1         : uiimprovements.chat (UI Styling > Chat). v1 owned the chat
+--                look, so its converter runs second and wins for everything
+--                v1 had (v1
 --                stores only changed values; its defaults are merged in
 --                first). v1 never stored a chat position or size (Blizzard's
 --                Edit Mode placed the window), so those come from the suite
@@ -14,7 +14,8 @@
 --                mover (+ "Move with GravityUI Edit Mode") only then, because
 --                only then was the window shown there.
 --
--- Only the "chat" section, modules.Chat and the Chat mover are written.
+-- Only the "chat" section, modules.Chat and the Chat mover are written. Chat
+-- bubbles (v1 styling.chatBubbles) belong to UI Styling: Migrators\UIStyling.lua.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local M = GUI.Migration
@@ -56,8 +57,6 @@ local V1 = {
     jumpDown = { enabled = false, delay = 10 },
     abbreviateChannels = false,
 }
-local V1_BUBBLES = { enabled = true, fontSize = 8, fontOutline = "OUTLINE" }
-local V1_OUTLINE = { NONE = "", OUTLINE = "OUTLINE", THICKOUTLINE = "THICKOUTLINE", MONOCHROME = "" }
 local COPY = { always = "always", hover = "hover", disabled = "disabled" }
 
 local function FromV1(v1, out, ctx)
@@ -65,19 +64,6 @@ local function FromV1(v1, out, ctx)
     local raw = type(ui.chat) == "table" and ui.chat or {}
     local s = H.V1(raw, V1)
     local ch = H.Section(out, R)
-
-    -- chat bubbles (a separate v1 page; applies even with the chat box off)
-    local styling = type(v1.styling) == "table" and v1.styling or {}
-    local braw = type(styling.chatBubbles) == "table" and styling.chatBubbles or {}
-    local bs = H.V1(braw, V1_BUBBLES)
-    ch.bubbles = {
-        enabled = Bool(bs.enabled), font = "", size = H.Clamp(bs.fontSize, 6, 32) or 8,
-        outline = V1_OUTLINE[bs.fontOutline] or "OUTLINE",
-    }
-    ctx:Mapped(R, "styling.chatBubbles.enabled/fontSize/fontOutline", "chat.bubbles (v1 used the theme font)")
-    if bs.fontOutline == "MONOCHROME" then
-        ctx:Unmapped(R, "chatBubbles.fontOutline = MONOCHROME", "no monochrome outline in v2 (none)")
-    end
 
     if not s.enabled then
         -- v1 left the chat at Blizzard's look: so does v2 (module off)

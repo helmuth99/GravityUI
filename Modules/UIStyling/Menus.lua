@@ -1,0 +1,201 @@
+-------------------------------------------------------------------------------
+-- GravityUI v2 - UI Styling: menus
+-- Blizzard's menu system (right-click / context menus, dropdown lists of
+-- WowStyle dropdown buttons, unit menus): flat background + pixel border,
+-- accent hover highlight, quiet dividers, accent titles, theme font and a
+-- short fade-in.
+--
+-- How it hooks (taint-safe):
+--   * EventRegistry "MenuProxy.OnShow" fires for every menu frame (root menus
+--     and submenus) after Blizzard filled it. EventRegistry runs callbacks
+--     through secureexecuterange, so nothing leaks back into Blizzard code.
+--     No menu description callbacks are used (AddMenuAcquiredCallback would
+--     put addon code into the menu pipeline).
+--   * Menu frames are pooled: every show is skinned again (idempotent), our
+--     regions live on own child frames (an open menu refuses new regions).
+--   * Element frames are recolored only (existing highlight / divider /
+--     font string regions); Blizzard re-creates them on every init, so a
+--     disabled skin is gone with the next menu.
+-------------------------------------------------------------------------------
+local _, GUI = ...
+local US = GUI:GetModule("UIStyling")
+if not US then return end
+
+local U = GUI.Utils
+local T = GUI.Theme
+local pcall, select, type = pcall, select, type
+local issecretvalue = issecretvalue or function() return false end
+
+local Usable = US.Usable
+local WHITE = GUI.Media.tex.white
+
+local skin
+local seenMenus = U.WeakTable()       -- menu frame -> true (ReinitializeAll hooked)
+local enterHooked = U.WeakTable()     -- element frame -> true
+local animating = U.WeakTable()       -- menu frame -> start time
+
+-------------------------------------------------------------------------------
+-- Fade-in (own driver frame, runs only while a menu animates)
+-------------------------------------------------------------------------------
+local driver = CreateFrame("Frame")
+driver:Hide()
+driver:SetScript("OnUpdate", function(self)
+    local now = GetTime()
+    local dur = math.max(0.01, (skin and skin:DB().duration) or 0.15)
+    local any = false
+    for menu, start in pairs(animating) do
+        local p = (now - start) / dur
+        if p >= 1 or not Usable(menu) then
+            if Usable(menu) then pcall(menu.SetAlpha, menu, 1) end
+            animating[menu] = nil
+        else
+            pcall(menu.SetAlpha, menu, p)
+            any = true
+        end
+    end
+    if not any then self:Hide() end
+end)
+
+local function Animate(menu)
+    local db = skin:DB()
+    if db.animation ~= "fade" or animating[menu] then return end
+    local ok, a = pcall(menu.GetAlpha, menu)
+    if not ok or issecretvalue(a) then return end
+    animating[menu] = GetTime()
+    pcall(menu.SetAlpha, menu, 0)
+    driver:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Elements
+-------------------------------------------------------------------------------
+local function HoverColor(el)
+    local hl = el.highlight
+    if not (skin:DB().hover and Usable(hl)) then return end
+    local r, g, b = T:Accent()
+    pcall(hl.SetTexture, hl, WHITE)
+    pcall(hl.SetVertexColor, hl, r, g, b, skin:DB().hoverAlpha or 0.25)
+end
+
+local function SkinElement(el)
+    if not Usable(el) then return end
+    local db = skin:DB()
+    if el.highlight then HoverColor(el) end
+    if not enterHooked[el] then
+        enterHooked[el] = true
+        el:HookScript("OnEnter", function(e) if skin:IsActive() then HoverColor(e) end end)
+    end
+    local div = el.divider
+    if db.dividers and Usable(div) then
+        pcall(div.SetTexture, div, WHITE)
+        pcall(div.SetVertexColor, div, 1, 1, 1, 0.09)
+    end
+    local fs = el.fontString
+    if Usable(fs) then
+        if db.font and US:DB().fonts.enabled then
+            local ok, path, size, flags = pcall(fs.GetFont, fs)
+            if ok and type(path) == "string" and not issecretvalue(size) then
+                local p = US:FontPath(size or 12, flags or "")
+                pcall(fs.SetFont, fs, p, size or 12, flags or "")
+            end
+        end
+        -- titles: plain frames (no highlight) with a font string
+        if db.titles and not el.highlight and not el.divider then
+            local r, g, b = T:Accent()
+            pcall(fs.SetTextColor, fs, r, g, b)
+        end
+    end
+end
+
+local function EachChild(frame, fn)
+    for i = 1, select("#", frame:GetChildren()) do
+        local c = select(i, frame:GetChildren())
+        if c then fn(c) end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Menu frame
+-------------------------------------------------------------------------------
+local function SkinMenu(menu)
+    if not (skin and skin:IsActive()) or not Usable(menu) then return end
+    -- probe: restricted menus answer secret / error on plain getters
+    local ok, w = pcall(menu.GetWidth, menu)
+    if not ok or issecretvalue(w) then return end
+    skin:FadeRegions(menu)
+    skin:Box(menu, { kind = "window", child = true, accent = skin:DB().accent, title = false })
+    EachChild(menu, function(c)
+        if US.own[c] then return end
+        if c == menu.ScrollBox then
+            local target = c.ScrollTarget
+            if Usable(target) then EachChild(target, function(row) EachChild(row, SkinElement) end) end
+        elseif c ~= menu.ScrollBar then
+            SkinElement(c)
+        end
+    end)
+    if menu.ScrollBar then skin:ScrollBar(menu.ScrollBar) end
+    if not seenMenus[menu] then
+        seenMenus[menu] = true
+        -- content refresh (e.g. a checkbox was clicked): elements are re-created
+        if type(menu.ReinitializeAll) == "function" then
+            pcall(hooksecurefunc, menu, "ReinitializeAll", function(m)
+                if skin:IsActive() then C_Timer.After(0, function() SkinMenu(m) end) end
+            end)
+        end
+    end
+end
+
+local function OnMenuShow(_, menu)
+    if not (skin and skin:IsActive()) then return end
+    SkinMenu(menu)
+    Animate(menu)
+    -- second pass: layouts that finish after the show
+    C_Timer.After(0, function() SkinMenu(menu) end)
+end
+
+-------------------------------------------------------------------------------
+-- Registration
+-------------------------------------------------------------------------------
+local ANIM = { { value = "fade", text = "Fade in" }, { value = "none", text = "None" } }
+
+skin = US:RegisterSkin({
+    key = "menus", label = "Menus & Dropdown Lists", order = 10, group = "menus",
+    desc = "Right-click menus, unit menus and the lists of dropdown buttons (Blizzard menu system).",
+    defaults = {
+        animation = "fade", duration = 0.15,
+        hover = true, hoverAlpha = 0.25,
+        dividers = true, titles = true, font = true, accent = false,
+    },
+    note = "Menus follow the global background / border settings. Menu entries keep Blizzard's layout; only "
+        .. "colors and the font face change.",
+    setup = function(s)
+        if EventRegistry and EventRegistry.RegisterCallback then
+            EventRegistry:RegisterCallback("MenuProxy.OnShow", OnMenuShow, s)
+        end
+    end,
+    apply = function(s)
+        -- reskin an open menu right away
+        local mgr = Menu and Menu.GetManager and Menu.GetManager()
+        if mgr and mgr.GetOpenMenu then
+            local ok, menu = pcall(mgr.GetOpenMenu, mgr)
+            if ok and menu then SkinMenu(menu) end
+        end
+    end,
+    restore = function()
+        for menu in pairs(animating) do
+            if Usable(menu) then pcall(menu.SetAlpha, menu, 1) end
+        end
+        wipe(animating)
+    end,
+    options = function(L, ref, H)
+        local S = L:Section("Menus")
+        S:Dropdown("Open animation", ANIM, H.Get(ref, "animation"), H.Set(ref, "animation"))
+        S:Slider("Animation time", 0.05, 0.4, 0.01, H.Get(ref, "duration"), H.Set(ref, "duration"), "Seconds.", "%.2f")
+        S:Toggle("Accent hover", H.Get(ref, "hover"), H.Set(ref, "hover"), "Highlight of the entry under the mouse in the accent color.")
+        S:Slider("Hover strength", 0.05, 0.6, 0.05, H.Get(ref, "hoverAlpha"), H.Set(ref, "hoverAlpha"), nil, "%.2f")
+        S:Toggle("Quiet dividers", H.Get(ref, "dividers"), H.Set(ref, "dividers"), "Thin, dim separator lines.")
+        S:Toggle("Accent titles", H.Get(ref, "titles"), H.Set(ref, "titles"), "Menu headings in the accent color.")
+        S:Toggle("Theme font", H.Get(ref, "font"), H.Set(ref, "font"), "Same size as Blizzard's, only the font face changes.")
+        S:Toggle("Accent line", H.Get(ref, "accent"), H.Set(ref, "accent"), "Accent bar on top of every menu.")
+    end,
+})

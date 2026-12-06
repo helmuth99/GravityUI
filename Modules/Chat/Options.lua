@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - Chat options
--- Tabs: General | Tabs | Messages | Edit Box | Extras | Bubbles
+-- Tabs: General | Tabs | Messages | Edit Box | Extras | Bubbles (link to UI Styling)
 -- The same section builders feed the Edit Mode panel of the Chat element
 -- (CH.Options.EditTabs), so both always edit the same values. Getters
 -- resolve the profile table lazily; every setter applies live.
@@ -340,23 +340,12 @@ function B.History(L)
 end
 
 -------------------------------------------------------------------------------
--- Bubbles
+-- Bubbles (moved to UI Styling > Chat Bubbles)
 -------------------------------------------------------------------------------
 function B.Bubbles(L)
-    local ref = Ref("bubbles")
     local S = L:Section("Chat Bubbles")
-    S:Toggle("Enable chat bubble font", Get(ref, "enabled"), Set(ref, "enabled"),
-        "Font, outline and size of the speech bubbles above characters.")
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"))
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"))
-    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size"))
-    S = L:Section("Blizzard Settings")
-    S:Toggle("Show chat bubbles", function() return CH:BubbleCVar("chatBubbles") end,
-        function(v) CH:BubbleCVar("chatBubbles", v) end, "Blizzard's setting (account-wide, not part of the profile).")
-    S:Toggle("Party chat bubbles", function() return CH:BubbleCVar("chatBubblesParty") end,
-        function(v) CH:BubbleCVar("chatBubblesParty", v) end, "Blizzard's setting (account-wide, not part of the profile).")
-    Note(S, "Inside dungeons, raids and other instances the bubbles are protected by Blizzard: only the font applies "
-        .. "there (it is the shared bubble font), the bubble frames themselves cannot be changed by addons.")
+    Note(S, "Chat bubble font, bubble skin and Blizzard's bubble settings are now part of UI Styling.")
+    S:Button(nil, "Open UI Styling > Chat Bubbles", function() GUI.Options:Select("uistyling", "bubbles") end)
 end
 
 -------------------------------------------------------------------------------
@@ -376,7 +365,7 @@ GUI.Options:RegisterPage({
     module = "Chat",
     desc = "Restyles Blizzard's chat windows (box, tabs, input box) and adds chat extras.",
     keywords = "chat chatbox tabs tab whisper timestamp timestamps url link links copy channel channels abbreviate "
-        .. "short class colors names input edit box editbox fade jump scroll bubbles bubble history sound idle font",
+        .. "short class colors names input edit box editbox fade jump scroll history sound idle font",
     tabs = {
         { key = "general", label = "General", build = Tab(B.General, B.Box, B.ChatText, B.Size) },
         { key = "tabs", label = "Tabs", build = Tab(B.TabStyle, B.TabLook, B.TabBehaviour, B.TabText) },
