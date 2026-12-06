@@ -98,7 +98,6 @@ function O.General(L)
         .. "Also switchable with the view button in the window.")
     S:Dropdown("Order inside categories", C.SORTS, Get(DB, "sortMode"), Set(DB, "sortMode", "items"),
         "Visual only - items stay where they are. The broom button runs Blizzard's clean up (physical sort).")
-    S:Dropdown("Slot counter", FREE_ITEMS, Get(DB, "freeFormat"), Set(DB, "freeFormat", "layout"))
     S:Toggle("Show gold", Get(DB, "showMoney"), Set(DB, "showMoney", "layout"),
         "Hover the gold for every character's gold (class colors, sorted), the Warband bank and the total.")
     S:Dropdown("Gold symbol", B.MONEY_SYMBOLS, Get(DB, "moneySymbol"), Set(DB, "moneySymbol", "layout"))
@@ -152,6 +151,32 @@ function O.General(L)
         wipe(B.G().notJunk)
         B:Refresh("items", 0)
     end, "danger", "Forgets every item you marked or unmarked as junk.")
+end
+
+-------------------------------------------------------------------------------
+-- Free slots (General tab + Edit Mode)
+-------------------------------------------------------------------------------
+local FOOTER_FREE = Items({ { "bags", "Bags only" }, { "both", "Bags and reagents" }, { "off", "Off" } })
+local FREE_COLOR = Items({ { "accent", "Accent color" }, { "custom", "Own color" } })
+
+function O.Free(L)
+    local S = L:Section("Free Slots")
+    S:Dropdown("Free slots in footer", FOOTER_FREE, Get(DB, "footerFree"), Set(DB, "footerFree", "layout"),
+        "The counter at the bottom right. Its tooltip always lists bags and reagent bag.")
+    S:Dropdown("Slot counter", FREE_ITEMS, Get(DB, "freeFormat"), Set(DB, "freeFormat", "layout"))
+    S:Toggle("Reagent free slots tile", Get(DB, "reagentTile"), Set(DB, "reagentTile", "items"),
+        "Categories view: a second tile for the free reagent bag slots (shown dim).")
+    S:Dropdown("Free slots color", FREE_COLOR, Get(DB, "freeColorMode"), Set(DB, "freeColorMode", "items"),
+        "Color of the free bag slots (tile and footer). Reagent slots stay dim.")
+    Dep(S:Color("Own color", CGet(DB, "freeColor"), CSet(DB, "freeColor", "items")),
+        function() return DB().freeColorMode == "custom" end)
+    S:Toggle("Warning colors", Get(DB, "freeWarn"), Set(DB, "freeWarn", "items"),
+        "Yellow / red when only a few bag slots are free.")
+    local warn = Get(DB, "freeWarn")
+    Dep(S:Slider("Yellow below", 1, 40, 1, Get(DB, "freeWarnYellow"), Set(DB, "freeWarnYellow", "items"),
+        "Free bag slots below this number turn yellow."), warn)
+    Dep(S:Slider("Red below", 1, 40, 1, Get(DB, "freeWarnRed"), Set(DB, "freeWarnRed", "items"),
+        "Free bag slots below this number turn red."), warn)
 end
 
 -------------------------------------------------------------------------------
@@ -360,6 +385,7 @@ function B.EditTabs(key)
     return {
         { key = "layout", label = "Layout", build = Tab(O.Layout) },
         { key = "look", label = "Look", build = Tab(O.Look) },
+        { key = "free", label = "Free Slots", build = Tab(O.Free) },
     }
 end
 
@@ -373,7 +399,7 @@ GUI.Options:RegisterPage({
     keywords = "bags bag inventory backpack bank warband account reagent categories sort clean up search junk sell "
         .. "item level upgrade bind boe quality border currency gold free slots tabs deposit",
     tabs = {
-        { key = "general", label = "General", build = Tab(O.General) },
+        { key = "general", label = "General", build = Tab(O.General, O.Free) },
         { key = "layout", label = "Layout", build = Tab(O.Layout, O.Look) },
         { key = "items", label = "Items", build = Tab(O.Items) },
         { key = "categories", label = "Categories", build = DynamicTab(BuildCategories) },

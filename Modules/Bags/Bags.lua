@@ -51,6 +51,13 @@ local B = GUI:NewModule("Bags", {
         reverseSort = false,        -- Blizzard sort fills from the last bag
         sortMode = "quality",       -- visual order inside categories
         freeFormat = "free_total",  -- "free_total" | "used_total" | "free"
+        footerFree = "bags",        -- footer counter: "bags" | "both" | "off"
+        reagentTile = true,         -- categories: free reagent slots get their own tile
+        freeColorMode = "accent",   -- free bag slots: "accent" | "custom"
+        freeColor = { 0.4, 0.85, 0.4 },
+        freeWarn = true,            -- yellow / red when few bag slots are free
+        freeWarnYellow = 10,
+        freeWarnRed = 4,
         showMoney = true,
         moneySymbol = "icon",     -- "icon" | "letter" | "none"
         moneyCoins = true,          -- silver / copper after the gold
@@ -236,6 +243,24 @@ function B:Colors()
         return { r, g, b, a }, { br, bg, bb, ba }
     end
     return db.bgColor, db.borderColor
+end
+
+-- color of the free bag slot count: accent / own color, warning colors
+-- when few slots are left (reagent slots stay dim, see Slots / Inventory)
+function B:FreeColor(free)
+    local db = DB()
+    if db.freeWarn ~= false and free then
+        if free < (tonumber(db.freeWarnRed) or 4) then return 1, 0.25, 0.25 end
+        if free < (tonumber(db.freeWarnYellow) or 10) then return 1, 0.82, 0 end
+    end
+    if db.freeColorMode == "custom" and type(db.freeColor) == "table" then
+        return db.freeColor[1] or 1, db.freeColor[2] or 1, db.freeColor[3] or 1
+    end
+    return GUI.Theme:Accent()
+end
+
+function B.Hex(r, g, b)
+    return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
 end
 
 -- 1234567 -> "1,234,567" (client separator through BreakUpLargeNumbers)

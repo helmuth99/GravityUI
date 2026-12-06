@@ -324,12 +324,13 @@ function S:SetFreeCount(w, n, kind)
     icon:ClearAllPoints()
     icon:SetPoint("BOTTOM", w.btn, "BOTTOM", 0, 2)
     if kind == "reagent" then
-        local c = S.REAGENT_COLOR
-        w.freeText:SetTextColor(c[1], c[2], c[3])
-        icon:SetVertexColor(c[1], c[2], c[3], 0.9)
-    else
-        w.freeText:SetTextColor(T:Color("text"))
+        -- reagent slots: dim (the bag slots are the ones that matter)
+        w.freeText:SetTextColor(T:Color("textDim"))
         local r, g, b = T:Color("textDim")
+        icon:SetVertexColor(r, g, b, 0.7)
+    else
+        local r, g, b = B:FreeColor(kind == "bags" and (n or 0) or nil)
+        w.freeText:SetTextColor(r, g, b)
         icon:SetVertexColor(r, g, b, 0.9)
     end
     w.freeText:Show()

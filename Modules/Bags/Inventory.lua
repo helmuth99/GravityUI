@@ -111,10 +111,11 @@ function B:CategorySections(all, opts)
                 if opts.compactEmpty then
                     -- one tile per kind of slot (regular / reagent bag), with the count
                     local tiles, firstOf, count = {}, {}, {}
+                    local reagentTile = B.DB().reagentTile ~= false or opts.bank
                     for _, e in ipairs(g) do
                         local kind = (e.rec.bag == REAGENT) and "r" or "n"
                         count[kind] = (count[kind] or 0) + 1
-                        if not firstOf[kind] then
+                        if not firstOf[kind] and (kind == "n" or reagentTile) then
                             firstOf[kind] = e
                             tiles[#tiles + 1] = e
                         end
@@ -198,12 +199,14 @@ function B.FreeFormat(fr, to)
 end
 
 local function FreeText()
+    local mode = B.DB().footerFree or "bags"
+    if mode == "off" then return "" end
     local free, total, rfree, rtotal = FreeCounts()
-    local dr, dg, db_ = T:Color("textDim")
-    local txt = B.GlyphMarkup("bag", 13, dr, dg, db_) .. " " .. B.FreeFormat(free, total)
-    if rtotal > 0 then
-        local c = S.REAGENT_COLOR
-        txt = txt .. "   " .. B.GlyphMarkup("reagent", 13, c[1], c[2], c[3]) .. " |cff00ccff" .. B.FreeFormat(rfree, rtotal) .. "|r"
+    local r, g, b = B:FreeColor(free)
+    local txt = B.GlyphMarkup("bag", 13, r, g, b) .. " " .. B.Hex(r, g, b) .. B.FreeFormat(free, total) .. "|r"
+    if rtotal > 0 and mode == "both" then
+        local dr, dg, db_ = T:Color("textDim")
+        txt = txt .. "   " .. B.GlyphMarkup("reagent", 13, dr, dg, db_) .. " " .. B.Hex(dr, dg, db_) .. B.FreeFormat(rfree, rtotal) .. "|r"
     end
     return txt
 end
@@ -212,11 +215,12 @@ local function FreeTip(_, tt)
     local free, total, rfree, rtotal = FreeCounts()
     local used = B.DB().freeFormat == "used_total"
     tt:AddLine(used and "Used / total slots" or "Free / total slots", 1, 1, 1)
-    tt:AddDoubleLine(B.GlyphMarkup("bag", 13) .. " Bags", B.FreeFormat(free, total), 0.85, 0.85, 0.85, 1, 1, 1)
+    local r, g, b = B:FreeColor(free)
+    tt:AddDoubleLine(B.GlyphMarkup("bag", 13, r, g, b) .. " Bags", B.FreeFormat(free, total), r, g, b, 1, 1, 1)
     if rtotal > 0 then
-        local c = S.REAGENT_COLOR
-        tt:AddDoubleLine(B.GlyphMarkup("reagent", 13, c[1], c[2], c[3]) .. " Reagent bag", B.FreeFormat(rfree, rtotal),
-            c[1], c[2], c[3], 1, 1, 1)
+        local dr, dg, db_ = T:Color("textDim")
+        tt:AddDoubleLine(B.GlyphMarkup("reagent", 13, dr, dg, db_) .. " Reagent bag", B.FreeFormat(rfree, rtotal),
+            dr, dg, db_, 1, 1, 1)
     end
 end
 

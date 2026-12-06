@@ -512,9 +512,9 @@ function B:CreateBank()
                 free = free + D:FreeSlots(id)
                 total = total + D:NumSlots(id)
             end
-            if total == 0 then return "" end
-            local dr, dg, db_ = T:Color("textDim")
-            return B.GlyphMarkup("bag", 13, dr, dg, db_) .. " " .. B.FreeFormat(free, total)
+            if total == 0 or B.DB().footerFree == "off" then return "" end
+            local r, g, b = B:FreeColor(nil)
+            return B.GlyphMarkup("bag", 13, r, g, b) .. " " .. B.Hex(r, g, b) .. B.FreeFormat(free, total) .. "|r"
         end,
         freeTip = function(self, tt)
             tt:AddLine(B.DB().freeFormat == "used_total" and "Used / total slots" or "Free / total slots", 1, 1, 1)
