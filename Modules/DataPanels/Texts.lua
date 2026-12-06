@@ -101,20 +101,40 @@ function H.Short(n)
 end
 
 local GOLD_HEX, SILVER_HEX, COPPER_HEX = "|cffffd100", "|cffc7c7cf", "|cffeda55f"
+local COIN_ICON = {
+    g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
+    s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
+    c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
+}
+local COIN_HEX = { g = GOLD_HEX, s = SILVER_HEX, c = COPPER_HEX }
 
--- copper -> text. coins: silver / copper too; short: 1.2M
-function H.Money(copper, coins, short)
+-- unit suffix: symbol "letter" (colored g/s/c, default), "icon" (coin), "none"
+local function Coin(kind, symbol)
+    if symbol == "icon" then return COIN_ICON[kind] end
+    if symbol == "none" then return "" end
+    return COIN_HEX[kind] .. kind .. "|r"
+end
+
+H.MONEY_SYMBOLS = {
+    { value = "letter", text = "Letter (1,234g)" },
+    { value = "icon",   text = "Coin icon" },
+    { value = "none",   text = "Number only" },
+}
+
+-- copper -> text. coins: silver / copper too; short: 1.2M; symbol: see Coin
+function H.Money(copper, coins, short, symbol)
     copper = floor(tonumber(copper) or 0)
     local neg = copper < 0
     copper = math.abs(copper)
     local g, s, c = floor(copper / 10000), floor((copper % 10000) / 100), copper % 100
     local text
     if short then
-        text = H.Short(g) .. GOLD_HEX .. "g|r"
+        text = H.Short(g) .. Coin("g", symbol)
     elseif coins then
-        text = H.Thousands(g) .. GOLD_HEX .. "g|r " .. s .. SILVER_HEX .. "s|r " .. c .. COPPER_HEX .. "c|r"
+        local sep = symbol == "none" and "." or " "
+        text = H.Thousands(g) .. Coin("g", symbol) .. sep .. s .. Coin("s", symbol) .. sep .. c .. Coin("c", symbol)
     else
-        text = H.Thousands(g) .. GOLD_HEX .. "g|r"
+        text = H.Thousands(g) .. Coin("g", symbol)
     end
     return (neg and "-" or "") .. text
 end
@@ -596,7 +616,7 @@ DP:RegisterText("gold", {
     label = "Gold", short = "G", category = "Character",
     desc = "Gold of this character. Tooltip: session change, all characters, warband bank, WoW Token.",
     events = { "PLAYER_MONEY", "ACCOUNT_MONEY", "PLAYER_TRADE_MONEY", "SEND_MAIL_MONEY_CHANGED", "SEND_MAIL_COD_CHANGED", "PLAYER_ENTERING_WORLD" },
-    defaults = { coins = false, short = false, warband = true, token = true },
+    defaults = { coins = false, short = false, symbol = "letter", warband = true, token = true },
     init = function()
         session.start = Money()
         SaveGold()
@@ -605,7 +625,7 @@ DP:RegisterText("gold", {
         if event ~= "ACCOUNT_MONEY" then SaveGold() end
     end,
     value = function(st)
-        return H.Money(Money(), st.coins, st.short)
+        return H.Money(Money(), st.coins, st.short, st.symbol)
     end,
     tooltip = function(tt, st)
         local money = Money()
@@ -691,6 +711,8 @@ DP:RegisterText("gold", {
     settings = function(S, ref, set)
         S:Toggle("Show silver and copper", function() return ref().coins end, set("coins"))
         S:Toggle("Short numbers (1.2M)", function() return ref().short end, set("short"))
+        S:Dropdown("Gold symbol", H.MONEY_SYMBOLS, function() return ref().symbol or "letter" end, set("symbol"),
+            "What follows the number: the colored letter g, a gold coin icon, or nothing.")
         S:Toggle("Warband bank in tooltip", function() return ref().warband end, set("warband"))
         S:Toggle("WoW Token price in tooltip", function() return ref().token end, set("token"))
     end,
