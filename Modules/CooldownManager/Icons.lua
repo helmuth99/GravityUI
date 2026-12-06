@@ -416,8 +416,10 @@ local function FormatKey(key)
     return key
 end
 
--- item a macro uses: "/use 13" / "/use 14" (equipment slots), "/use item:123",
--- "/use <item name>" (conditionals like [mod:shift] are skipped)
+-- item a macro is FOR: only its first /use or /cast line counts ("/use 13",
+-- "/use 14" = equipment slots, "/use item:123", "/use <item name>";
+-- conditionals like [mod:shift] are skipped). A "CDs" macro that casts a
+-- spell first and uses the trinkets on later lines is not a trinket macro.
 local function MacroBodyItem(index)
     if not GetMacroBody then return nil end
     local ok, body = pcall(GetMacroBody, index)
@@ -439,6 +441,7 @@ local function MacroBodyItem(index)
                 local okI, itemID = pcall(C_Item.GetItemInfoInstant, arg)
                 if okI and itemID and not issecretvalue(itemID) then return ID(itemID) end
             end
+            return nil   -- the first action is no item
         end
     end
     return nil
@@ -468,13 +471,21 @@ local function SlotSpell(slot)
             end
             if not itemID then itemID = MacroBodyItem(index) end
         end
-        if sid or itemID then return sid, itemID end
+        if sid or itemID then return sid, itemID, true end
     end
     return nil
 end
 
-local function Remember(map, id, text)
-    if id and not map[id] then map[id] = text end
+-- a spell / item placed directly on a button beats a macro that does it
+local keyPrio = {}
+local function Remember(map, id, text, prio)
+    if not id then return end
+    local p = keyPrio[map] and keyPrio[map][id] or 0
+    if not map[id] or prio > p then
+        map[id] = text
+        keyPrio[map] = keyPrio[map] or {}
+        keyPrio[map][id] = prio
+    end
 end
 CDM.SlotSpell = SlotSpell
 
@@ -482,14 +493,15 @@ local function ScanSource(page, binding)
     for i = 1, 12 do
         local key = GetBindingKey(binding .. i)
         if key and not issecretvalue(key) then
-            local sid, itemID = SlotSpell((page - 1) * 12 + i)
+            local sid, itemID, isMacro = SlotSpell((page - 1) * 12 + i)
             local text = FormatKey(key)
+            local prio = isMacro and 1 or 2
             if sid then
-                Remember(keyBySpell, sid, text)
-                Remember(keyBySpell, C_Spell.GetOverrideSpell and SafeCall(C_Spell.GetOverrideSpell, sid), text)
-                Remember(keyBySpell, C_Spell.GetBaseSpell and SafeCall(C_Spell.GetBaseSpell, sid), text)
+                Remember(keyBySpell, sid, text, prio)
+                Remember(keyBySpell, C_Spell.GetOverrideSpell and SafeCall(C_Spell.GetOverrideSpell, sid), text, prio)
+                Remember(keyBySpell, C_Spell.GetBaseSpell and SafeCall(C_Spell.GetBaseSpell, sid), text, prio)
             end
-            if itemID then Remember(keyByItem, itemID, text) end
+            if itemID then Remember(keyByItem, itemID, text, prio) end
         end
     end
 end
@@ -506,6 +518,7 @@ function CDM:RebuildKeybinds()
         end
         wipe(keyBySpell)
         wipe(keyByItem)
+        wipe(keyPrio)
         local AB = GUI:GetModule("ActionBars")
         local sources = {}
         if AB and AB.BARS and AB:IsEnabled() then
