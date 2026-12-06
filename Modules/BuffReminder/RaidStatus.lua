@@ -665,6 +665,8 @@ end
 function BR:ShowRaidStatus(manual)
     if not RS.frame then return end
     RS.previewShown = nil
+    -- opened by hand outside Edit Mode: survives leaving Edit Mode later
+    if manual and not GUI:IsUnlocked() then RS.manualShown = true end
     RS.frame:Show()
     if RS.hideTimer and manual then RS.hideTimer:Cancel(); RS.hideTimer = nil end
     self:ScanRaidStatus()
@@ -674,6 +676,7 @@ function BR:HideRaidStatus()
     if RS.hideTimer then RS.hideTimer:Cancel(); RS.hideTimer = nil end
     if RS.ticker then RS.ticker:Cancel(); RS.ticker = nil end
     RS.test = false
+    RS.manualShown = nil
     if RS.frame then RS.frame:Hide() end
 end
 
@@ -869,7 +872,9 @@ function BR:ApplyRaidStatus()
         RS.frame:Show()
         self:RenderRaidStatus()
     elseif not GUI:IsUnlocked() and RS.frame:IsShown() then
-        if RS.previewShown and not RS.rcActive and not RS.test then
+        -- leaving Edit Mode: the window only stays for a running ready check,
+        -- test mode or when it was opened by hand before entering Edit Mode
+        if not RS.rcActive and not RS.test and not RS.manualShown and not RS.hideTimer then
             RS.previewShown = nil
             self:HideRaidStatus()
             return
