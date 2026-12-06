@@ -87,6 +87,10 @@ SlashCmdList["GRAVITYUIV2"] = function(msg)
         end
         for _, h in ipairs(hints or {}) do GUI:Print("|cFFFFAA00" .. h .. "|r") end
         if ok then GUI:Print("Undo with |cFF30D1FF/gui2 import " .. tostring(k) .. " undo|r") end
+    elseif cmd == "keys" then
+        -- hidden (support): what the Cooldown Manager keybind scan sees
+        local CDM = GUI:GetModule("CooldownManager")
+        if CDM and CDM.DebugKeybinds then CDM:DebugKeybinds() end
     elseif cmd == "guildinvite" or cmd == "guiinv" then
         -- alias of /guiinv (Modules/GuildTools/Invite.lua)
         local GT = GUI:GetModule("GuildTools")

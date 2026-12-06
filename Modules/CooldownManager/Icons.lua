@@ -416,47 +416,58 @@ local function FormatKey(key)
     return key
 end
 
--- item a macro is FOR: only its first /use or /cast line counts ("/use 13",
--- "/use 14" = equipment slots, "/use item:123", "/use <item name>";
--- conditionals like [mod:shift] are skipped). A "CDs" macro that casts a
--- spell first and uses the trinkets on later lines is not a trinket macro.
-local function MacroBodyItem(index)
-    if not GetMacroBody then return nil end
-    local ok, body = pcall(GetMacroBody, index)
-    if not ok or type(body) ~= "string" or issecretvalue(body) then return nil end
-    for line in body:gmatch("[^\r\n]+") do
-        local arg = line:match("^%s*/use%s+(.+)$") or line:match("^%s*/cast%s+(.+)$")
-        if arg then
-            arg = arg:gsub("%b[]", ""):gsub("^%s+", ""):gsub("%s+$", "")
-            arg = arg:match("^([^;]+)") or arg
-            arg = arg:gsub("%s+$", "")
-            local slot = tonumber(arg)
-            if slot and slot >= 1 and slot <= 19 then
-                local itemID = ID(GetInventoryItemID("player", slot))
-                if itemID then return itemID end
-            end
-            local direct = tonumber(arg:match("^item:(%d+)"))
-            if direct then return ID(direct) end
-            if arg ~= "" and C_Item and C_Item.GetItemInfoInstant then
-                local okI, itemID = pcall(C_Item.GetItemInfoInstant, arg)
-                if okI and itemID and not issecretvalue(itemID) then return ID(itemID) end
-            end
-            return nil   -- the first action is no item
-        end
+-- items a macro uses ("/use 13" / "/use 14" = equipment slots, "/use item:123",
+-- "/use <item name>"; conditionals like [mod:shift] are skipped).
+-- primary = the macro's FIRST /use or /cast line is that item (a trinket
+-- macro); later lines are secondary (a "CDs" macro: Army first, trinkets after).
+local function ArgItem(arg)
+    arg = arg:gsub("%b[]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    arg = arg:match("^([^;]+)") or arg
+    arg = arg:gsub("%s+$", "")
+    local slot = tonumber(arg)
+    if slot and slot >= 1 and slot <= 19 then return ID(GetInventoryItemID("player", slot)) end
+    local direct = tonumber(arg:match("^item:(%d+)"))
+    if direct then return ID(direct) end
+    if arg ~= "" and C_Item and C_Item.GetItemInfoInstant then
+        local okI, itemID = pcall(C_Item.GetItemInfoInstant, arg)
+        if okI and itemID and not issecretvalue(itemID) then return ID(itemID) end
     end
     return nil
 end
 
+local function MacroItems(index)
+    if not GetMacroBody then return nil end
+    local ok, body = pcall(GetMacroBody, index)
+    if not ok or type(body) ~= "string" or issecretvalue(body) then return nil end
+    local primary, secondary, first = nil, nil, true
+    for line in body:gmatch("[^\r\n]+") do
+        local arg = line:match("^%s*/use%s+(.+)$") or line:match("^%s*/cast%s+(.+)$")
+        if arg then
+            local itemID = ArgItem(arg)
+            if first then
+                primary = itemID
+                first = false
+            elseif itemID then
+                secondary = secondary or {}
+                secondary[#secondary + 1] = itemID
+            end
+        end
+    end
+    return primary, secondary
+end
+
+-- slot -> spellID, itemID (primary), isMacro, secondary item list
 local function SlotSpell(slot)
     local ok, kind, id, sub = pcall(GetActionInfo, slot)
     if not ok or issecretvalue(kind) or issecretvalue(id) then return nil end
     if kind == "spell" then return ID(id), nil end
     if kind == "item" then return nil, ID(id) end
     if kind == "macro" then
-        -- a macro can report its spell ("/use 13" -> the trinket's use spell)
-        -- while the icon wants the item: always resolve both
+        -- a macro reports its spell ("/use 13" -> the trinket's use spell);
+        -- the item is read from the macro itself (the id of an "item"
+        -- subtype is not reliable)
         local sid = (sub == "spell") and ID(id) or nil
-        local itemID = (sub == "item") and ID(id) or nil
+        local itemID, secondary
         local index
         local okn, name = pcall(GetActionText, slot)
         if okn and type(name) == "string" and not issecretvalue(name) and name ~= "" then
@@ -465,25 +476,26 @@ local function SlotSpell(slot)
         if not (index and index > 0) and (sub == nil or sub == "") then index = ID(id) end
         if index and index > 0 then
             if not sid and GetMacroSpell then sid = ID(SafeCall(GetMacroSpell, index)) end
+            itemID, secondary = MacroItems(index)
             if not itemID and GetMacroItem then
                 local _, link = pcall(GetMacroItem, index)
                 itemID = ID(type(link) == "string" and not issecretvalue(link) and tonumber(link:match("item:(%d+)")) or nil)
             end
-            if not itemID then itemID = MacroBodyItem(index) end
         end
-        if sid or itemID then return sid, itemID, true end
+        if sid or itemID or secondary then return sid, itemID, true, secondary end
     end
     return nil
 end
 
--- a spell / item placed directly on a button beats a macro that does it
+-- priority: button with the spell / item itself (3) > macro whose first line
+-- is it (2) > macro that uses it on a later line (1)
 local keyPrio = {}
 local function Remember(map, id, text, prio)
     if not id then return end
-    local p = keyPrio[map] and keyPrio[map][id] or 0
-    if not map[id] or prio > p then
+    keyPrio[map] = keyPrio[map] or {}
+    local p = keyPrio[map][id]
+    if not map[id] or prio > (p or 0) then
         map[id] = text
-        keyPrio[map] = keyPrio[map] or {}
         keyPrio[map][id] = prio
     end
 end
@@ -493,19 +505,54 @@ local function ScanSource(page, binding)
     for i = 1, 12 do
         local key = GetBindingKey(binding .. i)
         if key and not issecretvalue(key) then
-            local sid, itemID, isMacro = SlotSpell((page - 1) * 12 + i)
+            local sid, itemID, isMacro, secondary = SlotSpell((page - 1) * 12 + i)
             local text = FormatKey(key)
-            local prio = isMacro and 1 or 2
+            local prio = isMacro and 2 or 3
             if sid then
                 Remember(keyBySpell, sid, text, prio)
                 Remember(keyBySpell, C_Spell.GetOverrideSpell and SafeCall(C_Spell.GetOverrideSpell, sid), text, prio)
                 Remember(keyBySpell, C_Spell.GetBaseSpell and SafeCall(C_Spell.GetBaseSpell, sid), text, prio)
             end
             if itemID then Remember(keyByItem, itemID, text, prio) end
+            if secondary then
+                for _, sec in ipairs(secondary) do Remember(keyByItem, sec, text, 1) end
+            end
         end
     end
 end
 
+-- /gui2 keys: what the keybind scan sees (for bug reports)
+function CDM:DebugKeybinds()
+    local AB = GUI:GetModule("ActionBars")
+    local sources = {}
+    if AB and AB.BARS and AB:IsEnabled() then
+        for _, info in ipairs(AB.BARS) do
+            if info.page and info.binding and not info.nativeBind and AB:IsBarEnabled(info.key) then
+                sources[#sources + 1] = { info.page, info.binding }
+            end
+        end
+    else
+        sources = DEFAULT_SOURCES
+    end
+    for _, s in ipairs(sources) do
+        for i = 1, 12 do
+            local key = GetBindingKey(s[2] .. i)
+            local slot = (s[1] - 1) * 12 + i
+            local okA, kind, id, sub = pcall(GetActionInfo, slot)
+            if key and okA and kind == "macro" then
+                local sid, itemID, _, secondary = SlotSpell(slot)
+                local okn, name = pcall(GetActionText, slot)
+                print(("%s  slot %d  %s  id=%s sub=%s  name=%s  -> spell %s, item %s, also %s"):format(
+                    tostring(key), slot, tostring(kind), tostring(id), tostring(sub), okn and tostring(name) or "?",
+                    tostring(sid), tostring(itemID), secondary and table.concat(secondary, ",") or "-"))
+            end
+        end
+    end
+    for _, slotNo in ipairs({ 13, 14 }) do
+        local itemID = GetInventoryItemID("player", slotNo)
+        print(("slot %d item %s -> key %s"):format(slotNo, tostring(itemID), tostring(itemID and keyByItem[itemID])))
+    end
+end
 local keybindPending = false
 function CDM:RebuildKeybinds()
     if keybindPending then return end
