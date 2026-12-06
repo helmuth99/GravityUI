@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- GravityUI v2 - UI Styling options
--- Tabs: Window Skins | Tooltips & Menus | Chat Bubbles | Skyriding
+-- Tabs: Window Skins | Popups | Chat Bubbles
 --
 -- Window Skins: one style for all windows (+ Apply to all, Disable), the
 -- global look (border, background, bars, accent line, link color, font) and
@@ -232,7 +232,7 @@ local function WindowList(L, group)
         end
 
         local O = GUI.Options
-        if O and O.buildCtx then O:RegisterRow(skin.label, group == "menus" and "Popups & Menus" or "Windows", row) end
+        if O and O.buildCtx then O:RegisterRow(skin.label, group == "menus" and "Popups" or "Windows", row) end
         rows[#rows + 1] = row
     end
 
@@ -324,15 +324,11 @@ local function BuildWindows(content, width)
 end
 
 -------------------------------------------------------------------------------
--- Tooltips & Menus
+-- Popups (menus, dialogs, queue popups; tooltips live in the Tooltip module)
 -------------------------------------------------------------------------------
 local function BuildMenus(content, width)
     local L = W:Layout(content, width)
     DisabledBanner(L)
-    local S = L:Section("Tooltips")
-    Note(S, "Game tooltips are styled by the Tooltip module (background, border, fonts, health bar).")
-    S:Button(nil, "Open Tooltip settings", function() GUI.Options:Select("tooltip") end)
-    L:Header("Popups & Menus")
     L:Text("Click a row for its options.", 11)
     local list = WindowList(L, "menus")
     local base = L.Refresh
@@ -378,17 +374,6 @@ local function BuildBubbles(content, width)
     return L
 end
 
--------------------------------------------------------------------------------
--- Skyriding (own module)
--------------------------------------------------------------------------------
-local function BuildSkyriding(content, width)
-    local L = W:Layout(content, width)
-    local S = L:Section("Skyriding")
-    Note(S, "The skyriding HUD (charges, Second Wind, speed, ability cooldowns) is its own module.")
-    S:Button(nil, "Open Skyriding settings", function() GUI.Options:Select("skyriding") end)
-    return L
-end
-
 GUI.Options:RegisterPage({
     key = "uistyling", label = "UI Styling", order = 67, group = "Modules",
     module = "UIStyling",
@@ -397,8 +382,7 @@ GUI.Options:RegisterPage({
         .. "popups static dialog menu menus dropdown context chat bubbles bubble border background accent bar link",
     tabs = {
         { key = "windows", label = "Window Skins", build = BuildWindows },
-        { key = "menus", label = "Tooltips & Menus", build = BuildMenus },
+        { key = "menus", label = "Popups", build = BuildMenus },
         { key = "bubbles", label = "Chat Bubbles", build = BuildBubbles },
-        { key = "skyriding", label = "Skyriding", build = BuildSkyriding },
     },
 })
