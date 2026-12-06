@@ -436,18 +436,34 @@ local function SweepTransforms()
     end
 end
 
+-- coalesce bursts of UNIT_AURA into one sweep
+local sweepQueued = false
+local function QueueSweep()
+    if sweepQueued then return end
+    sweepQueued = true
+    C_Timer.After(0.1, function() sweepQueued = false; SweepTransforms() end)
+end
+
 local function OnAura(_, _, _, info)
-    if Q.Secret(info) then return end
-    if type(info) ~= "table" or info.isFullUpdate then
-        C_Timer.After(0, SweepTransforms)
+    -- in combat the aura payload is secret and buffs cannot be cancelled
+    -- anyway: remember it, the sweep runs at PLAYER_REGEN_ENABLED
+    if InCombatLockdown() then transformPending = true return end
+    if Q.Secret(info) or type(info) ~= "table" then
+        QueueSweep()
+        return
+    end
+    local full = info.isFullUpdate
+    if Q.Secret(full) or full then
+        QueueSweep()
         return
     end
     local added = info.addedAuras
-    if Q.Secret(added) or type(added) ~= "table" then return end
+    if Q.Secret(added) then QueueSweep() return end
+    if type(added) ~= "table" then return end
     for _, aura in ipairs(added) do
-        local id = aura.spellId
+        local id = not Q.Secret(aura) and aura.spellId
         if id and not Q.Secret(id) and cancelSet[id] then
-            C_Timer.After(0, SweepTransforms)
+            QueueSweep()
             return
         end
     end
