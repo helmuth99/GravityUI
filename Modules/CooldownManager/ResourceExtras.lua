@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Resources - class extras (spec trackers)
+-- GravityUI - Cooldown Manager: Resources - class extras (spec trackers)
 --   Guardian    Ironfur stacks / time left (tracked from your casts)
 --   Protection  Ignore Pain: absorb shields against the 30% max health cap
 --   (Warrior)

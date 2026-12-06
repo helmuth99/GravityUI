@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Unit Frames (module core)
+-- GravityUI - Unit Frames (module core)
 -- Player, Target, Target of Target and Focus, built on the embedded oUF
 -- framework (secure buttons, secret-safe values). Look & options are ours.
 --

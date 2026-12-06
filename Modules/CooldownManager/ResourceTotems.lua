@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Resources - totem bar
+-- GravityUI - Cooldown Manager: Resources - totem bar
 --   Own icons for the totem slots (shaman totems, monk statues, druid
 --   mushrooms, ... whatever the game puts into a totem slot).
 --   Durations: GetTotemDuration -> Cooldown:SetCooldownFromDurationObject,

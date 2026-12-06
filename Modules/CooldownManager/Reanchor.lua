@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: identity, routing and the reanchor pass
+-- GravityUI - Cooldown Manager: identity, routing and the reanchor pass
 --
 -- One throttled pass (CDM:QueueReanchor) does everything:
 --   collect   every active viewer item -> identity (cooldownID keyed) -> bar

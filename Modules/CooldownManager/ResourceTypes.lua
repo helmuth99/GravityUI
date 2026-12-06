@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Resources - what each bar shows
+-- GravityUI - Cooldown Manager: Resources - what each bar shows
 --   power / health / alternate mana and the class resource of the current
 --   class + specialization (combo points, holy power, chi, soul shards,
 --   arcane charges, essence, runes, stagger, soul fragments, Maelstrom

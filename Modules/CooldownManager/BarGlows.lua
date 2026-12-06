@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Bar Glows
+-- GravityUI - Cooldown Manager: Bar Glows
 --   glow an ability's action buttons (GravityUI action bars) and its icons on
 --   our bars while a buff is active - or while it is missing.
 -- The active state comes from Blizzard's buff viewers (combat-safe: tracked

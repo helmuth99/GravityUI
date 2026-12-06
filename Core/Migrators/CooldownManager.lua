@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: Cooldown Manager (icon groups, spell lists,
+-- GravityUI - Migration: Cooldown Manager (icon groups, spell lists,
 -- aura timer bars, mobility texts)
 --
 -- Ownership:
@@ -311,7 +311,7 @@ local function ConvertTracking(eui, src, cdm, ctx)
         end
     end
     ctx:Mapped("cooldownmanager", "tbbStylePresets (" .. tostring(src.tbbSelectedStylePreset) .. ")", "cooldownmanager.tracking")
-    if style.gradientEnabled then ctx:Unmapped("cooldownmanager", "tracked bar gradient", "no gradients in v2") end
+    if style.gradientEnabled then ctx:Unmapped("cooldownmanager", "tracked bar gradient", "no gradients in GravityUI") end
     return t
 end
 
@@ -328,7 +328,7 @@ local function FromEUI(eui, out, ctx)
             if not key then
                 ctx:Unmapped("cooldownmanager", "bar #" .. i, "unknown bar")
             elseif key == "focuskick" then
-                ctx:Unmapped("cooldownmanager", "focuskick", "no focus interrupt tracker in v2")
+                ctx:Unmapped("cooldownmanager", "focuskick", "no focus interrupt tracker in GravityUI")
             elseif d.isGhostBar or key == "__ghost_cd" then
                 keyMap[key] = nil   -- hidden spells (handled per spec)
             elseif d.barType == "custom_buff" then
@@ -350,7 +350,7 @@ local function FromEUI(eui, out, ctx)
                 srcBars[ours] = d
             end
             if d.iconShape == "cropped" then
-                ctx:Unmapped("cooldownmanager", key .. ".iconShape=cropped", "v2 icons are square (size = width)")
+                ctx:Unmapped("cooldownmanager", key .. ".iconShape=cropped", "GravityUI icons are square (size = width)")
             elseif d.iconShape and d.iconShape ~= "none" and d.iconShape ~= "square" then
                 ctx:Unmapped("cooldownmanager", key .. ".iconShape=" .. tostring(d.iconShape), "icon shapes are not supported")
             end
@@ -406,7 +406,7 @@ local function FromEUI(eui, out, ctx)
             ctx:SetMover(out, "CDM_" .. ours, pos)
             ctx:Mapped("cooldownmanager", "position " .. id, "movers.CDM_" .. ours .. " (" .. how .. ")")
         else
-            ctx:Unmapped("cooldownmanager", "position " .. id, "no saved position - v2 default")
+            ctx:Unmapped("cooldownmanager", "position " .. id, "no saved position - GravityUI default")
         end
     end
     if tracking then
@@ -417,7 +417,7 @@ local function FromEUI(eui, out, ctx)
                 ctx:Mapped("cooldownmanager", "position TBB_1", "movers.CDM_TrackingBars (" .. how .. ")")
             end
         else
-            ctx:Unmapped("cooldownmanager", "position TBB_1", "per-spec tracked bar positions - v2 default")
+            ctx:Unmapped("cooldownmanager", "position TBB_1", "per-spec tracked bar positions - GravityUI default")
         end
     end
 end
@@ -496,11 +496,11 @@ local function FromV1(v1, out, ctx)
         ctx:Mapped("cooldownmanager", "cooldownText.freeMovementAlert/freeMovementSound/freeMovementSoundFile",
             "cooldownmanager.movement.freeMove (position: own mover CDM_FreeMovement)")
         ctx:Unmapped("cooldownmanager", "cooldownText.growDirection/useClassColor/onlyRaidDungeon",
-            "no equivalent in v2 yet")
+            "no equivalent in GravityUI yet")
     end
     if v1.cdmCenterX ~= nil then ctx:Unmapped("cooldownmanager", "cdmCenterX", "compatibility switch for the external suite") end
     for _, k in ipairs({ "cdTracker", "defensiveTracker", "offensiveTracker", "personalAuras", "gravityAuras", "gravityAurasV2", "debuffMirror" }) do
-        if v1[k] ~= nil then ctx:Unmapped("cooldownmanager", k, "removed in v1 already / no v2 equivalent") end
+        if v1[k] ~= nil then ctx:Unmapped("cooldownmanager", k, "removed in v1 already / no GravityUI equivalent") end
     end
 end
 

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: bars
+-- GravityUI - Cooldown Manager: bars
 --   one container per bar (UIParent child, never takes the mouse) anchored by
 --   its fixed growth edge to a mover holder; pixel-exact grid layout;
 --   visibility / opacity / out-of-combat fade via alpha; bar background;

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager options
+-- GravityUI - Cooldown Manager options
 -- Tabs: Overview | Icon Groups (card overview + drill-down per group) |
 -- Aura Timers | Action Highlights | <extra tabs, e.g. Resources> | Helpers.
 -- Section builders (B.*) are shared by the options window (group pages) and

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: movement cooldowns
+-- GravityUI - Cooldown Manager: movement cooldowns
 --   small text display ("Blink  12.3") of your class's movement abilities
 --   while they are on cooldown. Secret-safe: only the clean isActive /
 --   isOnGCD flags are tested; the remaining time goes from a duration object

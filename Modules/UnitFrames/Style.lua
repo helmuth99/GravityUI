@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Unit frame style (oUF style function + layout)
+-- GravityUI - Unit frame style (oUF style function + layout)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local UF = GUI:GetModule("UnitFrames")

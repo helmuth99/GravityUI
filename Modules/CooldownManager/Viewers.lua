@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Blizzard viewers
+-- GravityUI - Cooldown Manager: Blizzard viewers
 --   viewer shells, hooks (installed once, guarded), item anchoring with a
 --   deferred restore queue, offscreen parking, the Tracked Bars viewer park,
 --   Blizzard settings panel callbacks and the Edit Mode layout check.

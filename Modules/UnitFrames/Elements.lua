@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Unit frame elements: indicators, portrait, class power, auras
+-- GravityUI - Unit frame elements: indicators, portrait, class power, auras
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local UF = GUI:GetModule("UnitFrames")

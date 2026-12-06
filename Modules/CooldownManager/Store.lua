@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: store
+-- GravityUI - Cooldown Manager: store
 --   bars (built-in + custom), typed entry lists per spec, hidden spells,
 --   racial / item presets, repopulate and cross-spec sync.
 --

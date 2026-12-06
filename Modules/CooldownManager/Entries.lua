@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: own entry frames
+-- GravityUI - Cooldown Manager: own entry frames
 --   custom spells / racials (only when Blizzard doesn't track them: "native
 --   first"), trinket slots, items / item presets and cast-timer buffs.
 -- Own frames are plain frames with a CooldownFrameTemplate child, fed by

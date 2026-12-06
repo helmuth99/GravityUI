@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Castbars + Focus cast sound
+-- GravityUI - Castbars + Focus cast sound
 -- Castbars use oUF's castbar element (duration objects / SetTimerDuration,
 -- secret-safe). The interruptible state can be secret in instances, so the
 -- color is chosen with C_CurveUtil.EvaluateColorFromBoolean (no Lua branch).

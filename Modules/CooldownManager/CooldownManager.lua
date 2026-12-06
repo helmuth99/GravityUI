@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager (module core)
+-- GravityUI - Cooldown Manager (module core)
 --
 -- Restyles and re-positions Blizzard's Cooldown Manager. Blizzard keeps
 -- computing every cooldown / aura / charge (and all secret state); the four

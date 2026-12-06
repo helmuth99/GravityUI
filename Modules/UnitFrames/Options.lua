@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Unit frame options (one page, one tab per frame)
+-- GravityUI - Unit frame options (one page, one tab per frame)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local UF = GUI:GetModule("UnitFrames")

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Migration: account-wide settings, theme, colors, buffs
+-- GravityUI - Migration: account-wide settings, theme, colors, buffs
 --
 --   global : UI scale, performance backup, combat (per character)
 --   theme  : accent, fonts            (v1 wins over legacy_eui)
@@ -101,7 +101,7 @@ local function ApplyGlobalSettings(v1, g, ctx)
                 ctx:Mapped("global", "fpsBackup", ("global.performance.backup (%d cvars)"):format(n))
             end
         else
-            ctx:Unmapped("global", "fpsBackup", "v2 already has its own backup")
+            ctx:Unmapped("global", "fpsBackup", "GravityUI already has its own backup")
         end
     end
 
@@ -180,7 +180,7 @@ GUI:RegisterMigrator("theme", {
         ctx:Mapped("theme", "general.themeColor", "theme.accent")
         ctx:Mapped("theme", "general.useClassColorTheme", "theme.useClassAccent")
         ctx:Mapped("theme", "general.font/fontSize/fontOutline", "theme.font/fontSize/fontOutline")
-        ctx:Unmapped("theme", "general.themeBgColor", "v1 options window background, v2 keeps its own")
+        ctx:Unmapped("theme", "general.themeBgColor", "v1 options window background, GravityUI keeps its own")
         -- general.castbarTicks -> player castbar channel ticks: mapped by the
         -- unit frames migrator (runs after the external unit frames import)
     end,

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Rotation Assist
+-- GravityUI - Cooldown Manager: Rotation Assist
 --   standalone display icon for Blizzard's assisted combat suggestion
 --   (C_AssistedCombat, display only - no secure button) with GCD swipe and
 --   keybind text, plus an optional highlight on our cooldown icons.

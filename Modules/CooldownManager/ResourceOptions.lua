@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Resources options
+-- GravityUI - Cooldown Manager: Resources options
 --   One "Resources" tab on the Cooldown Manager page (sub-tabs) and the Edit
 --   Mode tabs of every resource mover, built from the same section builders
 --   so both always edit the same values. Getters resolve the tables lazily

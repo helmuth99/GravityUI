@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Player frame element: Stance Text
+-- GravityUI - Player frame element: Stance Text
 -- Shows the current stance / shapeshift form / stealth / aura of the player
 -- as text ("[ BEAR ]"). Anchored to the Player frame by default; "Detach"
 -- gives it an own Edit Mode mover.

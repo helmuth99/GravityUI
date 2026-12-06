@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Resources - GCD bar
+-- GravityUI - Cooldown Manager: Resources - GCD bar
 --   A thin bar that runs with the global cooldown (spell 61304). The game
 --   drives the fill from a duration object (StatusBar:SetTimerDuration), so
 --   no values are read in Lua and it keeps working while cooldown data is

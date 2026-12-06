@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Tracking Bars
+-- GravityUI - Cooldown Manager: Tracking Bars
 --   Own StatusBars mirroring Blizzard's (parked) Tracked Bars viewer. The
 --   tracked spells are chosen in Blizzard's Cooldown Manager; every active
 --   viewer item is paired one-to-one (in Blizzard's order) with one of our

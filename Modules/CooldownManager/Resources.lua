@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: Resources (core)
+-- GravityUI - Cooldown Manager: Resources (core)
 --
 -- Own resource bars next to the cooldown icons: class resource, power,
 -- health, a spec tracker ("class extra") and an alternate mana bar, plus a

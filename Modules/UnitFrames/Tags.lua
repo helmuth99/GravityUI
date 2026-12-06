@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Unit frame tags
+-- GravityUI - Unit frame tags
 -- Each tag returns ONE (possibly secret) value; oUF joins multiple tags via
 -- SetFormattedText, so secret numbers/strings are never concatenated,
 -- compared or sliced in Lua.

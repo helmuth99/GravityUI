@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: icon skin
+-- GravityUI - Cooldown Manager: icon skin
 --   zoom, square art, background, pixel border, swipe / edge / desaturation
 --   (answered in post-hooks: Blizzard re-pushes them on every refresh),
 --   cooldown / count / keybind texts, proc glows, pandemic, glow helpers and
@@ -521,7 +521,7 @@ local function ScanSource(page, binding)
     end
 end
 
--- /gui2 keys: what the keybind scan sees (for bug reports)
+-- /gui keys: what the keybind scan sees (for bug reports)
 function CDM:DebugKeybinds()
     local AB = GUI:GetModule("ActionBars")
     local sources = {}

@@ -1,5 +1,5 @@
 -------------------------------------------------------------------------------
--- GravityUI v2 - Cooldown Manager: option widgets
+-- GravityUI - Cooldown Manager: option widgets
 --   icon strip  live icons of a bar (+ entries not shown right now), drag to
 --               reorder, click to select, right-click to remove, "+" picker
 --   picker      add spells / items / trinkets / racial / presets / cast-timer
