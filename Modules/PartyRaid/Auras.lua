@@ -24,9 +24,13 @@
 --               "exclusive" removes them from the main row (negation chain)
 --   buffs       simple buff row (own / raid / all)
 --   private     Blizzard private auras (oUF PrivateAuras element)
+--   tiles       extra debuff containers claiming categories (icons, squares,
+--               health tint, bars); debuffs.effects = per category look in
+--               the debuff row (border, size, glow)
 -- Shared (profile.partyraid):
---   indicators  buff manager: indicators fed by spell ID lists, per spec,
---               types icon / square / bar / healthcolor / border
+--   indicators  buff manager: indicators fed by spell ID lists and buff
+--               filters (indicators.filters, curated presets + own), scoped
+--               by spec / role, types icon / square / bar / healthcolor / border
 --   missingBuffs  raid buffs a member lacks (Lua scan, only while aura data
 --               is not secret, i.e. out of restricted content / combat)
 -- Preview frames get static fake icons laid out with the same geometry.
@@ -68,21 +72,53 @@ local SPEC_NAMES = {
     [1468] = "Preservation Evoker", [1473] = "Augmentation Evoker",
 }
 
--- starter indicators (seeded once per profile)
-local SEED_HOTS = {
-    { 105,  { 774, 33763, 8936, 48438, 155777 } },          -- Rejuvenation, Lifebloom, Regrowth, Wild Growth, Germination
-    { 256,  { 194384, 17, 41635 } },                         -- Atonement, Power Word: Shield, Prayer of Mending
-    { 257,  { 139, 41635, 77489, 17 } },                     -- Renew, Prayer of Mending, Echo of Light, Power Word: Shield
-    { 270,  { 119611, 124682 } },                            -- Renewing Mist, Enveloping Mist
-    { 264,  { 61295, 974, 383648 } },                        -- Riptide, Earth Shield (+ talent variant)
-    { 65,   { 53563, 156910, 287280 } },                     -- Beacon of Light, Beacon of Faith, Glimmer of Light
-    { 1468, { 364343, 366155, 355941 } },                    -- Echo, Reversion, Dream Breath
-    { 1473, { 410089, 395152 } },                            -- Prescience, Ebon Might
+-- Buff filter presets (our own grouping of public spell IDs). Seeded once
+-- per profile into indicators.filters; users edit them like their own.
+local FILTER_PRESETS = {
+    { key = "defensives", name = "Personal Defensives", spells = {
+        45438, 642, 48707, 48792, 61336, 871, 115203, 120954, 104773, 196555, 198589, 212800, 264735, 5277,
+        31224, 47585, 108271, 363916, 22812, 31850, 86659, 498, 403876, 186265, 19236, 122278, 122783,
+        12975, 184364, 108416, 374348, 1966, 55233, 204021 } },
+    { key = "externals", name = "Externals", spells = {
+        33206, 47788, 102342, 116849, 1022, 6940, 357170, 204018, 3411, 53480 } },
+    { key = "raidcds", name = "Raid Cooldowns", spells = {
+        81782, 31821, 145629, 325174, 97463, 209426, 374227, 64844, 15286, 157982 } },
+    { key = "coreheals", name = "Core Heals (HoTs and absorbs)", spells = {
+        774, 155777, 33763, 8936, 48438,                 -- druid: Rejuvenation, Germination, Lifebloom, Regrowth, Wild Growth
+        194384, 17, 139, 41635, 77489,                   -- priest: Atonement, Power Word: Shield, Renew, Prayer of Mending, Echo of Light
+        119611, 124682, 115175,                          -- monk: Renewing Mist, Enveloping Mist, Soothing Mist
+        61295, 974, 383648,                              -- shaman: Riptide, Earth Shield
+        53563, 156910, 287280,                           -- paladin: Beacon of Light, Beacon of Faith, Glimmer of Light
+        364343, 366155, 355941,                          -- preservation: Echo, Reversion, Dream Breath
+        410089, 395152, 413984, 360827 } },              -- augmentation: Prescience, Ebon Might, Shifting Sands, Blistering Scales
+    { key = "lesserheals", name = "Lesser Heals", spells = {
+        102351, 102352, 207386, 200389, 391891, 191840, 200025, 363502, 373862, 207400, 73685 } },
+    { key = "offensive", name = "Offensive Buffs", spells = {
+        10060, 2825, 32182, 80353, 390386, 264667, 29166, 369459 } },
+    { key = "movement", name = "Movement", spells = {
+        1044, 77764, 106898, 65081, 121557, 116841, 192082, 79206, 2983, 1850, 358267 } },
+    { key = "utility", name = "Utility", spells = {
+        20707, 34477, 57934, 406732, 388007, 388010, 388011, 388013 } },
+    { key = "consumables", name = "Consumables", spells = {} },
 }
-local SEED_DEFENSIVES = {
-    33206, 47788, 102342, 116849, 1022, 6940, 357170, 10060, 45438, 642, 31821, 48707, 48792, 61336,
-    871, 115203, 104773, 196555, 198589, 264735, 5277, 31224, 47585, 108271, 363916, 22812, 31850, 86659,
+PR.FILTER_PRESETS = FILTER_PRESETS
+
+local ROLE_SCOPES = { "TANK", "HEALER", "DAMAGER", "NONHEALER" }
+PR.ROLE_SCOPES = ROLE_SCOPES
+
+-- debuff categories: client filter token, candidate boolean or dispel type
+local CATS = {
+    cc = { token = "CROWD_CONTROL" }, dispel = { token = "RAID_PLAYER_DISPELLABLE" },
+    raid = { token = "RAID" }, raidcombat = { token = "RAID_IN_COMBAT" }, castbyme = { token = "PLAYER" },
+    important = { field = "isPriorityAura", value = true }, boss = { field = "isBossAura", value = true },
+    role = { field = "isRoleAura", value = true }, nonplayer = { field = "isFromPlayerOrPlayerPet", value = false },
+    magic = { dtype = "Magic" }, curse = { dtype = "Curse" }, disease = { dtype = "Disease" },
+    poison = { dtype = "Poison" }, bleed = { dtype = "Bleed" },
 }
+-- precedence inside one container (first match wins)
+local CAT_ORDER = { "cc", "important", "boss", "role", "nonplayer", "magic", "curse", "disease", "poison", "bleed",
+                    "dispel", "raid", "raidcombat", "castbyme" }
+PR.DEBUFF_CATEGORIES = CAT_ORDER
 
 -- raid buffs (class that provides it -> buff spell)
 local RAID_BUFFS = {
@@ -112,7 +148,8 @@ local function AuraDefaults(kind)
             enabled = true,
             mode = "all",                -- all | raid | dispellable | custom
             categories = { boss = true, important = true, role = false, cc = true, raid = false,
-                           raidcombat = false, dispel = true, castbyme = false, nonplayer = false },
+                           raidcombat = false, dispel = true, castbyme = false, nonplayer = false,
+                           magic = false, curse = false, disease = false, poison = false, bleed = false },
             ccFirst = true,              -- crowd control group leads the row (not custom)
             hideLust = true,
             onlyDuration = false,
@@ -124,6 +161,8 @@ local function AuraDefaults(kind)
             border = { size = 1, color = { 0, 0, 0 } },
             dispelBorder = true,
             tooltip = "ooc",             -- always | ooc | never
+            -- icon effects per category: [category] = { enabled, borderSize, borderColor, size, glow, glowColor }
+            effects = {},
         },
         bigDebuffs = {
             enabled = true,
@@ -155,6 +194,8 @@ local function AuraDefaults(kind)
             border = { size = 1, color = { 0, 0, 0 } },
             tooltip = "ooc",
         },
+        -- extra debuff containers claiming categories (list stays empty here)
+        tiles = { list = {}, nextId = 1 },
     }
 end
 PR.AuraDefaults = AuraDefaults
@@ -163,7 +204,8 @@ local D = PR.DEFAULTS
 if D then
     if D.party then D.party.auras = AuraDefaults("party") end
     if D.raid then D.raid.auras = AuraDefaults("raid") end
-    D.indicators = { list = {}, nextId = 1, seeded = false }
+    D.indicators = { list = {}, nextId = 1, seeded = false,
+                     filters = { list = {}, nextId = 1, seeded = false } }
     D.missingBuffs = { enabled = false, onlyMine = true, size = 14, point = "TOPRIGHT", x = -2, y = -2,
                        outOfCombatOnly = true }
 end
@@ -172,9 +214,11 @@ end
 local IND_DEFAULTS = {
     id = 0, name = "New Indicator", enabled = true,
     showIn = "both",                     -- both | party | raid
-    specs = {},                          -- [specID] = true, empty = every spec
+    specs = {},                          -- [specID] = true
+    roles = {},                          -- [TANK | HEALER | DAMAGER | NONHEALER] = true; specs + roles empty = all
     type = "icon",                       -- icon | square | bar | healthcolor | border
-    spells = {},
+    spells = {},                         -- direct spell IDs
+    filters = {},                        -- [filterId] = true (spells of these filters are added)
     ownOnly = true,
     point = "TOPLEFT", x = 2, y = -2, growth = "RIGHT", perRow = 0,
     size = 14, spacing = 1, max = 3,
@@ -185,8 +229,31 @@ local IND_DEFAULTS = {
     iconBorder = { size = 1, color = { 0, 0, 0 } },
     duration = { text = false, size = 8, font = "", outline = "global" },
     stacks = { show = true, size = 8, font = "", outline = "global" },
+    threshold = { enabled = false, seconds = 5, color = { 1, 0.25, 0.25 } },   -- low time color of the time text
+    pandemic = { enabled = false, size = 2, color = { 1, 0.2, 0.2 } },         -- border in the refresh window
 }
 PR.INDICATOR_DEFAULTS = IND_DEFAULTS
+
+-- one debuff tile (filled into every saved tile by the validation)
+local TILE_DEFAULTS = {
+    id = 0, name = "New Tile", enabled = true,
+    type = "icons",                      -- icons | square | healthcolor | bar
+    claim = {},                          -- [category] = true (see PR.DEBUFF_CATEGORIES)
+    point = "TOP", x = 0, y = -2, growth = "CENTER", perRow = 0,
+    size = 18, spacing = 1, max = 3,
+    color = { 1, 0.35, 0.35, 1 },
+    barWidth = 40, barHeight = 4, orientation = "HORIZONTAL",
+    duration = { swipe = true, text = false, size = 8, font = "", outline = "global" },
+    stacks = { show = true, size = 9, font = "", outline = "global" },
+    border = { size = 1, color = { 0, 0, 0 } },
+    dispelBorder = true,
+    tooltip = "ooc",
+}
+PR.TILE_DEFAULTS = TILE_DEFAULTS
+
+local EFFECT_DEFAULTS = { enabled = true, borderSize = 2, borderColor = { 1, 0.2, 0.2 }, size = 0,
+                          glow = false, glowColor = { 1, 0.78, 0.38 } }
+PR.EFFECT_DEFAULTS = EFFECT_DEFAULTS
 
 -------------------------------------------------------------------------------
 -- Small helpers
@@ -224,8 +291,7 @@ local function AuraFont(fs, cfg, size)
         (face and face ~= "") and face or nil)
 end
 
--- player specialization ID (nil while unknown)
-function PR:CurrentSpecID()
+local function SpecIndex()
     local idx
     if C_SpecializationInfo and C_SpecializationInfo.GetSpecialization then
         idx = C_SpecializationInfo.GetSpecialization()
@@ -233,6 +299,13 @@ function PR:CurrentSpecID()
         idx = GetSpecialization()
     end
     if not idx or idx == 0 then return nil end
+    return idx
+end
+
+-- player specialization ID (nil while unknown)
+function PR:CurrentSpecID()
+    local idx = SpecIndex()
+    if not idx then return nil end
     local id
     if C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo then
         id = C_SpecializationInfo.GetSpecializationInfo(idx)
@@ -241,6 +314,20 @@ function PR:CurrentSpecID()
     end
     if type(id) ~= "number" or id == 0 then return nil end
     return id
+end
+
+-- player role of the current specialization: TANK | HEALER | DAMAGER | nil
+function PR:CurrentRole()
+    local idx = SpecIndex()
+    if not idx then return nil end
+    local role = GetSpecializationRole and GetSpecializationRole(idx)
+    if role == "TANK" or role == "HEALER" or role == "DAMAGER" then return role end
+    local id = self:CurrentSpecID()
+    if id and GetSpecializationInfoByID then
+        local _, _, _, _, r = GetSpecializationInfoByID(id)
+        if r == "TANK" or r == "HEALER" or r == "DAMAGER" then return r end
+    end
+    return nil
 end
 
 function PR:SpecLabel(id)
@@ -260,6 +347,24 @@ end
 -------------------------------------------------------------------------------
 local validated = setmetatable({}, { __mode = "k" })
 
+local function NumList(list)
+    local out, seen = {}, {}
+    for _, s in ipairs(type(list) == "table" and list or {}) do
+        s = tonumber(s)
+        if s and s > 0 and not seen[s] then seen[s] = true; out[#out + 1] = s end
+    end
+    return out
+end
+
+local function NumSet(map)
+    local out = {}
+    for k, v in pairs(type(map) == "table" and map or {}) do
+        local n = tonumber(k)
+        if n and v then out[n] = true end
+    end
+    return out
+end
+
 local function NewIndicator(t, o)
     local ind = Copy(IND_DEFAULTS)
     for k, v in pairs(o or {}) do ind[k] = Copy(v) end
@@ -269,18 +374,79 @@ local function NewIndicator(t, o)
     return ind
 end
 
+-- filter library --------------------------------------------------------------
+local function FilterDB(t)
+    if type(t.filters) ~= "table" then t.filters = { list = {}, nextId = 1, seeded = false } end
+    local F = t.filters
+    if type(F.list) ~= "table" then F.list = {} end
+    F.nextId = tonumber(F.nextId) or 1
+    return F
+end
+
+local function PresetOf(key)
+    for _, p in ipairs(FILTER_PRESETS) do
+        if p.key == key then return p end
+    end
+end
+
+local function NewFilter(F, o)
+    local f = { id = F.nextId, name = o.name or "New Filter", preset = o.preset, spells = NumList(o.spells), off = {} }
+    F.nextId = F.nextId + 1
+    F.list[#F.list + 1] = f
+    return f
+end
+
+local function FilterByPreset(F, key)
+    for _, f in ipairs(F.list) do
+        if f.preset == key then return f end
+    end
+    local p = PresetOf(key)
+    if p then return NewFilter(F, { name = p.name, preset = p.key, spells = p.spells }) end
+end
+
+local function SeedFilters(F)
+    F.seeded = true
+    for _, p in ipairs(FILTER_PRESETS) do FilterByPreset(F, p.key) end
+end
+
+local function ValidateFilters(F)
+    local out, seen, maxId = {}, {}, 0
+    for _, f in ipairs(F.list) do
+        if type(f) == "table" then
+            local id = tonumber(f.id)
+            if not id or id < 1 or seen[id] then id = nil end
+            f.id = id or 0
+            f.name = type(f.name) == "string" and f.name or "Filter"
+            f.spells = NumList(f.spells)
+            f.off = NumSet(f.off)
+            out[#out + 1] = f
+            if id then seen[id] = true; maxId = math.max(maxId, id) end
+        end
+    end
+    for _, f in ipairs(out) do
+        if f.id == 0 then maxId = maxId + 1; f.id = maxId end
+    end
+    F.list = out
+    F.nextId = math.max(F.nextId, maxId + 1)
+end
+
 local function Seed(t)
     t.seeded = true
-    for _, e in ipairs(SEED_HOTS) do
-        local spells = {}
-        for i, id in ipairs(e[2]) do spells[i] = id end
-        NewIndicator(t, { name = "My HoTs", specs = { [e[1]] = true }, spells = spells, ownOnly = true,
-                          point = "TOPLEFT", x = 2, y = -2, growth = "RIGHT", size = 14, max = 4 })
+    local F = FilterDB(t)
+    local function Id(key)
+        local f = FilterByPreset(F, key)
+        return f and f.id
     end
-    local def = {}
-    for i, id in ipairs(SEED_DEFENSIVES) do def[i] = id end
-    NewIndicator(t, { name = "Defensives", spells = def, ownOnly = false, point = "CENTER", x = 0, y = 0,
-                      growth = "CENTER", size = 18, max = 2, spacing = 2, duration = { text = true, size = 9 } })
+    local core, lesser = Id("coreheals"), Id("lesserheals")
+    local def, ext, raid = Id("defensives"), Id("externals"), Id("raidcds")
+    NewIndicator(t, { name = "My HoTs", roles = { HEALER = true }, specs = { [1473] = true },
+                      filters = { [core] = true }, ownOnly = true,
+                      point = "TOPLEFT", x = 2, y = -2, growth = "RIGHT", size = 14, max = 4 })
+    NewIndicator(t, { name = "Lesser HoTs", roles = { HEALER = true }, filters = { [lesser] = true }, ownOnly = true,
+                      point = "TOPRIGHT", x = -2, y = -2, growth = "LEFT", size = 12, max = 3 })
+    NewIndicator(t, { name = "Defensives", filters = { [def] = true, [ext] = true, [raid] = true }, ownOnly = false,
+                      point = "CENTER", x = 0, y = 0, growth = "CENTER", size = 18, max = 2, spacing = 2,
+                      duration = { text = true, size = 9 } })
 end
 
 local function ValidateIndicators(t)
@@ -293,18 +459,14 @@ local function ValidateIndicators(t)
             local id = tonumber(ind.id)
             if not id or id < 1 or seen[id] then id = nil end
             ind.id = id or 0
-            local spells = {}
-            for _, s in ipairs(type(ind.spells) == "table" and ind.spells or {}) do
-                s = tonumber(s)
-                if s and s > 0 then spells[#spells + 1] = s end
+            ind.spells = NumList(ind.spells)
+            ind.specs = NumSet(ind.specs)
+            ind.filters = NumSet(ind.filters)
+            local roles = {}
+            for _, r in ipairs(ROLE_SCOPES) do
+                if type(ind.roles) == "table" and ind.roles[r] then roles[r] = true end
             end
-            ind.spells = spells
-            local specs = {}
-            for k, v in pairs(type(ind.specs) == "table" and ind.specs or {}) do
-                local n = tonumber(k)
-                if n and v then specs[n] = true end
-            end
-            ind.specs = specs
+            ind.roles = roles
             out[#out + 1] = ind
             if id then seen[id] = true; maxId = math.max(maxId, id) end
         end
@@ -326,16 +488,92 @@ function PR:AuraIndicators()
         db.indicators = t
     end
     if type(t.list) ~= "table" then t.list = {} end
+    local F = FilterDB(t)
+    if not F.seeded then SeedFilters(F) end
     if not t.seeded then
         t.nextId = tonumber(t.nextId) or 1
         Seed(t)
     end
-    if not validated[t] then
+    if not validated[t] or not validated[F] then
+        ValidateFilters(F)
         ValidateIndicators(t)
-        validated[t] = true
+        validated[t], validated[F] = true, true
     end
     return t
 end
+
+-- filter library of the current profile
+function PR:AuraFilters()
+    local t = self:AuraIndicators()
+    return t and t.filters
+end
+
+function PR:FindFilter(id)
+    local F = self:AuraFilters()
+    for _, f in ipairs(F and F.list or {}) do
+        if f.id == id then return f end
+    end
+end
+
+function PR:AddFilter(name)
+    local F = self:AuraFilters()
+    if not F then return nil end
+    return NewFilter(F, { name = name or ("Filter " .. (#F.list + 1)) })
+end
+
+function PR:RemoveFilter(id)
+    local F = self:AuraFilters()
+    for i, f in ipairs(F and F.list or {}) do
+        if f.id == id then
+            table.remove(F.list, i)
+            for _, ind in ipairs(self:AuraIndicators().list) do ind.filters[id] = nil end
+            return true
+        end
+    end
+end
+
+-- puts the curated spells of a preset filter back (keeps user additions)
+function PR:RestoreFilterPreset(id)
+    local f = self:FindFilter(id)
+    local p = f and f.preset and PresetOf(f.preset)
+    if not p then return false end
+    local has = Set(f.spells)
+    for _, s in ipairs(p.spells) do
+        if not has[s] then f.spells[#f.spells + 1] = s end
+        f.off[s] = nil
+    end
+    return true
+end
+
+-- enabled spells of a filter
+local function FilterSpells(f)
+    local out = {}
+    for _, s in ipairs(f.spells) do
+        if not f.off[s] then out[#out + 1] = s end
+    end
+    return out
+end
+PR.FilterSpells = function(_, f) return FilterSpells(f) end
+
+-- direct spells + spells of the indicator's filters (list order, no doubles)
+local function ResolveSpells(ind)
+    local out, seen = {}, {}
+    for _, s in ipairs(ind.spells) do
+        if not seen[s] then seen[s] = true; out[#out + 1] = s end
+    end
+    if next(ind.filters) then
+        local F = PR:AuraFilters()
+        for _, f in ipairs(F and F.list or {}) do
+            if ind.filters[f.id] then
+                for _, s in ipairs(f.spells) do
+                    if not f.off[s] and not seen[s] then seen[s] = true; out[#out + 1] = s end
+                end
+            end
+        end
+    end
+    return out
+end
+PR.IndicatorSpells = function(_, ind) return ResolveSpells(ind) end
 
 function PR:FindIndicator(id)
     local t = self:AuraIndicators()
@@ -348,7 +586,7 @@ function PR:AddIndicator(o)
     local t = self:AuraIndicators()
     if not t then return nil end
     local ind = NewIndicator(t, o)
-    ind.ownOnly = false
+    if not (o and o.ownOnly ~= nil) then ind.ownOnly = false end
     return ind
 end
 
@@ -371,21 +609,134 @@ function PR:MoveIndicator(id, dir)
     end
 end
 
--- indicators shown in a layout for the current spec (only those with spells)
+-- does an indicator apply to the current spec / role?
+local function InScope(ind, spec, role)
+    if not next(ind.specs) and not next(ind.roles) then return true end
+    if spec and ind.specs[spec] then return true end
+    if role and (ind.roles[role] or (ind.roles.NONHEALER and role ~= "HEALER")) then return true end
+    return false
+end
+PR.IndicatorInScope = function(_, ind) return InScope(ind, PR:CurrentSpecID(), PR:CurrentRole()) end
+
+-- indicators shown in a layout for the current spec. Views: the resolved
+-- spell list (direct + filters) in .spells, everything else from the saved
+-- indicator (._src)
 local function ActiveIndicators(kind)
     local t = PR:AuraIndicators()
     local out = {}
     if not t then return out end
-    local spec = PR:CurrentSpecID()
+    local spec, role = PR:CurrentSpecID(), PR:CurrentRole()
     for _, ind in ipairs(t.list) do
-        if ind.enabled and #ind.spells > 0 and (ind.showIn == "both" or ind.showIn == kind)
-            and (not next(ind.specs) or (spec and ind.specs[spec])) then
-            out[#out + 1] = ind
+        if ind.enabled and (ind.showIn == "both" or ind.showIn == kind) and InScope(ind, spec, role) then
+            local spells = ResolveSpells(ind)
+            if #spells > 0 then
+                out[#out + 1] = setmetatable({ spells = spells, _src = ind }, { __index = ind })
+            end
         end
     end
     return out
 end
 PR.ActiveIndicators = function(_, kind) return ActiveIndicators(kind) end
+
+-------------------------------------------------------------------------------
+-- Debuff tiles (per layout, auras.tiles) and icon effects
+-------------------------------------------------------------------------------
+local function TileDB(kind)
+    local a = PR:L(kind).auras
+    if type(a.tiles) ~= "table" then a.tiles = { list = {}, nextId = 1 } end
+    local T2 = a.tiles
+    if type(T2.list) ~= "table" then T2.list = {} end
+    T2.nextId = tonumber(T2.nextId) or 1
+    if not validated[T2] then
+        local out, seen, maxId = {}, {}, 0
+        for _, tile in ipairs(T2.list) do
+            if type(tile) == "table" then
+                U.MergeDefaults(tile, TILE_DEFAULTS)
+                local id = tonumber(tile.id)
+                if not id or id < 1 or seen[id] then id = nil end
+                tile.id = id or 0
+                local claim = {}
+                for _, c in ipairs(CAT_ORDER) do
+                    if type(tile.claim) == "table" and tile.claim[c] then claim[c] = true end
+                end
+                tile.claim = claim
+                out[#out + 1] = tile
+                if id then seen[id] = true; maxId = math.max(maxId, id) end
+            end
+        end
+        for _, tile in ipairs(out) do
+            if tile.id == 0 then maxId = maxId + 1; tile.id = maxId end
+        end
+        T2.list = out
+        T2.nextId = math.max(T2.nextId, maxId + 1)
+        validated[T2] = true
+    end
+    return T2
+end
+
+function PR:AuraTiles(kind) return TileDB(kind) end
+
+function PR:FindTile(kind, id)
+    for _, tile in ipairs(TileDB(kind).list) do
+        if tile.id == id then return tile end
+    end
+end
+
+function PR:AddTile(kind, o)
+    local T2 = TileDB(kind)
+    local tile = Copy(TILE_DEFAULTS)
+    for k, v in pairs(o or {}) do tile[k] = Copy(v) end
+    tile.id = T2.nextId
+    T2.nextId = T2.nextId + 1
+    T2.list[#T2.list + 1] = tile
+    return tile
+end
+
+function PR:RemoveTile(kind, id)
+    local list = TileDB(kind).list
+    for i, tile in ipairs(list) do
+        if tile.id == id then table.remove(list, i) return true end
+    end
+end
+
+function PR:MoveTile(kind, id, dir)
+    local list = TileDB(kind).list
+    for i, tile in ipairs(list) do
+        if tile.id == id then
+            local j = i + dir
+            if j >= 1 and j <= #list then list[i], list[j] = list[j], list[i] end
+            return
+        end
+    end
+end
+
+-- the effect of a category on the debuff row (nil = none)
+function PR:DebuffEffect(kind, cat, create)
+    local d = PR:L(kind).auras.debuffs
+    if type(d.effects) ~= "table" then d.effects = {} end
+    local e = d.effects[cat]
+    if not e and create then
+        e = Copy(EFFECT_DEFAULTS)
+        d.effects[cat] = e
+    end
+    if e then U.MergeDefaults(e, EFFECT_DEFAULTS) end
+    return e
+end
+
+-- tiles are copied whole between party and raid (CopyLayout only fills
+-- existing keys, which would leave the tile list empty)
+if hooksecurefunc and PR.CopyLayout then
+    hooksecurefunc(PR, "CopyLayout", function(self, from, to)
+        if from == to then return end
+        local src, dst = self:L(from).auras, self:L(to).auras
+        if src and dst and type(src.tiles) == "table" then
+            dst.tiles = Copy(src.tiles)
+            if type(src.debuffs) == "table" and type(src.debuffs.effects) == "table" and type(dst.debuffs) == "table" then
+                dst.debuffs.effects = Copy(src.debuffs.effects)
+            end
+        end
+    end)
+end
 
 -------------------------------------------------------------------------------
 -- Geometry: a rect for n cells (cw x ch) laid out like the client's flow
@@ -573,6 +924,42 @@ local function StyleIconButton(button, st)
             end
         end
     end
+    -- pandemic window border (the client shows it while a refresh is efficient)
+    if st.pandemic and button.AddPandemicRegion then
+        local p = st.pandemic
+        local pf = CreateFrame("Frame", nil, button)
+        pf:SetPoint("TOPLEFT", button, "TOPLEFT", -1, 1)
+        pf:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 1, -1)
+        pf:SetFrameLevel(lvl + 1)
+        GUI:CreateBackdrop(pf)
+        GUI:SetBackdropColor(pf, 0, 0, 0, 0)
+        GUI:SetBorderSize(pf, p.size or 2)
+        local c = p.color or { 1, 0.2, 0.2 }
+        GUI:SetBorderColor(pf, c[1] or 1, c[2] or 0.2, c[3] or 0.2, 1)
+        pf:Hide()
+        if not pcall(button.AddPandemicRegion, button, pf) then pf:Hide() end
+    end
+    -- glow: a pulsing outer border, played by the client while the button shows an aura
+    if st.glow then
+        local gc = st.glow
+        local gf = CreateFrame("Frame", nil, button)
+        gf:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
+        gf:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+        gf:SetFrameLevel(lvl)
+        GUI:CreateBackdrop(gf)
+        GUI:SetBackdropColor(gf, 0, 0, 0, 0)
+        GUI:SetBorderSize(gf, 2)
+        GUI:SetBorderColor(gf, gc[1] or 1, gc[2] or 0.78, gc[3] or 0.38, 1)
+        local ag = gf:CreateAnimationGroup()
+        ag:SetLooping("BOUNCE")
+        local a = ag:CreateAnimation("Alpha")
+        a:SetFromAlpha(1)
+        a:SetToAlpha(0.2)
+        a:SetDuration(0.6)
+        if not (button.AddAuraShownAnimation and pcall(button.AddAuraShownAnimation, button, ag)) then
+            ag:Play()
+        end
+    end
     local holder = (button.Count and button.Count:GetParent()) or (button.Time and button.Time:GetParent())
     if holder and holder ~= button and holder.SetFrameLevel then holder:SetFrameLevel(lvl + 1) end
     if button.Count then
@@ -589,8 +976,8 @@ local function StyleIconButton(button, st)
     end
 end
 
-local function PostCreateButton(element, button)
-    local st = element.guiStyle
+local function PostCreateButton(element, button, options)
+    local st = (type(options) == "table" and options.guiStyle) or element.guiStyle
     if st then PR:Step(StyleIconButton, button, st) end
 end
 
@@ -604,6 +991,7 @@ local function SetupIcons(el, st, tooltip)
     el.disableMouse = (tooltip == nil or tooltip == "never")
     el.tooltipHideInCombat = (tooltip == "ooc") or nil
     el.tooltipAnchor = "ANCHOR_TOP"
+    el.durationColors = st.durColors
     el.guiStyle = st
     el.PostCreateButton = PostCreateButton
 end
@@ -618,30 +1006,171 @@ local function RowStyle(cfg, dispel)
     }
 end
 
+-- low time color of the duration text: step curve (seconds -> color)
+local curveCache = {}
+local function ThresholdCurve(th)
+    if not (th and th.enabled and C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
+    local c = th.color or { 1, 0.25, 0.25 }
+    local secs = math.max(tonumber(th.seconds) or 5, 0.5)
+    local key = ("%.1f|%.3f|%.3f|%.3f"):format(secs, c[1] or 1, c[2] or 0, c[3] or 0)
+    if curveCache[key] then return curveCache[key] end
+    local ok, curve = pcall(function()
+        local cv = C_CurveUtil.CreateColorCurve()
+        if cv.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then cv:SetType(Enum.LuaCurveType.Step) end
+        cv:AddPoint(0, CreateColor(c[1] or 1, c[2] or 0, c[3] or 0, 1))
+        cv:AddPoint(secs, CreateColor(1, 1, 1, 1))
+        return cv
+    end)
+    if not ok then return nil end
+    curveCache[key] = curve
+    return curve
+end
+
 local function IndicatorStyle(ind)
     return {
         size = ind.size, spacing = ind.spacing,
         swipe = ind.swipe, durText = ind.duration.text,
         duration = Copy(ind.duration), stacks = Copy(ind.stacks),
         border = Copy(ind.iconBorder), dispelBorder = false,
+        durColors = ind.duration.text and ThresholdCurve(ind.threshold) or nil,
+        pandemic = ind.pandemic and ind.pandemic.enabled and Copy(ind.pandemic) or nil,
     }
+end
+
+-- a row style with the overrides of an icon effect
+local function EffectStyle(base, eff)
+    local st = Copy(base)
+    st.durColors = base.durColors
+    if (eff.borderSize or 0) > 0 then st.border = { size = eff.borderSize, color = Copy(eff.borderColor) } end
+    if (eff.size or 0) > 0 then st.size = eff.size end
+    if eff.glow then st.glow = Copy(eff.glowColor) end
+    return st
+end
+
+-- colored square instead of an icon (debuff tiles of type square)
+local function SquareGroupVisual(button, s)
+    button:SetSize(s.size, s.size)
+    NoMouse(button)
+    local tex = button:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints(button)
+    tex:SetTexture(GUI.Media.tex.white)
+    local c = s.color
+    tex:SetVertexColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
+    if s.swipe then
+        local cd = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+        cd:SetAllPoints(button)
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+        if cd.SetReverse then cd:SetReverse(true) end
+        if button.SetDurationCooldown then pcall(button.SetDurationCooldown, button, cd) end
+    end
+    local b = s.border
+    if b and (b.size or 0) > 0 then
+        local bf = CreateFrame("Frame", nil, button)
+        bf:SetAllPoints(button)
+        bf:SetFrameLevel((button:GetFrameLevel() or 1) + 2)
+        GUI:CreateBackdrop(bf)
+        GUI:SetBackdropColor(bf, 0, 0, 0, 0)
+        GUI:SetBorderSize(bf, b.size)
+        local bc = b.color or { 0, 0, 0 }
+        GUI:SetBorderColor(bf, bc[1] or 0, bc[2] or 0, bc[3] or 0, 1)
+    end
 end
 
 -------------------------------------------------------------------------------
 -- Filters (exactly-once rendering through negation chains)
 -------------------------------------------------------------------------------
-local BOOL_CATS = {   -- rank order
-    { key = "important", field = "isPriorityAura", value = true },
-    { key = "boss",      field = "isBossAura",     value = true },
-    { key = "role",      field = "isRoleAura",     value = true },
-    { key = "nonplayer", field = "isFromPlayerOrPlayerPet", value = false },
-}
-local TOKEN_CATS = {  -- priority order (cc is handled as the leading group)
-    { key = "dispel",     token = "RAID_PLAYER_DISPELLABLE" },
-    { key = "raid",       token = "RAID" },
-    { key = "raidcombat", token = "RAID_IN_COMBAT" },
-    { key = "castbyme",   token = "PLAYER" },
-}
+-------------------------------------------------------------------------------
+-- Debuff plan: every container's groups, exactly-once through negation
+-- chains. Precedence: tiles (list order) > big debuffs > the debuff row.
+-- A record = client filter tokens + candidate filters; every claimed
+-- category is subtracted from all later records ("!TOKEN", boolean = false,
+-- excludeDispelTypes).
+-------------------------------------------------------------------------------
+local function HasTok(list, tok)
+    for _, t in ipairs(list) do if t == tok then return true end end
+    return false
+end
+
+local function Rec(cat)
+    local c = CATS[cat]
+    local r = { tokens = {}, cand = {}, cat = cat }
+    if c.token then
+        r.tokens[1] = c.token
+    elseif c.field then
+        r.cand[c.field] = c.value
+    else
+        r.cand.includeDispelTypes = { [c.dtype] = true }
+    end
+    return r
+end
+
+local function CopyRec(r)
+    return { tokens = Copy(r.tokens), cand = Copy(r.cand), cat = r.cat, isCC = r.isCC, style = r.style }
+end
+
+-- intersection of two raw records (nil when it can't match anything)
+local function Merge(a, b)
+    local r = CopyRec(a)
+    for _, t in ipairs(b.tokens) do
+        if not HasTok(r.tokens, t) then r.tokens[#r.tokens + 1] = t end
+    end
+    for k, v in pairs(b.cand) do
+        if k == "includeDispelTypes" then
+            local cur = r.cand.includeDispelTypes
+            if cur then
+                local inter = {}
+                for dt in pairs(v) do if cur[dt] then inter[dt] = true end end
+                if not next(inter) then return nil end
+                r.cand.includeDispelTypes = inter
+            else
+                r.cand.includeDispelTypes = Copy(v)
+            end
+        elseif r.cand[k] ~= nil and r.cand[k] ~= v then
+            return nil
+        else
+            r.cand[k] = v
+        end
+    end
+    return r
+end
+
+local function NewX() return { tokens = {}, fields = {}, dtypes = {} } end
+local function CopyX(x) return { tokens = Copy(x.tokens), fields = Copy(x.fields), dtypes = Copy(x.dtypes) } end
+
+local function Claim(x, cat)
+    local c = CATS[cat]
+    if not c then return end
+    if c.token then x.tokens[c.token] = true
+    elseif c.field then x.fields[c.field] = c.value
+    else x.dtypes[c.dtype] = true end
+end
+
+-- a record minus everything claimed before (nil when nothing is left)
+local function Exclude(r, x)
+    r = CopyRec(r)
+    for _, cat in ipairs(CAT_ORDER) do
+        local c = CATS[cat]
+        if c.token and x.tokens[c.token] then
+            if HasTok(r.tokens, c.token) then return nil end
+            r.tokens[#r.tokens + 1] = "!" .. c.token
+        elseif c.field and x.fields[c.field] ~= nil then
+            local v = x.fields[c.field]
+            if r.cand[c.field] == v then return nil end
+            if r.cand[c.field] == nil then r.cand[c.field] = not v end
+        elseif c.dtype and x.dtypes[c.dtype] then
+            local inc = r.cand.includeDispelTypes
+            if inc then
+                inc[c.dtype] = nil
+                if not next(inc) then return nil end
+            else
+                r.cand.excludeDispelTypes = r.cand.excludeDispelTypes or {}
+                r.cand.excludeDispelTypes[c.dtype] = true
+            end
+        end
+    end
+    return r
+end
 
 local function DurationCandidates(cfg, c)
     if (tonumber(cfg.maxDuration) or 0) > 0 then
@@ -651,102 +1180,121 @@ local function DurationCandidates(cfg, c)
     end
 end
 
--- main debuff row: list of { filter, candidates }
-local function DebuffGroups(a)
-    local cfg, big = a.debuffs, a.bigDebuffs
-    local taken = {}
-    if big.enabled and big.exclusive then
-        for k, on in pairs(big.categories) do if on then taken[k] = true end end
-    end
-    local out = {}
-    local function Add(tokens, cand, isCC)
-        local c = {}
-        if cfg.hideLust then c.excludeSpellIDs = Set(SATED) end
-        if not isCC then DurationCandidates(cfg, c) end
-        for k, v in pairs(cand or {}) do c[k] = v end
-        if taken.important and c.isPriorityAura == nil then c.isPriorityAura = false end
-        if taken.boss and c.isBossAura == nil then c.isBossAura = false end
-        local t = { "HARMFUL" }
-        for _, tok in ipairs(tokens) do t[#t + 1] = tok end
-        if taken.cc and not isCC then t[#t + 1] = "!CROWD_CONTROL" end
-        out[#out + 1] = { table.concat(t, "|"), c }
-    end
-    local custom = cfg.mode == "custom"
-    local cat = cfg.categories
-    local ccOn = (custom and cat.cc or (not custom and cfg.ccFirst)) and not taken.cc
-    if ccOn then Add({ "CROWD_CONTROL" }, nil, true) end
-    local function Tok(...)
-        local t = { ... }
-        if ccOn then t[#t + 1] = "!CROWD_CONTROL" end
-        return t
-    end
-    if cfg.mode == "raid" then
-        Add(Tok("RAID"))
-        Add(Tok("RAID_IN_COMBAT", "!RAID"))
-    elseif cfg.mode == "dispellable" then
-        Add(Tok("RAID_PLAYER_DISPELLABLE"))
-    elseif custom then
-        local bools = {}
-        for _, b in ipairs(BOOL_CATS) do
-            if cat[b.key] and not taken[b.key] then
-                local cand = { [b.field] = b.value }
-                for _, p in ipairs(bools) do
-                    if cand[p.field] == nil then cand[p.field] = not p.value end
-                end
-                Add(Tok(), cand)
-                bools[#bools + 1] = b
-            end
-        end
-        local prev = {}
-        for _, tk in ipairs(TOKEN_CATS) do
-            if cat[tk.key] then
-                local t = Tok(tk.token)
-                for _, p in ipairs(prev) do t[#t + 1] = "!" .. p end
-                local cand = {}
-                for _, b in ipairs(bools) do
-                    if cand[b.field] == nil then cand[b.field] = not b.value end
-                end
-                Add(t, cand)
-                prev[#prev + 1] = tk.token
-            end
-        end
-    else
-        Add(Tok())
-    end
-    return out
+-- record -> group { filter, candidates, style }
+local function Finalize(r, cfg, isMain)
+    local c = r.cand
+    if cfg.hideLust then c.excludeSpellIDs = Set(SATED) end
+    if isMain and not r.isCC then DurationCandidates(cfg, c) end
+    local t = { "HARMFUL" }
+    for _, tok in ipairs(r.tokens) do t[#t + 1] = tok end
+    return { table.concat(t, "|"), c, r.style }
 end
-PR.AuraDebuffGroups = DebuffGroups
 
-local function BigGroups(a)
-    local big, cfg = a.bigDebuffs, a.debuffs
-    local cat = big.categories
-    local out, prev = {}, {}
-    local function Base()
-        local c = {}
-        if cfg.hideLust then c.excludeSpellIDs = Set(SATED) end
-        return c
+local BIG_ORDER = { "important", "boss", "cc" }
+
+local function DebuffPlan(a)
+    local cfg, big = a.debuffs, a.bigDebuffs
+    local X = NewX()
+    local plan = { tiles = {}, big = {}, main = {} }
+
+    -- tiles: icons / squares claim their categories, health tints and bars
+    -- are extra signals (they don't take anything from the other rows)
+    for _, tile in ipairs(type(a.tiles) == "table" and type(a.tiles.list) == "table" and a.tiles.list or {}) do
+        if type(tile) == "table" and tile.enabled and type(tile.claim) == "table" and next(tile.claim) then
+            local claims = tile.type == "icons" or tile.type == "square"
+            local x = claims and X or CopyX(X)
+            local recs = {}
+            for _, cat in ipairs(CAT_ORDER) do
+                if tile.claim[cat] then
+                    local r = Exclude(Rec(cat), x)
+                    if r then recs[#recs + 1] = Finalize(r, cfg, false) end
+                    Claim(x, cat)
+                end
+            end
+            plan.tiles[tile.id] = recs
+        end
     end
-    if cat.important then
-        local c = Base()
-        c.isPriorityAura = true
-        out[#out + 1] = { "HARMFUL", c }
-        prev[#prev + 1] = "isPriorityAura"
+
+    if big.enabled then
+        local x = big.exclusive and X or CopyX(X)
+        for _, cat in ipairs(BIG_ORDER) do
+            if big.categories[cat] then
+                local r = Exclude(Rec(cat), x)
+                if r then plan.big[#plan.big + 1] = Finalize(r, cfg, false) end
+                Claim(x, cat)
+            end
+        end
     end
-    if cat.boss then
-        local c = Base()
-        c.isBossAura = true
-        for _, f in ipairs(prev) do c[f] = false end
-        out[#out + 1] = { "HARMFUL", c }
-        prev[#prev + 1] = "isBossAura"
+
+    -- the debuff row: raw records of its selection (nil = every debuff)
+    local custom = cfg.mode == "custom"
+    local base
+    if cfg.mode == "raid" then
+        base = { Rec("raid"), Rec("raidcombat") }
+    elseif cfg.mode == "dispellable" then
+        base = { Rec("dispel") }
+    elseif custom then
+        base = {}
+        for _, cat in ipairs(CAT_ORDER) do
+            if cfg.categories[cat] then base[#base + 1] = Rec(cat) end
+        end
     end
-    if cat.cc then
-        local c = Base()
-        for _, f in ipairs(prev) do c[f] = false end
-        out[#out + 1] = { "HARMFUL|CROWD_CONTROL", c }
+    local rowStyle = RowStyle(cfg, true)
+    local effects = type(cfg.effects) == "table" and cfg.effects or {}
+    local function EffStyle(cat)
+        local e = effects[cat]
+        if type(e) == "table" and e.enabled then return EffectStyle(rowStyle, e) end
     end
-    return out
+    local function Push(r, x)
+        r = Exclude(r, x or X)
+        if r then plan.main[#plan.main + 1] = Finalize(r, cfg, true) end
+    end
+    -- crowd control leads the row
+    local ccLed = (custom and cfg.categories.cc) or (not custom and cfg.ccFirst)
+    if ccLed then
+        local r = Rec("cc")
+        r.isCC, r.style = true, EffStyle("cc")
+        Push(r)
+        Claim(X, "cc")
+    end
+    -- categories with an icon effect get groups of their own (inside the
+    -- row's selection)
+    for _, cat in ipairs(CAT_ORDER) do
+        local st = (cat ~= "cc" or not ccLed) and EffStyle(cat)
+        if st then
+            local inBase = base == nil
+            for _, b in ipairs(base or {}) do if b.cat == cat then inBase = true end end
+            if inBase then
+                local r = Rec(cat)
+                r.style = st
+                Push(r)
+            else
+                local x2 = CopyX(X)
+                for _, b in ipairs(base) do
+                    local m = Merge(Rec(cat), b)
+                    if m then
+                        m.style = st
+                        Push(m, x2)
+                    end
+                    Claim(x2, b.cat)
+                end
+            end
+            Claim(X, cat)
+        end
+    end
+    if base == nil then
+        Push({ tokens = {}, cand = {} })
+    else
+        for _, b in ipairs(base) do
+            Push(b)
+            Claim(X, b.cat)
+        end
+    end
+    return plan
 end
-PR.AuraBigGroups = BigGroups
+PR.AuraDebuffPlan = DebuffPlan
+PR.AuraDebuffGroups = function(a) return DebuffPlan(a).main end
+PR.AuraBigGroups = function(a) return DebuffPlan(a).big end
 
 local function BuffGroups(a, kind)
     local cfg = a.buffs
@@ -799,6 +1347,11 @@ local function AddGroups(el, groups, max)
     for _, grp in ipairs(groups) do
         local opts = { maxFrameCount = max }
         if grp[2] and next(grp[2]) then opts.candidateFilters = grp[2] end
+        local st = grp[3]
+        if st then
+            opts.guiStyle = st
+            opts.size = st.size
+        end
         PR:Step(el.AddGroup, el, grp[1], opts)
     end
 end
@@ -983,7 +1536,7 @@ local function BuildIndicators(frame, d, kind, level)
     if tints then A.els.tints = tints end
 end
 
-local function BuildRow(frame, d, key, cfg, groups, dispel, level)
+local function BuildRow(frame, d, key, cfg, groups, dispel, level, getter)
     if not cfg.enabled or #groups == 0 then return end
     local g = Geometry(cfg.point, cfg.growth, cfg.perRow, cfg.max, cfg.size, cfg.size, cfg.spacing)
     local el = NewContainer(frame, g, level)
@@ -992,7 +1545,73 @@ local function BuildRow(frame, d, key, cfg, groups, dispel, level)
     AddGroups(el, groups, cfg.max)
     local kind = d.kind
     d.aura.els[key] = el
-    d.aura.place[#d.aura.place + 1] = { region = el, g = g, cfg = function() return PR:L(kind).auras[key] end }
+    d.aura.place[#d.aura.place + 1] = { region = el, g = g,
+        cfg = getter or function() return PR:L(kind).auras[key] end }
+end
+
+-- debuff tiles: icons / squares flow in a container of their own, health
+-- tints and bars are fixed slots (one per category record)
+local function BuildTiles(frame, d, kind, plan, level)
+    local A = d.aura
+    local slots, tints
+    local tex = PR:Statusbar(PR:L(kind).health.texture)
+    for _, tile in ipairs(PR:AuraTiles(kind).list) do
+        local recs = plan.tiles[tile.id]
+        if recs and #recs > 0 then
+            local id = tile.id
+            local key = "tile" .. id
+            local getter = function() return PR:FindTile(kind, id) end
+            if tile.type == "icons" then
+                BuildRow(frame, d, key, tile, recs, true, level, getter)
+            elseif tile.type == "square" then
+                local g = Geometry(tile.point, tile.growth, tile.perRow, tile.max, tile.size, tile.size, tile.spacing)
+                local el = NewContainer(frame, g, level)
+                if el then
+                    el.size = tile.size
+                    el.elementSpacing, el.lineSpacing, el.groupSpacing = tile.spacing, tile.spacing, tile.spacing
+                    el.disableMouse, el.disableCooldown = true, true
+                    local s = { size = tile.size, color = Copy(tile.color), swipe = tile.duration.swipe, border = Copy(tile.border) }
+                    for _, grp in ipairs(recs) do
+                        local opts = { maxFrameCount = tile.max,
+                                       initializeFrame = function(b) PR:Step(SquareGroupVisual, b, s) end }
+                        if next(grp[2]) then opts.candidateFilters = grp[2] end
+                        PR:Step(el.AddGroup, el, grp[1], opts)
+                    end
+                    A.els[key] = el
+                    A.place[#A.place + 1] = { region = el, g = g, cfg = getter }
+                end
+            elseif tile.type == "healthcolor" then
+                tints = tints or NewStatic(frame, d, d.health:GetFrameLevel() + 1)
+                if tints then
+                    local s = { color = Copy(tile.color), texture = tex }
+                    for _, grp in ipairs(recs) do
+                        local opts = { initializeFrame = function(b) PR:Step(TintVisual, b, d, s) end }
+                        if next(grp[2]) then opts.candidateFilters = grp[2] end
+                        PR:Step(tints.AddSlot, tints, grp[1], opts)
+                    end
+                end
+            elseif tile.type == "bar" then
+                slots = slots or NewStatic(frame, d, level)
+                if slots then
+                    local cw, ch = tile.barWidth, tile.barHeight
+                    if tile.orientation == "VERTICAL" then cw, ch = tile.barHeight, tile.barWidth end
+                    local n = #recs
+                    local g = Geometry(tile.point, tile.growth, tile.perRow, n, cw, ch, tile.spacing)
+                    local holder = Holder(frame, d, key)
+                    A.place[#A.place + 1] = { region = holder, g = g, cfg = getter }
+                    local s = { cw = cw, ch = ch, color = Copy(tile.color), texture = tex, orientation = tile.orientation }
+                    for k, grp in ipairs(recs) do
+                        local x, y = FlowPos(g, k - 1, n)
+                        local opts = { initializeFrame = function(b) PR:Step(BarVisual, b, holder, x, y, s) end }
+                        if next(grp[2]) then opts.candidateFilters = grp[2] end
+                        PR:Step(slots.AddSlot, slots, grp[1], opts)
+                    end
+                end
+            end
+        end
+    end
+    if slots then A.els.tileSlots = slots end
+    if tints then A.els.tileTints = tints end
 end
 
 function AU:BuildFrame(frame)
@@ -1000,10 +1619,13 @@ function AU:BuildFrame(frame)
     d.aura = d.aura or {}
     KillAll(d)
     local kind = d.kind
+    PR:AuraTiles(kind)
     local a = PR:L(kind).auras
     local level = frame:GetFrameLevel() + LVL_AURA
-    BuildRow(frame, d, "debuffs", a.debuffs, DebuffGroups(a), true, level)
-    BuildRow(frame, d, "bigDebuffs", a.bigDebuffs, BigGroups(a), true, level)
+    local plan = DebuffPlan(a)
+    BuildTiles(frame, d, kind, plan, level)
+    BuildRow(frame, d, "debuffs", a.debuffs, plan.main, true, level)
+    BuildRow(frame, d, "bigDebuffs", a.bigDebuffs, plan.big, true, level)
     BuildRow(frame, d, "buffs", a.buffs, BuffGroups(a, kind), false, level)
     BuildIndicators(frame, d, kind, level)
     d.auraSig = self:Sig(kind)
@@ -1554,13 +2176,23 @@ local function PaintRow(P, d, cfg, n, textures, dispel)
     Place(h, g, d.health, cfg.point, cfg.x, cfg.y)
     local st = RowStyle(cfg, dispel)
     local colors = PR:G().dispelColors or {}
+    -- an icon effect sample on the first icon of the debuff row
+    local eff
+    if dispel and type(cfg.effects) == "table" then
+        for _, cat in ipairs(CAT_ORDER) do
+            local e = cfg.effects[cat]
+            if type(e) == "table" and e.enabled then eff = EffectStyle(st, e) break end
+        end
+    end
     for i = 1, n do
         local ic = PIcon(P)
         ic:ClearAllPoints()
         ic:SetPoint("TOPLEFT", h, "TOPLEFT", FlowPos(g, i - 1, n))
         local bc
         if st.dispelBorder and i <= 2 then bc = colors[PREVIEW_DISPEL[(i + n) % #PREVIEW_DISPEL + 1]] end
-        PaintIcon(ic, st, SpellIcon(textures[(i - 1) % #textures + 1]), i, bc)
+        local ist = (i == 1 and eff) or st
+        if ist == eff then bc = nil end
+        PaintIcon(ic, ist, SpellIcon(textures[(i - 1) % #textures + 1]), i, bc)
     end
 end
 
@@ -1635,6 +2267,50 @@ local function PaintIndicators(P, f, d, e)
     end
 end
 
+-- sample of a debuff tile
+local function PaintTile(P, d, tile, idx)
+    local c = tile.color or { 1, 0.35, 0.35, 1 }
+    if tile.type == "icons" then
+        PaintRow(P, d, tile, 1 + idx % 2, PREVIEW_BIG, true)
+    elseif tile.type == "square" then
+        local n = math.min(tile.max, 1 + idx % 2)
+        local g = Geometry(tile.point, tile.growth, tile.perRow, tile.max, tile.size, tile.size, tile.spacing)
+        local h = PHolder(P)
+        Place(h, g, d.health, tile.point, tile.x, tile.y)
+        for i = 1, n do
+            local sq = PSquare(P)
+            sq:ClearAllPoints()
+            sq:SetPoint("TOPLEFT", h, "TOPLEFT", FlowPos(g, i - 1, n))
+            sq:SetSize(tile.size, tile.size)
+            sq.tex:SetVertexColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
+            local b = tile.border
+            GUI:SetBorderSize(sq, b.size or 0)
+            GUI:SetBorderColor(sq, b.color[1] or 0, b.color[2] or 0, b.color[3] or 0, 1)
+        end
+    elseif tile.type == "healthcolor" then
+        local tint = P.tint
+        tint:ClearAllPoints()
+        tint:SetAllPoints(d.health:GetStatusBarTexture())
+        tint:SetTexture(PR:Statusbar(PR:L(d.kind).health.texture))
+        tint:SetVertexColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
+        tint:Show()
+    elseif tile.type == "bar" then
+        local cw, ch = tile.barWidth, tile.barHeight
+        if tile.orientation == "VERTICAL" then cw, ch = tile.barHeight, tile.barWidth end
+        local g = Geometry(tile.point, tile.growth, tile.perRow, 1, cw, ch, tile.spacing)
+        local h = PHolder(P)
+        Place(h, g, d.health, tile.point, tile.x, tile.y)
+        local b = PBar(P)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", h, "TOPLEFT", 1, -1)
+        b:SetSize(math.max(cw - 2, 1), math.max(ch - 2, 1))
+        b:SetOrientation(tile.orientation == "VERTICAL" and "VERTICAL" or "HORIZONTAL")
+        b:SetMinMaxValues(0, 1)
+        b:SetValue(0.4 + (idx % 4) * 0.15)
+        b:SetStatusBarColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
+    end
+end
+
 function AU:PaintPreview(f)
     local d = PR:FD(f)
     local e = d.fake
@@ -1654,6 +2330,11 @@ function AU:PaintPreview(f)
         PaintRow(P, d, a.debuffs, e.dead and 0 or nd, PREVIEW_DEBUFFS, true)
         if a.bigDebuffs.enabled and (idx == 2 or idx % 6 == 0) then
             PaintRow(P, d, a.bigDebuffs, 1, PREVIEW_BIG, true)
+        end
+        for ti, tile in ipairs(PR:AuraTiles(d.kind).list) do
+            if tile.enabled and next(tile.claim) and not e.dead and (idx + ti) % 3 == 0 then
+                PR:Step(PaintTile, P, d, tile, idx)
+            end
         end
         PaintRow(P, d, a.buffs, 2, PREVIEW_BUFFS, false)
         if not e.dead then PaintIndicators(P, f, d, e) end

@@ -83,6 +83,13 @@ end
 -------------------------------------------------------------------------------
 local function IsVertical(dir) return dir == "UP" or dir == "DOWN" end
 
+-- spacing settings are physical pixels: -1 = neighbours share one border line
+function PR:SpacingOf(kind, key)
+    local l = self:L(kind)
+    local px = GUI:Pixel(self.containers and self.containers[kind] or UIParent)
+    return (tonumber(l[key or "spacing"]) or 0) * px
+end
+
 -- header point / offsets for a unit growth direction
 local function UnitPoint(dir, spacing)
     if dir == "UP" then return "BOTTOM", 0, spacing end
@@ -100,7 +107,7 @@ local function Directions(unitG, groupG)
 end
 PR.Directions = Directions
 
--- size of one group of 5
+-- size of one group of 5 (spacing in UI units, see SpacingOf)
 function PR:GroupBox(w, h, unitG, spacing)
     if IsVertical(unitG) then return w, 5 * h + 4 * spacing end
     return 5 * w + 4 * spacing, h
@@ -112,7 +119,7 @@ function PR:GroupSlot(i, l, bw, bh)
     local pos, line = i % per, math.floor(i / per)
     local h, v = Directions(l.unitGrowth, l.groupGrowth)
     local sx, sy = (h == "LEFT") and -1 or 1, (v == "UP") and 1 or -1
-    local gs = l.groupSpacing
+    local gs = (tonumber(l.groupSpacing) or 0) * GUI:Pixel(self.containers and self.containers.raid or UIParent)
     if IsVertical(l.groupGrowth) then
         return sx * line * (bw + gs), sy * pos * (bh + gs)
     end
@@ -122,23 +129,25 @@ end
 -- area of n groups (raid mover / preview)
 function PR:RaidFootprint(n, w, h)
     local l = self:L("raid")
-    local bw, bh = self:GroupBox(w, h, l.unitGrowth, l.spacing)
+    local gs = self:SpacingOf("raid", "groupSpacing")
+    local bw, bh = self:GroupBox(w, h, l.unitGrowth, self:SpacingOf("raid"))
     local per = (l.groupsPerLine or 0) > 0 and math.min(l.groupsPerLine, n) or n
     local lines = math.ceil(n / per)
     local along, across
     if IsVertical(l.groupGrowth) then
-        along, across = per * bh + (per - 1) * l.groupSpacing, lines * bw + (lines - 1) * l.groupSpacing
+        along, across = per * bh + (per - 1) * gs, lines * bw + (lines - 1) * gs
         return across, along
     end
-    along, across = per * bw + (per - 1) * l.groupSpacing, lines * bh + (lines - 1) * l.groupSpacing
+    along, across = per * bw + (per - 1) * gs, lines * bh + (lines - 1) * gs
     return along, across
 end
 
 function PR:PartyFootprint(n)
     local l = self:L("party")
+    local s = self:SpacingOf("party")
     n = n or 5
-    if IsVertical(l.growth) then return l.width, n * l.height + (n - 1) * l.spacing end
-    return n * l.width + (n - 1) * l.spacing, l.height
+    if IsVertical(l.growth) then return l.width, n * l.height + (n - 1) * s end
+    return n * l.width + (n - 1) * s, l.height
 end
 
 -------------------------------------------------------------------------------
@@ -253,7 +262,7 @@ local function PartyAttrs(l, spacing)
 end
 
 local function RaidAttrs(l, group)
-    local point, x, y = UnitPoint(l.unitGrowth, l.spacing)
+    local point, x, y = UnitPoint(l.unitGrowth, PR:SpacingOf("raid"))
     return {
         showRaid = true, showParty = false, showPlayer = true, showSolo = false,
         groupFilter = tostring(group), point = point, xOffset = x, yOffset = y,
@@ -266,12 +275,13 @@ end
 local COLUMN_ANCHOR = { RIGHT = "LEFT", LEFT = "RIGHT", DOWN = "TOP", UP = "BOTTOM" }
 
 local function MergedAttrs(l)
-    local point, x, y = UnitPoint(l.unitGrowth, l.spacing)
+    local point, x, y = UnitPoint(l.unitGrowth, PR:SpacingOf("raid"))
     local colAnchor = COLUMN_ANCHOR[l.groupGrowth] or "LEFT"
     return {
         showRaid = true, showParty = false, showPlayer = true, showSolo = false,
         groupFilter = "1,2,3,4,5,6,7,8", point = point, xOffset = x, yOffset = y,
-        maxColumns = 8, unitsPerColumn = 5, columnSpacing = l.groupSpacing, columnAnchorPoint = colAnchor,
+        maxColumns = 8, unitsPerColumn = 5, columnSpacing = PR:SpacingOf("raid", "groupSpacing"),
+        columnAnchorPoint = colAnchor,
         sortMethod = "INDEX",
     }
 end
@@ -280,7 +290,7 @@ function PR:CreatePartyFrames()
     local l = self:L("party")
     local H = self.headers.party
     if H.main then return end
-    H.main = self:WithBlizzardPartyKept(NewHeader, "party", "GravityUIv2_PartyHeader", PartyAttrs(l, l.spacing), 5)
+    H.main = self:WithBlizzardPartyKept(NewHeader, "party", "GravityUIv2_PartyHeader", PartyAttrs(l, self:SpacingOf("party")), 5)
     -- the player button for "first / last" (oUF single frame; Blizzard's
     -- player frame stays untouched - that is the Unit Frames module's job)
     local oUF = GUI.oUF
@@ -484,7 +494,8 @@ function PR:LayoutParty()
     local inRaid = self:PartyInRaid()
     local pos = l.sort.player
     local useSelf = (pos == "first" or pos == "last") and not inRaid and H.self ~= nil
-    local point, x, y = UnitPoint(l.growth, l.spacing)
+    local spacing = self:SpacingOf("party")
+    local point, x, y = UnitPoint(l.growth, spacing)
     local attrs = BaseSort(l)
     attrs.point, attrs.xOffset, attrs.yOffset = point, x, y
     attrs.showPlayer = not (useSelf or pos == "hide")
@@ -500,10 +511,10 @@ function PR:LayoutParty()
     elseif l.growth == "LEFT" then corner = "TOPRIGHT"
     else corner = "TOPLEFT" end
     local stepX, stepY = 0, 0
-    if l.growth == "DOWN" then stepY = -(h + l.spacing)
-    elseif l.growth == "UP" then stepY = h + l.spacing
-    elseif l.growth == "RIGHT" then stepX = w + l.spacing
-    else stepX = -(w + l.spacing) end
+    if l.growth == "DOWN" then stepY = -(h + spacing)
+    elseif l.growth == "UP" then stepY = h + spacing
+    elseif l.growth == "RIGHT" then stepX = w + spacing
+    else stepX = -(w + spacing) end
 
     local shown = math.max(1, math.min(5, IsInGroup() and GetNumGroupMembers() or 1))
     if pos == "hide" then shown = math.max(1, shown - 1) end
@@ -553,7 +564,7 @@ function PR:LayoutRaid()
     if l.mergeGroups and not H.merged then self:CreateRaidFrames(true) end
     if not l.mergeGroups and not H[1] then self:CreateRaidFrames(false) end
     local w, h = self:ButtonSize("raid")
-    local bw, bh = self:GroupBox(w, h, l.unitGrowth, l.spacing)
+    local bw, bh = self:GroupBox(w, h, l.unitGrowth, self:SpacingOf("raid"))
     local _, _, corner = Directions(l.unitGrowth, l.groupGrowth)
     local roster = (l.sort.player ~= "default") and Roster() or nil
     self.sortUsesNames = false
@@ -571,6 +582,7 @@ function PR:LayoutRaid()
         hdr:ClearAllPoints()
         hdr:SetPoint(corner, c, corner, 0, 0)
         hdr:Show()
+        self:UpdateGroupNumbers(nil)
     else
         if H.merged then H.merged:Hide() end
         local occ = l.collapseEmpty and OccupiedGroups() or nil
@@ -602,8 +614,66 @@ function PR:LayoutRaid()
         for g = 1, 8 do
             if H[g] and not used[g] then H[g]:Hide() end
         end
+        self:UpdateGroupNumbers(slots)
     end
     GUI:SetMoverSize(self.MOVER.raid, self:RaidFootprint(4, l.width, l.height))
+end
+
+-------------------------------------------------------------------------------
+-- Group numbers: a label per shown group next to its first button (raid,
+-- separate groups). Plain font strings on a plain child of the container,
+-- anchored to the group headers out of combat only.
+-------------------------------------------------------------------------------
+-- label point / header point per growth direction inside a group
+local LABEL_POINT = { DOWN = { "BOTTOM", "TOP", 0, 2 }, UP = { "TOP", "BOTTOM", 0, -2 },
+                      RIGHT = { "RIGHT", "LEFT", -2, 0 }, LEFT = { "LEFT", "RIGHT", 2, 0 } }
+
+-- styles one label and anchors it at the first button side of `anchor`
+-- (a group header, or the first preview frame of a group)
+function PR:PaintGroupLabel(fs, anchor, group)
+    local l = self:L("raid")
+    local gn = l.groupNumbers
+    local lp = LABEL_POINT[l.unitGrowth] or LABEL_POINT.DOWN
+    self:ApplyFont(fs, { outline = "global" }, math.max(tonumber(gn.size) or 10, 6))
+    local c = gn.color or { 1, 1, 1, 0.75 }
+    fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+    fs:SetText(tostring(group))
+    fs:ClearAllPoints()
+    fs:SetPoint(lp[1], anchor, lp[2], lp[3] + (tonumber(gn.x) or 0), lp[4] + (tonumber(gn.y) or 0))
+    fs:Show()
+end
+
+-- slots: shown group numbers in header order (nil = none, merged list)
+function PR:UpdateGroupNumbers(slots)
+    local c = self.containers.raid
+    if not c then return end
+    local gn = self:L("raid").groupNumbers
+    local labels = self.groupLabels or {}
+    self.groupLabels = labels
+    local n = 0
+    if slots and gn and gn.enabled then
+        local holder = self.groupLabelHolder
+        if not holder then
+            holder = CreateFrame("Frame", nil, c)
+            holder:SetAllPoints(c)
+            holder:SetFrameLevel(c:GetFrameLevel() + 40)
+            self.groupLabelHolder = holder
+        end
+        for _, g in ipairs(slots) do
+            local hdr = self.headers.raid[g]
+            local first = hdr and hdr:GetAttribute("child1")
+            if first and first:IsShown() then
+                n = n + 1
+                local fs = labels[n]
+                if not fs then
+                    fs = holder:CreateFontString(nil, "OVERLAY")
+                    labels[n] = fs
+                end
+                self:PaintGroupLabel(fs, hdr, g)
+            end
+        end
+    end
+    for i = n + 1, #labels do labels[i]:Hide() end
 end
 
 -------------------------------------------------------------------------------

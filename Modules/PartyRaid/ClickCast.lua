@@ -11,7 +11,9 @@
 --                         into ClickCastFrames (false: only our group frames)
 --   downClick      bool   frames react on mouse down instead of up
 --   clearTargeting bool   "/stopspelltarget" before every cast line
---   hover          { enabled = bool }   mouseover bindings on / off
+--   hover          { enabled = bool, noMounted = bool, noFlying = bool }
+--                         mouseover bindings on / off; no mouseover casts
+--                         while mounted / flying (default true / true)
 --   seeded         bool   default global rows were created once
 --   globals        array of bindings for every spec
 --   specs          [specID:number] = array of bindings of that spec
@@ -21,7 +23,10 @@
 --              nil = not bound (row kept, never applied)
 --   enabled    bool (nil = true)
 --   type       "target" | "menu" | "focus" | "assist" | "spell" | "macro" |
---              "item" | "dispel" | "trinket1" | "trinket2" | "none"
+--              "item" | "dispel" | "external" | "rez" | "trinket1" |
+--              "trinket2" | "none"   (dispel / external / rez: class spells
+--              resolved at apply time; rez = combat rez in combat, (mass)
+--              resurrection out of combat)
 --   spell, spellID       spell name / ID (cast by base spell name)
 --   macroName            name of a game macro (body copied at apply time)
 --   macroText            own macro text (used when macroName is empty)
@@ -32,6 +37,8 @@
 --              trinket bindings to friendly or enemy units (both false =
 --              binding off)
 --   smartRez   bool   dead friendly targets get the class resurrection
+--   groupCtx   nil (= everywhere) | { solo, party, raid, pvp = bool }: the
+--              binding is only used in contexts that are not false
 -- Spec bindings win over global ones on the same key unless the spell is
 -- not known in the current talents.
 --
@@ -72,7 +79,7 @@ local DEFAULTS = {
     allFrames      = true,
     downClick      = false,
     clearTargeting = true,
-    hover          = { enabled = true },
+    hover          = { enabled = true, noMounted = true, noFlying = true },
     seeded         = false,
     specs          = {},
     globals        = {},
@@ -80,15 +87,19 @@ local DEFAULTS = {
 GUI:RegisterGlobalDefaults("clickcast", DEFAULTS)
 CC.DEFAULTS = DEFAULTS
 
-CC.TYPES = { "spell", "target", "menu", "focus", "assist", "macro", "item", "dispel", "trinket1", "trinket2", "none" }
+CC.TYPES = { "spell", "target", "menu", "focus", "assist", "macro", "item", "dispel", "external", "rez",
+             "trinket1", "trinket2", "none" }
 CC.TYPE_LABEL = {
     target = "Target unit", menu = "Open unit menu", focus = "Set focus", assist = "Assist",
     spell = "Cast spell", macro = "Run macro", item = "Use item", dispel = "Dispel (class spells)",
     trinket1 = "Use trinket 1", trinket2 = "Use trinket 2", none = "Nothing (block the key)",
+    external = "External defensive (class)", rez = "Resurrect (class)",
 }
+CC.CONTEXTS = { "solo", "party", "raid", "pvp" }
+CC.CONTEXT_LABEL = { solo = "Solo", party = "Party", raid = "Raid", pvp = "PvP" }
 -- types with friendly / enemy restriction, smart resurrection, mouseover path
 CC.REACT_TYPES = { spell = true, item = true, macro = true, trinket1 = true, trinket2 = true }
-CC.REZ_TYPES = { spell = true, macro = true, item = true, dispel = true, trinket1 = true, trinket2 = true }
+CC.REZ_TYPES = { spell = true, macro = true, item = true, dispel = true, external = true, trinket1 = true, trinket2 = true }
 
 -------------------------------------------------------------------------------
 -- Helpers
@@ -194,6 +205,24 @@ local DISPELS = {
     MAGE    = { { 475, "Remove Curse" } },
 }
 CC.DISPELS = DISPELS
+
+-- external defensives on a friendly unit (spec decides which one is known)
+CC.EXTERNALS = {
+    PRIEST  = { { 33206, "Pain Suppression" }, { 47788, "Guardian Spirit" } },
+    DRUID   = { { 102342, "Ironbark" } },
+    PALADIN = { { 6940, "Blessing of Sacrifice" } },
+    EVOKER  = { { 357170, "Time Dilation" } },
+    MONK    = { { 116849, "Life Cocoon" } },
+}
+
+-- content context of the player: "pvp" | "raid" | "party" | "solo"
+function CC.Context()
+    local _, itype = IsInInstance()
+    if itype == "pvp" or itype == "arena" then return "pvp" end
+    if IsInRaid() then return "raid" end
+    if IsInGroup() then return "party" end
+    return "solo"
+end
 
 -------------------------------------------------------------------------------
 -- Settings
@@ -434,6 +463,7 @@ function CC.BindingLabel(b)
 end
 
 local TYPE_ICON = { target = 132212, menu = 134331, focus = 132212, assist = 132212, macro = 134400,
+                    external = 135966, rez = 136080,
                     dispel = 135894, item = 134400, none = 134400 }
 function CC.BindingIcon(b)
     if type(b) ~= "table" then return 134400 end
@@ -567,17 +597,33 @@ local function RezLines()
     return (#out > 0) and out or nil
 end
 
-local function DispelLines(cond)
-    local list = DISPELS[PlayerClass() or ""]
+-- Singe Magic (imp) is cast through Command Demon while that resolves to
+-- it: the only way to reach a sacrificed imp's dispel
+local COMMAND_DEMON = 119898
+local function ClassSpellName(id, fallback)
+    local name = SpellName(id) or fallback
+    if id == 89808 and C_Spell and C_Spell.GetOverrideSpell then
+        local ov = Call(C_Spell.GetOverrideSpell, COMMAND_DEMON)
+        if type(ov) == "number" and ov ~= COMMAND_DEMON and SpellName(ov) == name then
+            return SpellName(COMMAND_DEMON) or name
+        end
+    end
+    return name
+end
+
+-- one cast line per known class spell of a table (all when none is known:
+-- the spell book may lag at login)
+local function ClassLines(tbl, cond)
+    local list = tbl[PlayerClass() or ""]
     if not list then return nil end
     local known = {}
     for _, e in ipairs(list) do
         if IsKnown(e[1]) then known[#known + 1] = e end
     end
-    if #known == 0 then known = list end   -- spell book not ready yet
+    if #known == 0 then known = list end
     local out, seen = {}, {}
     for _, e in ipairs(known) do
-        local name = SpellName(e[1]) or e[2]
+        local name = ClassSpellName(e[1], e[2])
         if not seen[name] then
             seen[name] = true
             out[#out + 1] = { cmd = "/cast", cond = cond, arg = name }
@@ -585,6 +631,9 @@ local function DispelLines(cond)
     end
     return out
 end
+
+local function DispelLines(cond) return ClassLines(DISPELS, cond) end
+local function ExternalLines(cond) return ClassLines(CC.EXTERNALS, cond) end
 
 local function MacroBody(b)
     local text
@@ -650,6 +699,13 @@ local function Compile(b, path, p, react)
         elseif t == "dispel" then
             e.lines = DispelLines("@mouseover,help,exists,nodead")
             if not e.lines then return nil end
+        elseif t == "external" then
+            e.lines = ExternalLines("@mouseover,help,exists,nodead")
+            if not e.lines then return nil end
+        elseif t == "rez" then
+            -- combat resurrection in combat, (mass) resurrection out of it
+            e.lines = RezLines()
+            if not e.lines then return nil end
         elseif t == "macro" then
             e.body = MacroBody(b)
             if not e.body then return nil end
@@ -678,7 +734,7 @@ local function Render(e, clears, rez, guard)
     local out = {}
     if e.ooc then out[#out + 1] = "/stopmacro [combat]" end
     -- mouseover keys must not dismount / cast while flying
-    if guard and e.path == "hover" then out[#out + 1] = "/stopmacro [mounted][flying]" end
+    if guard and e.guard then out[#out + 1] = e.guard end
     local cleared = {}
     local function Line(l)
         -- clear a waiting spell cursor BEFORE the cast (after it would close
@@ -735,6 +791,14 @@ function CC:BuildPlan()
     if not self:IsActive() then return plan end
     local db = self:DB()
     local hoverOn = db.hover.enabled ~= false
+    -- mouseover keys must not dismount / cast while mounted or flying
+    local guardLine
+    do
+        local g = (db.hover.noMounted ~= false and "[mounted]" or "") .. (db.hover.noFlying ~= false and "[flying]" or "")
+        if g ~= "" then guardLine = "/stopmacro " .. g end
+    end
+    local ctx = CC.Context()
+    plan.ctx = ctx
     local spec = self:CurrentSpec()
     local taken = { frame = {}, hover = {} }
 
@@ -757,7 +821,8 @@ function CC:BuildPlan()
     local lists = { spec and db.specs[spec] or {}, db.globals }
     for _, list in ipairs(lists) do
         for _, b in ipairs(type(list) == "table" and list or {}) do
-            if type(b) == "table" and b.enabled ~= false then
+            local gate = type(b) == "table" and b.groupCtx
+            if type(b) == "table" and b.enabled ~= false and not (type(gate) == "table" and gate[ctx] == false) then
                 local p = CC.ParseKey(b.key)
                 local react
                 if CC.REACT_TYPES[b.type] then react = Reaction(b) end
@@ -773,7 +838,10 @@ function CC:BuildPlan()
                         -- META + mouse button on frames has no click attribute
                         if not (path == "frame" and p.button and p.mods.META) then
                             local e = Compile(b, path, p, react)
-                            if e then Add(path, e) end
+                            if e then
+                                if path == "hover" then e.guard = guardLine end
+                                Add(path, e)
+                            end
                         end
                     end
                 end
@@ -1338,6 +1406,7 @@ function CC:DoApply()
     self:NormalizeKeys()
     local plan = self:BuildPlan()
     self.plan, self.planSig = plan, PlanSig(plan)
+    self.ctx = plan.ctx
     if #plan.dropped > 0 then
         local msg = table.concat(plan.dropped, ", ")
         if msg ~= self.lastDropped then
@@ -1389,6 +1458,56 @@ function CC:CheckChanged()
     if PlanSig(self:BuildPlan()) ~= self.planSig then self:Apply() end
 end
 
+-- group / zone changes: only a different content context matters
+function CC:CheckContext()
+    if not self.inited or not self:IsActive() then return end
+    if CC.Context() ~= self.ctx then self:CheckChanged() end
+end
+
+-- quickbind: set a key in a list (an existing frame binding on that key is
+-- replaced, otherwise a new row is added); fields = type, spellID, ...
+function CC:BindKey(specID, key, fields)
+    key = CC.NormalizeKey(key)
+    if not key then return end
+    local list = self:BindingsForSpec(specID)
+    local target
+    for _, b in ipairs(list) do
+        if type(b) == "table" and b.key == key and b.hovercast ~= true then target = b break end
+    end
+    if not target then
+        target = CC.NewBinding({ key = key })
+        list[#list + 1] = target
+    end
+    for _, k in ipairs({ "spell", "spellID", "macroName", "macroText", "itemSlot", "itemName" }) do target[k] = nil end
+    for k, v in pairs(fields or {}) do target[k] = v end
+    target.enabled = true
+    self:Apply()
+    return target
+end
+
+-- remove every binding of a key from a list
+function CC:UnbindKey(specID, key)
+    key = CC.NormalizeKey(key)
+    local list = self:BindingsForSpec(specID)
+    local n = 0
+    for i = #list, 1, -1 do
+        if type(list[i]) == "table" and list[i].key == key then
+            table.remove(list, i)
+            n = n + 1
+        end
+    end
+    if n > 0 then self:Apply() end
+    return n
+end
+
+-- frames quickbind may cover: our group buttons + everything registered
+function CC:QuickbindFrames()
+    local out = {}
+    for f in pairs(PR.frames) do out[f] = true end
+    for f in pairs(reg) do out[f] = true end
+    return out
+end
+
 -- numbers for the options page
 function CC:Status()
     local plan = self.plan
@@ -1429,6 +1548,10 @@ function CC:Init()
     GUI:RegisterEvent("SPELLS_CHANGED", CC, function() CC:CheckChanged() end)
     GUI:RegisterEvent("UPDATE_MACROS", CC, function() CC:CheckChanged() end)
     GUI:RegisterEvent("BAG_UPDATE_DELAYED", CC, function() CC:CheckChanged() end)
+    GUI:RegisterEvent("GROUP_ROSTER_UPDATE", CC, function() CC:CheckContext() end)
+    GUI:RegisterEvent("ZONE_CHANGED_NEW_AREA", CC, function() CC:CheckContext() end)
+    -- Command Demon follows the active / sacrificed demon
+    GUI:RegisterUnitEvent("UNIT_PET", CC, function() CC:CheckChanged() end, "player")
     if db.enabled and self:CliqueLoaded() then
         PR:Print("Click casting stays off while Clique is loaded.")
     end

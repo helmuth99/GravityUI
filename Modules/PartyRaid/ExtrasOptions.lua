@@ -92,6 +92,30 @@ end
 local function R() PR:Refresh() end
 local function RL() PR:RefreshLayout() end
 local function RLReload() PR:RefreshLayout(); GUI:RequestReload() end
+-- healer mana / player group (plain frames, rebuilt at once)
+local function TD()
+    if PR.RefreshTextDisplays then PR:RefreshTextDisplays() end
+    GUI:NotifySettingsChanged()
+end
+
+local POSITION = Items({ { "free", "Own mover" }, { "attached", "Beside the group frames" } })
+local ATTACH_TO = Items({ { "auto", "Party or raid frames (shown ones)" }, { "party", "Party frames" }, { "raid", "Raid frames" } })
+local ATTACH_SIDES = Items({ { "RIGHT", "Right" }, { "LEFT", "Left" }, { "BELOW", "Below" }, { "ABOVE", "Above" } })
+local HM_MODES = Items({ { "none", "Off" }, { "party", "In parties" }, { "raid", "In raids" }, { "both", "Parties and raids" } })
+local HM_NAMES = Items({ { "never", "Never" }, { "raid", "In raids" }, { "always", "Always" } })
+local ALIGN = Items({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } })
+local UPDOWN = Items({ { "DOWN", "Down" }, { "UP", "Up" } })
+local VALUE_COLOR = Items({ { "custom", "Custom color" }, { "power", "Mana color" } })
+local LABEL_FORMAT = Items({ { "number", "Number (3)" }, { "full", "Text (Group 3)" } })
+local LABEL_COLOR = Items({ { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom color" } })
+local SHOW_IN = Items({ { "raid", "Raids" }, { "group", "Parties and raids" } })
+local OUTLINES = GUI.Theme and GUI.Theme.OUTLINE_OVERRIDE_ITEMS or Items({ { "global", "Global" } })
+
+local function FontItems()
+    local T = GUI.Theme
+    if T and T.FontOverrideItems then return T:FontOverrideItems() end
+    return { { value = "", text = "Global font" } }
+end
 
 -------------------------------------------------------------------------------
 -- Tabs: parts are own builders fn(L, kind) or names of PR.OptionsB builders
@@ -121,6 +145,16 @@ end
 -------------------------------------------------------------------------------
 local XB = {}
 PR.ExtrasB = XB
+
+-- own mover or attached beside the party / raid frames (pets, boss)
+local function PositionSection(L, l, label)
+    local S = L:Section("Position")
+    S:Dropdown("Position", POSITION, Get(l, "position"), Set(l, "position", RL),
+        "Own mover: placed in Edit Mode (\"" .. label .. "\"). Beside the group frames: follows the party or raid frames.")
+    S:Dropdown("Attach to", ATTACH_TO, Get(l, "attachTo"), Set(l, "attachTo", RL))
+    S:Dropdown("Side", ATTACH_SIDES, Get(l, "attachSide"), Set(l, "attachSide", RL))
+    S:Slider("Gap", 0, 60, 1, Get(l, "attachGap"), Set(l, "attachGap", RL), "Pixels between the group frames and these frames.")
+end
 
 -- size / strata / tooltip of an extra group
 local function FrameRows(S, l)
@@ -176,6 +210,7 @@ function XB.PetsFrame(L, kind)
     S:Dropdown("Column direction", GROWTH, Get(l, "columnGrowth"), Set(l, "columnGrowth", RL),
         "Where the next column is placed.")
     S:Slider("Column spacing", 0, 40, 1, Get(l, "columnSpacing"), Set(l, "columnSpacing", RL))
+    PositionSection(L, l, "Pet Frames")
 end
 
 function XB.TargetsFrame(L, kind)
@@ -216,7 +251,105 @@ function XB.BossFrame(L, kind)
     FrameRows(S, l)
     S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL))
     S:Slider("Spacing", 0, 30, 1, Get(l, "spacing"), Set(l, "spacing", RL))
-    L:Text("Boss frames have their own mover \"Boss Frames\" in Edit Mode.")
+    S:Toggle("Fill the first slots", Get(l, "collapse"), Set(l, "collapse", RL),
+        "Visible bosses move up into the first slots (also in combat). Off: every boss keeps its own slot.")
+    PositionSection(L, l, "Boss Frames")
+end
+
+function XB.HealerMana(L)
+    local c = LRef("healerMana")
+    local S = L:Section("Healer Mana")
+    S:Dropdown("Show", HM_MODES, Get(c, "mode"), Set(c, "mode", TD),
+        "A list of the healers of your group with their mana (own mover \"Healer Mana\" in Edit Mode).")
+    S:Dropdown("Names", HM_NAMES, Get(c, "showNames"), Set(c, "showNames", TD))
+    S:Toggle("Class colored names", Get(c, "classNames"), Set(c, "classNames", TD))
+    S:Slider("Name width", 20, 200, 1, Get(c, "nameWidth"), Set(c, "nameWidth", TD))
+    S:Dropdown("Alignment", ALIGN, Get(c, "align"), Set(c, "align", TD))
+    S:Dropdown("Growth direction", UPDOWN, Get(c, "growth"), Set(c, "growth", TD))
+    S:Slider("Text size", 6, 32, 1, Get(c, "textSize"), Set(c, "textSize", TD))
+    S:Slider("Spacing", 0, 20, 1, Get(c, "spacing"), Set(c, "spacing", TD))
+    S:Dropdown("Mana color", VALUE_COLOR, Get(c, "colorMode"), Set(c, "colorMode", TD))
+    S:Color("Custom color", CGet(c, "color"), CSet(c, "color", TD))
+    S:Dropdown("Font", FontItems, Get(c, "font"), Set(c, "font", TD))
+    S:Dropdown("Outline", OUTLINES, Get(c, "outline"), Set(c, "outline", TD))
+end
+
+function XB.PlayerGroup(L)
+    local c = LRef("playerGroup")
+    local bg = LRef("playerGroup", "background")
+    local b = LRef("playerGroup", "border")
+    local S = L:Section("Player Group Label")
+    S:Toggle("Show your raid group", Get(c, "enabled"), Set(c, "enabled", TD),
+        "Your subgroup number, only in raids (own mover \"Player Group\" in Edit Mode).")
+    S:Dropdown("Format", LABEL_FORMAT, Get(c, "format"), Set(c, "format", TD))
+    S:Slider("Text size", 6, 32, 1, Get(c, "textSize"), Set(c, "textSize", TD))
+    S:Slider("Padding", 0, 20, 1, Get(c, "padding"), Set(c, "padding", TD))
+    S:Dropdown("Text color", LABEL_COLOR, Get(c, "colorMode"), Set(c, "colorMode", TD))
+    S:Color("Custom text color", CGet(c, "color"), CSet(c, "color", TD))
+    S:Dropdown("Font", FontItems, Get(c, "font"), Set(c, "font", TD))
+    S:Dropdown("Outline", OUTLINES, Get(c, "outline"), Set(c, "outline", TD))
+    S = L:Section("Label Background")
+    S:Toggle("Background", Get(bg, "enabled"), Set(bg, "enabled", TD))
+    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", TD), true)
+    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", TD))
+    S:Dropdown("Border color", LABEL_COLOR, Get(b, "colorMode"), Set(b, "colorMode", TD))
+    S:Color("Custom border color", CGet(b, "color"), CSet(b, "color", TD))
+end
+
+local function PlayersGet(l)
+    return function()
+        local t = l()
+        return (t and type(t.players) == "table") and table.concat(t.players, ", ") or ""
+    end
+end
+
+local function PlayersSet(l)
+    return function(v)
+        local t = l()
+        if not t then return end
+        local out, seen = {}, {}
+        for name in tostring(v or ""):gmatch("[^,]+") do
+            name = name:gsub("^%s+", ""):gsub("%s+$", "")
+            if name ~= "" and not seen[name] then
+                seen[name] = true
+                out[#out + 1] = name
+            end
+        end
+        t.players = out
+        RL()
+    end
+end
+
+function XB.ExtraFrame(L, kind)
+    local l = LRef(kind)
+    local S = L:Section("Extra Frames")
+    S:Toggle("Enable extra frames", Get(l, "enabled"), Set(l, "enabled", RL),
+        "A second frame for the tanks and chosen players (own mover \"Extra Frames\" in Edit Mode).")
+    S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL))
+    S:Toggle("Tanks (assigned role)", Get(l, "tanks"), Set(l, "tanks", RL))
+    S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),
+        "Also members the raid leader marked as main tank or main assist.")
+    S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL))
+    S:Skip()
+    S:Edit("Chosen players", PlayersGet(l), PlayersSet(l), true,
+        "Names separated by commas, as the raid shows them (Name or Name-Realm). Changes apply out of combat.")
+    S:Button(nil, "Add my target", function()
+        if not PR:AddExtraPlayer("target") then PR:Print("Target a player of your group first.") end
+        GUI:NotifySettingsChanged()
+    end, "primary")
+    S:Button(nil, "Clear the list", function()
+        local t = l()
+        if t then t.players = {} end
+        RL()
+    end, "danger")
+    FrameRows(S, l)
+    S = L:Section("Extra Layout")
+    S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL))
+    S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL))
+    S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 = no wrap.")
+    S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL),
+        "Where the next column (and the chosen players after the tanks) go.")
+    S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL))
 end
 
 -- raid marker (the only indicator of the extra groups)
@@ -244,22 +377,35 @@ PR.optionTabs.extras = {
           build = Tab("targets", XB.TargetsFrame, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker) },
         { key = "boss", label = "Boss Frames",
           build = Tab("boss", XB.BossFrame, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
+        { key = "extra", label = "Extra Frames",
+          build = Tab("extra", XB.ExtraFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
+        { key = "healermana", label = "Healer Mana", build = Tab(nil, XB.HealerMana) },
+        { key = "playergroup", label = "Group Label", build = Tab(nil, XB.PlayerGroup) },
     },
 }
 
 -------------------------------------------------------------------------------
 -- Edit Mode panels
 -------------------------------------------------------------------------------
-local FRAME_SECTION = { pets = XB.PetsFrame, targets = XB.TargetsFrame, boss = XB.BossFrame }
+local FRAME_SECTION = { pets = XB.PetsFrame, targets = XB.TargetsFrame, boss = XB.BossFrame, extra = XB.ExtraFrame }
 
 function PR:ExtraEditTabs(kind)
+    if kind == "healerMana" then
+        return { { key = "healermana", label = "Healer Mana", build = Tab(nil, XB.HealerMana) } }
+    elseif kind == "playerGroup" then
+        return { { key = "playergroup", label = "Group Label", build = Tab(nil, XB.PlayerGroup) } }
+    end
     local frame = FRAME_SECTION[kind]
     if not frame then return nil end
+    local icons
+    if kind == "targets" then icons = Tab(kind, XB.Marker)
+    elseif kind == "extra" then icons = Tab(kind, "Icons", "Dispel")
+    else icons = Tab(kind, XB.Marker, "Dispel") end
     local list = {
-        { key = "frame", label = "Frame", build = (kind == "pets") and Tab(kind, frame, "Range") or Tab(kind, frame) },
+        { key = "frame", label = "Frame", build = (kind == "pets" or kind == "extra") and Tab(kind, frame, "Range") or Tab(kind, frame) },
         { key = "look",  label = "Look",  build = Tab(kind, "Health", "Power", "Borders", "Absorbs") },
         { key = "texts", label = "Texts", build = Tab(kind, "Texts") },
-        { key = "icons", label = "Icons", build = (kind == "targets") and Tab(kind, XB.Marker) or Tab(kind, XB.Marker, "Dispel") },
+        { key = "icons", label = "Icons", build = icons },
     }
     -- tabs of other files (e.g. auras) when this group carries their settings
     local l = PR:L(kind)

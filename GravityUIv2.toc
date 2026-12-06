@@ -59,6 +59,8 @@ Core\Migrators\ColorPicker.lua
 Core\Migrators\WorldMarks.lua
 Core\Migrators\AltManager.lua
 Core\Migrators\Skyriding.lua
+Core\Migrators\FrameMover.lua
+Core\Migrators\Cursor.lua
 
 # Widgets
 Widgets\Base.lua

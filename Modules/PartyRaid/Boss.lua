@@ -9,8 +9,13 @@
 --             hidden in this mode (oUF disables them at spawn -> reload)
 -- "Only as a healer" hides the container unless your specialization is a
 -- healer (re-evaluated out of combat after spec changes: the core layout
--- pass runs on PLAYER_SPECIALIZATION_CHANGED). The slots are fixed: boss3
--- alone shows in the third slot.
+-- pass runs on PLAYER_SPECIALIZATION_CHANGED).
+-- Visible bosses collapse into the first slots, also in combat: a secure
+-- controller (SecureHandlerAttributeTemplate) gets one attribute driver per
+-- boss and re-anchors the five buttons in restricted code whenever one of
+-- them changes; it runs once out of combat after every layout pass. If the
+-- controller can't be built, the buttons keep their fixed slots.
+-- Position: own mover, or attached beside the party / raid frames.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local PR = GUI:GetModule("PartyRaid")
@@ -39,6 +44,11 @@ local function Defaults()
     t.healersOnly = false
     t.growth = "DOWN"                 -- DOWN | UP | RIGHT | LEFT
     t.hideBlizzard = false            -- only with display "all" (needs a reload)
+    t.collapse = true                 -- visible bosses fill the first slots
+    t.position = "free"               -- free (own mover PR_boss) | attached
+    t.attachTo = "auto"               -- auto | party | raid
+    t.attachSide = "RIGHT"            -- RIGHT | LEFT | BELOW | ABOVE
+    t.attachGap = 8
     return t
 end
 PR.DEFAULTS.boss = Defaults()
@@ -49,10 +59,80 @@ PR.DEFAULTS.boss = Defaults()
 local B = { frames = {} }
 PR.bossFrames = B
 
+-- restricted snippet: visible bosses first, the rest keep their own slot
+local RELAYOUT = [[
+    local point = self:GetAttribute("gui-point")
+    local c = self:GetFrameRef("container")
+    if not point or not c then return end
+    local dx = self:GetAttribute("gui-dx") or 0
+    local dy = self:GetAttribute("gui-dy") or 0
+    local collapse = self:GetAttribute("gui-collapse")
+    local slot = 0
+    for i = 1, 5 do
+        local f = self:GetFrameRef("boss" .. i)
+        if f then
+            local v = self:GetAttribute("state-boss" .. i)
+            local n = i - 1
+            if collapse and (v == 1 or v == "1") then
+                n = slot
+                slot = slot + 1
+            end
+            f:ClearAllPoints()
+            f:SetPoint(point, c, point, dx * n, dy * n)
+        end
+    end
+]]
+
+local ON_CHANGE = [[
+    if name == "state-boss1" or name == "state-boss2" or name == "state-boss3"
+        or name == "state-boss4" or name == "state-boss5" then
+        self:Run(self:GetAttribute("gui-relayout"))
+    end
+]]
+
+local function CreateController()
+    if not (SecureHandlerSetFrameRef and RegisterAttributeDriver) then return end
+    local ok, ctrl = pcall(CreateFrame, "Frame", "GravityUIv2_BossController", UIParent, "SecureHandlerAttributeTemplate")
+    if not ok or not ctrl then return end
+    local built = pcall(function()
+        SecureHandlerSetFrameRef(ctrl, "container", B.container)
+        for i, f in pairs(B.frames) do SecureHandlerSetFrameRef(ctrl, "boss" .. i, f) end
+        ctrl:SetAttribute("gui-relayout", RELAYOUT)
+        ctrl:SetAttribute("_onattributechanged", ON_CHANGE)
+    end)
+    if built then B.ctrl = ctrl end
+end
+
+-- drivers + one run out of combat; false = fixed slots stay
+local function RunController(l, point, dx, dy)
+    local ctrl = B.ctrl
+    if not ctrl then return false end
+    return PR:Step(function()
+        local display = (l.display == "all") and "all" or "friendly"
+        if B.ctrlDisplay ~= display then
+            for i = 1, COUNT do
+                local cond = (display == "all") and "exists" or "help"
+                RegisterAttributeDriver(ctrl, "state-boss" .. i, ("[@boss%d,%s] 1; 0"):format(i, cond))
+            end
+            B.ctrlDisplay = display
+        end
+        ctrl:SetAttribute("gui-point", point)
+        ctrl:SetAttribute("gui-dx", dx)
+        ctrl:SetAttribute("gui-dy", dy)
+        ctrl:SetAttribute("gui-collapse", l.collapse ~= false)
+        if SecureHandlerExecute then
+            SecureHandlerExecute(ctrl, RELAYOUT)
+        else
+            ctrl:Execute(RELAYOUT)
+        end
+    end)
+end
+
 local function Create(l)
     local w, h = X.Size(KIND)
-    local cw, ch = X.LineSize(COUNT, l.growth, w, h, tonumber(l.spacing) or 4)
-    B.container = X.Container(MOVER, LABEL, "GravityUIv2_BossContainer", KIND, cw, ch, DEFAULT_POS)
+    local cw, ch = X.LineSize(COUNT, l.growth, w, h, PR:SpacingOf(KIND))
+    -- protected container: the restricted controller anchors to it
+    B.container = X.Container(MOVER, LABEL, "GravityUIv2_BossContainer", KIND, cw, ch, DEFAULT_POS, "SecureFrameTemplate")
     local hide = (l.display == "all" and l.hideBlizzard) and true or false
     for i = 1, COUNT do
         local f = X.Spawn("boss" .. i, "GravityUIv2_Boss" .. i, KIND, not hide)
@@ -64,6 +144,7 @@ local function Create(l)
         end
     end
     B.blizzardHidden = hide
+    CreateController()
 end
 
 PR:AddHook("style", function(frame)
@@ -75,16 +156,7 @@ end)
 -- Layout (out of combat)
 -------------------------------------------------------------------------------
 local function IsHealer()
-    local CS = C_SpecializationInfo
-    local spec = (CS and CS.GetSpecialization and CS.GetSpecialization()) or (GetSpecialization and GetSpecialization())
-    if not spec then return false end
-    local role
-    if GetSpecializationRole then
-        role = GetSpecializationRole(spec)
-    elseif CS and CS.GetSpecializationInfo then
-        role = select(5, CS.GetSpecializationInfo(spec))
-    end
-    return role == "HEALER"
+    return X.PlayerRole() == "HEALER"
 end
 
 -- per button: friendly bosses (state driver) or every boss (unit watch)
@@ -115,17 +187,21 @@ function PR:LayoutBoss()
     local active = l.enabled and (not l.healersOnly or IsHealer())
     X.SetDriver(c, active and "[petbattle] hide; show" or "hide")
     local w, h = X.Size(KIND)
-    local s = tonumber(l.spacing) or 4
+    local s = PR:SpacingOf(KIND)
+    local fw, fh = X.LineSize(COUNT, l.growth, w, h, s)
+    local attached = X.Anchor(c, GUI:GetMover(MOVER), l, fw, fh)
     local corner = X.Corner(l.growth)
     local dx, dy = X.Step(l.growth, w, h, s)
+    -- fixed slots first (fallback), then the controller collapses them
     for i, f in pairs(B.frames) do
         X.SetStrata(f, KIND)
         f:ClearAllPoints()
         f:SetPoint(corner, c, corner, dx * (i - 1), dy * (i - 1))
         SetVisibility(f, i, l.display)
     end
-    GUI:SetMoverSize(MOVER, X.LineSize(COUNT, l.growth, w, h, s))
-    GUI:SetMoverEnabled(MOVER, l.enabled and true or false)
+    RunController(l, corner, dx, dy)
+    GUI:SetMoverSize(MOVER, fw, fh)
+    GUI:SetMoverEnabled(MOVER, (l.enabled and not attached) and true or false)
 end
 
 PR:AddHook("groupLayout", function() PR:LayoutBoss() end)
@@ -152,14 +228,14 @@ local function LayoutPreview()
         return
     end
     if not PV.root then
-        PV.root = X.PreviewRoot(holder)
+        PV.root = X.PreviewRoot(B.container or holder)
         X.OnPreviewHide(HidePreview)
     end
     local root = PV.root
     X.SetStrata(root, KIND)
     local w, h = X.Size(KIND)
     local corner = X.Corner(l.growth)
-    local dx, dy = X.Step(l.growth, w, h, tonumber(l.spacing) or 4)
+    local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
     local used = 0
     for _, b in ipairs(BOSSES) do
         local friendly = b[3] >= 5

@@ -30,10 +30,12 @@ local U = GUI.Utils
 -- Default builders
 -------------------------------------------------------------------------------
 -- Text slot. color: "class" | "custom" | "accent" | "power" | "white"
+-- above: drawn above the aura icons (second text layer)
 local function Text(enabled, point, x, y, size, color, o)
     local t = { enabled = enabled, point = point, x = x, y = y, size = size,
                 color = color or "custom", customColor = { 1, 1, 1 },
-                font = "", outline = "global", width = 100 }   -- width: % of the frame width
+                font = "", outline = "global", width = 100,   -- width: % of the frame width
+                above = false }
     for k, v in pairs(o or {}) do t[k] = v end
     return t
 end
@@ -77,10 +79,26 @@ local function LayoutDefaults(kind)
             tank = true, healer = true, dps = false,
             height  = 4,
             bgAlpha = 0.6,
-            separator = true,
+            separator = true,            -- kept in sync with borderStyle ("none" = false)
+            borderStyle = "divider",     -- none | divider (line above the bar) | border (box around it)
+            borderSize  = 1,             -- pixels
+            borderColor = { 0, 0, 0 },
+            borderAlpha = 1,
         },
         border = {
-            size = 1, color = { 0, 0, 0 }, classColor = false,
+            size = 1, color = { 0, 0, 0 }, alpha = 1, classColor = false,
+            texture  = "",               -- "" = pixel lines, else a SharedMedia border
+            edgeSize = 8,                -- textured border: edge size
+            offset   = 0,                -- textured border: drawn this far outside the frame
+            gradient = { enabled = false, color = { 0.2, 0.2, 0.8 }, dir = "HORIZONTAL" },   -- HORIZONTAL | VERTICAL
+        },
+        nameBar = {                      -- bar at the top (or bottom) that holds the name
+            enabled = false, height = 18, bottom = false,
+            bgColor = { 0.07, 0.07, 0.08 }, bgAlpha = 0.8,
+            size = raid and 10 or 11, color = "class", customColor = { 1, 1, 1 },   -- class | custom | accent | white
+            align = "CENTER", x = 0, y = 0,                 -- LEFT | CENTER | RIGHT
+            divider = false, dividerColor = { 0, 0, 0 },
+            roleIcon = false,            -- the role icon / letter sits on the bar
         },
         highlight = {
             hover  = { enabled = true, color = { 1, 1, 1 }, size = 1, fill = 0.08 },
@@ -88,24 +106,37 @@ local function LayoutDefaults(kind)
             aggro  = { enabled = true, color = { 1, 0.15, 0.15 }, size = 2 },
         },
         absorbs = {
-            shield     = { enabled = true, style = "stripes", color = { 1, 1, 1 }, alpha = 0.9, overshield = true },
-            healAbsorb = { enabled = true, color = { 0.8, 0.15, 0.15 }, alpha = 0.75 },
+            -- texture: "" = default of the type | "stripes" | "flat" (bar texture) | SharedMedia statusbar
+            shield     = { enabled = true, style = "stripes", texture = "", color = { 1, 1, 1 }, alpha = 0.9, overshield = true },
+            healAbsorb = { enabled = true, texture = "", color = { 0.8, 0.15, 0.15 }, alpha = 0.75 },
             prediction = { enabled = false, color = { 0.4, 0.95, 0.4 }, alpha = 0.75 },
-            maxHealthLoss = { enabled = true, color = { 0.7, 0.1, 0.1 }, alpha = 0.8 },
+            maxHealthLoss = { enabled = true, texture = "", color = { 0.7, 0.1, 0.1 }, alpha = 0.8 },
+            -- thin absorb bars: none | above (outside, above the frame) | top (inside, top of the health bar)
+            shieldBar     = { position = "none", height = 4, color = { 1, 1, 1 } },
+            healAbsorbBar = { position = "none", height = 4, color = { 0.78, 0.11, 0.11 } },
         },
         range = { enabled = true, alpha = 0.4 },
         texts = {
-            name       = Text(true, "TOPLEFT", 3, -3, raid and 10 or 12, "class", { maxLength = raid and 10 or 15 }),
+            name       = Text(true, "TOPLEFT", 3, -3, raid and 10 or 12, "class",
+                              { maxLength = raid and 10 or 15, format = "full" }),   -- full | first | last | abbr
+            -- attach: own (own position) | name ("60 Name") | nameDiv ("60 | Name")
+            level      = Text(false, "TOPRIGHT", -3, -3, raid and 9 or 10, "custom", { attach = "name" }),
             health     = Text(false, "CENTER", 0, 0, 10, "custom", { mode = "percent" }),
+            health2    = Text(false, "BOTTOM", 0, 2, 9, "custom", { mode = "missing" }),
             power      = Text(false, "BOTTOM", 0, 1, 8, "power", { mode = "percent" }),
             status     = Text(true, "CENTER", 0, 0, raid and 11 or 12, "custom", { afk = false }),
             healAbsorb = Text(false, "CENTER", 0, -10, 9, "custom", { mode = "short", customColor = { 1, 0.3, 0.3 } }),
             custom1    = Text(false, "BOTTOMRIGHT", -2, 2, 10, "custom", { tag = "" }),
             custom2    = Text(false, "BOTTOMLEFT", 2, 2, 10, "custom", { tag = "" }),
+            custom3    = Text(false, "TOPRIGHT", -2, -2, 10, "custom", { tag = "" }),
+            custom4    = Text(false, "LEFT", 2, 0, 10, "custom", { tag = "" }),
         },
         icons = {
             role       = Icon(true, raid and 12 or 14, "BOTTOMLEFT", 2, 2,
-                              { style = "modern", tank = true, healer = true, dps = false, hideInCombat = false }),
+                              { style = "modern", tank = true, healer = true, dps = false, hideInCombat = false,
+                                text = false,   -- letters T / H / D instead of icons
+                                tankColor = { 0.23, 0.51, 0.96 }, healerColor = { 0.13, 0.79, 0.59 },
+                                dpsColor = { 0.94, 0.39, 0.21 } }),
             leader     = Icon(true, 12, "TOPLEFT", 2, 6, { assist = true, hideInCombat = false }),
             raidMarker = Icon(true, 16, "TOP", 0, 2),
             readyCheck = Icon(true, 20, "CENTER", 0, 0),
@@ -114,6 +145,7 @@ local function LayoutDefaults(kind)
             phase      = Icon(true, 18, "CENTER", 0, 0),
             raidRole   = Icon(false, 12, "TOPRIGHT", -2, -2),   -- main tank / main assist
             combat     = Icon(false, 14, "RIGHT", -2, 0),
+            ping       = Icon(true, 30, "CENTER", 0, 0),       -- mirrors Blizzard's raid frame ping icon
         },
         dispel = {
             enabled   = true,
@@ -135,6 +167,7 @@ local function LayoutDefaults(kind)
         t.groupOrder    = { 1, 2, 3, 4, 5, 6, 7, 8 }
         t.collapseEmpty = true           -- empty groups take no space
         t.tiersHiddenGroups = true       -- hidden groups don't count for the size tier
+        t.groupNumbers  = { enabled = false, size = 10, color = { 1, 1, 1, 0.75 }, x = 0, y = 0 }   -- label per group
         t.tiers = {}                     -- [10|15|25|30|40] = { enabled, width, height }
         for _, n in ipairs({ 10, 15, 25, 30, 40 }) do
             t.tiers[n] = { enabled = false, width = 100, height = 50 }
@@ -157,6 +190,7 @@ local DEFAULTS = {
         smooth  = true,
         offlineColor = { 0.4, 0.4, 0.4 },
         deadColor    = { 0.3, 0.12, 0.12 },
+        dimDeadOffline = true,           -- fade the health fill of dead / offline members
         dispelColors = {
             Magic   = { 0.35, 0.48, 1.0 },
             Curse   = { 0.64, 0.0, 0.64 },
@@ -306,9 +340,19 @@ local function ValidList(list, valid, fallback)
     return out
 end
 
+-- keys of earlier versions that became part of newer ones (before defaults fill them)
+local function UpgradeLegacy(l)
+    if type(l) ~= "table" then return end
+    local p = l.power
+    if type(p) == "table" and p.borderStyle == nil and p.separator == false then p.borderStyle = "none" end
+    local sh = type(l.absorbs) == "table" and l.absorbs.shield
+    if type(sh) == "table" and sh.texture == nil and sh.style == "flat" then sh.texture = "flat" end
+end
+
 function PR:Validate()
     local db = self.db
     if type(db) ~= "table" then return end
+    for _, kind in ipairs(self.KINDS) do UpgradeLegacy(db[kind]) end
     -- every top-level section (later files add their own, e.g. pets / boss)
     for k, v in pairs(DEFAULTS) do
         if type(v) == "table" then
@@ -322,6 +366,7 @@ function PR:Validate()
         l.height = U.Clamp(tonumber(l.height) or 50, 10, 200)
         l.sort.roles = ValidList(l.sort.roles, { TANK = true, HEALER = true, DAMAGER = true },
             { "TANK", "HEALER", "DAMAGER" })
+        l.power.separator = l.power.borderStyle ~= "none"
     end
     local r = db.raid
     local order, seen = {}, {}

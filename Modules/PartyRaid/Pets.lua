@@ -6,7 +6,8 @@
 -- container that carries the visibility state driver (a driver on the header
 -- itself would re-run the whole header every time it re-evaluates). The
 -- header shows party pets, raid pets and your own pet as configured, grows
--- in columns and sits in its own mover ("Pet Frames"). All buttons are
+-- in columns and sits in its own mover ("Pet Frames") or beside the party /
+-- raid frames (position "attached"). All buttons are
 -- created up front, out of combat; the header is created on the first layout
 -- pass that wants pets (login or the option, always out of combat).
 -- The buttons use the shared group style with the kind "pets".
@@ -42,7 +43,10 @@ local function Defaults()
     t.unitsPerColumn = 5
     t.maxColumns = 8
     t.columnSpacing = 4
-    t.position = "free"           -- own mover (PR_pets)
+    t.position = "free"           -- free (own mover PR_pets) | attached (beside the group frames)
+    t.attachTo = "auto"           -- auto | party | raid
+    t.attachSide = "RIGHT"        -- RIGHT | LEFT | BELOW | ABOVE
+    t.attachGap = 8
     return t
 end
 PR.DEFAULTS.pets = Defaults()
@@ -67,7 +71,7 @@ end
 
 local function Attrs(l)
     local upc, cols = Counts(l)
-    local point, x, y = PR.UnitPoint(l.growth, tonumber(l.spacing) or 2)
+    local point, x, y = PR.UnitPoint(l.growth, PR:SpacingOf(KIND))
     return {
         showPlayer = l.includeOwn and true or false,
         showParty = l.party and true or false,
@@ -75,7 +79,7 @@ local function Attrs(l)
         showSolo = false,
         point = point, xOffset = x, yOffset = y,
         unitsPerColumn = upc, maxColumns = cols,
-        columnSpacing = tonumber(l.columnSpacing) or 4,
+        columnSpacing = PR:SpacingOf(KIND, "columnSpacing"),
         columnAnchorPoint = COLUMN_ANCHOR[l.columnGrowth] or "LEFT",
         sortMethod = "INDEX",
     }
@@ -93,7 +97,7 @@ local function Footprint(l)
     local w, h = X.Size(KIND)
     local upc = Counts(l)
     local total = Capacity(l)
-    local s, cs = tonumber(l.spacing) or 2, tonumber(l.columnSpacing) or 4
+    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "columnSpacing")
     if X.IsVertical(l.growth) == X.IsVertical(l.columnGrowth) then
         return X.LineSize(total, l.growth, w, h, s)
     end
@@ -165,13 +169,15 @@ function PR:LayoutPets()
     X.SetStrata(hdr, KIND)
     X.SetAttrs(hdr, Attrs(l))
     Prespawn(Capacity(l))
+    local fw, fh = Footprint(l)
+    local attached = X.Anchor(c, GUI:GetMover(MOVER), l, fw, fh)
     local _, _, corner = PR.Directions(l.growth, l.columnGrowth)
     hdr:ClearAllPoints()
     hdr:SetPoint(corner, c, corner, 0, 0)
     hdr:Show()
     X.SetDriver(c, Macro(l))
-    GUI:SetMoverSize(MOVER, Footprint(l))
-    GUI:SetMoverEnabled(MOVER, want)
+    GUI:SetMoverSize(MOVER, fw, fh)
+    GUI:SetMoverEnabled(MOVER, want and not attached)
 end
 
 PR:AddHook("groupLayout", function() PR:LayoutPets() end)
@@ -200,7 +206,7 @@ local function LayoutPreview()
         return
     end
     if not PV.root then
-        PV.root = X.PreviewRoot(holder)
+        PV.root = X.PreviewRoot(P.container or holder)   -- follows the container (free or attached)
         X.OnPreviewHide(HidePreview)
     end
     local root = PV.root
@@ -209,7 +215,7 @@ local function LayoutPreview()
     local upc = Counts(l)
     local n = math.min(Capacity(l), (l.raid and not l.party) and 10 or 5)
     local _, _, corner = PR.Directions(l.growth, l.columnGrowth)
-    local s, cs = tonumber(l.spacing) or 2, tonumber(l.columnSpacing) or 4
+    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "columnSpacing")
     local dx, dy = X.Step(l.growth, w, h, s)
     local parallel = X.IsVertical(l.growth) == X.IsVertical(l.columnGrowth)
     local cx, cy = X.Step(l.columnGrowth, w, h, cs)

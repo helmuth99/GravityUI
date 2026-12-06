@@ -173,9 +173,7 @@ local function Geometry(frame, d, cfg)
     GUI:SetBorderSize(holder, bsize)
     local size = tonumber(cfg.size) or 0
     if cfg.style == "inside" then
-        local inset = px * math.max(l.border.size, 0)
-        local pH = d.powerShown and (l.power.height + (l.power.separator and px or 0)) or 0
-        local ih = math.max(h - inset * 2 - pH, 1)
+        local ih = math.max(PR.Extra.HealthHeight(d, l, h, px), 1)
         local width = (size > 0) and size or ih
         if cfg.side == "RIGHT" then
             holder:SetPoint("TOPRIGHT", d.health, "TOPRIGHT")
@@ -191,7 +189,7 @@ local function Geometry(frame, d, cfg)
     else
         local s = (size > 0) and size or h
         holder:SetSize(s, s)
-        local gap = tonumber(cfg.gap) or 0
+        local gap = (tonumber(cfg.gap) or 0) * px
         if cfg.side == "RIGHT" then
             holder:SetPoint("LEFT", frame, "RIGHT", gap, 0)
         else
@@ -304,6 +302,25 @@ end
 
 function X.IsVertical(dir) return dir == "UP" or dir == "DOWN" end
 
+-- height of the health bar inside a button of height h (same reservations
+-- as PR:LayoutHealth: border, power bar + its border, name bar + divider)
+function X.HealthHeight(d, l, h, px)
+    local inset = px * math.max(tonumber(l.border.size) or 0, 0)
+    local p = l.power or {}
+    local pH, sepH = 0, 0
+    if d.powerShown then
+        pH = tonumber(p.height) or 0
+        local style = PR.PowerBorderStyle and PR.PowerBorderStyle(p) or (p.separator and "divider" or "none")
+        if style ~= "none" then sepH = px * math.max(tonumber(p.borderSize) or 1, 1) end
+    end
+    local nb = l.nameBar
+    local nbH = 0
+    if nb and nb.enabled then
+        nbH = math.max(tonumber(nb.height) or 18, 4) + (nb.divider and px or 0)
+    end
+    return h - inset * 2 - pH - sepH - nbH
+end
+
 -- offset from one slot to the next
 function X.Step(dir, w, h, s)
     if dir == "UP" then return 0, h + s end
@@ -369,7 +386,7 @@ local function FillDefaults()
                 if t[k] == nil and type(v) == "table" and k ~= "portrait" and not RAID_ONLY_SET[k] then
                     t[k] = U.DeepCopy(v)
                     if k == "auras" then
-                        for row, on in pairs(AURA_ROWS[kind]) do
+                        for row, on in pairs(AURA_ROWS[kind] or {}) do
                             if type(t.auras[row]) == "table" and t.auras[row].enabled ~= nil then t.auras[row].enabled = on end
                         end
                     end
@@ -385,15 +402,116 @@ function PR:Validate(...)
     return validate(self, ...)
 end
 
--- mover + plain container that carries the visibility driver
-function X.Container(key, label, name, kind, w, h, pos)
+-- mover + container that carries the visibility driver (template: e.g.
+-- SecureFrameTemplate when restricted code anchors to the container)
+function X.Container(key, label, name, kind, w, h, pos, template)
     local holder = GUI:CreateMover(key, label, w, h, pos)
-    local c = CreateFrame("Frame", name, UIParent)
+    local c = CreateFrame("Frame", name, UIParent, template)
     c:SetAllPoints(holder)
     c:SetFrameStrata(PR:L(kind).strata or "LOW")
     PR:FD(c).kind = kind
     if PR.ExtraEditTabs then GUI:SetMoverSettings(key, PR:ExtraEditTabs(kind)) end
     return c, holder
+end
+
+-- role of your own specialization (nil when unknown)
+function X.PlayerRole()
+    local CS = C_SpecializationInfo
+    local spec = (CS and CS.GetSpecialization and CS.GetSpecialization()) or (GetSpecialization and GetSpecialization())
+    if not spec then return nil end
+    if GetSpecializationRole then return Plain(GetSpecializationRole(spec)) end
+    if CS and CS.GetSpecializationInfo then return Plain((select(5, CS.GetSpecializationInfo(spec)))) end
+end
+
+-------------------------------------------------------------------------------
+-- Attaching an extra group (pets / boss) to the party or raid block: the
+-- container is anchored beside the area the group buttons occupy (measured
+-- from the growth corner of the group container), out of combat only.
+-- l.position "free" | "attached", l.attachTo "auto" | "party" | "raid",
+-- l.attachSide RIGHT | LEFT | BELOW | ABOVE, l.attachGap pixels
+-------------------------------------------------------------------------------
+-- area of the raid groups that are on screen right now
+local function RaidExtent()
+    local l = PR:L("raid")
+    local w, h = PR:ButtonSize("raid")
+    local n = 0
+    if IsInRaid() then
+        local members = GetNumGroupMembers()
+        if l.mergeGroups then
+            n = math.ceil(members / 5)
+        else
+            local occ = {}
+            for i = 1, members do
+                local _, _, sub = GetRaidRosterInfo(i)
+                sub = Plain(sub)
+                if sub then occ[sub] = true end
+            end
+            for g = 1, 8 do
+                if l.groups[g] and (occ[g] or not l.collapseEmpty) then n = n + 1 end
+            end
+        end
+    end
+    if n < 1 then n = 4 end
+    return PR:RaidFootprint(math.min(n, 8), w, h)
+end
+
+-- container, growth corner and occupied size of the group block
+local function GroupBlock(which)
+    local kind = which
+    if kind ~= "party" and kind ~= "raid" then
+        kind = (IsInRaid() and not (PR.PartyInRaid and PR:PartyInRaid())) and "raid" or "party"
+    end
+    local C = PR.containers or {}
+    if not (C[kind] and PR:L(kind).enabled) then
+        local other = (kind == "raid") and "party" or "raid"
+        if C[other] and PR:L(other).enabled then kind = other end
+    end
+    local c = C[kind]
+    if not c then return nil end
+    if kind == "party" then
+        local l = PR:L("party")
+        local w, h = PR:PartyFootprint(5)
+        local corner = (l.growth == "UP" and "BOTTOMLEFT") or (l.growth == "LEFT" and "TOPRIGHT") or "TOPLEFT"
+        return c, corner, w, h
+    end
+    local l = PR:L("raid")
+    local _, _, corner = PR.Directions(l.unitGrowth, l.groupGrowth)
+    local w, h = RaidExtent()
+    return c, corner, w, h
+end
+
+-- free: the container covers its mover; attached: beside the group block.
+-- Returns true when attached.
+function X.Anchor(c, holder, l, fw, fh)
+    local g, corner, w, h
+    if l.position == "attached" then g, corner, w, h = GroupBlock(l.attachTo) end
+    local d = PR:FD(c)
+    if not g then
+        if d.anchorSig ~= "free" then
+            d.anchorSig = "free"
+            c:ClearAllPoints()
+            c:SetAllPoints(holder)
+        end
+        return false
+    end
+    local left = corner:find("RIGHT") and -w or 0
+    local top = corner:find("BOTTOM") and h or 0
+    local right, bottom = left + w, top - h
+    local gap = (tonumber(l.attachGap) or 0) * GUI:Pixel(c)
+    local side = l.attachSide
+    local p, x, y
+    if side == "LEFT" then p, x, y = "TOPRIGHT", left - gap, top
+    elseif side == "BELOW" then p, x, y = "TOPLEFT", left, bottom - gap
+    elseif side == "ABOVE" then p, x, y = "BOTTOMLEFT", left, top + gap
+    else p, x, y = "TOPLEFT", right + gap, top end
+    local sig = table.concat({ tostring(g), corner, p, x, y, fw, fh }, "|")
+    if d.anchorSig ~= sig then
+        d.anchorSig = sig
+        c:ClearAllPoints()
+        c:SetSize(fw, fh)
+        c:SetPoint(p, g, corner, x, y)
+    end
+    return true
 end
 
 function X.SetDriver(frame, macro)

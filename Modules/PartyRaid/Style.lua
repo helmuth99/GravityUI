@@ -20,6 +20,8 @@ local Plain = PR.Plain
 local Interp = Enum.StatusBarInterpolation
 
 local LVL_HEALTH, LVL_ABSORB, LVL_DISPEL, LVL_BORDER, LVL_TEXT, LVL_ICON, LVL_HL = 1, 3, 4, 8, 10, 12, 14
+local LVL_NAMEBAR, LVL_STRIP, LVL_TEXT_HIGH, LVL_PING = 2, 13, 20, 22   -- high texts sit above the aura band
+PR.LVL_TEXT_HIGH = LVL_TEXT_HIGH
 
 local ROLE_ATLAS = {
     modern = { "UI-LFG-RoleIcon-Tank-Micro-Raid", "UI-LFG-RoleIcon-Healer-Micro-Raid", "UI-LFG-RoleIcon-DPS-Micro-Raid" },
@@ -34,13 +36,32 @@ PR.ROLE_STYLES = {
     { value = "micro", text = "Group finder" }, { value = "tiny", text = "Tiny" }, { value = "gm", text = "Flat" },
 }
 
-local TEXT_SLOTS = { "name", "health", "power", "status", "healAbsorb", "custom1", "custom2" }
+local TEXT_SLOTS = { "name", "level", "health", "health2", "power", "status", "healAbsorb",
+                     "custom1", "custom2", "custom3", "custom4" }
 PR.TEXT_SLOTS = TEXT_SLOTS
+PR.ROLE_LETTERS = { "T", "H", "D" }
 
 local function JustifyOf(point)
     if point:find("LEFT") then return "LEFT" end
     if point:find("RIGHT") then return "RIGHT" end
     return "CENTER"
+end
+
+-- absorb family textures: "stripes" | "flat" (bar texture) | SharedMedia name
+local function AbsorbTexture(value, default, barTex)
+    if value == nil or value == "" then value = default end
+    if value == "stripes" then return GUI.Media.tex.stripe end
+    if value == "flat" then return barTex end
+    return GUI.Media:Statusbar(value)
+end
+PR.AbsorbTexture = AbsorbTexture
+
+-- power bar border style (older settings only know the separator switch)
+function PR.PowerBorderStyle(p)
+    local s = p.borderStyle
+    if s ~= "none" and s ~= "divider" and s ~= "border" then s = (p.separator == false) and "none" or "divider" end
+    if (tonumber(p.borderSize) or 1) <= 0 then s = "none" end
+    return s
 end
 
 local function Bar(parent)
@@ -98,7 +119,7 @@ function PR:BuildButton(frame)
     over:SetBlendMode("ADD")
     d.overAbsorb = over
 
-    -- power + separator
+    -- power + separator / border box
     local power = Bar(frame)
     power:SetFrameLevel(base + LVL_HEALTH)
     local pbg = power:CreateTexture(nil, "BACKGROUND")
@@ -107,12 +128,52 @@ function PR:BuildButton(frame)
     local sep = frame:CreateTexture(nil, "BORDER", nil, 1)
     sep:SetTexture(GUI.Media.tex.white)
     d.power, d.powerBg, d.powerSep = power, pbg, sep
+    local pbox = CreateFrame("Frame", nil, frame)
+    pbox:SetFrameLevel(base + LVL_HEALTH + 1)
+    GUI:CreateBackdrop(pbox)
+    GUI:SetBackdropColor(pbox, 0, 0, 0, 0)
+    pbox:Hide()
+    d.powerBox = pbox
 
-    -- texts
+    -- name bar (top or bottom of the frame)
+    local nb = CreateFrame("Frame", nil, frame)
+    nb:SetFrameLevel(base + LVL_NAMEBAR)
+    nb.bg = nb:CreateTexture(nil, "BACKGROUND")
+    nb.bg:SetAllPoints()
+    nb.bg:SetTexture(GUI.Media.tex.white)
+    nb.text = nb:CreateFontString(nil, "OVERLAY")
+    nb.text:SetWordWrap(false)
+    T:ApplyFont(nb.text, 10)
+    nb.divider = frame:CreateTexture(nil, "BORDER", nil, 2)
+    nb.divider:SetTexture(GUI.Media.tex.white)
+    nb.divider:Hide()
+    nb:Hide()
+    d.nameBar = nb
+
+    -- absorb strips (thin bars above the frame or at the top of the health bar)
+    d.strips = {}
+    for _, key in ipairs({ "shieldBar", "healAbsorbBar" }) do
+        local sb = Bar(frame)
+        sb:SetFrameLevel(base + LVL_STRIP)
+        sb:SetMinMaxValues(0, 1)
+        sb:SetValue(0)
+        sb.bg = sb:CreateTexture(nil, "BACKGROUND")
+        sb.bg:SetAllPoints()
+        sb.bg:SetTexture(GUI.Media.tex.white)
+        sb.bg:SetVertexColor(0, 0, 0, 0.5)
+        sb:Hide()
+        d.strips[key] = sb
+    end
+
+    -- texts (normal layer under the auras, high layer above them)
     local textLayer = CreateFrame("Frame", nil, frame)
     textLayer:SetAllPoints(frame)
     textLayer:SetFrameLevel(base + LVL_TEXT)
     d.textLayer = textLayer
+    local textHigh = CreateFrame("Frame", nil, frame)
+    textHigh:SetAllPoints(frame)
+    textHigh:SetFrameLevel(base + LVL_TEXT_HIGH)
+    d.textLayerHigh = textHigh
     d.texts = {}
     for _, slot in ipairs(TEXT_SLOTS) do
         local fs = textLayer:CreateFontString(nil, "OVERLAY")
@@ -139,6 +200,27 @@ function PR:BuildButton(frame)
     phase.Icon:SetAllPoints()
     d.icons.phase = phase
     for _, t in pairs(d.icons) do t:Hide() end
+    local rt = iconLayer:CreateFontString(nil, "OVERLAY")
+    rt:SetWordWrap(false)
+    T:ApplyFont(rt, 10)
+    rt:Hide()
+    d.roleText = rt
+
+    -- ping marker (mirrors the ping icon of Blizzard's raid frames)
+    local ping = CreateFrame("Frame", nil, frame)
+    ping:SetFrameLevel(base + LVL_PING)
+    ping.bg = ping:CreateTexture(nil, "ARTWORK", nil, 1)
+    ping.bg:SetAllPoints()
+    ping.fg = ping:CreateTexture(nil, "ARTWORK", nil, 2)
+    ping.fg:SetAllPoints()
+    ping:Hide()
+    d.ping = ping
+
+    -- textured (SharedMedia) frame border; the pixel border is the backdrop
+    local bt = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    bt:SetFrameLevel(base + LVL_BORDER)
+    bt:Hide()
+    d.borderTex = bt
 
     -- borders: hover / target highlight above, aggro inside
     d.aggro = BorderFrame(frame, LVL_BORDER)
@@ -222,13 +304,16 @@ local function UpdateHealthColor(frame, _, unit)
     local l, g = PR:L(d.kind), PR:G()
     local el = d.health
     local hc = l.health
+    local fill = el:GetStatusBarTexture()
     if not UnitIsConnected(unit) then
         local c = g.offlineColor
         el:SetStatusBarColor(c[1], c[2], c[3])
         PaintHealthBg(d, l, g, c[1], c[2], c[3], "offline")
+        if fill then fill:SetAlpha(g.dimDeadOffline and hc.opacity * 0.35 or hc.opacity) end
         return
     end
     local dead = UnitIsDeadOrGhost(unit)
+    if fill then fill:SetAlpha((dead and g.dimDeadOffline) and hc.opacity * 0.5 or hc.opacity) end
     local mode = hc.colorMode
     local r, gg, b
     if mode == "dark" then
@@ -345,10 +430,24 @@ end
 -------------------------------------------------------------------------------
 -- Layout (out of combat for real buttons; preview any time)
 -------------------------------------------------------------------------------
+local POINT_OK = {}
+for _, p in ipairs(PR.POINTS) do POINT_OK[p] = true end
+
 local function PlaceIcon(region, anchor, cfg)
     region:ClearAllPoints()
     region:SetSize(cfg.size, cfg.size)
-    region:SetPoint("CENTER", anchor, cfg.point, cfg.x, cfg.y)
+    region:SetPoint("CENTER", anchor, POINT_OK[cfg.point] and cfg.point or "CENTER", cfg.x, cfg.y)
+end
+
+-- text color mode: custom / accent here, class / power come from the tag
+local function SetTextColorMode(fs, mode, custom)
+    if mode == "custom" and custom then
+        fs:SetTextColor(custom[1], custom[2], custom[3])
+    elseif mode == "accent" then
+        fs:SetTextColor(T:Accent())
+    else
+        fs:SetTextColor(1, 1, 1)
+    end
 end
 
 -- does this button show its power bar (role based)?
@@ -377,27 +476,124 @@ function PR:LayoutHealth(frame)
     local px = GUI:Pixel(frame)
     local inset = px * math.max(l.border.size, 0)
     local showPower = d.powerShown
+    local pstyle = self.PowerBorderStyle(l.power)
     local pH = showPower and l.power.height or 0
-    local sepH = (showPower and l.power.separator) and px or 0
+    local sepH = (showPower and pstyle ~= "none") and px * math.max(tonumber(l.power.borderSize) or 1, 1) or 0
+    -- name bar: reserves its height (plus the divider) from the health bar
+    local nbc = l.nameBar
+    local nbOn = nbc and nbc.enabled
+    local nbH = nbOn and math.max(tonumber(nbc.height) or 18, 4) or 0
+    local divH = (nbOn and nbc.divider) and px or 0
+    local topRes = (nbOn and not nbc.bottom) and (nbH + divH) or 0
+    local botRes = (nbOn and nbc.bottom) and (nbH + divH) or 0
     local health = d.health
     health:ClearAllPoints()
-    health:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
-    health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset + pH + sepH)
+    health:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -(inset + topRes))
+    health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset + botRes + pH + sepH)
     local power = d.power
     power:ClearAllPoints()
-    power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, inset)
-    power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
+    power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, inset + botRes)
+    power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset + botRes)
     power:SetHeight(math.max(pH, 1))
     power:SetShown(showPower)
+    local pc = l.power.borderColor or { 0, 0, 0 }
+    local pa = tonumber(l.power.borderAlpha) or 1
     local sep = d.powerSep
     sep:ClearAllPoints()
     sep:SetPoint("BOTTOMLEFT", power, "TOPLEFT")
     sep:SetPoint("BOTTOMRIGHT", power, "TOPRIGHT")
-    sep:SetHeight(px)
-    sep:SetShown(showPower and l.power.separator)
-    local iw, ih = w - inset * 2, h - inset * 2 - pH - sepH
+    sep:SetHeight(math.max(sepH, px))
+    sep:SetVertexColor(pc[1], pc[2], pc[3], pa)
+    sep:SetShown(showPower and pstyle == "divider")
+    local box = d.powerBox
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", power, "TOPLEFT", 0, sepH)
+    box:SetPoint("BOTTOMRIGHT", power, "BOTTOMRIGHT")
+    GUI:SetBorderSize(box, math.max(tonumber(l.power.borderSize) or 1, 1))
+    GUI:SetBorderColor(box, pc[1], pc[2], pc[3], pa)
+    box:SetShown(showPower and pstyle == "border")
+    -- name bar geometry
+    local nb = d.nameBar
+    nb:ClearAllPoints()
+    nb.divider:ClearAllPoints()
+    if nbOn then
+        if nbc.bottom then
+            nb:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", inset, inset)
+            nb:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset)
+            nb.divider:SetPoint("BOTTOMLEFT", nb, "TOPLEFT")
+            nb.divider:SetPoint("BOTTOMRIGHT", nb, "TOPRIGHT")
+        else
+            nb:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset)
+            nb:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -inset, -inset)
+            nb.divider:SetPoint("TOPLEFT", nb, "BOTTOMLEFT")
+            nb.divider:SetPoint("TOPRIGHT", nb, "BOTTOMRIGHT")
+        end
+        nb:SetHeight(nbH)
+        nb.divider:SetHeight(px)
+        local dc = nbc.dividerColor or { 0, 0, 0 }
+        nb.divider:SetVertexColor(dc[1], dc[2], dc[3], 1)
+    end
+    nb:SetShown(nbOn and true or false)
+    nb.divider:SetShown((nbOn and nbc.divider) and true or false)
+    local iw, ih = w - inset * 2, h - inset * 2 - pH - sepH - topRes - botRes
     AnchorPrediction(d, l, iw, ih)
     return iw, ih
+end
+
+-- absorb strips: "above" sits on top of the frame (outside), "top" inside
+-- at the top of the health bar; a second strip on the same spot stacks
+function PR:LayoutStrips(frame, tex)
+    local d = self:FD(frame)
+    local ab = self:L(d.kind).absorbs
+    local used = { above = 0, top = 0 }
+    local reverse = self:L(d.kind).health.reverse and true or false
+    for _, key in ipairs({ "shieldBar", "healAbsorbBar" }) do
+        local sb, cfg = d.strips[key], ab[key]
+        local pos = cfg and cfg.position
+        if pos == "above" or pos == "top" then
+            local hgt = math.max(tonumber(cfg.height) or 4, 1)
+            local off = used[pos]
+            used[pos] = off + hgt
+            sb:ClearAllPoints()
+            if pos == "above" then
+                sb:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, off)
+                sb:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, off)
+            else
+                sb:SetPoint("TOPLEFT", d.health, "TOPLEFT", 0, -off)
+                sb:SetPoint("TOPRIGHT", d.health, "TOPRIGHT", 0, -off)
+            end
+            sb:SetHeight(hgt)
+            sb:SetStatusBarTexture(tex)
+            sb:SetReverseFill(reverse)
+            local c = cfg.color or { 1, 1, 1 }
+            sb:SetStatusBarColor(c[1], c[2], c[3], 1)
+            sb:Show()
+        else
+            sb:Hide()
+        end
+    end
+end
+
+-- Health.PostUpdate: strips get the full (unclamped) absorb amounts; the
+-- values only reach StatusBar sinks (no Lua math, secret-safe)
+local function HealthPostUpdate(element, unit, _, max)
+    local d = PR:FD(element.__owner)
+    local strips = d.strips
+    if not strips then return end
+    local sb = strips.shieldBar
+    if sb:IsShown() then
+        local v = UnitGetTotalAbsorbs(unit)
+        if not issecretvalue(v) and type(v) ~= "number" then v = 0 end
+        sb:SetMinMaxValues(0, max)
+        sb:SetValue(v)
+    end
+    sb = strips.healAbsorbBar
+    if sb:IsShown() then
+        local v = UnitGetTotalHealAbsorbs(unit)
+        if not issecretvalue(v) and type(v) ~= "number" then v = 0 end
+        sb:SetMinMaxValues(0, max)
+        sb:SetValue(v)
+    end
 end
 
 -- oUF shows every health sub-widget when the element is enabled: our
@@ -418,8 +614,10 @@ function PR:UpdatePowerShown(frame)
     local want = self:WantsPower(frame) and true or false
     if d.powerShown == want and d.powerGen == self.gen then
         -- oUF shows the bar when the element is enabled: keep our state
+        local pstyle = self.PowerBorderStyle(self:L(d.kind).power)
         d.power:SetShown(want)
-        d.powerSep:SetShown(want and self:L(d.kind).power.separator)
+        d.powerSep:SetShown(want and pstyle == "divider")
+        d.powerBox:SetShown(want and pstyle == "border")
         return
     end
     d.powerShown = want
@@ -441,7 +639,7 @@ function PR:LayoutButton(frame)
             frame:SetSize(w, h)
         end
     end
-    GUI:SetBorderSize(frame, l.border.size)
+    self:LayoutBorder(frame)
     d.powerShown = self:WantsPower(frame) and true or false
     d.powerGen = self.gen
 
@@ -459,33 +657,38 @@ function PR:LayoutButton(frame)
     self:LayoutHealth(frame)
 
     local ab = l.absorbs
-    d.absorb:SetStatusBarTexture(ab.shield.style == "stripes" and GUI.Media.tex.stripe or tex)
+    local shieldDefault = (ab.shield.style == "flat") and "flat" or "stripes"
+    d.absorb:SetStatusBarTexture(AbsorbTexture(ab.shield.texture, shieldDefault, tex))
     d.absorb:SetStatusBarColor(ab.shield.color[1], ab.shield.color[2], ab.shield.color[3], ab.shield.alpha)
-    d.healAbsorb:SetStatusBarTexture(tex)
+    d.healAbsorb:SetStatusBarTexture(AbsorbTexture(ab.healAbsorb.texture, "flat", tex))
     d.healAbsorb:SetStatusBarColor(ab.healAbsorb.color[1], ab.healAbsorb.color[2], ab.healAbsorb.color[3], ab.healAbsorb.alpha)
     d.prediction:SetStatusBarTexture(tex)
     d.prediction:SetStatusBarColor(ab.prediction.color[1], ab.prediction.color[2], ab.prediction.color[3], ab.prediction.alpha)
-    d.maxLoss:SetStatusBarTexture(GUI.Media.tex.stripe)
+    d.maxLoss:SetStatusBarTexture(AbsorbTexture(ab.maxHealthLoss.texture, "stripes", tex))
     d.maxLoss:SetStatusBarColor(ab.maxHealthLoss.color[1], ab.maxHealthLoss.color[2], ab.maxHealthLoss.color[3], ab.maxHealthLoss.alpha)
     self:ApplyAbsorbShown(frame)
+    self:LayoutStrips(frame, tex)
 
-    -- texts
+    -- texts (the name text is replaced by the name bar while it is on)
+    local nbc = l.nameBar
+    local nbOn = nbc and nbc.enabled
     for _, slot in ipairs(TEXT_SLOTS) do
         local cfg = l.texts[slot]
         local fs = d.texts[slot]
-        self:ApplyFont(fs, cfg)
-        if cfg.color == "custom" and cfg.customColor then
-            fs:SetTextColor(cfg.customColor[1], cfg.customColor[2], cfg.customColor[3])
-        elseif cfg.color == "accent" then
-            fs:SetTextColor(T:Accent())
+        if cfg then
+            local layer = cfg.above and d.textLayerHigh or d.textLayer
+            if fs:GetParent() ~= layer then fs:SetParent(layer) end
+            self:ApplyFont(fs, cfg)
+            SetTextColorMode(fs, cfg.color, cfg.customColor)
+            local point = POINT_OK[cfg.point] and cfg.point or "CENTER"
+            fs:ClearAllPoints()
+            fs:SetPoint(point, health, point, cfg.x, cfg.y)
+            fs:SetJustifyH(JustifyOf(point))
+            fs:SetWidth(math.max(8, math.floor(w * (cfg.width or 100) / 100)))
+            self:ApplyTextTag(frame, slot, cfg, (slot == "name" and nbOn) and "" or nil)
         else
-            fs:SetTextColor(1, 1, 1)   -- class / power colors come from the tag
+            self:SetTag(frame, slot, fs, "")
         end
-        fs:ClearAllPoints()
-        fs:SetPoint(cfg.point, health, cfg.point, cfg.x, cfg.y)
-        fs:SetJustifyH(JustifyOf(cfg.point))
-        fs:SetWidth(math.max(8, math.floor(w * (cfg.width or 100) / 100)))
-        self:ApplyTextTag(frame, slot, cfg)
     end
 
     -- icons
@@ -500,6 +703,13 @@ function PR:LayoutButton(frame)
     local atl = ROLE_ATLAS[ic.role.style] or ROLE_ATLAS.modern
     local roleEl = d.icons.role
     roleEl.tankAtlas, roleEl.healerAtlas, roleEl.damageAtlas = atl[1], atl[2], atl[3]
+    local rt = d.roleText
+    self:ApplyFont(rt, { font = l.texts.name.font, outline = l.texts.name.outline }, math.max(ic.role.size, 6))
+    rt:ClearAllPoints()
+    rt:SetPoint("CENTER", roleEl, "CENTER")
+    if not ic.role.text then rt:Hide() end
+    if ic.ping then PlaceIcon(d.ping, anchor, ic.ping) end
+    self:LayoutNameBar(frame)
 
     -- highlight / aggro borders
     local hb = l.highlight
@@ -512,31 +722,103 @@ function PR:LayoutButton(frame)
 
     self:LayoutDispel(frame)
     self:ToggleElements(frame)
+    -- absorb strips that just appeared need their values
+    local st = d.strips
+    if not d.preview and frame.guiStyled and frame.__unit and (st.shieldBar:IsShown() or st.healAbsorbBar:IsShown())
+        and frame.Health and frame.Health.ForceUpdate and frame:IsElementEnabled("Health") then
+        frame.Health:ForceUpdate()
+    end
     self:RunHooks("layout", frame)
     self:UpdateVisuals(frame)
 end
 
--- text tag (re)registration; preview frames get static text instead
-function PR:ApplyTextTag(frame, slot, cfg)
+-- tag (re)registration of one font string; preview frames keep the tag
+-- string and get static text instead
+function PR:SetTag(frame, key, fs, tag)
     local d = self:FD(frame)
-    local fs = d.texts[slot]
-    local tag = self:TextTag(slot, cfg)
     if d.preview then
         d.previewTags = d.previewTags or {}
-        d.previewTags[slot] = tag
+        d.previewTags[key] = tag
         fs:SetShown(tag ~= "")
         return
     end
     if not frame.Tag then return end
-    local cur = d.tags and d.tags[slot]
+    local cur = d.tags and d.tags[key]
     if cur ~= tag then
         d.tags = d.tags or {}
         if cur and cur ~= "" then frame:Untag(fs) end
-        d.tags[slot] = tag
+        d.tags[key] = tag
         if tag ~= "" then frame:Tag(fs, tag) end
     end
     fs:SetShown(tag ~= "")
     if tag == "" then fs:SetText("") elseif fs.UpdateTag then fs:UpdateTag() end
+end
+
+-- text slot tag; tag overrides the configured one ("" = hidden)
+function PR:ApplyTextTag(frame, slot, cfg, tag)
+    local d = self:FD(frame)
+    if tag == nil then tag = self:TextTag(slot, cfg, self:L(d.kind)) end
+    self:SetTag(frame, slot, d.texts[slot], tag)
+end
+
+-- name bar: background, text (name format + attached level), role icon
+function PR:LayoutNameBar(frame)
+    local d = self:FD(frame)
+    local l = self:L(d.kind)
+    local nb, nbc = d.nameBar, l.nameBar
+    local ic = l.icons
+    if not (nbc and nbc.enabled) then
+        self:SetTag(frame, "nameBar", nb.text, "")
+        return
+    end
+    local c = nbc.bgColor or { 0, 0, 0 }
+    nb.bg:SetVertexColor(c[1], c[2], c[3], tonumber(nbc.bgAlpha) or 0.8)
+    local ncfg = l.texts.name
+    self:ApplyFont(nb.text, { font = ncfg.font, outline = ncfg.outline }, math.max(tonumber(nbc.size) or 11, 6))
+    SetTextColorMode(nb.text, nbc.color, nbc.customColor)
+    -- role icon / letter on the bar: the text keeps clear of it
+    local roleOn = nbc.roleIcon and ic.role.enabled
+    local pad = roleOn and (ic.role.size + 4) or 0
+    if roleOn then
+        local rc = ic.role
+        local role = d.icons.role
+        role:ClearAllPoints()
+        role:SetSize(rc.size, rc.size)
+        role:SetPoint("LEFT", nb, "LEFT", 2 + rc.x, rc.y)
+    end
+    local align = (nbc.align == "LEFT" or nbc.align == "RIGHT") and nbc.align or "CENTER"
+    local w = self:ButtonSize(d.kind, frame)
+    local inset = GUI:Pixel(frame) * math.max(l.border.size, 0)
+    local avail = w - inset * 2 - 4 - ((align == "CENTER") and pad * 2 or pad)
+    nb.text:ClearAllPoints()
+    nb.text:SetPoint(align, nb, align, ((align == "LEFT") and (pad + 2) or ((align == "RIGHT") and -2 or 0)) + (nbc.x or 0),
+        nbc.y or 0)
+    nb.text:SetJustifyH(align)
+    nb.text:SetWidth(math.max(8, avail))
+    self:SetTag(frame, "nameBar", nb.text, self.TagColorPrefix(nbc.color, self:NameTag(ncfg, l, 0)))
+end
+
+-- frame border: pixel lines (backdrop) or a SharedMedia border texture
+function PR:LayoutBorder(frame)
+    local d = self:FD(frame)
+    local b = self:L(d.kind).border
+    local bt = d.borderTex
+    local file = (b.texture and b.texture ~= "") and GUI.LSM:Fetch(GUI.LSM.MediaType.BORDER, b.texture, true) or nil
+    if file and bt.SetBackdrop then
+        GUI:SetBorderSize(frame, 0)
+        local es = math.max(tonumber(b.edgeSize) or 8, 1)
+        bt:SetBackdrop({ edgeFile = file, edgeSize = es })
+        local off = tonumber(b.offset) or 0
+        bt:ClearAllPoints()
+        bt:SetPoint("TOPLEFT", frame, "TOPLEFT", -off, off)
+        bt:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", off, -off)
+        bt:Show()
+        d.texturedBorder = true
+    else
+        GUI:SetBorderSize(frame, b.size)
+        bt:Hide()
+        d.texturedBorder = false
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -570,6 +852,8 @@ function PR:ToggleElements(frame)
         Toggle(frame, element, d.icons[key], ic[key].enabled)
     end
     Toggle(frame, "AssistantIndicator", d.icons.assist, ic.leader.enabled and ic.leader.assist)
+    if not (ic.role.enabled and ic.role.text) then d.roleText:Hide() end
+    if not (ic.ping and ic.ping.enabled) then d.ping:Hide() end
     if d.rangeEl then
         d.rangeEl.outsideAlpha = l.range.alpha
         Toggle(frame, "Range", d.rangeEl, l.range.enabled)
@@ -594,8 +878,36 @@ function PR:UpdateBorderColors(frame)
     local l = self:L(d.kind)
     local b = l.border
     local r, g, bl = b.color[1], b.color[2], b.color[3]
-    if b.classColor and d.classColor then r, g, bl = d.classColor[1], d.classColor[2], d.classColor[3] end
-    GUI:SetBorderColor(frame, r, g, bl, 1)
+    if b.classColor then
+        local cc = d.classColor
+        if d.preview and d.fake and d.fake.class then cc = { U.ClassColor(d.fake.class) } end
+        if cc then r, g, bl = cc[1], cc[2], cc[3] end
+    end
+    local a = tonumber(b.alpha) or 1
+    local gr = b.gradient
+    local grOn = gr and gr.enabled and type(gr.color) == "table"
+    if d.texturedBorder then
+        -- textured borders take one color (the gradient's start color)
+        d.borderTex:SetBackdropBorderColor(r, g, bl, a)
+    else
+        GUI:SetBorderColor(frame, r, g, bl, a)
+        local bd = grOn and GUI:GetBackdrop(frame)
+        if bd and bd.border then
+            local c2 = gr.color
+            local B = bd.border
+            local from, to = CreateColor(r, g, bl, a), CreateColor(c2[1], c2[2], c2[3], a)
+            if gr.dir == "VERTICAL" then
+                -- start color at the top (vertical gradients run bottom -> top)
+                B.l:SetGradient("VERTICAL", to, from)
+                B.r:SetGradient("VERTICAL", to, from)
+                B.b:SetVertexColor(c2[1], c2[2], c2[3], a)
+            else
+                B.t:SetGradient("HORIZONTAL", from, to)
+                B.b:SetGradient("HORIZONTAL", from, to)
+                B.r:SetVertexColor(c2[1], c2[2], c2[3], a)
+            end
+        end
+    end
     -- hover beats target
     local hb = l.highlight
     local c, size
@@ -649,7 +961,9 @@ function PR:UpdateCombatIcons(frame)
     if not d.built then return end
     local ic = self:L(d.kind).icons
     local inCombat = InCombatLockdown()
-    d.icons.role:SetAlpha((ic.role.hideInCombat and inCombat) and 0 or 1)
+    local ra = (ic.role.hideInCombat and inCombat) and 0 or 1
+    d.icons.role:SetAlpha(ra)
+    d.roleText:SetAlpha(ra)
     local la = (ic.leader.hideInCombat and inCombat) and 0 or 1
     d.icons.leader:SetAlpha(la)
     d.icons.assist:SetAlpha(la)
@@ -679,6 +993,106 @@ function PR:UpdateVisuals(frame)
     if frame.__unit and frame.Health and frame:IsElementEnabled("Health") then
         UpdateHealthColor(frame, "GUI_Refresh", frame.__unit)
     end
+end
+
+-------------------------------------------------------------------------------
+-- Role letters (T / H / D) instead of icons
+-------------------------------------------------------------------------------
+local ROLE_COLOR_KEY = { "tankColor", "healerColor", "dpsColor" }
+
+function PR.PaintRoleText(fs, rc, idx)
+    local c = rc[ROLE_COLOR_KEY[idx]] or { 1, 1, 1 }
+    fs:SetText(PR.ROLE_LETTERS[idx])
+    fs:SetTextColor(c[1], c[2], c[3])
+    fs:Show()
+end
+
+-------------------------------------------------------------------------------
+-- Ping marker: Blizzard's compact unit frames show the ping icon of a unit
+-- (the ping events are restricted for addons). A post-hook on that icon's
+-- ShowPing / ClearPing mirrors it on our button of the same unit. Frames
+-- that are forbidden (nameplates) are skipped; only plain unit tokens and
+-- plain kit strings are used.
+-------------------------------------------------------------------------------
+local pingHooked = U.WeakTable()
+local PING_TIME = 20
+
+local function ButtonForUnit(unit)
+    for frame in pairs(PR.frames) do
+        if frame.__unit == unit and frame:IsVisible() then return frame end
+    end
+    for frame in pairs(PR.frames) do
+        local u = frame.__unit
+        if u and frame:IsVisible() and Plain(UnitIsUnit(u, unit)) then return frame end
+    end
+end
+
+local function AtlasOK(atlas)
+    if C_Texture and C_Texture.GetAtlasInfo then return C_Texture.GetAtlasInfo(atlas) ~= nil end
+    return true
+end
+
+-- show a ping kit on a button (preview frames call it with fake data)
+function PR:ShowPing(frame, kit)
+    local d = self:FD(frame)
+    local cfg = self:L(d.kind).icons.ping
+    if not (cfg and cfg.enabled and d.ping) then return end
+    local bgAtlas, fgAtlas = "Ping_Frame_BG_" .. kit, "Ping_Frame_" .. kit
+    if not AtlasOK(fgAtlas) then return end
+    local p = d.ping
+    if AtlasOK(bgAtlas) then p.bg:SetAtlas(bgAtlas) p.bg:Show() else p.bg:Hide() end
+    p.fg:SetAtlas(fgAtlas)
+    p:Show()
+    d.pingUnit = frame.__unit
+    local token = (d.pingToken or 0) + 1
+    d.pingToken = token
+    if not d.preview then
+        C_Timer.After(PING_TIME, function()
+            if d.pingToken == token then p:Hide() d.pingUnit = nil end
+        end)
+    end
+end
+
+local function OwnerUnit(cuf)
+    local u = cuf.unit
+    if type(u) ~= "string" or issecretvalue(u) or u:find("nameplate", 1, true) then return nil end
+    return u
+end
+
+local function HookPingIcon(cuf)
+    if type(cuf) ~= "table" or (cuf.IsForbidden and cuf:IsForbidden()) then return end
+    local icon = cuf.pingIconFrame
+    if type(icon) ~= "table" or pingHooked[icon] or type(icon.ShowPing) ~= "function" then return end
+    pingHooked[icon] = true
+    hooksecurefunc(icon, "ShowPing", function(_, kit)
+        if type(kit) ~= "string" or issecretvalue(kit) then return end
+        local unit = OwnerUnit(cuf)
+        local frame = unit and ButtonForUnit(unit)
+        if frame then PR:Step(PR.ShowPing, PR, frame, kit) end
+    end)
+    if type(icon.ClearPing) == "function" then
+        hooksecurefunc(icon, "ClearPing", function()
+            local unit = OwnerUnit(cuf)
+            local frame = unit and ButtonForUnit(unit)
+            if frame then
+                local d = PR:FD(frame)
+                d.pingToken = (d.pingToken or 0) + 1
+                d.pingUnit = nil
+                d.ping:Hide()
+            end
+        end)
+    end
+end
+
+function PR:HookPings()
+    if self.pingHooksInstalled then return end
+    self.pingHooksInstalled = true
+    if type(_G.CompactUnitFrame_SetUpFrame) == "function" then
+        hooksecurefunc("CompactUnitFrame_SetUpFrame", function(cuf) PR:Step(HookPingIcon, cuf) end)
+    end
+    -- compact frames that exist already
+    for i = 1, 40 do self:Step(HookPingIcon, _G["CompactRaidFrame" .. i]) end
+    for i = 1, 5 do self:Step(HookPingIcon, _G["CompactPartyFrameMember" .. i]) end
 end
 
 -------------------------------------------------------------------------------
@@ -880,6 +1294,11 @@ end
 
 -- after every full oUF update (unit change, show, zoning)
 local function PostUpdate(frame)
+    local d = PR:FD(frame)
+    if d.pingUnit and d.pingUnit ~= frame.__unit then
+        d.pingUnit = nil
+        d.ping:Hide()
+    end
     PR:UpdateClassColor(frame)
     PR:UpdateTarget(frame)
     PR:UpdatePowerShown(frame)
@@ -931,6 +1350,7 @@ function PR:Style(frame)
         health.incomingHealClampMode = E.UnitIncomingHealClampMode.MissingHealth
     end
     health.incomingHealOverflow = 1
+    health.PostUpdate = HealthPostUpdate
     frame.Health = health
 
     local power = d.power
@@ -951,17 +1371,26 @@ function PR:Style(frame)
     frame.RaidRoleIndicator = ic.raidRole
     -- role is an Enum.LFGRole number (nil when secret / none)
     ic.role.PostUpdate = function(el, role)
-        if not role or issecretvalue(role) or not Enum.LFGRole then return end
+        local rt = PR:FD(frame).roleText
+        if not role or issecretvalue(role) or not Enum.LFGRole then
+            rt:Hide()
+            return
+        end
         local rc = PR:L(PR:FD(frame).kind).icons.role
         local atl = ROLE_ATLAS[rc.style] or ROLE_ATLAS.modern
         local idx, show
         if role == Enum.LFGRole.Tank then idx, show = 1, rc.tank
         elseif role == Enum.LFGRole.Healer then idx, show = 2, rc.healer
         elseif role == Enum.LFGRole.Damage then idx, show = 3, rc.dps end
-        if idx and show then
+        if idx and show and rc.text then
+            el:Hide()
+            PR.PaintRoleText(rt, rc, idx)
+        elseif idx and show then
+            rt:Hide()
             el:SetAtlas(atl[idx])
             el:Show()
         else
+            rt:Hide()
             el:Hide()
         end
     end
@@ -974,6 +1403,7 @@ function PR:Style(frame)
     frame.PostUpdate = PostUpdate
 
     self:BuildDispel(frame)
+    self:HookPings()
     self:RunHooks("style", frame)
     self:LayoutButton(frame)
     frame.guiStyled = true

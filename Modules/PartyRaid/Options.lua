@@ -38,7 +38,16 @@ local PLAYER_POS = Items({ { "default", "Sorted like everyone" }, { "first", "Al
 local HEALTH_COLOR = Items({ { "class", "Class color" }, { "dark", "Dark" }, { "gradient", "Health gradient" },
                              { "classGradient", "Gradient to class color" }, { "custom", "Custom color" } })
 local BG_MODES = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "fill", "Darkened bar color" } })
-local SHIELD_STYLES = Items({ { "stripes", "Stripes" }, { "flat", "Flat" } })
+local NAME_FORMATS = Items({ { "full", "Full name" }, { "first", "First word" }, { "last", "Last word" },
+                             { "abbr", "Abbreviated (J. Doe)" } })
+local LEVEL_ATTACH = Items({ { "name", "Before the name (60 Name)" }, { "nameDiv", "Before the name (60 | Name)" },
+                             { "own", "Own position" } })
+local NAMEBAR_COLOR = Items({ { "class", "Class color" }, { "custom", "Custom" }, { "accent", "Accent color" },
+                              { "white", "White" } })
+local ALIGN = Items({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } })
+local STRIP_POS = Items({ { "none", "Off" }, { "above", "Above the frame" }, { "top", "Top of the health bar" } })
+local POWER_BORDER = Items({ { "none", "None" }, { "divider", "Divider line" }, { "border", "Full border" } })
+local GRADIENT_DIR = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
 local TEXT_COLOR = Items({ { "class", "Class color" }, { "custom", "Custom" }, { "accent", "Accent color" },
                            { "power", "Power color" }, { "white", "White" } })
 local DISPEL_OVERLAY = Items({ { "none", "None" }, { "fill", "Health fill only" }, { "full", "Whole bar" },
@@ -53,9 +62,11 @@ local GROUPS = {}
 for g = 1, 8 do GROUPS[g] = { value = g, text = "Group " .. g } end
 
 local TEXT_LABEL = {
-    name = "Name", health = "Health", power = "Power", status = "Status",
+    name = "Name", level = "Level", health = "Health", health2 = "Second Health", power = "Power", status = "Status",
     healAbsorb = "Heal Absorb", custom1 = "Custom Text 1", custom2 = "Custom Text 2",
+    custom3 = "Custom Text 3", custom4 = "Custom Text 4",
 }
+local CUSTOM_SLOT = { custom1 = true, custom2 = true, custom3 = true, custom4 = true }
 local TIER_LABEL = {
     [10] = "1 - 10 players", [15] = "11 - 15 players", [25] = "21 - 25 players",
     [30] = "26 - 30 players", [40] = "31 - 40 players",
@@ -76,6 +87,22 @@ local function StatusbarItems(label)
         for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
         return out
     end
+end
+
+-- absorb family textures: "" = default of the type, stripes, flat, SharedMedia
+local function AbsorbTextureItems(defaultLabel)
+    return function()
+        local out = { { value = "", text = defaultLabel }, { value = "stripes", text = "Stripes" },
+                      { value = "flat", text = "Flat (bar texture)" } }
+        for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
+        return out
+    end
+end
+
+local function BorderItems()
+    local out = { { value = "", text = "Pixel lines" } }
+    for _, it in ipairs(W:MediaItems("border")) do out[#out + 1] = it end
+    return out
 end
 
 local function PointItems()
@@ -248,7 +275,7 @@ function B.Frame(L, kind)
         raid and "Shows the raid frames even without a group." or "Shows the party frame with only yourself.")
     S:Slider("Width", 30, 400, 1, Get(l, "width"), Set(l, "width", RL))
     S:Slider("Height", 16, 200, 1, Get(l, "height"), Set(l, "height", RL))
-    S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), "Pixels between two frames.")
+    S:Slider("Spacing", -2, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), "Pixels between two frames. Negative values let neighbouring borders overlap (one shared border line).")
     S:Dropdown("Frame strata", STRATA, Get(l, "strata"), Set(l, "strata", RL))
     S:Dropdown("Tooltip", TOOLTIP_MODES, Get(l, "tooltip"), Set(l, "tooltip", R))
 
@@ -265,7 +292,7 @@ function B.Frame(L, kind)
     S:Dropdown("Growth inside a group", GROWTH, Get(l, "unitGrowth"), Set(l, "unitGrowth", RL))
     S:Dropdown("Group direction", GROWTH, Get(l, "groupGrowth"), Set(l, "groupGrowth", RL),
         "Where the next group is placed.")
-    S:Slider("Group spacing", 0, 40, 1, Get(l, "groupSpacing"), Set(l, "groupSpacing", RL), "Pixels between two groups.")
+    S:Slider("Group spacing", -2, 40, 1, Get(l, "groupSpacing"), Set(l, "groupSpacing", RL), "Pixels between two groups. Negative values let neighbouring borders overlap.")
     S:Slider("Groups per line", 0, 8, 1, Get(l, "groupsPerLine"), Set(l, "groupsPerLine", RL),
         "After this many groups a new line / column starts. 0 = all groups in one line.")
     S:Toggle("Centered", Get(l, "centered"), Set(l, "centered", RL), "Centers the shown groups in the frame area.")
@@ -375,21 +402,44 @@ function B.Power(L, kind)
     S:Toggle("Show for tanks", Get(p, "tank"), Set(p, "tank", R))
     S:Toggle("Show for healers", Get(p, "healer"), Set(p, "healer", R))
     S:Toggle("Show for damage", Get(p, "dps"), Set(p, "dps", R))
-    S:Toggle("Separator line", Get(p, "separator"), Set(p, "separator", R))
+    S:Skip()
     S:Slider("Height", 1, 20, 1, Get(p, "height"), Set(p, "height", R))
     S:Slider("Background opacity", 0, 1, 0.05, Get(p, "bgAlpha"), Set(p, "bgAlpha", R))
+    S:Dropdown("Border", POWER_BORDER, Get(p, "borderStyle"), function(v)
+        local t = p()
+        if not t then return end
+        t.borderStyle = v
+        t.separator = v ~= "none"
+        R()
+    end, "\"Divider line\" separates the power bar from the health bar, \"Full border\" draws a box around it.")
+    S:Slider("Border size (pixels)", 1, 4, 1, Get(p, "borderSize"), Set(p, "borderSize", R))
+    S:Color("Border color", CGet(p, "borderColor"), CSet(p, "borderColor", R))
+    S:Slider("Border opacity", 0, 1, 0.05, Get(p, "borderAlpha"), Set(p, "borderAlpha", R))
 end
 
 function B.Borders(L, kind)
     local b = LRef(kind, "border")
+    local bg = LRef(kind, "border", "gradient")
     local hv = LRef(kind, "highlight", "hover")
     local tg = LRef(kind, "highlight", "target")
     local ag = LRef(kind, "highlight", "aggro")
 
     local S = L:Section("Border")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", R))
+    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", R),
+        "Also the inset of the bars. With a border texture the pixel lines are hidden.")
     S:Color("Border color", CGet(b, "color"), CSet(b, "color", R))
+    S:Slider("Border opacity", 0, 1, 0.05, Get(b, "alpha"), Set(b, "alpha", R))
     S:Toggle("Class colored border", Get(b, "classColor"), Set(b, "classColor", R))
+    S:Dropdown("Border texture", BorderItems, Get(b, "texture"), Set(b, "texture", R),
+        "\"Pixel lines\" is the pixel exact border. SharedMedia borders are drawn around the frame.")
+    S:Slider("Texture edge size", 1, 32, 1, Get(b, "edgeSize"), Set(b, "edgeSize", R), "Only for border textures.")
+    S:Slider("Texture offset", -8, 16, 1, Get(b, "offset"), Set(b, "offset", R),
+        "How far a border texture reaches outside the frame.")
+    S:Skip()
+    S:Toggle("Gradient border", Get(bg, "enabled"), Set(bg, "enabled", R),
+        "Pixel lines fade from the border color (or class color) to a second color.")
+    S:Color("Gradient end color", CGet(bg, "color"), CSet(bg, "color", R))
+    S:Dropdown("Gradient direction", GRADIENT_DIR, Get(bg, "dir"), Set(bg, "dir", R))
 
     S = L:Section("Mouseover")
     S:Toggle("Hover highlight", Get(hv, "enabled"), Set(hv, "enabled", R))
@@ -413,20 +463,40 @@ function B.Absorbs(L, kind)
     local ha = LRef(kind, "absorbs", "healAbsorb")
     local pr = LRef(kind, "absorbs", "prediction")
     local ml = LRef(kind, "absorbs", "maxHealthLoss")
+    local sbar = LRef(kind, "absorbs", "shieldBar")
+    local hbar = LRef(kind, "absorbs", "healAbsorbBar")
 
     local S = L:Section("Absorb Shields")
     S:Toggle("Show absorb shields", Get(sh, "enabled"), Set(sh, "enabled", R))
-    S:Dropdown("Style", SHIELD_STYLES, Get(sh, "style"), Set(sh, "style", R))
+    S:Dropdown("Texture", AbsorbTextureItems("Stripes (default)"), Get(sh, "texture"), function(v)
+        local t = sh()
+        if not t then return end
+        t.texture = v
+        t.style = (v == "flat") and "flat" or "stripes"
+        R()
+    end, "Stripes, the bar texture or any SharedMedia statusbar texture.")
     S:Color("Color", CGet(sh, "color"), CSet(sh, "color", R))
     S:Slider("Opacity", 0.05, 1, 0.05, Get(sh, "alpha"), Set(sh, "alpha", R))
     S:Toggle("Overshield glow", Get(sh, "overshield"), Set(sh, "overshield", R),
         "A glow at the end of the bar when the shield is larger than the missing health.")
 
+    S = L:Section("Absorb Bar")
+    S:Dropdown("Position", STRIP_POS, Get(sbar, "position"), Set(sbar, "position", R),
+        "A thin extra bar with the whole shield amount (up to the max health).")
+    S:Slider("Height", 1, 20, 1, Get(sbar, "height"), Set(sbar, "height", R))
+    S:Color("Color", CGet(sbar, "color"), CSet(sbar, "color", R))
+
     S = L:Section("Heal Absorbs")
     S:Toggle("Show heal absorbs", Get(ha, "enabled"), Set(ha, "enabled", R))
-    S:Skip()
+    S:Dropdown("Texture", AbsorbTextureItems("Bar texture (default)"), Get(ha, "texture"), Set(ha, "texture", R))
     S:Color("Color", CGet(ha, "color"), CSet(ha, "color", R))
     S:Slider("Opacity", 0.05, 1, 0.05, Get(ha, "alpha"), Set(ha, "alpha", R))
+
+    S = L:Section("Heal Absorb Bar")
+    S:Dropdown("Position", STRIP_POS, Get(hbar, "position"), Set(hbar, "position", R),
+        "A thin extra bar with the heal absorb amount. On the same spot as the absorb bar it sits next to it.")
+    S:Slider("Height", 1, 20, 1, Get(hbar, "height"), Set(hbar, "height", R))
+    S:Color("Color", CGet(hbar, "color"), CSet(hbar, "color", R))
 
     S = L:Section("Incoming Heals")
     S:Toggle("Show incoming heals", Get(pr, "enabled"), Set(pr, "enabled", R))
@@ -437,20 +507,51 @@ function B.Absorbs(L, kind)
     S = L:Section("Max Health Reduction")
     S:Toggle("Show reduced max health", Get(ml, "enabled"), Set(ml, "enabled", R),
         "Marks the part of the bar lost to max health reducing effects.")
-    S:Skip()
+    S:Dropdown("Texture", AbsorbTextureItems("Stripes (default)"), Get(ml, "texture"), Set(ml, "texture", R))
     S:Color("Color", CGet(ml, "color"), CSet(ml, "color", R))
     S:Slider("Opacity", 0.05, 1, 0.05, Get(ml, "alpha"), Set(ml, "alpha", R))
 end
 
+function B.NameBar(L, kind)
+    local nb = LRef(kind, "nameBar")
+    local S = L:Section("Name Bar")
+    S:Toggle("Show name bar", Get(nb, "enabled"), Set(nb, "enabled", R),
+        "A bar at the top of the frame that holds the name. The name text inside the frame is hidden while it is on.")
+    S:Toggle("At the bottom", Get(nb, "bottom"), Set(nb, "bottom", R))
+    S:Slider("Height", 8, 40, 1, Get(nb, "height"), Set(nb, "height", R))
+    S:Slider("Font size", 6, 30, 1, Get(nb, "size"), Set(nb, "size", R),
+        "Font, outline and name format come from the Name text.")
+    S:Dropdown("Text alignment", ALIGN, Get(nb, "align"), Set(nb, "align", R))
+    S:Dropdown("Text color", NAMEBAR_COLOR, Get(nb, "color"), Set(nb, "color", R))
+    S:Color("Custom text color", CGet(nb, "customColor"), CSet(nb, "customColor", R), false, "Used when Text color is Custom.")
+    S:Skip()
+    S:Slider("Text offset X", -50, 50, 1, Get(nb, "x"), Set(nb, "x", R))
+    S:Slider("Text offset Y", -20, 20, 1, Get(nb, "y"), Set(nb, "y", R))
+    S:Color("Background color", CGet(nb, "bgColor"), CSet(nb, "bgColor", R))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(nb, "bgAlpha"), Set(nb, "bgAlpha", R))
+    S:Toggle("Divider line", Get(nb, "divider"), Set(nb, "divider", R), "A one pixel line between the bar and the health bar.")
+    S:Color("Divider color", CGet(nb, "dividerColor"), CSet(nb, "dividerColor", R))
+    S:Toggle("Role icon on the bar", Get(nb, "roleIcon"), Set(nb, "roleIcon", R),
+        "Moves the role icon (or letter) to the left end of the bar; its offsets still apply.")
+end
+
 local function TextSection(L, kind, slot)
     local ref = LRef(kind, "texts", slot)
+    local lt = PR:L(kind)
+    if not (lt and lt.texts and lt.texts[slot]) then return end
     local label = TEXT_LABEL[slot] or slot
-    local custom = slot == "custom1" or slot == "custom2"
+    local custom = CUSTOM_SLOT[slot]
     local S = L:Section(custom and label or (label .. " Text"))
     S:Toggle("Show", Get(ref, "enabled"), Set(ref, "enabled", R))
     if slot == "name" then
         S:Slider("Max letters", 0, 30, 1, Get(ref, "maxLength"), Set(ref, "maxLength", R), "0 = no limit.")
-    elseif slot == "health" then
+        S:Dropdown("Name format", NAME_FORMATS, Get(ref, "format"), Set(ref, "format", R),
+            "For names with several words (e.g. NPC companions). Also used by the name bar.")
+        S:Skip()
+    elseif slot == "level" then
+        S:Dropdown("Placement", LEVEL_ATTACH, Get(ref, "attach"), Set(ref, "attach", R),
+            "Before the name it uses the name's font and color (also in the name bar).")
+    elseif slot == "health" or slot == "health2" then
         S:Dropdown("Content", ModeItems(PR.HEALTH_MODES), Get(ref, "mode"), Set(ref, "mode", R))
     elseif slot == "power" then
         S:Dropdown("Content", ModeItems(PR.POWER_MODES), Get(ref, "mode"), Set(ref, "mode", R))
@@ -473,6 +574,9 @@ local function TextSection(L, kind, slot)
     S:Dropdown("Font", TextFontItems, Get(ref, "font"), Set(ref, "font", R),
         "\"Global font\" uses the Party & Raid font from General > Look & Colors (or the theme font).")
     S:Dropdown("Outline", OUTLINES, Get(ref, "outline"), Set(ref, "outline", R))
+    S:Toggle("Show above auras", Get(ref, "above"), Set(ref, "above", R),
+        "Draws this text above the aura icons instead of below them.")
+    S:Skip()
     if custom then
         S:Edit("Tag string", Get(ref, "tag"), Set(ref, "tag", R), true,
             "Any text with tags in square brackets, e.g. [pr:name] - [pr:perhp].")
@@ -481,6 +585,7 @@ local function TextSection(L, kind, slot)
 end
 
 function B.Texts(L, kind)
+    B.NameBar(L, kind)
     for _, slot in ipairs(PR.TEXT_SLOTS or {}) do TextSection(L, kind, slot) end
 end
 
@@ -495,6 +600,11 @@ function B.Icons(L, kind)
     S:Toggle("Show for tanks", Get(role, "tank"), Set(role, "tank", R))
     S:Toggle("Show for healers", Get(role, "healer"), Set(role, "healer", R))
     S:Toggle("Show for damage", Get(role, "dps"), Set(role, "dps", R))
+    S:Toggle("Letters instead of icons", Get(role, "text"), Set(role, "text", R),
+        "Shows T / H / D in the role colors below; the size is the font size.")
+    S:Color("Tank color", CGet(role, "tankColor"), CSet(role, "tankColor", R))
+    S:Color("Healer color", CGet(role, "healerColor"), CSet(role, "healerColor", R))
+    S:Color("Damage color", CGet(role, "dpsColor"), CSet(role, "dpsColor", R))
 
     S = L:Section("Leader Icon")
     IconRows(S, leader, "Leader icon", R)
@@ -514,6 +624,26 @@ function B.Icons(L, kind)
         S = L:Section(e[2])
         IconRows(S, IR(e[1]), e[3], R)
         if e[4] then L:Text(e[4]) end
+    end
+
+    local lt = PR:L(kind)
+    if lt and lt.icons and lt.icons.ping then
+        S = L:Section("Ping Marker")
+        IconRows(S, IR("ping"), "Ping marker", R)
+        L:Text("Shows the pings placed on group members (mirrors the ping icon of Blizzard's raid frames). " ..
+            "30 = the original size.")
+    end
+
+    local gn = LRef(kind, "groupNumbers")
+    if kind == "raid" then
+        S = L:Section("Group Numbers")
+        S:Toggle("Show group numbers", Get(gn, "enabled"), Set(gn, "enabled", RL),
+            "A number next to the first frame of every shown group (not with merged groups). Updated out of combat.")
+        S:Slider("Font size", 6, 30, 1, Get(gn, "size"), Set(gn, "size", RL))
+        S:Color("Color", CGet(gn, "color"), CSet(gn, "color", RL), true)
+        S:Skip()
+        S:Slider("Offset X", -50, 50, 1, Get(gn, "x"), Set(gn, "x", RL))
+        S:Slider("Offset Y", -50, 50, 1, Get(gn, "y"), Set(gn, "y", RL))
     end
 end
 
@@ -597,6 +727,8 @@ function GB.Colors(L)
     local S = L:Section("Colors")
     S:Color("Offline", CGet(g, "offlineColor"), CSet(g, "offlineColor", R))
     S:Color("Dead / ghost", CGet(g, "deadColor"), CSet(g, "deadColor", R))
+    S:Toggle("Dim dead / offline members", Get(g, "dimDeadOffline"), Set(g, "dimDeadOffline", R),
+        "Fades the health fill of dead and offline members.")
 
     S = L:Section("Debuff Type Colors")
     for _, dtype in ipairs(PR.DISPEL_TYPES or {}) do

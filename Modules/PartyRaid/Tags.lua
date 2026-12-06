@@ -36,17 +36,43 @@ local function Utf8Prefix(s, n)
 end
 PR.Utf8Prefix = Utf8Prefix
 
--- [pr:name(12)] - short name, capped to n characters (secret names stay
--- whole; the font string's width clips them)
-Methods["pr:name"] = function(u, r, maxLen)
+-- name formats (plain names only): full | first | last | abbr ("J. R. Tolkien")
+local function FormatName(name, fmt)
+    if fmt == "first" then return name:match("^(%S+)") or name end
+    if fmt == "last" then return name:match("(%S+)$") or name end
+    if fmt == "abbr" then
+        local words = {}
+        for w in name:gmatch("%S+") do words[#words + 1] = w end
+        if #words < 2 then return name end
+        for i = 1, #words - 1 do words[i] = Utf8Prefix(words[i], 1) .. "." end
+        return table.concat(words, " ")
+    end
+    return name
+end
+PR.FormatName = FormatName
+
+-- [pr:name(12)] / [pr:name(12,first)] - short name in a format, capped to n
+-- characters (secret names stay whole; the font string's width clips them)
+Methods["pr:name"] = function(u, r, maxLen, fmt)
     local name = UnitName(r or u)
     if not name or issecretvalue(name) then return name end
     name = Ambiguate(name, "short")
+    if fmt and fmt ~= "" and fmt ~= "full" then name = FormatName(name, fmt) end
     local n = tonumber(maxLen)
     if n and n > 0 then name = Utf8Prefix(name, n) end
     return name
 end
 Events["pr:name"] = "UNIT_NAME_UPDATE"
+
+-- effective level ("??" for skull levels; a secret level goes out formatted)
+Methods["pr:level"] = function(u)
+    local lvl = UnitEffectiveLevel and UnitEffectiveLevel(u)
+    if issecretvalue(lvl) then return string.format("%d", lvl) end
+    if type(lvl) ~= "number" or lvl == 0 then return nil end
+    if lvl < 0 then return "??" end
+    return tostring(lvl)
+end
+Events["pr:level"] = "UNIT_LEVEL UNIT_NAME_UPDATE"
 
 Methods["pr:status"] = function(u, _, afk)
     local s = Status(u)
@@ -186,14 +212,48 @@ local function Lookup(list, mode)
     return list[1][3]
 end
 
--- tag string of a text slot
-function PR:TextTag(slot, cfg)
-    if not cfg or not cfg.enabled then return "" end
+-- name tag of a name text config (format, letters, attached level). The
+-- level goes in as an own tag with a suffix (oUF wraps it secret-safe).
+-- maxLen overrides the configured letters (name bar: 0 = whole name).
+function PR:NameTag(cfg, l, maxLen)
+    local n = maxLen or tonumber(cfg and cfg.maxLength) or 0
+    local fmt = cfg and cfg.format or "full"
+    local tag
+    if fmt ~= "full" and fmt ~= "" then
+        tag = ("[pr:name(%d,%s)]"):format(n, fmt)
+    elseif n > 0 then
+        tag = ("[pr:name(%d)]"):format(n)
+    else
+        tag = "[pr:name]"
+    end
+    local lv = l and l.texts and l.texts.level
+    if lv and lv.enabled then
+        if lv.attach == "name" then
+            tag = "[pr:level<$ ]" .. tag
+        elseif lv.attach == "nameDiv" then
+            tag = "[pr:level<$ || ]" .. tag
+        end
+    end
+    return tag
+end
+
+local function ColorPrefix(color, tag)
+    if tag == "" then return "" end
+    if color == "class" then return "[pr:classcolor]" .. tag end
+    if color == "power" then return "[gui:powercolor]" .. tag end
+    return tag
+end
+PR.TagColorPrefix = ColorPrefix
+
+-- tag string of a text slot (l = layout table, for the attached level)
+function PR:TextTag(slot, cfg, l)
+    if not cfg or not cfg.enabled or cfg.point == "NONE" then return "" end
     local tag
     if slot == "name" then
-        local n = tonumber(cfg.maxLength) or 0
-        tag = n > 0 and ("[pr:name(" .. n .. ")]") or "[pr:name]"
-    elseif slot == "health" then
+        tag = self:NameTag(cfg, l)
+    elseif slot == "level" then
+        tag = ((cfg.attach or "own") == "own") and "[pr:level]" or ""
+    elseif slot == "health" or slot == "health2" then
         tag = Lookup(PR.HEALTH_MODES, cfg.mode)
     elseif slot == "power" then
         tag = Lookup(PR.POWER_MODES, cfg.mode)
@@ -204,18 +264,13 @@ function PR:TextTag(slot, cfg)
     else
         tag = type(cfg.tag) == "string" and cfg.tag or ""
     end
-    if tag == "" then return "" end
-    if cfg.color == "class" then
-        tag = "[pr:classcolor]" .. tag
-    elseif cfg.color == "power" then
-        tag = "[gui:powercolor]" .. tag
-    end
-    return tag
+    return ColorPrefix(cfg.color, tag)
 end
 
 -- tags offered for custom texts (options help text)
 PR.CUSTOM_TAGS = {
-    "[pr:name]", "[pr:name(8)]", "[pr:perhp]", "[pr:hp]", "[pr:maxhp]", "[pr:missinghp]",
+    "[pr:name]", "[pr:name(8)]", "[pr:name(0,first)]", "[pr:name(0,last)]", "[pr:name(0,abbr)]", "[pr:level]",
+    "[pr:perhp]", "[pr:hp]", "[pr:maxhp]", "[pr:missinghp]",
     "[pr:perpp]", "[pr:pp]", "[pr:absorb]", "[pr:healabsorb]", "[pr:status]", "[pr:group]",
     "[pr:target]", "[pr:classcolor]",
 }

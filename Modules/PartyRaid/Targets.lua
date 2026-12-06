@@ -61,7 +61,7 @@ end
 local function Create()
     local l = PR:L(KIND)
     local w, h = X.Size(KIND)
-    local cw, ch = X.LineSize(5, l.growth, w, h, tonumber(l.spacing) or 3)
+    local cw, ch = X.LineSize(5, l.growth, w, h, PR:SpacingOf(KIND))
     T.container = X.Container(MOVER, LABEL, "GravityUIv2_PartyTargetContainer", KIND, cw, ch, DEFAULT_POS)
     local c = T.container
     for i = 1, 4 do
@@ -93,7 +93,7 @@ end)
 -- Layout (out of combat)
 -------------------------------------------------------------------------------
 local function AttachPoint(l)
-    local gap, x, y = tonumber(l.gap) or 0, tonumber(l.x) or 0, tonumber(l.y) or 0
+    local gap, x, y = PR:SpacingOf(KIND, "gap"), tonumber(l.x) or 0, tonumber(l.y) or 0
     if l.side == "LEFT" then return "RIGHT", "LEFT", -gap + x, y end
     if l.side == "BELOW" then return "TOP", "BOTTOM", x, -gap + y end
     return "LEFT", "RIGHT", gap + x, y
@@ -160,7 +160,7 @@ end
 local function LayoutFree(l, w, h)
     local c = T.container
     local corner = X.Corner(l.growth)
-    local dx, dy = X.Step(l.growth, w, h, tonumber(l.spacing) or 3)
+    local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
     local slot = 0
     if T.self then
         if l.includeOwn then
@@ -198,7 +198,7 @@ function PR:LayoutTargets()
     local w, h = X.Size(KIND)
     local attached = l.mode ~= "free"
     if attached then LayoutAttached(l) else LayoutFree(l, w, h) end
-    GUI:SetMoverSize(MOVER, X.LineSize(l.includeOwn and 5 or 4, l.growth, w, h, tonumber(l.spacing) or 3))
+    GUI:SetMoverSize(MOVER, X.LineSize(l.includeOwn and 5 or 4, l.growth, w, h, PR:SpacingOf(KIND)))
     GUI:SetMoverEnabled(MOVER, (l.enabled and not attached) and true or false)
 end
 
@@ -252,7 +252,7 @@ local function LayoutPreview()
     else
         local w, h = X.Size(KIND)
         local corner = X.Corner(l.growth)
-        local dx, dy = X.Step(l.growth, w, h, tonumber(l.spacing) or 3)
+        local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
         local n = l.includeOwn and 5 or 4
         for i = 1, n do
             used = i

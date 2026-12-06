@@ -53,6 +53,7 @@ local function Roster(kind, n)
             absorb = (i % 4 == 1) and 18 or 0, healAbsorb = (i % 7 == 3) and 12 or 0,
             prediction = (i % 5 == 2) and 15 or 0,
             group = math.floor((i - 1) / 5) + 1,
+            level = (i == 9) and 88 or 90,
         }
         if i == 1 then e.isPlayer = true; e.hp = 100 end
         if i == 2 then e.leader = true end
@@ -195,6 +196,26 @@ local function FakeHealthColor(l, e)
     return cr, cg, cb
 end
 
+-- "[prefix$>tag<$suffix(args)]" -> prefix, tag, suffix, args (oUF syntax)
+local function ParseBracket(inner)
+    local prefix, rest = inner:match("^(.-)%$>(.*)$")
+    if not prefix then prefix, rest = "", inner end
+    local args = rest:match("%(([^%)]*)%)$")
+    if args then rest = rest:gsub("%([^%)]*%)$", "") end
+    local name, suffix = rest:match("^(.-)<%$(.*)$")
+    if not name then name, suffix = rest, "" end
+    return prefix, name, suffix, args
+end
+
+local function FakeName(e, args)
+    local n, fmt = (args or ""):match("^%s*([^,]*),?%s*(.-)%s*$")
+    local name = e.name
+    if fmt and fmt ~= "" and fmt ~= "full" then name = PR.FormatName(name, fmt) end
+    n = tonumber(n)
+    if n and n > 0 then name = PR.Utf8Prefix(name, n) end
+    return name
+end
+
 local function Tagged(e, tag)
     local cr, cg, cb = U.ClassColor(e.class)
     local pc = POWER_COLOR[e.powerType] or POWER_COLOR.MANA
@@ -206,19 +227,22 @@ local function Tagged(e, tag)
         ["pr:healabsorbshort"] = (e.healAbsorb > 0) and "49.8K" or "",
         ["pr:status"] = e.offline and (PLAYER_OFFLINE or "Offline") or (e.dead and (DEAD or "Dead") or ""),
         ["pr:group"] = tostring(e.group), ["pr:target"] = "Training Dummy",
+        ["pr:level"] = tostring(e.level or 90),
         ["pr:classcolor"] = ("|cff%02x%02x%02x"):format(cr * 255, cg * 255, cb * 255),
         ["gui:powercolor"] = ("|cff%02x%02x%02x"):format(pc[1] * 255, pc[2] * 255, pc[3] * 255),
     }
     return (tag:gsub("%[([^%]]+)%]", function(inner)
-        local name, args = inner:match("^([^%(]+)%(?([^%)]*)%)?$")
-        name = name or inner
+        local prefix, name, suffix, args = ParseBracket(inner)
+        local v
         if name == "pr:name" or name == "gui:name" then
-            local n = tonumber(args)
-            if n and n > 0 then return PR.Utf8Prefix(e.name, n) end
-            return e.name
+            v = FakeName(e, args)
+        elseif name == "pr:status" and args == "1" and e.outOfRange then
+            v = AFK or "AFK"
+        else
+            v = values[name] or ""
         end
-        if name == "pr:status" and args == "1" and e.outOfRange then return AFK or "AFK" end
-        return values[name] or ""
+        if v == "" then return "" end
+        return prefix .. v .. suffix
     end))
 end
 
@@ -228,15 +252,19 @@ function PR:PaintPreview(f)
     if not e then return end
     local l, g = self:L(d.kind), self:G()
     local h = d.health
+    local fill = h:GetStatusBarTexture()
+    local hc = l.health
+    local dim = g.dimDeadOffline
     h:SetMinMaxValues(0, 100)
     if e.offline then
         h:SetValue(100)
         h:SetStatusBarColor(g.offlineColor[1], g.offlineColor[2], g.offlineColor[3])
+        fill:SetAlpha(dim and hc.opacity * 0.35 or hc.opacity)
     else
         h:SetValue(e.hp)
         h:SetStatusBarColor(FakeHealthColor(l, e))
+        fill:SetAlpha((e.dead and dim) and hc.opacity * 0.5 or hc.opacity)
     end
-    local hc = l.health
     if e.dead then
         d.healthBg:SetVertexColor(g.deadColor[1], g.deadColor[2], g.deadColor[3], 1)
     elseif hc.bgMode == "class" then
@@ -256,6 +284,12 @@ function PR:PaintPreview(f)
     d.maxLoss:SetMinMaxValues(0, 1)
     d.maxLoss:SetValue((e.index == 8) and 0.15 or 0)
     d.overAbsorb:SetAlpha((e.absorb > missing and e.absorb > 0) and 1 or 0)
+    -- absorb strips: full amounts (the in-bar shield is clamped to missing health)
+    for key, amount in pairs({ shieldBar = e.absorb or 0, healAbsorbBar = e.healAbsorb or 0 }) do
+        local sb = d.strips[key]
+        sb:SetMinMaxValues(0, 100)
+        sb:SetValue(tonumber(amount) or 0)
+    end
 
     -- power
     local pc = POWER_COLOR[e.powerType] or POWER_COLOR.MANA
@@ -264,12 +298,14 @@ function PR:PaintPreview(f)
     d.power:SetStatusBarColor(pc[1], pc[2], pc[3])
     d.powerBg:SetVertexColor(pc[1] * 0.25, pc[2] * 0.25, pc[3] * 0.25, l.power.bgAlpha)
 
-    -- texts
+    -- texts (+ the name bar)
     for _, slot in ipairs(self.TEXT_SLOTS) do
         local fs = d.texts[slot]
         local tag = d.previewTags and d.previewTags[slot] or ""
         if tag ~= "" then fs:SetText(Tagged(e, tag)) else fs:SetText("") end
     end
+    local nbTag = d.previewTags and d.previewTags.nameBar or ""
+    d.nameBar.text:SetText(nbTag ~= "" and Tagged(e, nbTag) or "")
 
     -- icons
     local ic = l.icons
@@ -278,7 +314,14 @@ function PR:PaintPreview(f)
     local idx = (e.role == "TANK" and 1) or (e.role == "HEALER" and 2) or 3
     local showRole = ic.role.enabled and ((idx == 1 and ic.role.tank) or (idx == 2 and ic.role.healer) or (idx == 3 and ic.role.dps))
     I.role:SetAtlas(atl[idx])
-    I.role:SetShown(showRole and true or false)
+    I.role:SetShown((showRole and not ic.role.text) and true or false)
+    if showRole and ic.role.text then self.PaintRoleText(d.roleText, ic.role, idx) else d.roleText:Hide() end
+    -- ping sample on one member
+    if ic.ping and ic.ping.enabled and e.index == 3 then
+        self:ShowPing(f, "Assist")
+    else
+        d.ping:Hide()
+    end
     I.leader:SetAtlas("UI-HUD-UnitFrame-Player-Group-LeaderIcon")
     I.leader:SetShown(ic.leader.enabled and e.leader or false)
     I.assist:SetShown(ic.leader.enabled and ic.leader.assist and e.index == 10 or false)
@@ -352,7 +395,7 @@ local function LayoutParty(root, n)
     local l = PR:L("party")
     local list = Sorted("party", Roster("party", n))
     local corner = (l.growth == "UP" and "BOTTOMLEFT") or (l.growth == "LEFT" and "TOPRIGHT") or "TOPLEFT"
-    local dx, dy = UnitStep(l.growth, l.width, l.height, l.spacing)
+    local dx, dy = UnitStep(l.growth, l.width, l.height, PR:SpacingOf("party"))
     local shift = l.centered and (5 - #list) / 2 or 0
     for i, e in ipairs(list) do
         local f = PreviewFrame("party", i)
@@ -361,16 +404,37 @@ local function LayoutParty(root, n)
     return #list
 end
 
+-- group number labels of the preview (one per shown group, at its first frame)
+local function GroupLabel(root, i)
+    local pool = PR.preview.raid
+    pool.labels = pool.labels or {}
+    local fs = pool.labels[i]
+    if not fs then
+        local holder = pool.labelHolder
+        if not holder then
+            holder = CreateFrame("Frame", nil, root)
+            holder:SetAllPoints(root)
+            holder:SetFrameLevel(root:GetFrameLevel() + 40)
+            pool.labelHolder = holder
+        end
+        fs = holder:CreateFontString(nil, "OVERLAY")
+        pool.labels[i] = fs
+    end
+    return fs
+end
+
 local function LayoutRaid(root, n)
     local l = PR:L("raid")
     local w, h = PR:TierSize(PR:TierFor(n))
     local _, _, corner = PR.Directions(l.unitGrowth, l.groupGrowth)
-    local dx, dy = UnitStep(l.unitGrowth, w, h, l.spacing)
+    local spacing = PR:SpacingOf("raid")
+    local dx, dy = UnitStep(l.unitGrowth, w, h, spacing)
     local sorted = Sorted("raid", Roster("raid", n))
-    local used = 0
+    local used, labels = 0, 0
+    local gn = l.groupNumbers
     if l.mergeGroups then
         -- one list in columns of five (a merged header never wraps lines)
-        local bw, bh = PR:GroupBox(w, h, l.unitGrowth, l.spacing)
+        local bw, bh = PR:GroupBox(w, h, l.unitGrowth, spacing)
         local flat = setmetatable({ groupsPerLine = 0 }, { __index = l })
         for i, e in ipairs(sorted) do
             local col, row = math.floor((i - 1) / 5), (i - 1) % 5
@@ -378,23 +442,30 @@ local function LayoutRaid(root, n)
             used = used + 1
             Place(PreviewFrame("raid", used), root, corner, gx + dx * row, gy + dy * row, w, h, e)
         end
-        return used
-    end
-    local bw, bh = PR:GroupBox(w, h, l.unitGrowth, l.spacing)
-    local slot = 0
-    for _, g in ipairs(l.groupOrder) do
-        local members = sorted[g]
-        if l.groups[g] and members and #members > 0 then
-            local gx, gy = PR:GroupSlot(slot, l, bw, bh)
-            slot = slot + 1
-            for i, e in ipairs(members) do
-                used = used + 1
-                Place(PreviewFrame("raid", used), root, corner, gx + dx * (i - 1), gy + dy * (i - 1), w, h, e)
+    else
+        local bw, bh = PR:GroupBox(w, h, l.unitGrowth, spacing)
+        local slot = 0
+        for _, g in ipairs(l.groupOrder) do
+            local members = sorted[g]
+            if l.groups[g] and members and #members > 0 then
+                local gx, gy = PR:GroupSlot(slot, l, bw, bh)
+                slot = slot + 1
+                for i, e in ipairs(members) do
+                    used = used + 1
+                    local f = PreviewFrame("raid", used)
+                    Place(f, root, corner, gx + dx * (i - 1), gy + dy * (i - 1), w, h, e)
+                    if i == 1 and gn and gn.enabled then
+                        labels = labels + 1
+                        PR:PaintGroupLabel(GroupLabel(root, labels), f, g)
+                    end
+                end
+            elseif l.groups[g] and not l.collapseEmpty then
+                slot = slot + 1
             end
-        elseif l.groups[g] and not l.collapseEmpty then
-            slot = slot + 1
         end
     end
+    local pool = PR.preview.raid.labels or {}
+    for i = labels + 1, #pool do pool[i]:Hide() end
     return used
 end
 

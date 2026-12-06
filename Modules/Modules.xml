@@ -18,6 +18,8 @@
     <Script file="PartyRaid\Pets.lua"/>
     <Script file="PartyRaid\Targets.lua"/>
     <Script file="PartyRaid\Boss.lua"/>
+    <Script file="PartyRaid\HealerMana.lua"/>
+    <Script file="PartyRaid\ExtraFrames.lua"/>
     <Script file="PartyRaid\ClickCast.lua"/>
     <Script file="PartyRaid\AurasOptions.lua"/>
     <Script file="PartyRaid\ExtrasOptions.lua"/>
@@ -143,6 +145,17 @@
     <Script file="Skyriding\Skyriding.lua"/>
     <Script file="Skyriding\Bar.lua"/>
     <Script file="Skyriding\Options.lua"/>
+    <!-- Frame Mover (move Blizzard windows) -->
+    <Script file="FrameMover\FrameMover.lua"/>
+    <Script file="FrameMover\Windows.lua"/>
+    <Script file="FrameMover\Engine.lua"/>
+    <Script file="FrameMover\Options.lua"/>
+    <!-- Cursor & Crosshair (cursor ring, trail, crosshair) -->
+    <Script file="Cursor\Cursor.lua"/>
+    <Script file="Cursor\Ring.lua"/>
+    <Script file="Cursor\Trail.lua"/>
+    <Script file="Cursor\Crosshair.lua"/>
+    <Script file="Cursor\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
 </Ui>

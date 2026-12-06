@@ -4,9 +4,11 @@
 -- Tab "Click Casting" of the Party & Raid page (handed to Options.lua via
 -- PR.optionTabs.clickcast; this file loads before Options.lua):
 --   General   enable, frames, down click, stuck targeting, mouseover casting
---   Bindings  spec selector ("All specs" + the class specs), one card per
---             binding (key capture, action, spell / macro / item, cast on,
---             friendly / enemy, out of combat, resurrection, order, delete)
+--   Bindings  spec selector ("All specs" + the class specs), quickbind mode,
+--             one card per binding (key capture, action, spell / macro /
+--             item, cast on, friendly / enemy, out of combat, resurrection,
+--             active in solo / party / raid / pvp, order, delete); keys
+--             used twice in a list are marked red
 --   Help      short explanation
 -- Values are read lazily through PR.ClickCast (account-wide data, never
 -- captured at build time); every change calls CC:Apply() (queued in combat).
@@ -112,6 +114,22 @@ local function General(L, D)
         cc:Apply()
     end, "Bindings set to \"Mouseover\" work on any unit under the mouse: frames, nameplates and characters " ..
         "in the world. Off: they work on unit frames only.")
+    local function HoverFlag(k)
+        return function()
+            local h = DB().hover
+            return not (type(h) == "table" and h[k] == false)
+        end, function(v)
+            local db = DB()
+            if type(db.hover) ~= "table" then return end
+            db.hover[k] = v and true or false
+            cc:Apply()
+        end
+    end
+    local g1, s1 = HoverFlag("noMounted")
+    S:Toggle("No mouseover casts while mounted", g1, s1,
+        "Mouseover bindings do nothing while you are mounted (no accidental dismount).")
+    local g2, s2 = HoverFlag("noFlying")
+    S:Toggle("No mouseover casts while flying", g2, s2)
 
     local status = L:Text(" ")
     D.onRefresh = function()
@@ -134,7 +152,8 @@ end
 -- Bindings
 -------------------------------------------------------------------------------
 local TYPE_ITEMS = {}
-for _, t in ipairs({ "spell", "macro", "item", "dispel", "trinket1", "trinket2", "target", "menu", "focus", "assist", "none" }) do
+for _, t in ipairs({ "spell", "macro", "item", "dispel", "external", "rez", "trinket1", "trinket2", "target", "menu",
+                     "focus", "assist", "none" }) do
     TYPE_ITEMS[#TYPE_ITEMS + 1] = { value = t, text = PR.ClickCast and PR.ClickCast.TYPE_LABEL[t] or t }
 end
 
@@ -207,13 +226,13 @@ local function Mods()
     return s
 end
 
-local function KeyButton(parent, width, getB, onSet)
+local function KeyButton(parent, width, getB, onSet, conflict)
     local cc = C()
     local btn
     local function Label()
         local b = getB()
         if b and b.key then
-            btn.text:SetText(cc.FormatKey(b.key))
+            btn.text:SetText(conflict and ("|cffff5555! " .. cc.FormatKey(b.key) .. "|r") or cc.FormatKey(b.key))
         else
             btn.text:SetText("|cff808080Not bound|r")
         end
@@ -277,19 +296,50 @@ local function KeyButton(parent, width, getB, onSet)
     return btn
 end
 
--- keys used twice in the same list (and on the same path)
+-- bindings that fight over a key in the same list: same key, overlapping
+-- path (frames / mouseover) and context, not a friendly-only + enemy-only pair
+local function Paths(b)
+    local h = b.hovercast
+    if C().IsPlainClick(b.key) then h = false end
+    if h == "both" then return true, true end
+    if h then return false, true end
+    return true, false
+end
+
+local function React(b)
+    if not C().REACT_TYPES[b.type] then return nil end
+    local f, e = b.friendly ~= false, b.enemy ~= false
+    if f and not e then return "help" end
+    if e and not f then return "harm" end
+end
+
+local function CtxOverlap(a, b)
+    for _, c in ipairs(C().CONTEXTS) do
+        local ia = not (type(a.groupCtx) == "table" and a.groupCtx[c] == false)
+        local ib = not (type(b.groupCtx) == "table" and b.groupCtx[c] == false)
+        if ia and ib then return true end
+    end
+    return false
+end
+
 local function Duplicates(list)
-    local seen, dup = {}, {}
-    for _, b in ipairs(list) do
-        if type(b) == "table" and b.enabled ~= false and b.key then
-            local k = b.key .. ((b.hovercast == true) and "@hover" or "")
-            if seen[k] then dup[k] = true end
-            seen[k] = true
+    local bad = {}
+    local function Valid(b) return type(b) == "table" and b.enabled ~= false and b.key end
+    for i = 1, #list do
+        local a = list[i]
+        for j = i + 1, #list do
+            local b = list[j]
+            if Valid(a) and Valid(b) and a.key == b.key then
+                local fa, ha = Paths(a)
+                local fb, hb = Paths(b)
+                local ra, rb = React(a), React(b)
+                if ((fa and fb) or (ha and hb)) and not (ra and rb and ra ~= rb) and CtxOverlap(a, b) then
+                    bad[a], bad[b] = true, true
+                end
+            end
         end
     end
-    return function(b)
-        return b and b.key and dup[b.key .. ((b.hovercast == true) and "@hover" or "")] or false
-    end
+    return function(b) return b and bad[b] or false end
 end
 
 local function Row(L, D, idx, isDup)
@@ -321,8 +371,17 @@ local function Row(L, D, idx, isDup)
     -- section titles are upper-cased: no escape sequences in them
     local title = ("%d.  %s  -  %s"):format(idx, cc.BindingLabel(b), cc.FormatKey(b.key))
     if b.enabled == false then title = title .. "  (off)" end
-    if isDup(b) then title = title .. "  (key used twice!)" end
+    local conflict = isDup(b)
+    if conflict then title = title .. "  (key used twice!)" end
     local S = L:Section(title)
+    if conflict then
+        -- red marker along the card
+        local bar = W:Tex(S.body, "OVERLAY")
+        bar:SetVertexColor(1, 0.25, 0.25, 1)
+        bar:SetPoint("TOPLEFT", S.body, "TOPLEFT", 0, 0)
+        bar:SetPoint("BOTTOMLEFT", S.body, "BOTTOMLEFT", 0, 0)
+        bar:SetWidth(3)
+    end
 
     S:Custom("Key", KeyButton(S, 200, B, function(key)
         local x = B()
@@ -331,7 +390,8 @@ local function Row(L, D, idx, isDup)
         if key and cc.IsPlainClick(key) and x.hovercast then x.hovercast = false end
         cc:Apply()
         Re()
-    end), false, "Unit frames: any mouse button, key or the wheel while the mouse is over the frame.")
+    end, conflict), false, conflict and "This key is used by another binding of this list (same path and " ..
+        "context). Only the first one is used." or "Unit frames: any mouse button, key or the wheel while the mouse is over the frame.")
     S:Dropdown("Action", TYPE_ITEMS, Get("type", "none"), Set("type", true))
 
     if t == "spell" then
@@ -446,6 +506,26 @@ local function Row(L, D, idx, isDup)
         S:Toggle("Resurrect dead units", Get("smartRez", false), Set("smartRez"),
             "Dead friendly units get your class resurrection instead (combat resurrection in combat when you have one).")
     end
+    -- content context (nil = everywhere; collapsed back to nil when all on)
+    for i, c in ipairs(cc.CONTEXTS) do
+        S:Toggle("Active: " .. cc.CONTEXT_LABEL[c], function()
+            local x = B()
+            local g = x and x.groupCtx
+            return not (type(g) == "table" and g[c] == false)
+        end, function(v)
+            local x = B()
+            if not x then return end
+            local g = type(x.groupCtx) == "table" and x.groupCtx or { solo = true, party = true, raid = true, pvp = true }
+            g[c] = v and true or false
+            local all = true
+            for _, k in ipairs(cc.CONTEXTS) do
+                if g[k] == false then all = false end
+            end
+            x.groupCtx = (not all) and g or nil
+            cc:Apply()
+            Re()
+        end, (i == 1) and "Where the binding is used: solo, in a party, in a raid, in battlegrounds / arenas." or nil)
+    end
     S:Toggle("Enabled", Get("enabled", true), Set("enabled", true))
     S:Button(nil, "Move up", function() if cc:MoveBinding(spec, idx, -1) then Re() end end)
     S:Button(nil, "Move down", function() if cc:MoveBinding(spec, idx, 1) then Re() end end)
@@ -453,6 +533,249 @@ local function Row(L, D, idx, isDup)
         cc:RemoveBinding(spec, idx)
         Re()
     end, "danger")
+end
+
+-------------------------------------------------------------------------------
+-- Quickbind: insecure capture overlay (out of combat only). While on, the
+-- overlay covers the unit frame under the mouse and takes the next key /
+-- click / wheel turn; the key is bound to the spell picked in the options
+-- or to an action chosen in a small popup. Esc or "Done" ends it.
+-------------------------------------------------------------------------------
+local qb = { on = false }
+PR.ClickCastQuickbind = qb
+qb.ui = ui
+local StopQuickbind
+
+local function ScopeName()
+    local spec = tonumber(ui.spec) or 0
+    if spec == 0 then return "All specs" end
+    for _, s in ipairs(C():ClassSpecs()) do
+        if s.id == spec then return s.name end
+    end
+    return "Spec " .. spec
+end
+
+local function QBNotice(text)
+    if qb.banner then qb.banner.info:SetText(text) end
+end
+
+local function QBBind(key, fields)
+    local cc = C()
+    if not key then return end
+    local b = cc:BindKey(ui.spec, key, fields)
+    if b then QBNotice(("%s  ->  %s  (%s)"):format(cc.FormatKey(key), cc.BindingLabel(b), ScopeName())) end
+    RebuildAll()
+end
+
+local POPUP_ACTIONS = { "target", "menu", "focus", "assist", "dispel", "external", "rez", "trinket1", "trinket2", "none" }
+
+local function Popup()
+    if qb.popup then return qb.popup end
+    local cc = C()
+    local p = CreateFrame("Frame", "GravityUIv2_ClickCastQuickbindPopup", UIParent)
+    p:SetSize(300, 100)
+    p:SetFrameStrata("FULLSCREEN_DIALOG")
+    p:SetFrameLevel(120)
+    p:SetClampedToScreen(true)
+    p:EnableMouse(true)
+    GUI:Style(p, "window")
+    p.title = W:Text(p, 13)
+    p.title:SetPoint("TOPLEFT", 12, -10)
+    p.buttons = {}
+    local y, col = -34, 0
+    for _, t in ipairs(POPUP_ACTIONS) do
+        local action = t
+        local b = W:Button(p, cc.TYPE_LABEL[t], 134, 22, function()
+            local key = p.key
+            p:Hide()
+            QBBind(key, { type = action })
+        end)
+        b:SetPoint("TOPLEFT", 12 + col * 142, y)
+        p.buttons[t] = b
+        col = col + 1
+        if col == 2 then col, y = 0, y - 26 end
+    end
+    if col ~= 0 then y = y - 26 end
+    local dd = W:Dropdown(p, "Or cast a spell", 276, function() return SpellItems(nil) end, function() return nil end, function(v)
+        if v == 0 then return end
+        local key = p.key
+        p:Hide()
+        QBBind(key, { type = "spell", spellID = v, spell = cc.SpellName(v) })
+    end)
+    dd:SetPoint("TOPLEFT", 12, y - 4)
+    p.spell = dd
+    y = y - 54
+    p.buttons.unbind = W:Button(p, "Remove this key", 134, 22, function()
+        local key = p.key
+        p:Hide()
+        local n = cc:UnbindKey(ui.spec, key)
+        QBNotice(("%s: %d binding(s) removed (%s)"):format(cc.FormatKey(key), n or 0, ScopeName()))
+        RebuildAll()
+    end, "danger")
+    p.buttons.unbind:SetPoint("TOPLEFT", 12, y)
+    p.buttons.cancel = W:Button(p, "Cancel", 134, 22, function() p:Hide() end)
+    p.buttons.cancel:SetPoint("TOPLEFT", 154, y)
+    p:SetHeight(-y + 34)
+    p:EnableKeyboard(true)
+    p:SetScript("OnKeyDown", function(self, key)
+        local esc = key == "ESCAPE"
+        if not InCombatLockdown() then self:SetPropagateKeyboardInput(not esc) end
+        if esc then self:Hide() end
+    end)
+    p:Hide()
+    qb.popup = p
+    return p
+end
+
+local function Capture(key)
+    local cc = C()
+    if InCombatLockdown() then StopQuickbind() return end
+    key = cc.NormalizeKey(key)
+    if not key then return end
+    local spell = tonumber(ui.qbSpell)
+    if spell and spell > 0 then
+        QBBind(key, { type = "spell", spellID = spell, spell = cc.SpellName(spell) })
+        return
+    end
+    local p = Popup()
+    p.key = key
+    p.title:SetText("Bind " .. cc.FormatKey(key) .. "  (" .. ScopeName() .. ")")
+    p:ClearAllPoints()
+    local x, y = GetCursorPosition()
+    local s = UIParent:GetEffectiveScale()
+    p:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / s + 12, y / s - 12)
+    if qb.overlay then qb.overlay:Hide() end
+    p:Show()
+end
+
+local function Overlay()
+    if qb.overlay then return qb.overlay end
+    local o = CreateFrame("Button", nil, UIParent)
+    o:SetFrameStrata("FULLSCREEN_DIALOG")
+    o:SetFrameLevel(100)
+    o:EnableMouse(true)
+    o:EnableMouseWheel(true)
+    local tex = W:Tex(o, "OVERLAY")
+    tex:SetAllPoints()
+    local r, g, b = GUI.Theme:Accent()
+    tex:SetVertexColor(r, g, b, 0.3)
+    o.text = W:Text(o, 11)
+    o.text:SetPoint("CENTER")
+    o.text:SetText("Press a key")
+    o:SetScript("OnKeyDown", function(_, key)
+        if key == "ESCAPE" then StopQuickbind() return end
+        if IGNORE_KEYS[key] then return end
+        Capture(Mods() .. key)
+    end)
+    o:SetScript("OnMouseDown", function(_, button)
+        local k = C().MOUSE_KEY[button]
+        if k then Capture(Mods() .. k) end
+    end)
+    o:SetScript("OnMouseWheel", function(_, delta)
+        Capture(Mods() .. ((delta > 0) and "MOUSEWHEELUP" or "MOUSEWHEELDOWN"))
+    end)
+    o:Hide()
+    qb.overlay = o
+    return o
+end
+
+-- the registered frame under the mouse (the covered one first)
+local function Hovered()
+    local cur = qb.target
+    if cur and cur:IsVisible() and cur:IsMouseOver() then return cur end
+    for f in pairs(PR.frames) do
+        if f:IsVisible() and f:IsMouseOver() then return f end
+    end
+    for f in pairs(C().registered) do
+        if f.IsVisible and f:IsVisible() and f:IsMouseOver() then return f end
+    end
+end
+
+local function Banner()
+    if qb.banner then return qb.banner end
+    local b = CreateFrame("Frame", "GravityUIv2_ClickCastQuickbind", UIParent)
+    b:SetSize(600, 62)
+    b:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    b:SetFrameStrata("FULLSCREEN_DIALOG")
+    b:SetFrameLevel(90)
+    b:EnableMouse(true)
+    GUI:Style(b, "window")
+    local t = W:Text(b, 13)
+    t:SetPoint("TOPLEFT", 12, -12)
+    t:SetText("Quickbind: hover a unit frame, then press a key or click (Shift / Ctrl / Alt allowed). Esc ends.")
+    b.info = W:Text(b, 12, "textDim")
+    b.info:SetPoint("BOTTOMLEFT", 12, 12)
+    local done = W:Button(b, "Done", 80, 22, function() StopQuickbind() end, "primary")
+    done:SetPoint("BOTTOMRIGHT", -10, 8)
+    b:EnableKeyboard(true)
+    b:SetScript("OnKeyDown", function(self, key)
+        local esc = key == "ESCAPE"
+        if not InCombatLockdown() then self:SetPropagateKeyboardInput(not esc) end
+        if esc then StopQuickbind() end
+    end)
+    local acc = 0
+    b:SetScript("OnUpdate", function(_, elapsed)
+        acc = acc + elapsed
+        if acc < 0.05 then return end
+        acc = 0
+        if qb.popup and qb.popup:IsShown() then return end
+        local o = Overlay()
+        local cur = Hovered()
+        if cur ~= qb.target or (cur and not o:IsShown()) then
+            qb.target = cur
+            if cur then
+                o:ClearAllPoints()
+                o:SetAllPoints(cur)
+                o:EnableKeyboard(true)
+                o:Show()
+            else
+                o:Hide()
+            end
+        end
+    end)
+    b:Hide()
+    qb.banner = b
+    return b
+end
+
+local function StartQuickbind()
+    if InCombatLockdown() then
+        PR:Print("Quickbind is not available in combat.")
+        return false
+    end
+    qb.on = true
+    Banner():Show()
+    QBNotice("Bindings go into: " .. ScopeName())
+    return true
+end
+
+StopQuickbind = function()
+    qb.on = false
+    qb.target = nil
+    if qb.overlay then qb.overlay:Hide() end
+    if qb.popup then qb.popup:Hide() end
+    if qb.banner then qb.banner:Hide() end
+    GUI:NotifySettingsChanged()
+end
+qb.Start, qb.Stop, qb.Capture = StartQuickbind, StopQuickbind, Capture
+GUI:RegisterEvent("PLAYER_REGEN_DISABLED", qb, function() if qb.on then StopQuickbind() end end)
+
+local function QuickbindSection(L)
+    local S = L:Section("Quickbind")
+    S:Toggle("Quickbind mode", function() return qb.on end, function(v)
+        if v then StartQuickbind() else StopQuickbind() end
+    end, "Hover any unit frame and press a key, click a mouse button (Shift / Ctrl / Alt allowed) or turn the " ..
+        "wheel to bind it. Out of combat only; Esc ends.")
+    S:Dropdown("Spell to bind", function()
+        local out = { { value = 0, text = "Choose per key (popup)" } }
+        for _, it in ipairs(SpellItems(nil)) do
+            if it.value ~= 0 then out[#out + 1] = it end
+        end
+        return out
+    end, function() return ui.qbSpell or 0 end, function(v) ui.qbSpell = v end,
+        "A spell here is bound at once to every key you press; \"Choose per key\" opens a small menu instead.")
+    L:Text("Quickbind writes into the list selected above (\"Bindings for\"); an existing unit frame binding on " ..
+        "the same key is replaced.")
 end
 
 local function Bindings(L, D)
@@ -477,6 +800,7 @@ local function Bindings(L, D)
     end, "primary")
     L:Text("Changes apply at once (out of combat; changes made in combat apply after it). A friendly-only and an " ..
         "enemy-only binding may share a key.")
+    QuickbindSection(L)
 
     local list = cc:BindingsForSpec(ui.spec)
     if #list == 0 then
@@ -503,7 +827,11 @@ local function BuildHelp(content, width)
         "nameplates and characters in the world; a frame binding on the same key wins over a frame.")
     L:Header("Specs")
     L:Text("\"All specs\" bindings are used in every specialization. Bindings of the active spec replace them on " ..
-        "the same key. Spells you have not talented are skipped, so the \"All specs\" binding takes over.")
+        "the same key. Spells you have not talented are skipped, so the \"All specs\" binding takes over. " ..
+        "Each binding can also be limited to solo play, parties, raids or PvP.")
+    L:Header("Quickbind")
+    L:Text("Turn on \"Quickbind mode\" (Bindings), hover a unit frame and press the key or mouse button you want; " ..
+        "pick the action in the small menu, or choose a spell beforehand to bind it to every key you press.")
     L:Header("Good to know")
     L:Text("- Plain left click targets and plain right click opens the unit menu by default; both are normal rows " ..
         "you can change or delete.\n" ..
