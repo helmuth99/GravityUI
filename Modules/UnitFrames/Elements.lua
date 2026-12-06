@@ -320,6 +320,16 @@ end
 -------------------------------------------------------------------------------
 -- Auras (Blizzard aura containers via oUF; secret-safe by design)
 -------------------------------------------------------------------------------
+-- small inset from the icon edge, pointing inwards (CENTER: none)
+local function PlaceIconText(fs, point)
+    point = point or "CENTER"
+    local x = point:find("LEFT") and 1 or point:find("RIGHT") and -1 or 0
+    local y = point:find("TOP") and -1 or point:find("BOTTOM") and 1 or 0
+    fs:ClearAllPoints()
+    fs:SetPoint(point, x, y)
+    fs:SetJustifyH(point:find("LEFT") and "LEFT" or point:find("RIGHT") and "RIGHT" or "CENTER")
+end
+
 local function StyleAuraButton(element, button)
     if button.Icon then button.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
     GUI:CreateBackdrop(button)
@@ -327,19 +337,18 @@ local function StyleAuraButton(element, button)
     GUI:SetBorderColor(button, 0, 0, 0, 1)
     local cfg = element.guiCfg
     -- Blizzard's own countdown numbers ("Show numbers for cooldowns" CVar)
-    -- ignore our font settings; our Duration text replaces them
+    -- ignore our font settings: our Duration text replaces them when it is
+    -- on; when it is off, Blizzard's numbers stay as the fallback
     if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
-        button.Cooldown:SetHideCountdownNumbers(true)
+        button.Cooldown:SetHideCountdownNumbers(cfg.duration and true or false)
     end
     if button.Count then
         T:ApplyTextFont(button.Count, cfg, cfg.stackSize, "OUTLINE")
-        button.Count:ClearAllPoints()
-        button.Count:SetPoint("BOTTOMRIGHT", -1, 1)
+        PlaceIconText(button.Count, cfg.stackPoint or "BOTTOMRIGHT")
     end
     if button.Time then
         T:ApplyTextFont(button.Time, cfg, cfg.durationSize, "OUTLINE")
-        button.Time:ClearAllPoints()
-        button.Time:SetPoint("TOPLEFT", 1, -1)
+        PlaceIconText(button.Time, cfg.durationPoint or "TOPLEFT")
     end
 end
 
