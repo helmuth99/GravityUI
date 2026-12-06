@@ -460,4 +460,134 @@ function CDM:SyncGeneric()
     return added
 end
 
+-------------------------------------------------------------------------------
+-- Sync of the built-in bars with Blizzard's Cooldown Settings (per spec)
+--   ON  (default) content + order follow Blizzard live; hide / move to
+--       another bar still apply on top; own entries follow after Blizzard's
+--   OFF our own list (snapshot taken when switching off); new Blizzard
+--       entries are not added automatically
+-------------------------------------------------------------------------------
+function CDM:IsSynced(key)
+    if not self:IsBuiltin(key) then return false end
+    local b = self:BarSpecDB(key, false)
+    return not (b and b.sync == false)
+end
+
+-- ids Blizzard can track for a bar at all (catalog incl. unlearned)
+local function CatalogIDs(key)
+    local set = {}
+    local CV = C_CooldownViewer
+    if not (CV and CV.GetCooldownViewerCategorySet and CV.GetCooldownViewerCooldownInfo) then return set end
+    for _, cat in ipairs(CDM.BAR_CATS[key] or {}) do
+        local ok, list = pcall(CV.GetCooldownViewerCategorySet, cat, true)
+        if ok and type(list) == "table" then
+            for _, cdID in ipairs(list) do
+                local okI, info = pcall(CV.GetCooldownViewerCooldownInfo, cdID)
+                if okI and type(info) == "table" then
+                    for _, k in ipairs({ "spellID", "overrideSpellID" }) do
+                        local okV, v = pcall(function() return info[k] end)
+                        if okV and ID(v) then set[v] = true end
+                    end
+                end
+            end
+        end
+    end
+    return set
+end
+
+-- new entry list for a built-in bar from Blizzard's current list
+--   returns list, orderChanged (custom order of tracked spells would be lost), count
+function CDM:BlizzardEntries(key)
+    local fam = self:BarFamily(key)
+    local blizz = self:BlizzardList(key)
+    local entries = self:GetEntries(key) or {}
+    local tracked, trackable = {}, CatalogIDs(key)
+    for _, b in ipairs(blizz) do
+        for _, id in ipairs(b.ids) do tracked[id] = true end
+    end
+    local out, newOrder = {}, {}
+    for _, b in ipairs(blizz) do
+        local skip = false
+        for _, id in ipairs(b.ids) do
+            if self:IsHidden(fam, id) then skip = true break end
+        end
+        local owner = not skip and self:RouteOf(fam, b.ids)
+        if owner and owner ~= key then skip = true end
+        if not skip then
+            out[#out + 1] = { t = "spell", id = b.sid }
+            newOrder[#newOrder + 1] = b.sid
+        end
+    end
+    local oldOrder = {}
+    for _, e in ipairs(entries) do
+        if e.t == "spell" and tracked[e.id] then
+            oldOrder[#oldOrder + 1] = e.id
+        elseif e.t ~= "spell" or not (tracked[e.id] or trackable[e.id]) then
+            -- own entries (items, racial, custom spells Blizzard can't track) stay
+            out[#out + 1] = e
+        end
+        -- spells Blizzard could track but no longer does are dropped
+    end
+    -- did the user have an own order of the tracked spells that differs?
+    local changed = false
+    if #oldOrder > 0 then
+        local pos = {}
+        for i, id in ipairs(newOrder) do pos[id] = i end
+        local last = 0
+        for _, id in ipairs(oldOrder) do
+            local p = pos[id]
+            if p then
+                if p < last then changed = true break end
+                last = p
+            end
+        end
+    end
+    return out, changed, #blizz
+end
+
+local function Replace(list, out)
+    wipe(list)
+    for i, e in ipairs(out) do list[i] = e end
+end
+
+function CDM:SetBarSync(key, on)
+    if not self:IsBuiltin(key) then return end
+    if not self.specID then
+        self:Print("Your specialization is not known yet - try again in a moment.")
+        return
+    end
+    local b = self:BarSpecDB(key, true)
+    if on then
+        b.sync = nil
+    else
+        -- snapshot: our list starts as exactly what Blizzard shows right now
+        local out, _, n = self:BlizzardEntries(key)
+        if n > 0 then Replace(b.entries, out) end
+        b.sync = false
+    end
+    self.blizzDirty = true
+    self:Changed()
+    GUI:NotifySettingsChanged()
+end
+
+-- import Blizzard's current list (adds missing, drops untracked, adopts order).
+-- Returns "confirm" when a custom order would be lost and force is not set.
+function CDM:SyncBarNow(key, force)
+    if not self:IsBuiltin(key) or not self.specID then return end
+    self.blizzDirty = true
+    local out, changed, n = self:BlizzardEntries(key)
+    if n == 0 then
+        -- an empty read is never evidence for removals
+        self:Print("Blizzard's list for this bar could not be read (or is empty) - nothing changed.")
+        self:Changed()
+        return
+    end
+    if not self:IsSynced(key) then
+        if changed and not force then return "confirm" end
+        Replace(self:GetEntries(key, true), out)
+    end
+    self:Changed()
+    GUI:NotifySettingsChanged()
+end
+
 CDM.broken = nil

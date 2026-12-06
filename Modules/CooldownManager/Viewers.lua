@@ -147,10 +147,32 @@ local hookedViewers = U.WeakTable()
 local lastBuffDirect = 0
 
 local function OnViewerLayout(info)
-    if not CDM.isSetup or CDM:IsSettingsOpen() then return end
+    if not CDM.isSetup then return end
     if info.family == "bar" then
         if CDM.WakeTracking then CDM:WakeTracking() end
         return
+    end
+    -- a layout pass may mean Blizzard's settings changed (order / content)
+    local v = CDM:Viewer(info.name)
+    local pool = v and v.itemFramePool
+    local sig
+    if pool and pool.EnumerateActive then
+        local parts = {}
+        for f in pool:EnumerateActive() do
+            local okc, c = pcall(function() return f.cooldownID end)
+            local okl, l = pcall(function() return f.layoutIndex end)
+            if okc and okl and not issecretvalue(c) and not issecretvalue(l) then
+                parts[#parts + 1] = tostring(c) .. "@" .. tostring(l)
+            end
+        end
+        table.sort(parts)
+        sig = table.concat(parts, ",")
+    end
+    CDM.viewerSigs = CDM.viewerSigs or {}
+    local changed = sig ~= nil and sig ~= CDM.viewerSigs[info.name]
+    if changed then
+        CDM.viewerSigs[info.name] = sig
+        CDM.blizzDirty = true
     end
     if info.family == "buff" then
         -- buffs are dynamic: reanchor right away (tiny guard collapses churn)
@@ -163,15 +185,8 @@ local function OnViewerLayout(info)
         end
     else
         CDM:ReassertAnchors(CDM:Viewer(info.name))
-        -- a frame we have never seen (transform / new talent): full pass
-        local v = CDM:Viewer(info.name)
-        local pool = v and v.itemFramePool
-        if pool and pool.GetNumActive then
-            local ok, n = pcall(pool.GetNumActive, pool)
-            if ok and not issecretvalue(n) and n ~= (CDM.viewerCounts and CDM.viewerCounts[info.name]) then
-                CDM:QueueReanchor()
-            end
-        end
+        -- content / order changed (settings edit, transform, new talent): full pass
+        if changed then CDM:QueueReanchor() end
     end
 end
 
@@ -222,8 +237,18 @@ local function HookSettingsPanel()
     EventRegistry:RegisterCallback("CooldownViewerSettings.OnShow", function()
         CDM.settingsOpen = true
     end, CDM)
+    -- every edit in Blizzard's settings window (also fires on external updates:
+    -- cheap here, it only queues a pass)
+    pcall(EventRegistry.RegisterCallback, EventRegistry, "CooldownViewerSettings.OnDataChanged", function()
+        CDM.blizzDirty = true
+        C_Timer.After(0, function()
+            CDM:QueueReanchor()
+            GUI:Fire("CDM_CHANGED")
+        end)
+    end, CDM)
     EventRegistry:RegisterCallback("CooldownViewerSettings.OnHide", function()
         CDM.settingsOpen = false
+        CDM.blizzDirty = true
         C_Timer.After(0.1, function() CDM:Changed(false) end)
         C_Timer.After(0.4, function() CDM:Changed(false) end)
     end, CDM)

@@ -55,6 +55,56 @@ function CDM:StripItems(key)
     for _, e in ipairs(entries) do
         if e.t == "spell" and ID(e.id) then byID[e.id] = byID[e.id] or e end
     end
+
+    -- synced built-in bar: Blizzard's full list (inactive / not shown = dimmed),
+    -- minus hidden spells and spells claimed by another bar, then own entries
+    if self:IsSynced(key) then
+        local fam = self:BarFamily(key)
+        local liveCD, liveOwn = {}, {}
+        for _, it in ipairs(self.barItems[key] or {}) do
+            if it.own then
+                liveOwn[it.entry] = it
+            else
+                local d = self:PeekFD(it.frame)
+                if d and d.cdID then liveCD[d.cdID] = true end
+                for _, id in ipairs(it.ids or {}) do liveCD["s" .. id] = true end
+            end
+        end
+        local tracked = {}
+        for _, b in ipairs(self:BlizzardList(key)) do
+            local skip = false
+            for _, id in ipairs(b.ids) do
+                tracked[id] = true
+                if self:IsHidden(fam, id) then skip = true end
+            end
+            local owner = not skip and self:RouteOf(fam, b.ids)
+            if owner and owner ~= key then skip = true end
+            local ek = "spell:" .. b.sid
+            if not skip and not seen[ek] then
+                seen[ek] = true
+                local live = (b.cdID and liveCD[b.cdID]) or liveCD["s" .. b.sid] or false
+                out[#out + 1] = { sid = b.sid, cdID = b.cdID, live = live and true or false,
+                                  name = self:SpellName(b.sid) or ("Spell " .. b.sid), tex = self:SpellIcon(b.sid),
+                                  sub = live and "Blizzard Cooldown Settings" or "Blizzard Cooldown Settings - not shown right now" }
+            end
+        end
+        for _, e in ipairs(entries) do
+            local ek = self:EntryKey(e)
+            if ek and not seen[ek] and not (e.t == "spell" and tracked[e.id]) then
+                seen[ek] = true
+                local name, tex, sub = self:EntryInfo(e)
+                local it = liveOwn[e]
+                if it then
+                    local ok, t = pcall(it.frame.Icon.GetTexture, it.frame.Icon)
+                    if ok and t and not issecretvalue(t) then tex = t end
+                end
+                out[#out + 1] = { entry = e, sid = e.t == "spell" and e.id or nil, own = it ~= nil, live = it ~= nil,
+                                  name = name, tex = tex, sub = it and sub or ((sub or "") .. " - not shown right now") }
+            end
+        end
+        return out
+    end
+
     for _, it in ipairs(self.barItems[key] or {}) do
         local e, name, tex, sub = it.entry, nil, nil, nil
         if it.own then
@@ -221,7 +271,7 @@ function CDM:CreateIconStrip(parent, width, key)
         b.plus:SetPoint("CENTER", 0, 1)
         b.plus:SetText("+")
         b:SetScript("OnMouseDown", function(self, btn)
-            if btn ~= "LeftButton" or self.isPlus then return end
+            if btn ~= "LeftButton" or self.isPlus or CDM:IsSynced(key) then return end
             strip.dragFrom = self.index
             strip.downX, strip.downY = GetCursorPosition()
             strip:SetScript("OnUpdate", DragUpdate)
@@ -256,7 +306,9 @@ function CDM:CreateIconStrip(parent, width, key)
             end
             local it = strip.items[self.index]
             if not it then return end
-            Tip(self, { it.name or "?", it.sub or "", "Drag to reorder - click to select - right-click to remove" })
+            Tip(self, { it.name or "?", it.sub or "", CDM:IsSynced(key)
+                and "Click to select - right-click to hide. Order follows Blizzard: turn off sync to reorder."
+                or "Drag to reorder - click to select - right-click to remove" })
         end)
         b:SetScript("OnLeave", GameTooltip_Hide)
         strip.buttons[i] = b
@@ -305,7 +357,13 @@ function CDM:CreateIconStrip(parent, width, key)
         if sel then
             info:SetText(T:AccentText(sel.name or "?") .. "  " .. (sel.sub or ""))
         elseif CDM.specID then
-            info:SetText(#items == 0 and "No icons yet - click + to add some." or "Drag to reorder, click to select, right-click to remove.")
+            if #items == 0 then
+                info:SetText("No icons yet - click + to add some.")
+            elseif CDM:IsSynced(key) then
+                info:SetText("Order follows Blizzard's Cooldown Settings - turn off sync to reorder.")
+            else
+                info:SetText("Drag to reorder, click to select, right-click to remove.")
+            end
         else
             info:SetText("Waiting for your specialization...")
         end

@@ -140,6 +140,16 @@ function B.Bar(L, key)
                 function() CDM:DeleteBar(key) end)
         end, "danger")
     else
+        S:Toggle("Sync with Blizzard Cooldown Settings", function() return CDM:IsSynced(key) end,
+            function(v) CDM:SetBarSync(key, v) end,
+            "This specialization. On: icons and order follow Blizzard's Cooldown Settings live (hide / move to another bar still work). "
+            .. "Off: your own list and order (a snapshot of Blizzard's list); new Blizzard entries are not added automatically.")
+        S:Button(nil, "Sync now", function()
+            if CDM:SyncBarNow(key) == "confirm" then
+                Confirm("Import Blizzard's list for this bar? Your own order of these spells is replaced by Blizzard's order.",
+                    function() CDM:SyncBarNow(key, true) end)
+            end
+        end, nil, "Imports Blizzard's current list for this bar: adds missing spells, drops spells Blizzard no longer tracks (items, racial and your own spells stay) and adopts Blizzard's order.")
         S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
             "Blizzard's Cooldown Manager decides which spells are tracked. Spells you add or move here are routed on top of that.")
     end
@@ -148,9 +158,14 @@ function B.Bar(L, key)
     local strip = CDM:CreateIconStrip(S, S:GetWidth() - 28, key)
     S:Custom(nil, strip, true)
     local family = CDM:BarFamily(key)
-    L:Text(family == "buff"
-        and "Buff icons appear while the buff is active. Drag icons to reorder, + adds spells or cast-timer buffs (shown for a fixed time after you cast the spell)."
-        or "Drag icons to reorder. + adds spells, items, trinkets, your racial ability or healthstones. Removed Blizzard spells are hidden (restore them on the General tab).")
+    if CDM:IsBuiltin(key) then
+        L:Text("Synced: the strip shows Blizzard's list for this bar (dimmed = not shown right now, e.g. inactive buffs). "
+            .. "Right-click hides a spell (restore it on the General tab), \"Move to bar\" puts it on another bar, + adds items, trinkets, racial or own spells.")
+    else
+        L:Text(family == "buff"
+            and "Buff icons appear while the buff is active. Drag icons to reorder, + adds tracked buffs or cast-timer buffs (shown for a fixed time after you cast the spell)."
+            or "Drag icons to reorder. + adds spells, items, trinkets, your racial ability or healthstones.")
+    end
 end
 
 function B.Layout(L, key)
@@ -453,9 +468,10 @@ function B_TB.General(L)
         ref().enabled = v
         if v then CDM:RefreshTracking() else GUI:RequestReload() end
     end, "Off: Blizzard shows its own tracked bars again (reload).")
-    S:Button(nil, "Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
-        "The bars show the \"Tracked Bars\" of Blizzard's Cooldown Manager.")
-    L:Text("Choose the spells in Blizzard's Cooldown Manager (Tracked Bars). GravityUI draws its own bars and mirrors Blizzard's values, so everything keeps working in combat.")
+    S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil,
+        "Choose the spells under \"Tracked Bars\" in Blizzard's Cooldown Settings.")
+    L:Text("These bars mirror Blizzard's \"Tracked Bars\" (Cooldown Settings) live, in Blizzard's order: add, remove or reorder spells there. "
+        .. "GravityUI draws its own bars and copies Blizzard's values, so everything keeps working in combat.")
 end
 
 function B_TB.Layout(L)
@@ -504,7 +520,7 @@ end
 
 function CDM:TrackingEditTabs()
     return {
-        { key = "layout", label = "Layout", build = Tab(nil, B_TB.Layout) },
+        { key = "layout", label = "Layout", build = Tab(nil, B_TB.General, B_TB.Layout) },
         { key = "style",  label = "Style",  build = Tab(nil, B_TB.Style) },
         { key = "text",   label = "Text",   build = Tab(nil, B_TB.Text) },
     }

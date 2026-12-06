@@ -193,6 +193,165 @@ local function OrderFor(key, ids)
     return nil
 end
 
+-- bar currently claiming one of these ids (nil = viewer default)
+function CDM:RouteOf(family, ids)
+    if self.routeDirty then self:BuildRoute() end
+    return RouteFor(family, ids)
+end
+
+-------------------------------------------------------------------------------
+-- Blizzard's list for a built-in bar (what Blizzard's Cooldown Settings show)
+--   1. settings data provider: the ALREADY-BUILT display data only (never the
+--      getters that rebuild it - they taint), and only while not dirty
+--   2. the viewer's pool (one item per tracked cooldown, also inactive buffs)
+--   3. the static category catalog (known spells)
+-- Entries: { cdID, sid, ids, known } in Blizzard's order.
+-------------------------------------------------------------------------------
+local CAT = Enum and Enum.CooldownViewerCategory or {}
+local BAR_CATS = {
+    cooldowns = { CAT.Essential or 0, CAT.SpecAgnosticEssential or 5, CAT.EquipSlotEssential or 7 },
+    utility   = { CAT.Utility or 1 },
+    buffs     = { CAT.TrackedBuff or 2, CAT.GroupBuff or 4, CAT.SpecAgnosticTracked or 6, CAT.EquipSlotTracked or 8 },
+}
+local BAR_VIEWER = { cooldowns = "EssentialCooldownViewer", utility = "UtilityCooldownViewer", buffs = "BuffIconCooldownViewer" }
+CDM.BAR_CATS = BAR_CATS
+CDM.blizzDirty = true
+local blizzCache = {}
+
+local function DisplayData()
+    local s = _G.CooldownViewerSettings
+    if not s or type(s.GetDataProvider) ~= "function" then return nil end
+    local ok, p = pcall(s.GetDataProvider, s)
+    if not ok or type(p) ~= "table" then return nil end
+    if type(p.IsDirty) == "function" then
+        local okD, dirty = pcall(p.IsDirty, p)
+        if not okD or issecretvalue(dirty) or dirty then return nil end
+    end
+    if type(p.GetDisplayData) ~= "function" then return nil end
+    local okG, dd = pcall(p.GetDisplayData, p)
+    if not okG or type(dd) ~= "table" or issecretvalue(dd) then return nil end
+    if type(dd.orderedCooldownIDs) ~= "table" or type(dd.cooldownInfoByID) ~= "table" then return nil end
+    return dd
+end
+
+local function ApiInfo(cdID)
+    if not cdID or not C_CooldownViewer or not C_CooldownViewer.GetCooldownViewerCooldownInfo then return nil end
+    local ok, info = pcall(C_CooldownViewer.GetCooldownViewerCooldownInfo, cdID)
+    if not ok or type(info) ~= "table" or issecretvalue(info) then return nil end
+    return info
+end
+
+local function MakeEntry(cdID, info, live)
+    local ids, seen = {}, {}
+    local function add(v)
+        v = ID(v)
+        if v and not seen[v] then
+            seen[v] = true
+            ids[#ids + 1] = v
+        end
+    end
+    if info then
+        add(FieldRead(info, "overrideSpellID"))
+        add(FieldRead(info, "spellID"))
+        local linked = FieldRead(info, "linkedSpellIDs")
+        if type(linked) == "table" then
+            for _, l in ipairs(linked) do add(l) end
+        end
+    end
+    add(live)
+    if cdID and not live then add(cleanSid[cdID]) end
+    local sid = (info and ID(FieldRead(info, "spellID"))) or ids[1]
+    if not sid then return nil end
+    local known = info == nil or FieldRead(info, "isKnown") ~= false
+    return { cdID = cdID, sid = sid, ids = ids, known = known }
+end
+
+function CDM:BlizzardList(key)
+    local cats = BAR_CATS[key]
+    if not cats then return {}, "none" end
+    local c = blizzCache[key]
+    if c and not self.blizzDirty and c.spec == self.specID then return c.list, c.src end
+    local list, src = {}, nil
+    local seen = {}
+
+    local dd = DisplayData()
+    if dd then
+        local want = {}
+        for _, cat in ipairs(cats) do want[cat] = true end
+        for _, raw in ipairs(dd.orderedCooldownIDs) do
+            local cdID = ID(raw)
+            local mi = cdID and dd.cooldownInfoByID[cdID]
+            local cat = type(mi) == "table" and FieldRead(mi, "category")
+            if cat ~= nil and want[cat] and not seen[cdID] then
+                seen[cdID] = true
+                local e = MakeEntry(cdID, ApiInfo(cdID))
+                if e and e.known then list[#list + 1] = e end
+            end
+        end
+        src = "settings"
+    end
+
+    if not src then
+        local v = self:Viewer(BAR_VIEWER[key])
+        local pool = v and v.itemFramePool
+        if pool and pool.EnumerateActive then
+            local tmp = {}
+            for f in pool:EnumerateActive() do
+                local cdID = CooldownID(f)
+                local live
+                if f.GetSpellID then
+                    local ok, x = pcall(f.GetSpellID, f)
+                    if ok then live = ID(x) end
+                end
+                local e = MakeEntry(cdID, ApiInfo(cdID), live)
+                if e and not (cdID and seen[cdID]) then
+                    if cdID then seen[cdID] = true end
+                    e.li = LayoutIndex(f, self:FD(f))
+                    tmp[#tmp + 1] = e
+                end
+            end
+            table.sort(tmp, function(a, b) return a.li < b.li end)
+            if #tmp > 0 then list, src = tmp, "viewer" end
+        end
+    end
+
+    if not src and C_CooldownViewer and C_CooldownViewer.GetCooldownViewerCategorySet then
+        for _, cat in ipairs(cats) do
+            local ok, set = pcall(C_CooldownViewer.GetCooldownViewerCategorySet, cat, false)
+            if ok and type(set) == "table" and not issecretvalue(set) then
+                for _, raw in ipairs(set) do
+                    local cdID = ID(raw)
+                    if cdID and not seen[cdID] then
+                        seen[cdID] = true
+                        local e = MakeEntry(cdID, ApiInfo(cdID))
+                        if e and e.known then list[#list + 1] = e end
+                    end
+                end
+            end
+        end
+        src = "catalog"
+    end
+
+    -- only the settings read is stable enough to cache (pools churn)
+    if src == "settings" then
+        blizzCache[key] = { list = list, src = src, spec = self.specID }
+    else
+        blizzCache[key] = nil
+    end
+    return list, src or "none"
+end
+
+-- after a full refresh of the Blizzard lists (all built-ins read once)
+local function BlizzardOrder(key)
+    local list = CDM:BlizzardList(key)
+    local byCD, byID = {}, {}
+    for i, e in ipairs(list) do
+        if e.cdID then byCD[e.cdID] = byCD[e.cdID] or i end
+        for _, id in ipairs(e.ids) do byID[id] = byID[id] or i end
+    end
+    return byCD, byID
+end
+
 -------------------------------------------------------------------------------
 -- Sorting
 -------------------------------------------------------------------------------
@@ -217,7 +376,8 @@ end
 -------------------------------------------------------------------------------
 function CDM:Reanchor()
     if not self.isSetup then return end
-    if self:IsSettingsOpen() then return end   -- resumes from the panel's OnHide callback
+    -- (runs while Blizzard's settings window is open too: edits there show live;
+    -- every write happens from our own deferred driver, never inside their code)
     if not self.specID then self.specID = self:LiveSpecID() end
     if self.routeDirty or self.routeSpec ~= self.specID or self.routeGen ~= self.resGen then
         self:BuildRoute()
@@ -234,6 +394,16 @@ function CDM:Reanchor()
     end
     local native, nativeSlots = {}, {}
     local tie = 0
+    -- built-in bars: synced with Blizzard's settings (order) or our own list (content)
+    local synced, blizzOrder = {}, {}
+    for _, key in ipairs(self.BUILTIN) do
+        synced[key] = self:IsSynced(key)
+        if synced[key] then
+            local byCD, byID = BlizzardOrder(key)
+            blizzOrder[key] = { byCD = byCD, byID = byID }
+        end
+    end
+    self.blizzDirty = false
 
     -- 1. collect Blizzard frames ------------------------------------------------
     for _, info in ipairs(self.VIEWERS) do
@@ -272,14 +442,32 @@ function CDM:Reanchor()
                     end
                 end
                 if key then
-                    tie = tie + 1
-                    local list = lists[key]
-                    list[#list + 1] = {
-                        frame = f, sid = sid, ids = ids, viewer = info.name,
-                        li = LayoutIndex(f, d), order = OrderFor(key, ids), tie = tie,
-                    }
-                    d.barKey = key
-                else
+                    local order = OrderFor(key, ids)
+                    if synced[key] then
+                        local bo = blizzOrder[key]
+                        local bi = d.cdID and bo.byCD[d.cdID]
+                        if not bi then
+                            for _, id in ipairs(ids) do
+                                bi = bo.byID[id]
+                                if bi then break end
+                            end
+                        end
+                        order = bi or (order and 50000 + order) or nil
+                    elseif synced[key] == false and not order and #ids > 0 then
+                        -- own list: Blizzard's new entries are not added automatically
+                        key = nil
+                    end
+                    if key then
+                        tie = tie + 1
+                        local list = lists[key]
+                        list[#list + 1] = {
+                            frame = f, sid = sid, ids = ids, viewer = info.name,
+                            li = LayoutIndex(f, d), order = order, tie = tie,
+                        }
+                        d.barKey = key
+                    end
+                end
+                if not key then
                     d.barKey = nil
                     self:ParkFrame(f)
                 end
@@ -311,7 +499,8 @@ function CDM:Reanchor()
                             f:Show()
                             tie = tie + 1
                             local list = lists[key]
-                            list[#list + 1] = { frame = f, own = true, entry = e, sid = self:FD(f).sid, order = i, tie = tie }
+                            list[#list + 1] = { frame = f, own = true, entry = e, sid = self:FD(f).sid,
+                                                order = synced[key] and (50000 + i) or i, tie = tie }
                         end
                     end
                 end

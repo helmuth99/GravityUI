@@ -445,6 +445,7 @@ end
 -- map and run a pass soon.
 function CDM:Changed(fast)
     self.routeDirty = true
+    self.blizzDirty = true
     self.orderGen = (self.orderGen or 0) + 1
     self:QueueReanchor(fast ~= false)
     if self.RefreshOwnEvents then self:RefreshOwnEvents() end
