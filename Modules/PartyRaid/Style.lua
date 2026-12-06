@@ -488,7 +488,8 @@ function PR:WantsPower(frame)
     local role = d.fakeRole
     local unit = frame.__unit
     if not role and unit then
-        if Plain(UnitIsUnit(unit, "player")) then
+        -- WoW Forever: no spec roles - the group role below applies to you too
+        if not GUI.isForever and Plain(UnitIsUnit(unit, "player")) then
             local spec = GetSpecialization and GetSpecialization()
             role = spec and GetSpecializationRole and GetSpecializationRole(spec) or nil
         end

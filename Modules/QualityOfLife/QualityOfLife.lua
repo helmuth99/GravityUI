@@ -151,10 +151,27 @@ function Q:Feature(key, def)
     return def
 end
 
+-- features without WoW Forever content (keystones, group finder premades,
+-- bonus rolls, Mythic difficulties, expansion AH filter, Prey hunts): always
+-- inactive there; their settings stay in the profile
+Q.FOREVER_OFF = {
+    insertKeystone = true, lfgDoubleClick = true, signupNote = true, bonusRollConfirm = true,
+    difficulty = true, ahCurrentExpansion = true, preyBar = true,
+}
+-- option rows hidden on WoW Forever (settings keys of the toggles)
+Q.FOREVER_HIDE = {
+    insertKeystone = true, lfgDoubleClick = true, signupNote = true, bonusRollConfirm = true,
+    bonusRollConfirmPass = true, ahCurrentExpansion = true, difficultyNotify = true,
+    openExcludeWarbound = true, openHoldCappedPayouts = true, preyBar = true,
+    mythicPlus = true, delve = true,   -- objective tracker autohide rows
+}
+
 function Q:Update(key)
     local f = self.features[key]
     if not (f and f.Update) then return end
-    local ok, err = pcall(f.Update, f, self:IsEnabled())
+    local active = self:IsEnabled()
+    if GUI.isForever and self.FOREVER_OFF[key] then active = false end
+    local ok, err = pcall(f.Update, f, active)
     if not ok then geterrorhandler()(err) end
 end
 

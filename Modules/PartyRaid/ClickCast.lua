@@ -215,6 +215,23 @@ CC.EXTERNALS = {
     MONK    = { { 116849, "Life Cocoon" } },
 }
 
+-- WoW Forever: the classic dispels / helpers (names come from the game, a
+-- /cast by name picks the highest rank). The rez table works as it is: the
+-- single target spells share their IDs, the rest is simply not known there.
+if GUI.isForever then
+    for k in pairs(DISPELS) do DISPELS[k] = nil end
+    DISPELS.PRIEST  = { { 527, "Dispel Magic" }, { 552, "Abolish Disease" }, { 528, "Cure Disease" } }
+    DISPELS.PALADIN = { { 4987, "Cleanse" }, { 1152, "Purify" } }
+    DISPELS.DRUID   = { { 2782, "Remove Curse" }, { 2893, "Abolish Poison" }, { 8946, "Cure Poison" } }
+    DISPELS.SHAMAN  = { { 526, "Cure Poison" }, { 2870, "Cure Disease" } }
+    DISPELS.MAGE    = { { 475, "Remove Lesser Curse" } }
+    local ext = CC.EXTERNALS
+    for k in pairs(ext) do ext[k] = nil end
+    ext.PALADIN = { { 1022, "Blessing of Protection" }, { 6940, "Blessing of Sacrifice" } }
+    ext.PRIEST  = { { 10060, "Power Infusion" } }
+    ext.DRUID   = { { 29166, "Innervate" } }
+end
+
 -- content context of the player: "pvp" | "raid" | "party" | "solo"
 function CC.Context()
     local _, itype = IsInInstance()

@@ -60,9 +60,10 @@ end
 DM.SetClassIcon = SetClassIcon
 
 -- spec icon (secret file IDs go straight into SetTexture), class icon fallback
+-- (WoW Forever: always the class icon - one starter spec per class)
 local function SetSourceIcon(tex, src, style, zoom)
     if style == "none" then tex:SetTexture(nil) return end
-    if style == "spec" then
+    if style == "spec" and not GUI.isForever then
         local id = src.specIconID
         if issecretvalue(id) or (type(id) == "number" and id ~= 0) then
             tex:SetTexture(id)
@@ -1344,6 +1345,15 @@ function Window:SettingsMenu()
         { text = "Test bars", active = function() return DM.preview end, onClick = function() DM:SetPreview(not DM.preview) end },
         { text = "Open settings", onClick = function() GUI.Options:Open("damagemeter") end },
     }
+    -- WoW Forever: no delves / Mythic+
+    if GUI.isForever then
+        local drop = { ["Hide in delves"] = true, ["Mythic+: Current at start, Overall at end"] = true,
+                       ["Meter at Mythic+ start"] = true }
+        for i = #items, 1, -1 do
+            local it = items[i]
+            if type(it) == "table" and drop[it.text] then table.remove(items, i) end
+        end
+    end
     return items
 end
 

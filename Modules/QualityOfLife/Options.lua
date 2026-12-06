@@ -23,7 +23,9 @@ local function Dep(ctrl, fn)
 end
 
 -- toggle bound to tbl()[key]; re-applies the given feature(s) after a change
+-- (WoW Forever: rows of features without content there are left out)
 local function Toggle(S, label, tbl, key, feature, tip, dep)
+    if GUI.isForever and Q.FOREVER_HIDE and Q.FOREVER_HIDE[key] then return nil end
     local t = S:Toggle(label,
         function() return tbl()[key] end,
         function(v) Q:Set(tbl(), key, v and true or false, feature) end,
@@ -238,6 +240,7 @@ local function BuildGeneral(content, width)
     Toggle(S, "Keep sign-up note", P, "signupNote", "signupNote",
         "Puts your last group finder note back into the sign-up dialog.")
 
+    if not GUI.isForever then   -- WoW Forever: no Mythic difficulties
     S = L:Section("Difficulty")
     local WHEN = " Switched once at login / reload, when a group forms or ends, when you become leader and when the party becomes a raid - only solo or as leader, outside instances, out of combat and not in finder groups. Your own later change is kept until the next group or login."
     local function DiffToggle(label, key, tip)
@@ -253,6 +256,7 @@ local function BuildGeneral(content, width)
     Toggle(S, "Chat message", P, "difficultyNotify", "difficulty",
         "One short chat line when GravityUI changed the difficulty.",
         function() return P().difficultyDungeonMythic or P().difficultyRaidMythic end)
+    end
 
     S = L:Section("Collections & Trainers")
     Toggle(S, "Train All button", P, "trainAll", "trainAll",

@@ -720,7 +720,7 @@ local function PaintHeader(self, f, st, entry, fs)
         st.nameValue = self:SourceName(entry)
         class = PlainString(entry.classFilename) or class
         local id = entry.specIconID
-        if issecretvalue(id) or (type(id) == "number" and id ~= 0) then
+        if not GUI.isForever and (issecretvalue(id) or (type(id) == "number" and id ~= 0)) then
             f.spec:SetTexture(id)
             f.spec:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         else

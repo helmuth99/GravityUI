@@ -302,8 +302,10 @@ local function SpecIndex()
     return idx
 end
 
--- player specialization ID (nil while unknown)
+-- player specialization ID (nil while unknown; WoW Forever: nil - its one
+-- starter spec per class says nothing, spec scopes match by class there)
 function PR:CurrentSpecID()
+    if GUI.isForever then return nil end
     local idx = SpecIndex()
     if not idx then return nil end
     local id
@@ -318,6 +320,7 @@ end
 
 -- player role of the current specialization: TANK | HEALER | DAMAGER | nil
 function PR:CurrentRole()
+    if GUI.isForever then return GUI.Compat.GetRole() end   -- the group role
     local idx = SpecIndex()
     if not idx then return nil end
     local role = GetSpecializationRole and GetSpecializationRole(idx)
@@ -611,9 +614,21 @@ function PR:MoveIndicator(id, dir)
 end
 
 -- does an indicator apply to the current spec / role?
+-- WoW Forever: a spec scope counts for the whole class (one spec per class,
+-- the Retail spec IDs of the scope stand for the class)
+local function ClassInSpecs(specs)
+    local _, class = UnitClass("player")
+    for _, sid in ipairs((PR.CLASS_SPECS or {})[class or ""] or {}) do
+        if specs[sid] then return true end
+    end
+    return false
+end
+PR.ClassInSpecs = ClassInSpecs
+
 local function InScope(ind, spec, role)
     if not next(ind.specs) and not next(ind.roles) then return true end
     if spec and ind.specs[spec] then return true end
+    if GUI.isForever and ClassInSpecs(ind.specs) then return true end
     if role and (ind.roles[role] or (ind.roles.NONHEALER and role ~= "HEALER")) then return true end
     return false
 end

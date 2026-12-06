@@ -128,11 +128,13 @@ function B.Visibility(L)
     local function R() if MM.isSetup then MM:UpdateVisibility() end end
     local S = L:Section("Visibility")
     S:Dropdown("Show minimap", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", R))
+    if GUI:HasFeature("housing") then   -- WoW Forever: no housing
     S:Toggle("Hide inside houses", Get(ref, "hideInHousing"), Set(ref, "hideInHousing", R),
         "Hides the minimap while you are inside a house or on your plot.")
     S:Toggle("Hide housing art (square map)", Get(ref, "hideHousingArt"), Set(ref, "hideHousingArt", function()
         if MM.isSetup then MM:UpdateHousing() end
     end), "Inside houses Blizzard replaces the map with a round illustration. On: a plain dark square instead.")
+    end
     local rows = {
         S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "fadeAlpha"), Set(ref, "fadeAlpha", R),
             "0 hides the map completely (map icons cannot be faded partially)."),
@@ -184,7 +186,9 @@ end
 
 function B.Elements(L)
     L:Text("Blizzard's minimap buttons, placed on the map. Hidden ones are parked away - nothing is destroyed, Blizzard keeps updating them.")
-    for _, def in ipairs(MM.ELEMENTS) do ElementSection(L, def) end
+    for _, def in ipairs(MM.ELEMENTS) do
+        if GUI:ClientSupports(def) then ElementSection(L, def) end   -- WoW Forever: retail-only buttons hidden
+    end
 end
 
 function B.TextFont(L)
@@ -228,7 +232,9 @@ function B.Text(L, key)
         S:Dropdown("Time", CLOCK_SOURCE, Get(ref, "source"), Set(ref, "source", R))
         S:Dropdown("Format", CLOCK_FORMAT, Get(ref, "format"), Set(ref, "format", R))
         S:Toggle("AM / PM suffix", Get(ref, "ampm"), Set(ref, "ampm", R), "12 hour format only.")
-        L:Text("Clock: left-click opens the calendar, right-click the clock / stopwatch, Shift-click the Great Vault. The tooltip shows realm time, resets, saved instances and Great Vault progress.")
+        L:Text(GUI:HasFeature("vault")
+            and "Clock: left-click opens the calendar, right-click the clock / stopwatch, Shift-click the Great Vault. The tooltip shows realm time, resets, saved instances and Great Vault progress."
+            or "Clock: left-click opens the calendar, right-click the clock / stopwatch. The tooltip shows realm time, resets and saved instances.")
     elseif key == "coords" then
         S:Slider("Decimals", 0, 2, 1, Get(ref, "precision"), Set(ref, "precision", R))
     elseif key == "fps" then

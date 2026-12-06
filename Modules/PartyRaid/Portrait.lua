@@ -416,6 +416,7 @@ end
 
 -- role of your own specialization (nil when unknown)
 function X.PlayerRole()
+    if GUI.isForever then return GUI.Compat.GetRole() end   -- one spec per class: the group role
     local CS = C_SpecializationInfo
     local spec = (CS and CS.GetSpecialization and CS.GetSpecialization()) or (GetSpecialization and GetSpecialization())
     if not spec then return nil end

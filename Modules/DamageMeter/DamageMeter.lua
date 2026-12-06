@@ -680,6 +680,14 @@ local ROSTER = {
     { "Uther", "PALADIN", 65 }, { "Darion", "DEATHKNIGHT", 250 }, { "Chen", "MONK", 268 }, { "Wrathion", "EVOKER", 1467 },
     { "Wilfred", "WARLOCK", 265 },
 }
+-- WoW Forever: preview with the nine classic classes only
+if GUI.isForever then
+    local CLASSIC = { WARRIOR = true, PALADIN = true, HUNTER = true, ROGUE = true, PRIEST = true,
+                      SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true }
+    for i = #ROSTER, 1, -1 do
+        if not CLASSIC[ROSTER[i][2]] then table.remove(ROSTER, i) end
+    end
+end
 local MOBS = { "Training Dummy", "Shadowguard Brute", "Voidbound Acolyte", "Nerubian Skirmisher", "Ember Hound" }
 local SHARES = { 1, 0.91, 0.84, 0.77, 0.69, 0.6, 0.45, 0.3 }
 

@@ -24,6 +24,7 @@ MM.ELEMENTS = {
     { key = "mail", label = "Mail", icon = [[Interface\Icons\INV_Letter_15]], conditional = true,
       get = function() local c = Cluster() return c and c.IndicatorFrame and c.IndicatorFrame.MailFrame end },
     { key = "crafting", label = "Crafting Orders", icon = [[Interface\Icons\Trade_Engineering]], conditional = true,
+      retailOnly = true,   -- WoW Forever: no crafting orders
       get = function()
           local c = Cluster()
           return c and ((c.IndicatorFrame and c.IndicatorFrame.CraftingOrderFrame) or c.CraftingOrderFrame)
@@ -33,6 +34,7 @@ MM.ELEMENTS = {
     { key = "difficulty", label = "Instance Difficulty", icon = [[Interface\Icons\INV_Misc_Bone_Skull_02]], conditional = true,
       get = function() local c = Cluster() return (c and c.InstanceDifficulty) or _G.MiniMapInstanceDifficulty end },
     { key = "missions", label = "Expansion Button (Omnium Folio)", icon = [[Interface\Icons\INV_Misc_Map02]], conditional = true,
+      retailOnly = true,   -- WoW Forever: no expansion landing page button
       catchable = true, get = function() return _G.ExpansionLandingPageMinimapButton end },
     { key = "compartment", label = "Addon Compartment", icon = [[Interface\Icons\INV_Crate_03]],
       get = function() return _G.AddonCompartmentFrame end },

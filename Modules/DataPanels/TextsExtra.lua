@@ -402,6 +402,7 @@ end
 
 DP:RegisterText("mythicplus", {
     label = "Mythic+", short = "M+", category = "Character",
+    retailOnly = true,   -- WoW Forever: no Mythic+
     desc = "Your keystone and / or Mythic+ rating. Tooltip: best runs this week and the Great Vault.",
     events = { "CHALLENGE_MODE_MAPS_UPDATE", "CHALLENGE_MODE_COMPLETED", "BAG_UPDATE_DELAYED", "WEEKLY_REWARDS_UPDATE",
                "MYTHIC_PLUS_CURRENT_AFFIX_UPDATE", "PLAYER_ENTERING_WORLD" },
@@ -456,6 +457,7 @@ DP:RegisterText("mythicplus", {
 
 DP:RegisterText("greatvault", {
     label = "Vault", short = "GV", category = "Character",
+    retailOnly = true,   -- WoW Forever: no Great Vault
     desc = "Unlocked Great Vault slots this week (raid, dungeons, world).",
     events = { "WEEKLY_REWARDS_UPDATE", "CHALLENGE_MODE_COMPLETED", "PLAYER_ENTERING_WORLD" },
     value = function()
@@ -756,15 +758,17 @@ end
 local STATS = {
     { key = "crit", label = "Crit", short = "C", fn = function() return H.Num(H.Try(GetCritChance)) end },
     { key = "haste", label = "Haste", short = "H", fn = function() return H.Num(H.Try(GetHaste)) end },
-    { key = "mastery", label = "Mastery", short = "M", fn = function() return H.Num(H.Try(GetMasteryEffect)) end },
-    { key = "versatility", label = "Versatility", short = "V", fn = Vers },
-    { key = "leech", label = "Leech", short = "L", fn = function() return GetLifesteal and H.Num(H.Try(GetLifesteal)) end },
+    { key = "mastery", label = "Mastery", short = "M", fn = function() return H.Num(H.Try(GetMasteryEffect)) end, retailOnly = true },
+    { key = "versatility", label = "Versatility", short = "V", fn = Vers, retailOnly = true },
+    { key = "leech", label = "Leech", short = "L", fn = function() return GetLifesteal and H.Num(H.Try(GetLifesteal)) end, retailOnly = true },
 }
 
 local function StatsTooltip(tt)
     for _, s in ipairs(STATS) do
-        local v = s.fn()
-        H.Tooltip2(tt, s.label, v and format("%.2f%%", v) or "–")
+        if GUI:ClientSupports(s) then   -- WoW Forever: no mastery / versatility / leech
+            local v = s.fn()
+            H.Tooltip2(tt, s.label, v and format("%.2f%%", v) or "–")
+        end
     end
     if InCombatLockdown() then
         tt:AddLine(" ")
@@ -774,7 +778,7 @@ end
 
 for _, s in ipairs(STATS) do
     DP:RegisterText(s.key, {
-        label = s.label, short = s.short, category = "Stats",
+        label = s.label, short = s.short, category = "Stats", retailOnly = s.retailOnly,
         desc = s.label .. " in percent.",
         events = { "COMBAT_RATING_UPDATE", "MASTERY_UPDATE", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_ENTERING_WORLD" },
         interval = 3,

@@ -603,6 +603,7 @@ local function SaveGold()
 end
 
 local function WarbandMoney()
+    if not GUI:HasFeature("warbank") then return nil end   -- WoW Forever: no warband bank
     if not (C_Bank and C_Bank.FetchDepositedMoney and Enum and Enum.BankType and Enum.BankType.Account) then return nil end
     return H.Num(H.Try(C_Bank.FetchDepositedMoney, Enum.BankType.Account))
 end
@@ -713,7 +714,9 @@ DP:RegisterText("gold", {
         S:Toggle("Short numbers (1.2M)", function() return ref().short end, set("short"))
         S:Dropdown("Gold symbol", H.MONEY_SYMBOLS, function() return ref().symbol or "letter" end, set("symbol"),
             "What follows the number: the colored letter g, a gold coin icon, or nothing.")
-        S:Toggle("Warband bank in tooltip", function() return ref().warband end, set("warband"))
+        if GUI:HasFeature("warbank") then
+            S:Toggle("Warband bank in tooltip", function() return ref().warband end, set("warband"))
+        end
         S:Toggle("WoW Token price in tooltip", function() return ref().token end, set("token"))
     end,
 })
@@ -802,6 +805,7 @@ local function BagSpace()
     local free, total, rFree, rTotal = 0, 0, 0, 0
     local first, last = BagRange()
     local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+    if GUI.isForever then reagent = nil end   -- WoW Forever: no reagent bag (slot 5 is a normal bag)
     for bag = first, last do
         local t = H.Num(C_Container.GetContainerNumSlots(bag)) or 0
         if t > 0 then
@@ -979,6 +983,7 @@ H.SpecMenu, H.LootMenu, H.LoadoutMenu = SpecMenu, LootMenu, LoadoutMenu
 
 DP:RegisterText("spec", {
     label = "Spec", short = "S", category = "Character",
+    retailOnly = true,   -- WoW Forever: own "Talents" text below
     desc = "Specialization and loot specialization. Click to switch spec, loot spec or talent loadout.",
     events = { "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_LOOT_SPEC_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED",
                "TRAIT_CONFIG_UPDATED", "TRAIT_CONFIG_LIST_UPDATED", "PLAYER_ENTERING_WORLD" },
@@ -1025,6 +1030,37 @@ DP:RegisterText("spec", {
         S:Toggle("Show loot specialization", function() return ref().loot end, set("loot"), "Only while it differs from your specialization.")
         S:Toggle("Show talent loadout", function() return ref().loadout end, set("loadout"))
     end,
+})
+
+-- WoW Forever: one specialization per class and no loot specialization - the
+-- text shows the active talent group (dual spec) instead. No defaults here:
+-- the Retail definition above owns profile.datapanels.texts.spec.
+DP:RegisterText("spec", {
+    label = "Talents", short = "T", category = "Character",
+    clients = { forever = true },
+    desc = "Active talent group (dual spec). Click to open the talents.",
+    events = { "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE", "TRAIT_CONFIG_UPDATED", "PLAYER_ENTERING_WORLD" },
+    value = function()
+        local C = GUI.Compat
+        return C.TalentGroupName(C.GetTalentGroup())
+    end,
+    tooltip = function(tt)
+        local C = GUI.Compat
+        local cur = C.GetTalentGroup()
+        for i = 1, C.GetNumTalentGroups() do
+            local active = i == cur
+            tt:AddLine(C.TalentGroupName(i) .. (active and "  |cff4dff66(active)|r" or ""),
+                active and 1 or 0.75, active and 1 or 0.75, active and 1 or 0.75)
+        end
+        local ln = H.LoadoutName()
+        if ln then
+            tt:AddLine(" ")
+            H.Tooltip2(tt, "Talent loadout", ln)
+        end
+    end,
+    clicks = {
+        { button = "LeftButton", label = "Talents", combat = false, fn = function() H.ToggleTalents() end },
+    },
 })
 
 DP:RegisterText("loadout", {

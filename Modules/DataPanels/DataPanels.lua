@@ -468,6 +468,13 @@ function DP:RegisterText(key, def)
     def.label = def.label or key
     def.short = def.short or def.label
     def.category = def.category or "Other"
+    -- texts the running client has no data for (def.retailOnly / def.clients,
+    -- WoW Forever): their settings stay in the profile, the text itself is not
+    -- offered and a slot using it stays empty
+    if not GUI:ClientSupports(def) then
+        if def.defaults then DEFAULTS.texts[key] = U.DeepCopy(def.defaults) end
+        return def
+    end
     if not self.Texts[key] then self.TextOrder[#self.TextOrder + 1] = key end
     self.Texts[key] = def
     if def.defaults then DEFAULTS.texts[key] = U.DeepCopy(def.defaults) end

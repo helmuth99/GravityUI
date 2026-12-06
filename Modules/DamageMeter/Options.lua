@@ -30,7 +30,8 @@ local LOOKS = Items({ { "gravity", "GravityUI" }, { "blizzard", "Blizzard style"
 local OUTLINE_ITEMS = Items({ { "global", "Theme outline" }, { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } })
 local COLOR_MODE = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "accent", "Accent color" } })
 local GRADIENT_DIR = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
-local ICON_STYLE = Items({ { "spec", "Specialization" }, { "class", "Class" }, { "none", "None" } })
+local ICON_STYLE = Items(GUI.isForever and { { "class", "Class" }, { "none", "None" } }   -- WoW Forever: class icons only
+    or { { "spec", "Specialization" }, { "class", "Class" }, { "none", "None" } })
 local RIGHT_MODE = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "gradient", "Value gradient (green to red)" } })
 local ANCHORS = Items({ { "row", "Above the hovered row" }, { "left", "Left of the window" }, { "right", "Right of the window" }, { "center", "Screen center" } })
 local SESSIONS = Items({ { DM.SESSION_CURRENT, "Current fight" }, { DM.SESSION_OVERALL, "Overall" } })
@@ -204,8 +205,10 @@ function B.Data(L)
         if not v and d.refreshRate < 0.5 then d.refreshRate = 0.5 end
         DM:RestartTicker()
     end), "Costs more performance in big groups.")
-    S:Toggle("Reset data when a Mythic+ key starts", Get(db, "autoResetMythic"), Set(db, "autoResetMythic"),
-        "Overall then covers exactly the key.")
+    if GUI:HasFeature("mplus") then   -- WoW Forever: no Mythic+
+        S:Toggle("Reset data when a Mythic+ key starts", Get(db, "autoResetMythic"), Set(db, "autoResetMythic"),
+            "Overall then covers exactly the key.")
+    end
     S:Toggle("Hide Blizzard's damage meter", Get(db, "hideBlizzard"), Set(db, "hideBlizzard", function() DM:ApplyBlizzardMeter() end),
         "Turns Blizzard's own meter window off (its data keeps working). Turning this off restores your previous setting.")
 
@@ -275,16 +278,19 @@ function B.Window(L, idx)
     S = L:Section("Behavior")
     S:Toggle("Back to Current on combat start", Get(ref, "autoCurrent"), Set(ref, "autoCurrent"),
         "A window showing a past fight switches back when combat starts.")
-    S:Toggle("Mythic+: Current at start, Overall at end", Get(ref, "autoSwapMythic"), Set(ref, "autoSwapMythic"))
+    local mplus = GUI:HasFeature("mplus")   -- WoW Forever: no Mythic+
+    if mplus then S:Toggle("Mythic+: Current at start, Overall at end", Get(ref, "autoSwapMythic"), Set(ref, "autoSwapMythic")) end
     S:Toggle("Sync segment selection", Get(ref, "syncSegments"), Set(ref, "syncSegments"),
         "Picking a segment switches every window with this option.")
-    S:Dropdown("Meter at Mythic+ start", TypeItems(true), function() return tonumber(ref().mythicStartType) or -1 end,
-        Set(ref, "mythicStartType"))
+    if mplus then
+        S:Dropdown("Meter at Mythic+ start", TypeItems(true), function() return tonumber(ref().mythicStartType) or -1 end,
+            Set(ref, "mythicStartType"))
+    end
 
     S = L:Section("Hide This Window")
     S:Toggle("In dungeons", Get(ref, "hideInDungeon"), Set(ref, "hideInDungeon", V))
     S:Toggle("In raids", Get(ref, "hideInRaid"), Set(ref, "hideInRaid", V))
-    S:Toggle("In delves", Get(ref, "hideInDelve"), Set(ref, "hideInDelve", V))
+    if GUI:HasFeature("delves") then S:Toggle("In delves", Get(ref, "hideInDelve"), Set(ref, "hideInDelve", V)) end   -- WoW Forever: no delves
     S:Toggle("In PvP", Get(ref, "hideInPvP"), Set(ref, "hideInPvP", V))
     S:Toggle("Outside instances", Get(ref, "hideOutside"), Set(ref, "hideOutside", V))
 end
@@ -486,7 +492,7 @@ function B.SpellIcons(L)
     S = L:Section("Hide the Icons")
     S:Toggle("In dungeons", Get(s, "iconHideInDungeon"), Set(s, "iconHideInDungeon", RS))
     S:Toggle("In raids", Get(s, "iconHideInRaid"), Set(s, "iconHideInRaid", RS))
-    S:Toggle("In delves", Get(s, "iconHideInDelve"), Set(s, "iconHideInDelve", RS))
+    if GUI:HasFeature("delves") then S:Toggle("In delves", Get(s, "iconHideInDelve"), Set(s, "iconHideInDelve", RS)) end   -- WoW Forever: no delves
     S:Toggle("In PvP", Get(s, "iconHideInPvP"), Set(s, "iconHideInPvP", RS))
     S:Toggle("Outside instances", Get(s, "iconHideOutside"), Set(s, "iconHideOutside", RS))
 end
@@ -512,7 +518,7 @@ function B.SpellBars(L)
     S = L:Section("Hide the Bars")
     S:Toggle("In dungeons", Get(s, "barHideInDungeon"), Set(s, "barHideInDungeon", RS))
     S:Toggle("In raids", Get(s, "barHideInRaid"), Set(s, "barHideInRaid", RS))
-    S:Toggle("In delves", Get(s, "barHideInDelve"), Set(s, "barHideInDelve", RS))
+    if GUI:HasFeature("delves") then S:Toggle("In delves", Get(s, "barHideInDelve"), Set(s, "barHideInDelve", RS)) end   -- WoW Forever: no delves
     S:Toggle("In PvP", Get(s, "barHideInPvP"), Set(s, "barHideInPvP", RS))
     S:Toggle("Outside instances", Get(s, "barHideOutside"), Set(s, "barHideOutside", RS))
     L:Text("Spell history lists your own casts (cast time, target, failed / interrupted). It does not use damage meter data.")

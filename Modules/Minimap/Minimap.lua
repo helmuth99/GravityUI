@@ -493,7 +493,10 @@ end
 -- compass ring / north tag: alpha only (other addons read the compass rotation)
 function MM:ApplyArt()
     local a = self.db.hideBlizzardArt and 0 or 1
-    for _, name in ipairs({ "MinimapCompassTexture", "MinimapNorthTag" }) do
+    -- (MinimapCompassTextureUnderlay: WoW Forever's fixed ring under the compass)
+    local ART = GUI.isForever and { "MinimapCompassTexture", "MinimapNorthTag", "MinimapCompassTextureUnderlay" }
+        or { "MinimapCompassTexture", "MinimapNorthTag" }
+    for _, name in ipairs(ART) do
         local tex = _G[name]
         if tex and tex.SetAlpha then tex:SetAlpha(a) end
     end

@@ -164,6 +164,7 @@ local VAULT_ROWS = {
 }
 
 local function AddVault(tt)
+    if not GUI:HasFeature("vault") then return end   -- WoW Forever: no Great Vault
     local WR = C_WeeklyRewards
     if InCombatLockdown() or not (WR and WR.GetActivities) then return end
     local E = Enum and Enum.WeeklyRewardChestThresholdType or {}
@@ -208,12 +209,12 @@ local function ClockTooltip(f)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Left-click: calendar", 0.5, 0.8, 1)
     GameTooltip:AddLine("Right-click: clock / stopwatch", 0.5, 0.8, 1)
-    GameTooltip:AddLine("Shift-click: Great Vault", 0.5, 0.8, 1)
+    if GUI:HasFeature("vault") then GameTooltip:AddLine("Shift-click: Great Vault", 0.5, 0.8, 1) end
     GameTooltip:Show()
 end
 
 function MM:ToggleGreatVault()
-    if InCombatLockdown() then return end
+    if InCombatLockdown() or not GUI:HasFeature("vault") then return end
     if not _G.WeeklyRewardsFrame and C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, "Blizzard_WeeklyRewards") end
     local wf = _G.WeeklyRewardsFrame
     if not wf then return end

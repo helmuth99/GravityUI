@@ -511,6 +511,11 @@ local function IndicatorPage(L, D)
         else
             local cur = PR:CurrentSpecID()
             if cur then r.specs[cur] = true end
+            -- WoW Forever: no spec ID - scope the whole class
+            if GUI.isForever then
+                local _, cls = UnitClass("player")
+                for _, sid in ipairs((PR.CLASS_SPECS or {})[cls or ""] or {}) do r.specs[sid] = true end
+            end
         end
         RA()
         Re()
@@ -525,7 +530,18 @@ local function IndicatorPage(L, D)
     end
     local _, class = UnitClass("player")
     local own = {}
-    for _, sid in ipairs((PR.CLASS_SPECS or {})[class or ""] or {}) do
+    if GUI.isForever then
+        -- one spec per class: a single class switch (all Retail specs of the class)
+        local list = (PR.CLASS_SPECS or {})[class or ""] or {}
+        for _, sid in ipairs(list) do own[sid] = true end
+        local label = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class or ""]) or class or "Class"
+        S:Toggle(label, function() return PR.ClassInSpecs(ref().specs or {}) end, function(v)
+            for _, sid in ipairs(list) do ref().specs[sid] = v and true or nil end
+            RA()
+            Re()
+        end, "Your class (WoW Forever has one specialization per class).")
+    end
+    for _, sid in ipairs(GUI.isForever and {} or ((PR.CLASS_SPECS or {})[class or ""] or {})) do
         own[sid] = true
         S:Toggle(PR:SpecLabel(sid), Get(specs, sid), function(v)
             ref().specs[sid] = v and true or nil
