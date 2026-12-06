@@ -27,6 +27,30 @@ local function ControlWidth(self, full)
     return math.floor(math.min(full and 420 or 210, w * 0.55))
 end
 
+-- width of a string in the row font (hidden probe, one per section)
+local function TextWidth(self, text, size)
+    if not text or text == "" then return 0 end
+    local p = self.probe
+    if not p then
+        p = W:Text(self, size or 12)
+        p:Hide()
+        self.probe = p
+    end
+    p:SetText(text)
+    return p:GetUnboundedStringWidth() or 0
+end
+
+-- control width that leaves room for the full label (sliders, dropdowns and
+-- edit boxes shrink down to minW before a label gets cut off)
+local function FitWidth(self, label, tip, full, minW)
+    local w = ControlWidth(self, full)
+    if not label then return w end
+    local cellW = full and self:GetWidth() or self.colW
+    local need = TextWidth(self, label) + (tip and 14 or 0)
+    local avail = math.floor(cellW - PAD * 3 - need)
+    return math.max(minW or 120, math.min(w, avail))
+end
+
 function Section:Row(label, control, tip, full)
     local col, line
     -- full-width controls taller than a row span several lines (color grids)
@@ -121,11 +145,11 @@ function Section:Toggle(label, get, set, tip)
 end
 
 function Section:Slider(label, minV, maxV, step, get, set, tip, fmt)
-    return self:Row(label, W:Slider(self, nil, minV, maxV, step, get, Notify(set), ControlWidth(self), fmt), tip)
+    return self:Row(label, W:Slider(self, nil, minV, maxV, step, get, Notify(set), FitWidth(self, label, tip, false, 130), fmt), tip)
 end
 
 function Section:Dropdown(label, items, get, set, tip)
-    return self:Row(label, W:Dropdown(self, nil, ControlWidth(self), items, get, Notify(set)), tip)
+    return self:Row(label, W:Dropdown(self, nil, FitWidth(self, label, tip, false, 120), items, get, Notify(set)), tip)
 end
 
 function Section:Color(label, get, set, hasAlpha, tip)
@@ -133,11 +157,14 @@ function Section:Color(label, get, set, hasAlpha, tip)
 end
 
 function Section:Button(label, text, fn, variant, tip)
-    return self:Row(label, W:Button(self, text, math.min(160, ControlWidth(self)), W.CONTROL_H, fn, variant), tip)
+    -- wide enough for its own text, never wider than the cell allows
+    local maxW = label and FitWidth(self, label, tip, false, 100) or (self.colW - PAD * 2)
+    local w = math.min(maxW, math.max(math.min(160, ControlWidth(self)), math.ceil(TextWidth(self, text) + 28)))
+    return self:Row(label, W:Button(self, text, w, W.CONTROL_H, fn, variant), tip)
 end
 
 function Section:Edit(label, get, set, full, tip)
-    return self:Row(label, W:EditBox(self, nil, ControlWidth(self, full), get, Notify(set)), tip, full)
+    return self:Row(label, W:EditBox(self, nil, FitWidth(self, label, tip, full, 120), get, Notify(set)), tip, full)
 end
 
 function Section:Custom(label, control, full, tip)
