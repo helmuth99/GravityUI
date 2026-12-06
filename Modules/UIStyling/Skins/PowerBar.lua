@@ -64,8 +64,8 @@ local function FadeBlizzardBar(skin, on)
         skin:Fade(pbar)
         pbarFaded = true
     elseif pbarFaded then
-        pbar:SetAlpha(1)
         pbarFaded = false
+        skin:Unfade(pbar)           -- Blizzard's original alpha (not a hard 1)
     end
     alphaGuard = false
 end

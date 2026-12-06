@@ -128,6 +128,26 @@ local TAB_NAMES = { "EncounterJournalJourneysTab", "EncounterJournalMonthlyActiv
 local NAV_ART = { "InsetBorderBottomLeft", "InsetBorderBottomRight", "InsetBorderBottom", "InsetBorderLeft",
                   "InsetBorderRight" }
 
+-- nav bar (NavBarTemplate): art faded, home + path buttons flat (same as the world map)
+local function NavButton(skin, b)
+    if not Usable(b) then return end
+    FadeKeys(skin, b, { "arrowUp", "arrowDown", "selected" })
+    skin:Button(b)
+end
+
+local function NavBar(skin, nav)
+    if not Usable(nav) then return end
+    FadeKeys(skin, nav, NAV_ART)
+    if Usable(nav.overlay) then skin:FadeRegions(nav.overlay) end
+    skin:FadeRegions(nav, { layers = { BACKGROUND = true, BORDER = true, ARTWORK = true } })
+    NavButton(skin, nav.home or nav.homeButton)
+    if type(nav.navList) == "table" then
+        for _, b in ipairs(nav.navList) do
+            if b ~= nav.home then NavButton(skin, b) end
+        end
+    end
+end
+
 local function SkinWindow(skin, ej)
     skin:StripFrame(ej)
     skin:Box(ej, { kind = "window" })
@@ -139,11 +159,7 @@ local function SkinWindow(skin, ej)
     local search = ej.searchBox or G("EncounterJournalSearchBox")
     if Usable(search) then skin:EditBox(search) end
     local nav = ej.navBar or G("EncounterJournalNavBar")
-    if Usable(nav) then
-        FadeKeys(skin, nav, NAV_ART)
-        if Usable(nav.overlay) then skin:FadeRegions(nav.overlay) end
-        skin:FadeRegions(nav, { layers = { BACKGROUND = true, BORDER = true } })
-    end
+    NavBar(skin, nav)
     local seen = {}
     local function Tab(tab)
         if Usable(tab) and not seen[tab] then
@@ -203,6 +219,11 @@ local function Apply(skin)
     skin:Safe(SkinWindow, skin, ej)
     skin:Safe(SkinInstanceSelect, skin, ej, keepPages)
     skin:Safe(SkinEncounter, skin, ej, keepPages)
+    -- path buttons are created per visited page
+    skin:SecureHook("NavBar_AddButton", function(nav)
+        local j = EncounterJournal
+        if Usable(j) and nav == (j.navBar or _G.EncounterJournalNavBar) then NavBar(skin, nav) end
+    end, "ej-navbar")
 end
 
 US:RegisterSkin({
@@ -220,5 +241,5 @@ US:RegisterSkin({
             "The lore and ability pages keep Blizzard's parchment. Their texts are dark, so turning this off "
             .. "can make them hard to read.")
     end,
-    note = "Suggested content, Traveler's Log, Journeys and item sets keep Blizzard's look; nav bar buttons stay Blizzard buttons.",
+    note = "Suggested content, Traveler's Log, Journeys and item sets keep Blizzard's look.",
 })

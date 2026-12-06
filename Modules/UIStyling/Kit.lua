@@ -27,8 +27,16 @@
 --   skin:ScrollBar(sb)                flat minimal / trim scroll bar
 --   skin:CheckBox(cb)                 flat check box
 --   skin:StatusBar(bar, opts)         global bar style (opts.box = true: background + border)
---   skin:Icon(tex, opts)              cropped icon with pixel border (opts.parent for the border)
---   skin:ItemButton(btn)              item slot: cropped icon, quality colored border
+--   skin:Icon(tex, opts)              cropped icon with pixel border (opts.parent for the border);
+--                                     re-cropped after Blizzard resets the tex coords
+--   skin:IconBorderColor / IconBorderShown(tex, ...)
+--   skin:ItemButton(btn, opts)        item slot: cropped icon, quality colored border
+--                                     (opts.icon, opts.zoom, opts.keepNormal)
+--   skin:PageButton(btn, prev, opts)  prev / next arrows: flat box + own chevron
+--   skin:Glyph(btn, "max"|"min")      maximize / minimize buttons
+--   skin:Own(tex, ...)                own extra textures, hidden by RestoreTracked
+--   skin:Unfade(region)               original alpha of one faded region
+--   skin:LightenText(fs, threshold)   dark parchment ink -> theme text color (tracked)
 --   skin:Text(fs, opts)               theme font (opts.size, opts.outline, opts.color = {r,g,b})
 --   skin:Title(fs)                    window title: theme font, override text color
 --   skin:HookScript(frame, script, fn)   once per skin + frame; fn(frame, ...) only while active
@@ -695,6 +703,39 @@ function Skin:EachRow(box, fn)
     Run(box)
 end
 
+-- own extra textures / frames of a skin: hidden by RestoreTracked
+function Skin:Own(...)
+    Mark(self, ...)
+end
+
+-- give one faded region its original alpha back (live switchable art options)
+function Skin:Unfade(region)
+    local t = rawget(self, "_track")
+    if not (t and region) then return end
+    local a = t.faded[region]
+    if a == nil then return end
+    t.faded[region] = nil
+    if Usable(region) then Call(region, "SetAlpha", a) end
+end
+
+-- dark parchment ink -> theme text color (tracked: restored by RestoreTracked).
+-- Only texts whose brightest channel is below `threshold` (default 0.42).
+function Skin:LightenText(fs, threshold)
+    if not Usable(fs) then return end
+    local t = Track(self)
+    local ok, r, g, b, a = Call(fs, "GetTextColor")
+    if not ok then return end
+    r, g, b = Num(r, 1), Num(g, 1), Num(b, 1)
+    local orig = t.colors[fs]
+    if not orig then
+        if math.max(r, g, b) >= (threshold or 0.42) then return end
+        t.colors[fs] = { r, g, b, Num(a, 1) }
+    end
+    local tr, tg, tb = US:TextColor(WinDB(self))
+    if not tr then tr, tg, tb = T:Color("text") end
+    Call(fs, "SetTextColor", tr, tg, tb, 1)
+end
+
 function Skin:OnRestore(fn)
     local t = Track(self)
     t.undo[#t.undo + 1] = fn
@@ -851,7 +892,12 @@ function Skin:Tab(tab, opts)
         line = NewTex(tab, "OVERLAY", 6)
         underlines[tab] = line
         local skin = self
-        local function Upd(t) if skin:IsActive() then skin:UpdateTab(t) end end
+        local function Upd(t)
+            if not skin:IsActive() then return end
+            local e = tabSkins[t]
+            if e then skin:ButtonFonts(t, e.size, "tab") end
+            skin:UpdateTab(t)
+        end
         tab:HookScript("OnEnable", Upd)
         tab:HookScript("OnDisable", Upd)
         tab:HookScript("OnShow", Upd)
@@ -986,7 +1032,9 @@ end
 function Skin:ScrollBar(sb)
     if not Usable(sb) then return end
     if sb.Backplate then self:Fade(sb.Backplate) end
-    if Usable(sb.Background) then self:FadeRegions(sb.Background) end
+    if Usable(sb.Background) then
+        if IsTexture(sb.Background) then self:Fade(sb.Background) else self:FadeRegions(sb.Background) end
+    end
     self:FadeRegions(sb)
     local track = sb.Track
     if Usable(track) then
@@ -1072,13 +1120,42 @@ end
 
 -- cropped icon with a pixel border (border drawn on opts.parent or the icon's parent)
 local iconBorders = U.WeakTable()
+local iconZoom = U.WeakTable()      -- icon -> { skin, zoom }
+local cropGuard = false
+
+-- Blizzard resets the tex coords on every item update (SetItemButtonTexture:
+-- SetTexCoord(0, 1, 0, 1) / SetAtlas(..., resetTexCoords)): crop again
+-- afterwards (atlas icons, e.g. empty slots, stay uncropped)
+local function Recrop(icon)
+    if cropGuard then return end
+    local e = iconZoom[icon]
+    if not (e and e.skin:IsActive()) then return end
+    local ok, atlas = pcall(icon.GetAtlas, icon)
+    if ok and atlas then return end
+    cropGuard = true
+    pcall(icon.SetTexCoord, icon, e.zoom, 1 - e.zoom, e.zoom, 1 - e.zoom)
+    cropGuard = false
+end
+
 function Skin:Icon(icon, opts)
     if not Usable(icon) then return end
     opts = opts or {}
     local t = Track(self)
     if t.coords[icon] == nil then t.coords[icon] = { icon:GetTexCoord() } end
     local z = opts.zoom or 0.08
+    local e = iconZoom[icon]
+    if not e then
+        e = {}
+        iconZoom[icon] = e
+        if Method(icon, "SetTexCoord") then
+            hooksecurefunc(icon, "SetTexCoord", Recrop)
+            hooksecurefunc(icon, "SetTexture", Recrop)
+        end
+    end
+    e.skin, e.zoom = self, z
+    cropGuard = true
     icon:SetTexCoord(z, 1 - z, z, 1 - z)
+    cropGuard = false
     local parent = opts.parent or icon:GetParent()
     if not Usable(parent) then return end
     local bd = iconBorders[icon]
@@ -1110,6 +1187,13 @@ function Skin:IconBorderColor(icon, r, g, b, a)
     for _, tx in pairs(bd) do tx:SetVertexColor(r, g, b, a or 1) end
 end
 
+-- show / hide the pixel border of an icon (e.g. hidden or atlas icons)
+function Skin:IconBorderShown(icon, shown)
+    local bd = iconBorders[icon]
+    if not bd then return end
+    for _, tx in pairs(bd) do tx:SetShown(shown and true or false) end
+end
+
 -- item slots (ItemButtonTemplate): cropped icon, quality colored pixel border
 -- opts.icon: the icon region when it is not btn.icon / btn.Icon (e.g. the normal texture)
 local qualityHooked = U.WeakTable()
@@ -1118,7 +1202,7 @@ function Skin:ItemButton(btn, opts)
     opts = opts or {}
     local icon = opts.icon or btn.icon or btn.Icon or (btn.GetName and btn:GetName() and _G[btn:GetName() .. "IconTexture"])
     local nt = btn.GetNormalTexture and btn:GetNormalTexture()
-    if nt and nt ~= icon then self:KeepFaded(nt) end
+    if nt and nt ~= icon and not opts.keepNormal then self:KeepFaded(nt) end
     if btn.SlotBackground then self:Fade(btn.SlotBackground) end
     if icon then self:Icon(icon, { parent = btn, zoom = opts.zoom }) end
     local ib = btn.IconBorder
@@ -1145,6 +1229,40 @@ function Skin:ItemButton(btn, opts)
             hooksecurefunc(ib, "Hide", FromBorder)
             FromBorder()
         end
+    end
+end
+
+-- maximize / minimize buttons: flat box with an own glyph ("max" = square, "min" = bar)
+local glyphs = U.WeakTable()
+function Skin:Glyph(btn, kind)
+    if not Usable(btn) then return end
+    FadeButtonTextures(self, btn)
+    self:FadeRegions(btn, { keepFaded = true })
+    self:Box(btn, { kind = "control", inset = { 4, 4, 4, 4 } })
+    HoverBorder(self, btn)
+    local g = glyphs[btn]
+    if not g then
+        g = { NewTex(btn, "OVERLAY", 7), NewTex(btn, "OVERLAY", 7), NewTex(btn, "OVERLAY", 7), NewTex(btn, "OVERLAY", 7) }
+        glyphs[btn] = g
+    end
+    local px = GUI:Pixel(btn)
+    local s = 8
+    for _, tex in ipairs(g) do tex:ClearAllPoints(); tex:Hide() end
+    local r, gg, b = T:Color("text")
+    if kind == "min" then
+        g[1]:SetSize(s, math.max(px * 2, 1.5))
+        g[1]:SetPoint("CENTER", btn, "CENTER", 0, -2)
+        g[1]:SetVertexColor(r, gg, b, 1)
+        g[1]:Show()
+        Mark(self, g[1])
+    else
+        local w = math.max(px * 2, 1.5)
+        g[1]:SetPoint("CENTER", btn, "CENTER", 0, s / 2); g[1]:SetSize(s, w)
+        g[2]:SetPoint("CENTER", btn, "CENTER", 0, -s / 2); g[2]:SetSize(s, w)
+        g[3]:SetPoint("CENTER", btn, "CENTER", -s / 2, 0); g[3]:SetSize(w, s)
+        g[4]:SetPoint("CENTER", btn, "CENTER", s / 2, 0); g[4]:SetSize(w, s)
+        for _, tex in ipairs(g) do tex:SetVertexColor(r, gg, b, 1); tex:Show() end
+        Mark(self, g[1], g[2], g[3], g[4])
     end
 end
 

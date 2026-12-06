@@ -20,17 +20,12 @@ local T = GUI.Theme
 local Usable = US.Usable
 local NewTex = US.NewTex
 
-local pcall, type, pairs, ipairs = pcall, type, pairs, ipairs
-local max = math.max
+local pcall, type, ipairs = pcall, type, ipairs
 
 local function G(name) return rawget(_G, name) end
 
 local SKIN
-local ownShown = U.WeakTable()           -- own textures shown by this file
 local headerLines = U.WeakTable()        -- spellbook header -> own divider line
-local glyphs = U.WeakTable()             -- maximize / minimize button -> own glyph textures
-
-local function Own(tex) ownShown[tex] = true return tex end
 
 local function FadeKeys(skin, frame, keys, keep)
     if not Usable(frame) then return end
@@ -42,17 +37,10 @@ local function FadeKeys(skin, frame, keys, keep)
     end
 end
 
-local function TextColor(key)
-    local r, g, b = T:Color(key)
-    return { r, g, b, 1 }
-end
-
 -------------------------------------------------------------------------------
 -- TabSystem tabs (bottom tabs of the window, spellbook category tabs)
+-- (the kit re-applies the tab fonts after SetTabSelected)
 -------------------------------------------------------------------------------
-local function TabFont(tab)
-    if SKIN then SKIN:ButtonFonts(tab, nil, "tab") end
-end
 
 -- search result preview below the search boxes
 local PREVIEW_ART = { "Background", "BorderAnchor", "BotRightCorner", "BottomBorder", "LeftBorder", "RightBorder" }
@@ -67,7 +55,6 @@ local function SkinTabSystem(skin, ts)
     for _, tab in ipairs(ts.tabs) do
         if Usable(tab) then
             skin:Tab(tab, { inset = { 4, 4, 4, 2 } })
-            skin:SecureHook(tab, "SetTabSelected", TabFont, "playerspells-tabfont")
         end
     end
 end
@@ -79,39 +66,6 @@ end
 -------------------------------------------------------------------------------
 -- Window
 -------------------------------------------------------------------------------
--- flat maximize / minimize buttons with own glyphs
-local function Glyph(skin, btn, kind)
-    if not Usable(btn) then return end
-    skin:Button(btn, { noFont = true, inset = { 5, 5, 5, 5 } })
-    local g = glyphs[btn]
-    if not g then
-        g = {}
-        for i = 1, 4 do g[i] = NewTex(btn, "OVERLAY", 7) end
-        glyphs[btn] = g
-    end
-    local px = max(GUI:Pixel(btn), 1)
-    local r, gg, b = T:Color("text")
-    for _, t in ipairs(g) do
-        Own(t)
-        t:ClearAllPoints()
-        t:SetVertexColor(r, gg, b, 1)
-        t:Hide()
-    end
-    if kind == "max" then
-        -- square outline
-        local s = 8
-        g[1]:SetPoint("CENTER", btn, "CENTER", 0, s / 2) g[1]:SetSize(s, px * 2)
-        g[2]:SetPoint("CENTER", btn, "CENTER", 0, -s / 2) g[2]:SetSize(s, px)
-        g[3]:SetPoint("CENTER", btn, "CENTER", -s / 2, 0) g[3]:SetSize(px, s)
-        g[4]:SetPoint("CENTER", btn, "CENTER", s / 2, 0) g[4]:SetSize(px, s)
-        for i = 1, 4 do g[i]:Show() end
-    else
-        -- bar at the bottom
-        g[1]:SetPoint("CENTER", btn, "CENTER", 0, -3) g[1]:SetSize(8, px * 2)
-        g[1]:Show()
-    end
-end
-
 local function SkinWindow(skin, f)
     skin:StripFrame(f)
     skin:Box(f, { kind = "window" })
@@ -122,8 +76,8 @@ local function SkinWindow(skin, f)
     local mm = f.MaximizeMinimizeButton
     if Usable(mm) then
         FadeKeys(skin, mm, { "Background", "Border" })
-        Glyph(skin, mm.MaximizeButton, "max")
-        Glyph(skin, mm.MinimizeButton, "min")
+        skin:Glyph(mm.MaximizeButton, "max")
+        skin:Glyph(mm.MinimizeButton, "min")
     end
     SkinTabSystem(skin, f.TabSystem)
 end
@@ -139,21 +93,21 @@ local function StyleSpellItem(item)
     local name = item.Name or (item.TextContainer and item.TextContainer.Name)
     local sub = item.SubName or (item.TextContainer and item.TextContainer.SubName)
     local req = item.RequiredLevel or (item.TextContainer and item.TextContainer.RequiredLevel)
-    if name then skin:Text(name, { color = TextColor("text") }) end
-    if sub then skin:Text(sub, { color = TextColor("textDim") }) end
-    if req then skin:Text(req, { color = TextColor("textDim") }) end
+    if name then skin:Text(name) skin:LightenText(name) end
+    if sub then skin:Text(sub) skin:LightenText(sub) end
+    if req then skin:Text(req) skin:LightenText(req) end
 end
 
 local function StyleHeader(header)
     local skin = SKIN
     FadeKeys(skin, header, { "Backplate", "Border" })
-    if header.Text then skin:Text(header.Text, { color = TextColor("text") }) end
+    if header.Text then skin:Text(header.Text) skin:LightenText(header.Text) end
     local line = headerLines[header]
     if not line then
         line = NewTex(header, "ARTWORK", 1)
         headerLines[header] = line
     end
-    Own(line)
+    skin:Own(line)
     local anchor = header.Border or header
     line:ClearAllPoints()
     line:SetPoint("BOTTOMLEFT", anchor, "BOTTOMLEFT", anchor == header and 0 or 32, 4)
@@ -195,7 +149,7 @@ local function SkinSpellBook(skin, sb)
     local paged = sb.PagedSpellsFrame
     if Usable(paged) then
         local pc = paged.PagingControls
-        if Usable(pc) and pc.PageText then skin:Text(pc.PageText, { color = TextColor("text") }) end
+        if Usable(pc) and pc.PageText then skin:Text(pc.PageText) skin:LightenText(pc.PageText) end
         skin:SecureHook(paged, "DisplayViewsForCurrentPage", StyleSpellPages, "playerspells-pages")
     end
     StyleSpellPages()
@@ -287,10 +241,6 @@ local function Apply(skin)
     end
 end
 
-local function Restore()
-    for tex in pairs(ownShown) do pcall(tex.Hide, tex) end
-end
-
 SKIN = US:RegisterSkin({
     key = "playerspells", label = "Talents & Spellbook", order = 30,
     desc = "Talents, specializations and spellbook window; talent tree art stays untouched.",
@@ -298,7 +248,6 @@ SKIN = US:RegisterSkin({
     addon = "Blizzard_PlayerSpells",
     default = "gravity",
     apply = Apply,
-    restore = Restore,
     note = "The talent tree, spec and hero talent artwork, PvP talents and the spell icon frames keep Blizzard's "
         .. "look on purpose. The spellbook's book art is replaced by the flat background (texts recolored for it).",
 })

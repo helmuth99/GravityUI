@@ -236,6 +236,7 @@
     <Script file="UIStyling\Skins\ItemUpgrades.lua"/>
     <Script file="UIStyling\Skins\Delves.lua"/>
     <Script file="UIStyling\Skins\Misc.lua"/>
+    <Script file="UIStyling\Skins\HUDBars.lua"/>
     <Script file="UIStyling\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>

@@ -196,7 +196,7 @@ local function FadeBlizzard(skin, on)
             if on then
                 skin:Fade(f)
             elseif blizzFaded then
-                f:SetAlpha(1)
+                skin:Unfade(f)          -- Blizzard's original alpha (not a hard 1)
             end
         end
     end

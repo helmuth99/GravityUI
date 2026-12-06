@@ -141,7 +141,8 @@ local function Unstyle(holder)
         for r, a in pairs(s.faded) do pcall(r.SetAlpha, r, a) end
     end
     wipe(s.faded)
-    s.frame:Hide()
+    -- in instances the bubble (and with it our child frame) can be forbidden
+    if Usable(s.frame) then s.frame:Hide() end
 end
 
 local function Wanted()

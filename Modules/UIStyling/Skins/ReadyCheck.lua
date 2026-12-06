@@ -96,7 +96,7 @@ US:RegisterSkin({
         local pc = lf.PortraitContainer
         if US.Usable(pc) then
             if db.showPortrait then
-                pc:SetAlpha(1)
+                skin:Unfade(pc)          -- original alpha back, no longer tracked
             else
                 skin:Fade(pc)
             end

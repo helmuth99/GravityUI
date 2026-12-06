@@ -54,9 +54,8 @@ end
 
 local function List(t) return type(t) == "table" and t or EMPTY end
 
--- own textures shown by this file (hidden on restore)
-local ownShown = U.WeakTable()
-local function Own(tex) ownShown[tex] = true return tex end
+-- own textures shown by this file: SKIN:Own (hidden by the kit on restore)
+local function Own(tex) SKIN:Own(tex) return tex end
 
 local function FadeKeys(skin, frame, keys, keep)
     if not Usable(frame) then return end
@@ -623,7 +622,6 @@ local function Apply(skin)
 end
 
 local function Restore()
-    for tex in pairs(ownShown) do pcall(tex.Hide, tex) end
     UndoDark()
 end
 

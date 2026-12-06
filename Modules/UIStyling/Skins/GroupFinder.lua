@@ -356,19 +356,6 @@ local function Requirement(skin, f)
     TextIf(skin, f.Label)
 end
 
-local function Dialog(skin, d)
-    if not Usable(d) then return end
-    FadeKeys(skin, d, { "Border", "Bg", "Background" })
-    skin:Box(d, { kind = "window", title = false })
-    TextIf(skin, d.Label)
-    for _, k in ipairs({ "SignUpButton", "CancelButton", "AcceptButton", "DeclineButton", "AcknowledgeButton" }) do
-        Btn(skin, d[k])
-    end
-    for _, k in ipairs({ "HealerButton", "TankButton", "DamagerButton" }) do RoleButton(skin, d[k]) end
-    InputScroll(skin, d.Description)
-    for _, k in ipairs({ "GroupName", "ActivityName", "RoleDescription", "Role", "OfflineNotice" }) do TextIf(skin, d[k]) end
-end
-
 local function SkinPremade(skin)
     local L = LFGListFrame
     if not Usable(L) then return end
@@ -455,8 +442,8 @@ local function SkinPremade(skin)
         end
     end
 
-    Dialog(skin, G("LFGListApplicationDialog"))
-    Dialog(skin, G("LFGListInviteDialog"))
+    -- LFGListApplicationDialog / LFGListInviteDialog belong to the "Queue & Invite
+    -- Popups" skin (Popups.lua): not styled here, one owner per frame
 end
 
 -------------------------------------------------------------------------------

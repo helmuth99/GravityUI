@@ -271,10 +271,9 @@ local function OnGossipTheme(frame)
 end
 
 local function GossipUndo()
+    -- Revert puts Blizzard's recorded colors back; no Blizzard method is called
+    -- from here (an insecure UpdateTheme call would run Blizzard code tainted)
     Revert("gossip")
-    local gf = G("GossipFrame")
-    -- let Blizzard put its own theme colors back (only matters while it is open)
-    if Usable(gf) and gf:IsShown() and type(gf.UpdateTheme) == "function" then pcall(gf.UpdateTheme, gf) end
 end
 
 local function GossipApply(skin)

@@ -86,10 +86,6 @@ local function SetFont(fs, size, outline)
     return s or size
 end
 
--- own textures shown by this file (hidden on restore)
-local ownShown = U.WeakTable()
-local function Own(tex) ownShown[tex] = true return tex end
-
 -- panel scale (out of combat only, original scale restored)
 local scaleOrig = U.WeakTable()
 local function ApplyScale(skin, frame, want)
@@ -115,16 +111,9 @@ local function RestoreScale(skin, frame)
     if InCombatLockdown() then GUI:RunOOC(Do, "uistyling-scale-" .. skin.key) else Do() end
 end
 
--- ScrollBox rows: hook once per box (EachRow), afterwards just re-run
-local rowsHooked = U.WeakTable()
+-- ScrollBox rows (the kit hooks once per skin + box)
 local function Rows(skin, box, fn)
-    if not Usable(box) or type(box.ForEachFrame) ~= "function" then return end
-    if not rowsHooked[box] then
-        rowsHooked[box] = true
-        skin:EachRow(box, fn)
-        return
-    end
-    pcall(box.ForEachFrame, box, function(row) if Usable(row) then skin:Safe(fn, row) end end)
+    skin:EachRow(box, fn)
 end
 
 local function FadeKeys(skin, frame, keys, keep)
@@ -746,7 +735,7 @@ local function StyleCategory(cat)
         line = NewTex(cat, "ARTWORK")
         catLines[cat] = line
     end
-    Own(line)
+    skin:Own(line)
     line:ClearAllPoints()
     line:SetPoint("BOTTOMLEFT", cat, "BOTTOMLEFT", 12, 6)
     line:SetPoint("BOTTOMRIGHT", cat, "BOTTOMRIGHT", -12, 6)
@@ -888,7 +877,7 @@ local function SkinSidebar(skin)
                 line = NewTex(tab, "OVERLAY", 7)
                 sideLines[tab] = line
             end
-            Own(line)
+            skin:Own(line)
             line:ClearAllPoints()
             line:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 2, 2)
             line:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -2, 2)
@@ -1128,7 +1117,6 @@ SKIN = US:RegisterSkin({
 
     restore = function(skin)
         SO.HideAll("character")
-        for tex in pairs(ownShown) do pcall(tex.Hide, tex) end
         RestoreScale(skin, _G.CharacterFrame)
     end,
 

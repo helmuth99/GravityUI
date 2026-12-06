@@ -1,4 +1,254 @@
--- GravityUI v2 - UI Styling: WorldMap skin (in progress)
+-------------------------------------------------------------------------------
+-- GravityUI v2 - UI Styling: World Map (Blizzard_WorldMap)
+-- Only the window around the map: frame box (border, accent line, title
+-- strip), title, close button, kit maximize / minimize glyphs, the nav bar
+-- art, and the quest log side panel (QuestMapFrame: side tabs, quest list,
+-- headers, search, details buttons / borders, campaign overview, events,
+-- map legend). The map canvas and its overlay buttons are never touched.
+--
+-- Shared with Skins\Quest.lua: QuestInfoFrame (quest texts) and the quest
+-- reward buttons are styled by the "quest" skin. This file does not touch
+-- them; the details / rewards parchment stays so their dark texts remain
+-- readable.
+--
+-- Layering: BorderFrame (HIGH strata) lies over the map, so its box is
+-- border-only; the background (and shadow, title strip) is drawn on
+-- WorldMapFrame itself, below the canvas.
+-------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
 if not US then return end
+
+local T = GUI.Theme
+
+local type, ipairs, pcall = type, ipairs, pcall
+local Usable = US.Usable
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+local function FadeKeys(skin, frame, keys, keep)
+    if not Usable(frame) then return end
+    for _, k in ipairs(keys) do
+        local r = frame[k]
+        if type(r) == "table" and r.SetAlpha then
+            if keep then skin:KeepFaded(r) else skin:Fade(r) end
+        end
+    end
+end
+
+local function TextIf(skin, fs, opts)
+    if fs then skin:Text(fs, opts) end
+end
+
+local function Btn(skin, b, opts)
+    if Usable(b) then skin:Button(b, opts) end
+end
+
+local function SB(skin, sb)
+    if Usable(sb) then skin:ScrollBar(sb) end
+end
+
+-- QuestLogBorderFrameTemplate: ornate frame on its own level -> thin border
+local function LogBorder(skin, bf)
+    if not Usable(bf) then return end
+    FadeKeys(skin, bf, { "Border", "TopDetail", "Shadow" })
+    skin:Box(bf, { kind = "border", inset = { 3, 7, 3, 6 }, square = true })
+end
+
+-------------------------------------------------------------------------------
+-- Nav bar (NavBarTemplate): art faded, home + path buttons flat
+-------------------------------------------------------------------------------
+local NAV_ART = { "InsetBorderBottomLeft", "InsetBorderBottomRight", "InsetBorderBottom", "InsetBorderLeft",
+                  "InsetBorderRight" }
+
+local function NavButton(skin, b)
+    if not Usable(b) then return end
+    FadeKeys(skin, b, { "arrowUp", "arrowDown", "selected" })
+    skin:Button(b)
+end
+
+local function NavBar(skin, nav)
+    if not Usable(nav) then return end
+    FadeKeys(skin, nav, NAV_ART)
+    skin:FadeRegions(nav, { layers = { BACKGROUND = true, BORDER = true, ARTWORK = true } })
+    if Usable(nav.overlay) then skin:FadeRegions(nav.overlay) end
+    NavButton(skin, nav.home or nav.homeButton)
+    if type(nav.navList) == "table" then
+        for _, b in ipairs(nav.navList) do
+            if b ~= nav.home then NavButton(skin, b) end
+        end
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Quest log side panel (QuestMapFrame)
+-------------------------------------------------------------------------------
+local function TabState(skin, tab, hover)
+    if not skin:GetBox(tab) then return end
+    local sel = tab.SelectedTexture and tab.SelectedTexture:IsShown()
+    if hover or sel then
+        skin:BoxBorder(tab, T:Accent())
+    else
+        local r, g, b, a = T:Color("border")
+        skin:BoxBorder(tab, r, g, b, a or 1)
+    end
+end
+
+local function SideTab(skin, tab)
+    if not Usable(tab) then return end
+    FadeKeys(skin, tab, { "Background", "SelectedTexture", "HighlightTexture" })
+    skin:Box(tab, { kind = "control", inset = { 2, 2, 5, 2 } })
+    skin:HookScript(tab, "OnEnter", function(self) TabState(skin, self, true) end, "wm-tab-enter")
+    skin:HookScript(tab, "OnLeave", function(self) TabState(skin, self, false) end, "wm-tab-leave")
+    if type(tab.SetChecked) == "function" then
+        skin:SecureHook(tab, "SetChecked", function(self) TabState(skin, self, false) end, "wm-tab-checked")
+    end
+    TabState(skin, tab, false)
+end
+
+local function QuestHeader(skin, h)
+    if not Usable(h) then return end
+    skin:Button(h)                      -- art faded, flat box, theme font objects
+end
+
+local HEADER_POOLS = { "headerFramePool", "covenantCallingsHeaderFramePool" }
+local function QuestHeaders(skin)
+    local sf = QuestScrollFrame
+    if not Usable(sf) then return end
+    for _, k in ipairs(HEADER_POOLS) do
+        local pool = sf[k]
+        if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+            local ok, iter, state, start = pcall(pool.EnumerateActive, pool)
+            if ok and iter then
+                for h in iter, state, start do QuestHeader(skin, h) end
+            end
+        end
+    end
+end
+
+local function SkinQuestLog(skin)
+    local q = QuestMapFrame
+    if not Usable(q) then return end
+    FadeKeys(skin, q, { "VerticalSeparator" })
+    for _, k in ipairs({ "QuestsTab", "EventsTab", "MapLegendTab" }) do SideTab(skin, q[k]) end
+    if type(q.TabButtons) == "table" then
+        for _, tab in ipairs(q.TabButtons) do SideTab(skin, tab) end
+    end
+
+    local qf = q.QuestsFrame
+    if Usable(qf) then
+        local sf = qf.ScrollFrame
+        if Usable(sf) then
+            FadeKeys(skin, sf, { "Background", "Edge" })
+            SB(skin, sf.ScrollBar)
+            if Usable(sf.SearchBox) then skin:EditBox(sf.SearchBox) end
+            LogBorder(skin, sf.BorderFrame)
+            TextIf(skin, sf.NoSearchResultsText)
+            TextIf(skin, sf.EmptyText)
+            local story = sf.Contents and sf.Contents.StoryHeader
+            if Usable(story) then
+                FadeKeys(skin, story, { "Background", "HighlightTexture" })
+                skin:Box(story, { kind = "panel", inset = { 2, 6, 2, 2 } })
+                TextIf(skin, story.Text)
+                TextIf(skin, story.Progress)
+            end
+        end
+        local d = qf.DetailsFrame
+        if Usable(d) then
+            -- Bg (parchment) stays: QuestInfo texts are dark (Skins\Quest.lua)
+            LogBorder(skin, d.BorderFrame)
+            if Usable(d.BackFrame) then
+                skin:FadeRegions(d.BackFrame, { layers = { BORDER = true, BACKGROUND = true } })
+                Btn(skin, d.BackFrame.BackButton)
+            end
+            for _, k in ipairs({ "AbandonButton", "ShareButton", "TrackButton" }) do Btn(skin, d[k]) end
+            if Usable(d.ScrollFrame) then SB(skin, d.ScrollFrame.ScrollBar) end
+        end
+        local co = qf.CampaignOverview
+        if Usable(co) then
+            LogBorder(skin, co.BorderFrame)
+            if Usable(co.ScrollFrame) then
+                FadeKeys(skin, co.ScrollFrame, { "TopShadow", "BottomShadow" })
+                SB(skin, co.ScrollFrame.ScrollBar)
+            end
+        end
+    end
+
+    local ev = q.EventsFrame
+    if Usable(ev) then
+        LogBorder(skin, ev.BorderFrame)
+        if Usable(ev.ScrollBox) then FadeKeys(skin, ev.ScrollBox, { "Background" }) end
+        SB(skin, ev.ScrollBar)
+    end
+
+    local lg = q.MapLegend
+    if Usable(lg) then
+        LogBorder(skin, lg.BorderFrame)
+        local sf = lg.ScrollFrame
+        if Usable(sf) then
+            FadeKeys(skin, sf, { "Background" })
+            SB(skin, sf.ScrollBar)
+            TextIf(skin, sf.ScrollChild and sf.ScrollChild.TitleText)
+        end
+    end
+
+    local qs = q.QuestSessionManagement
+    if Usable(qs) then
+        FadeKeys(skin, qs, { "BG" })
+        TextIf(skin, qs.CommandText)
+        TextIf(skin, qs.HelpText)
+    end
+
+    QuestHeaders(skin)
+end
+
+-------------------------------------------------------------------------------
+-- Window
+-------------------------------------------------------------------------------
+local function StripBorder(skin, bf)
+    skin:StripFrame(bf)
+    FadeKeys(skin, bf, { "InsetBorderTop", "Underlay" })
+end
+
+local function SkinWindow(skin)
+    local wm = WorldMapFrame
+    local bf = wm and wm.BorderFrame
+    if not (Usable(wm) and Usable(bf)) then return end
+    StripBorder(skin, bf)
+    -- background, shadow and title strip under the map; border + accent above it
+    skin:Box(wm, { kind = "window", accent = false })
+    skin:Box(bf, { kind = "window", bg = false, title = false, shadow = false })
+    local title = bf.TitleContainer and bf.TitleContainer.TitleText
+    if title then skin:Title(title) end
+    if Usable(bf.CloseButton) then skin:CloseButton(bf.CloseButton) end
+    local mm = bf.MaximizeMinimizeFrame
+    if Usable(mm) then
+        skin:Glyph(mm.MaximizeButton, "max")
+        skin:Glyph(mm.MinimizeButton, "min")
+    end
+    NavBar(skin, wm.NavBar)
+    -- maximize / minimize re-applies the nine slice layout and the portrait
+    if type(bf.SetBorder) == "function" then
+        skin:SecureHook(bf, "SetBorder", function(self) StripBorder(skin, self) end, "wm-setborder")
+    end
+end
+
+local function Apply(skin)
+    skin:Safe(SkinWindow, skin)
+    skin:Safe(SkinQuestLog, skin)
+    skin:SecureHook("QuestLogQuests_Update", function() QuestHeaders(skin) end, "wm-questlog")
+    skin:SecureHook("NavBar_AddButton", function(nav)
+        local wm = WorldMapFrame
+        if Usable(wm) and nav == wm.NavBar then NavBar(skin, nav) end
+    end, "wm-navbar")
+end
+
+US:RegisterSkin({
+    key = "worldmap", label = "World Map", order = 60,
+    desc = "Map frame, title, maximize / minimize and the quest log side panel. The map itself stays untouched.",
+    addon = "Blizzard_WorldMap",
+    default = "gravity",
+    apply = Apply,
+    note = "Quest texts and reward buttons in the details belong to the Quest skin; their parchment stays for readability.",
+})

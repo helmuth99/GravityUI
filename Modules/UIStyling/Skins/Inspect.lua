@@ -79,6 +79,7 @@ local function UpdateAverage()
         return
     end
     local r, g, b = T:Accent()
+    SKIN:Own(avgText)
     avgText:SetText((STAT_AVERAGE_ITEM_LEVEL or "Item Level") .. " " .. floor(v + 0.5))
     avgText:SetTextColor(r, g, b, 1)
     avgText:Show()
@@ -226,7 +227,6 @@ SKIN = US:RegisterSkin({
 
     restore = function(skin)
         if US.SlotOverlay then US.SlotOverlay.HideAll("inspect") end
-        if avgText then avgText:Hide() end
         RestoreScale(skin)
     end,
 
