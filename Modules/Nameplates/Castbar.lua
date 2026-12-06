@@ -129,7 +129,155 @@ local function SetTarget(cb, unit)
     end
 end
 
-local function PostCastStart(cb, unit, spellID, notInterruptible)
+-- "Spell > Target" in the spell text: the spell part keeps the text color,
+-- the target part uses the base color (= the target's class color)
+local function CombinedText(cb, unit, displayName)
+    local cfg = NP.db.castbar
+    if not cfg.combineTarget or type(displayName) == "nil" then return false end
+    local ok, target = pcall(UnitSpellTargetName, unit)
+    if not ok or type(target) == "nil" then return false end
+    local tn = cfg.name
+    local c = tn.color == "custom" and tn.customColor or { 1, 1, 1 }
+    local hex = ("%02x%02x%02x"):format((c[1] or 1) * 255, (c[2] or 1) * 255, (c[3] or 1) * 255)
+    local fs = cb.Text
+    if not pcall(fs.SetFormattedText, fs, "|cff" .. hex .. "%s|r |cff999999>|r %s", displayName, target) then return false end
+    local okC, cls = pcall(UnitSpellTargetClass, unit)
+    local col
+    if okC and type(cls) ~= "nil" and C_ClassColor then
+        local okG, cc = pcall(C_ClassColor.GetClassColor, cls)
+        if okG then col = cc end
+    end
+    if col then fs:SetTextColor(col:GetRGB()) else fs:SetTextColor(1, 1, 1) end
+    cb.GUITarget:SetText("")
+    return true
+end
+
+-- stripes over casts that cannot be interrupted
+local function UpdateLock(cb, notInt)
+    local lock = cb.GUILock
+    if NP.db.castbar.lockStripes and type(notInt) ~= "nil" then
+        lock:SetAlphaFromBoolean(notInt, 1, 0)
+    else
+        lock:SetAlpha(0)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Interrupt-ready marker
+-- Two invisible bars inside a clipping frame on the castbar: the first fills
+-- up to the cast's current progress, the second starts at that point and
+-- spans the interrupt's remaining cooldown on the same time scale, so its
+-- fill end is the moment the interrupt comes back. Past the castbar's end it
+-- is clipped away (the interrupt will not be ready in time). Both bars are
+-- sampled together, so the marker holds still. Values go straight into widget
+-- setters (they may be secret).
+-------------------------------------------------------------------------------
+local function AnchorKick(k, channel, w)
+    local fill = k.pos:GetStatusBarTexture()
+    local mark, tick = k.mark, k.tick
+    mark:ClearAllPoints()
+    mark:SetWidth(w or 100)
+    mark:SetReverseFill(channel and true or false)
+    if channel then
+        -- a channel's fill shrinks toward the left: the marker runs leftwards
+        mark:SetPoint("TOPRIGHT", fill, "TOPRIGHT")
+        mark:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+    else
+        mark:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+        mark:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+    end
+    local mf = mark:GetStatusBarTexture()
+    tick:ClearAllPoints()
+    tick:SetPoint("TOP", mf, channel and "TOPLEFT" or "TOPRIGHT")
+    tick:SetPoint("BOTTOM", mf, channel and "BOTTOMLEFT" or "BOTTOMRIGHT")
+end
+
+local function CastDuration(unit, mode)
+    if mode == "channel" then return UnitChannelDuration(unit) end
+    if mode == "empower" then return UnitEmpoweredChannelDuration(unit) end
+    return UnitCastingDuration(unit)
+end
+
+local function CastMode(unit)
+    local ok, name = pcall(UnitCastingInfo, unit)
+    if ok and type(name) ~= "nil" then return "cast" end
+    local okC, _, _, _, _, _, _, _, _, empowered = pcall(UnitChannelInfo, unit)
+    if okC and empowered == true then return "empower" end
+    return "channel"
+end
+
+local function SampleKick(k, unit, spell, notInt)
+    local dur = CastDuration(unit, k.mode)
+    local cd = C_Spell.GetSpellCooldownDuration(spell)
+    local total = dur:GetTotalDuration()
+    k.pos:SetMinMaxValues(0, total)
+    k.mark:SetMinMaxValues(0, total)
+    if k.mode == "channel" then
+        k.pos:SetValue(dur:GetRemainingDuration())
+    else
+        k.pos:SetValue(dur:GetElapsedDuration())
+    end
+    k.mark:SetValue(cd:GetRemainingDuration())
+    -- visible only while the interrupt is on cooldown and the cast can be interrupted
+    k.tick:SetAlpha(Fold(cd:IsZero(), 0, Fold(notInt, 0, 1)))
+end
+
+function NP:UpdateKick(cb)
+    local k = cb.GUIKick
+    if not k then return false end
+    local owner = cb.__owner
+    local d = owner and self:FD(owner)
+    local cfg = self.db.castbar.kickTick
+    if not (d and d.casting and d.unit and cfg.enabled and self.kickSpell and k.mode
+        and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer")
+        and C_Spell and C_Spell.GetSpellCooldownDuration) then
+        k:Hide()
+        return false
+    end
+    local ok = pcall(SampleKick, k, d.unit, self.kickSpell, d.notInt)
+    k:SetShown(ok)
+    return ok
+end
+
+local kickTicker
+function NP:StartKickTicker()
+    if kickTicker then return end
+    kickTicker = C_Timer.NewTicker(0.05, function()
+        local any = false
+        for frame in pairs(NP.plates) do
+            local cb = frame.Castbar
+            if cb and cb.GUIKick and cb.GUIKick:IsShown() and NP:FD(frame).casting then
+                if NP:UpdateKick(cb) then any = true end
+            end
+        end
+        if not any then
+            kickTicker:Cancel()
+            kickTicker = nil
+        end
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Casting plates in front: the whole plate moves one frame strata up while
+-- it casts (castbar and auras included), back down afterwards
+-------------------------------------------------------------------------------
+local STRATA_UP = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG" }
+local baseStrata = setmetatable({}, { __mode = "k" })
+function NP:UpdateCastFront(frame)
+    local d = self:FD(frame)
+    local base = baseStrata[frame]
+    if not base then
+        base = frame:GetFrameStrata()
+        baseStrata[frame] = base
+    end
+    local want = (self.db.castbar.inFront and d.casting and STRATA_UP[base]) or base
+    if d.strata ~= want then
+        d.strata = want
+        frame:SetFrameStrata(want)
+    end
+end
+
+local function PostCastStart(cb, unit, spellID, notInterruptible, displayName)
     local owner = cb.__owner
     local d = NP:FD(owner)
     local cfg = NP.db.castbar
@@ -146,15 +294,25 @@ local function PostCastStart(cb, unit, spellID, notInterruptible)
     else
         glow:SetAlpha(0)
     end
-    NP:ColorText(cb.Text, cfg.name, nil)
-    SetTarget(cb, unit)
+    if not CombinedText(cb, unit, displayName) then
+        NP:ColorText(cb.Text, cfg.name, nil)
+        SetTarget(cb, unit)
+    end
+    UpdateLock(cb, notInterruptible)
     NP:ColorCastbar(cb)
+    local k = cb.GUIKick
+    k.mode = CastMode(unit)
+    AnchorKick(k, k.mode == "channel", d.castW)
+    if NP:UpdateKick(cb) then NP:StartKickTicker() end
+    NP:UpdateCastFront(owner)
     NP:UpdateAlphaScale(owner)
 end
 
 local function PostCastInterruptible(cb, _, _, notInterruptible)
     NP:FD(cb.__owner).notInt = notInterruptible
+    UpdateLock(cb, notInterruptible)
     NP:ColorCastbar(cb)
+    NP:UpdateKick(cb)
 end
 
 local function CastEnded(cb)
@@ -163,9 +321,13 @@ local function CastEnded(cb)
     local d = NP:FD(owner)
     if d.casting then
         d.casting = false
+        NP:UpdateCastFront(owner)
         NP:UpdateAlphaScale(owner)
     end
     cb.GUIImportant:SetAlpha(0)
+    cb.GUILock:SetAlpha(0)
+    cb.GUIKick.mode = nil
+    cb.GUIKick:Hide()
 end
 
 local function PostCastInterrupted(cb, _, _, interruptedBy)
@@ -228,6 +390,40 @@ function NP:BuildCastbar(frame)
     glow:SetAlpha(0)
     cb.GUIImportant = glow
 
+    -- uninterruptible stripes (over the fill, under the texts)
+    local lock = cb:CreateTexture(nil, "ARTWORK", nil, 2)
+    lock:SetTexture(GUI.Media.tex.stripe, "REPEAT", "REPEAT")
+    lock:SetHorizTile(true)
+    lock:SetVertTile(true)
+    lock:SetAllPoints(cb)
+    lock:SetVertexColor(0, 0, 0, 0.45)
+    lock:SetAlpha(0)
+    cb.GUILock = lock
+
+    -- interrupt-ready marker
+    local clip = CreateFrame("Frame", nil, cb)
+    clip:SetAllPoints(cb)
+    clip:SetClipsChildren(true)
+    clip:SetFrameLevel(cb:GetFrameLevel() + 2)
+    local pos = CreateFrame("StatusBar", nil, clip)
+    pos:SetAllPoints(clip)
+    pos:SetStatusBarTexture(WHITE)
+    pos:SetStatusBarColor(0, 0, 0, 0)
+    pos:SetMinMaxValues(0, 1)
+    pos:SetValue(0)
+    local mark = CreateFrame("StatusBar", nil, clip)
+    mark:SetStatusBarTexture(WHITE)
+    mark:SetStatusBarColor(0, 0, 0, 0)
+    mark:SetMinMaxValues(0, 1)
+    mark:SetValue(0)
+    local tick = mark:CreateTexture(nil, "OVERLAY")
+    tick:SetTexture(WHITE)
+    tick:SetWidth(2)
+    clip.pos, clip.mark, clip.tick = pos, mark, tick
+    clip:Hide()
+    cb.GUIKick = clip
+    AnchorKick(clip, false, 100)
+
     cb.timeToHold = 1
     cb.ShouldShow = function(element, unit)
         local owner = element.__owner
@@ -259,6 +455,7 @@ function NP:LayoutCastbar(frame, d, tdb)
     local large = ic.show and ic.large and not tdb.nameOnly
     local iconW = (ic.show and not large) and (ch + 1) or 0
     NP.Place(cb, "TOP", health, "BOTTOM", left and iconW / 2 or -iconW / 2, -cfg.gap, w - iconW, ch)
+    d.castW = w - iconW
 
     cb:SetStatusBarTexture(self:Statusbar(cfg.texture))
     GUI:SetBackdropColor(cb, cfg.bgColor[1], cfg.bgColor[2], cfg.bgColor[3], cfg.bgAlpha)
@@ -321,4 +518,14 @@ function NP:LayoutCastbar(frame, d, tdb)
     glow:SetPoint("BOTTOMRIGHT", cb, "BOTTOMRIGHT", 7, -7)
     local gc = cfg.importantGlowColor
     glow:SetVertexColor(gc[1], gc[2], gc[3], 1)
+
+    -- stripes / interrupt marker
+    if not cfg.lockStripes then cb.GUILock:SetAlpha(0) end
+    local k = cb.GUIKick
+    local kt = cfg.kickTick
+    k.tick:SetVertexColor(kt.color[1], kt.color[2], kt.color[3], 1)
+    k.tick:SetWidth(math.max(1, kt.width or 2) * px)
+    AnchorKick(k, k.mode == "channel", d.castW)
+    if not kt.enabled then k:Hide() end
+    self:UpdateCastFront(frame)
 end

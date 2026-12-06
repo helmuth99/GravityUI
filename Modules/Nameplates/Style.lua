@@ -136,8 +136,15 @@ NP.NewText = NewText
 -- StatusBar with background. The border lives on its own child frame one
 -- level above the bar: a border drawn on the bar itself sits under the fill.
 local edges = setmetatable({}, { __mode = "k" })
-local function Bar(parent)
+local texEdges = setmetatable({}, { __mode = "k" })
+local shadows = setmetatable({}, { __mode = "k" })
+local clipped = setmetatable({}, { __mode = "k" })
+local function Bar(parent, clips)
     local sb = CreateFrame("StatusBar", nil, parent)
+    if clips then
+        sb:SetClipsChildren(true)          -- e.g. absorb overflow stays inside the bar
+        clipped[sb] = true
+    end
     sb:SetStatusBarTexture(NP:Statusbar())
     GUI:CreateBackdrop(sb)
     GUI:SetBorderSize(sb, 0)
@@ -147,17 +154,68 @@ local function Bar(parent)
     GUI:CreateBackdrop(edge)
     GUI:SetBackdropColor(edge, 0, 0, 0, 0)
     edges[sb] = edge
+    local sh = (clips and parent or sb):CreateTexture(nil, "BACKGROUND", nil, -8)   -- outside a clipping bar
+    sh:SetTexture(GUI.Media.tex.shadow)
+    sh:SetTextureSliceMargins(16, 16, 16, 16)
+    sh:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+    sh:SetPoint("TOPLEFT", sb, "TOPLEFT", -6, 6)
+    sh:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 6, -6)
+    sh:SetVertexColor(0, 0, 0, 0.6)
+    sh:Hide()
+    shadows[sb] = sh
     return sb
 end
 NP.NewBar = Bar
 
--- border of a bar built with NP.NewBar (size in physical pixels, 0 = none)
+-- border of a bar built with NP.NewBar: pixel lines (size in physical
+-- pixels, 0 = none) or a LibSharedMedia border texture; optional soft shadow
 function NP:SetEdge(sb, size, r, g, b, a)
     local edge = edges[sb]
     if not edge then return end
+    local bd = self.db.border
     edge:SetFrameLevel(sb:GetFrameLevel() + 3)
+    if shadows[sb] then shadows[sb]:SetShown(bd.shadow and sb:IsShown() and true or false) end
+    local path = bd.style == "texture" and bd.texture ~= "" and GUI.LSM:Fetch("border", bd.texture, true)
+    local tf = texEdges[sb]
+    if path then
+        if not tf then
+            -- next to a clipping bar (health), on the bar otherwise (follows its visibility)
+            tf = CreateFrame("Frame", nil, clipped[sb] and sb:GetParent() or sb, "BackdropTemplate")
+            texEdges[sb] = tf
+        end
+        tf:SetFrameLevel(sb:GetFrameLevel() + 4)
+        local es = bd.edgeSize or 8
+        if tf.guiPath ~= path or tf.guiSize ~= es then
+            tf.guiPath, tf.guiSize = path, es
+            local out = es / 3
+            tf:ClearAllPoints()
+            tf:SetPoint("TOPLEFT", sb, "TOPLEFT", -out, out)
+            tf:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", out, -out)
+            tf:SetBackdrop({ edgeFile = path, edgeSize = es })
+        end
+        tf:SetShown(sb:IsShown())
+        GUI:SetBorderSize(edge, 0)
+        if r then tf:SetBackdropBorderColor(r, g, b, a or 1) end
+        return
+    end
+    if tf then tf:Hide() end
     if size then GUI:SetBorderSize(edge, size) end
     if r then GUI:SetBorderColor(edge, r, g, b, a or 1) end
+end
+
+-- show / hide a bar together with its texture border
+function NP:SetBarShown(sb, shown)
+    sb:SetShown(shown)
+    local tf = texEdges[sb]
+    if tf then tf:SetShown(shown and self.db.border.style == "texture" and self.db.border.texture ~= "") end
+    if shadows[sb] then shadows[sb]:SetShown(shown and self.db.border.shadow and true or false) end
+end
+
+-- overlay texture choices: "" = flat color, "stripes", or a statusbar name
+function NP:OverlayTexture(name)
+    if not name or name == "" then return WHITE end
+    if name == "stripes" then return GUI.Media.tex.stripe end
+    return GUI.Media:Statusbar(name)
 end
 
 function NP:Style(frame)
@@ -165,9 +223,8 @@ function NP:Style(frame)
     local level = frame:GetFrameLevel()
 
     -- health
-    local health = Bar(frame)
+    local health = Bar(frame, true)
     health:SetFrameLevel(level + 2)
-    health:SetClipsChildren(true)          -- absorb overflow stays inside the bar
     -- oUF sizes its prediction widgets from GetWidth: never hand it a secret
     local realGetWidth = health.GetWidth
     health.GetWidth = function(bar)
@@ -234,6 +291,12 @@ function NP:BuildDecor(frame, health)
     wash:Hide()
     frame.GUIWash = wash
 
+    -- target / focus texture overlay
+    local overlay = health:CreateTexture(nil, "OVERLAY", nil, 5)
+    overlay:SetAllPoints(health)
+    overlay:Hide()
+    frame.GUIOverlay = overlay
+
     -- target / focus glow behind the bar
     local glow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
     glow:SetTexture(GUI.Media.tex.shadow)
@@ -275,14 +338,20 @@ local function LayoutBase(self, frame, d, db, tdb)
     -- like Blizzard's own plates: castbar room at the bottom of the plate, the
     -- bar right above it (the plate's bottom edge sits at the unit)
     Place(health, "BOTTOM", frame, "BOTTOM", 0, self:BarBaseline(), w, h)
-    health:SetStatusBarTexture(self:Statusbar())
+    -- a new texture path creates a new fill object: re-anchor its dependents
+    local tex = self:Statusbar()
+    if d.healthTex ~= tex then
+        if d.healthTex then self:QueueAuraRebuild() end
+        d.healthTex = tex
+        health:SetStatusBarTexture(tex)
+    end
     if Interp then
         health.smoothing = db.smooth and Interp.ExponentialEaseOut or Interp.Immediate
     end
     local bg = db.bgColor
     GUI:SetBackdropColor(health, bg[1], bg[2], bg[3], db.bgAlpha)
     d.borderSize = nil
-    health:SetShown(not tdb.nameOnly and tdb.show)
+    self:SetBarShown(health, not tdb.nameOnly and tdb.show)
 
     -- the fill texture object changes with SetStatusBarTexture: re-anchor
     local fill = health:GetStatusBarTexture()
@@ -554,13 +623,42 @@ function NP:UpdateHighlight(frame)
     end
 
     local wash = frame.GUIWash
+    local function Wash(texName, c, alpha)
+        local flat = not texName or texName == ""
+        if d.washTex ~= (texName or "") then
+            d.washTex = texName or ""
+            wash:SetTexture(self:OverlayTexture(texName), "REPEAT", "REPEAT")
+            wash:SetHorizTile(texName == "stripes")
+            wash:SetVertTile(texName == "stripes")
+            wash:SetBlendMode(flat and "ADD" or "BLEND")
+        end
+        wash:SetVertexColor(c[1], c[2], c[3], alpha)
+        wash:Show()
+    end
     if d.isMouse and mo.enabled and not d.isTarget then
-        wash:SetVertexColor(mo.color[1], mo.color[2], mo.color[3], mo.alpha)
-        wash:Show()
+        Wash(mo.texture, mo.color, mo.alpha)
     elseif d.isTarget and tg.wash then
-        wash:SetVertexColor(tg.washColor[1], tg.washColor[2], tg.washColor[3], tg.washAlpha)
-        wash:Show()
+        Wash("", tg.washColor, tg.washAlpha)
     else
         wash:Hide()
+    end
+
+    -- texture overlay: target first, then focus
+    local overlay = frame.GUIOverlay
+    local ov = (d.isTarget and tg.overlay.enabled and tg.overlay) or (d.isFocus and fo.overlay.enabled and fo.overlay) or nil
+    if overlay then
+        if ov and visible then
+            local name = ov.texture or ""
+            if d.overlayTex ~= name then
+                d.overlayTex = name
+                overlay:SetTexture(self:OverlayTexture(name), "REPEAT", "REPEAT")
+                overlay:SetHorizTile(name == "stripes")
+                overlay:SetVertTile(name == "stripes")
+            end
+            overlay:SetVertexColor(ov.color[1], ov.color[2], ov.color[3], ov.alpha)
+            overlay:Show()
+        else
+            overlay:Hide()
+        end
     end
 end

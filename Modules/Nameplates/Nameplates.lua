@@ -97,7 +97,9 @@ local DEFAULTS = {
     texture     = "",                          -- "" = theme statusbar
     bgColor     = { 0.06, 0.06, 0.07 },
     bgAlpha     = 0.85,
-    border      = { size = 1, color = { 0, 0, 0 } },
+    border      = { size = 1, color = { 0, 0, 0 },
+                    style = "pixel",          -- pixel | texture (LibSharedMedia border)
+                    texture = "", edgeSize = 8, shadow = false },
     smooth      = true,
     absorbs     = { show = true, color = { 1, 1, 1 }, alpha = 0.35 },
     offsetY     = 0,
@@ -113,18 +115,23 @@ local DEFAULTS = {
             glow = true, glowColor = { 0.0, 0.643, 1.0 }, glowAlpha = 0.65,
             arrows = false, arrowColor = { 1, 1, 1 }, arrowSize = 14,
             wash = false, washColor = { 1, 1, 1 }, washAlpha = 0.12,
+            overlay = { enabled = false, texture = "", color = { 1, 1, 1 }, alpha = 0.25 },
         },
         focus = {
             border = false, borderColor = { 1, 0.78, 0.2 },
             glow = false, glowColor = { 1, 0.78, 0.2 }, glowAlpha = 0.6,
+            overlay = { enabled = false, texture = "stripes", color = { 1, 1, 1 }, alpha = 0.35 },
         },
-        mouseover = { enabled = true, color = { 1, 1, 1 }, alpha = 0.15 },
+        mouseover = { enabled = true, color = { 1, 1, 1 }, alpha = 0.15, texture = "" },
     },
     alpha = {
         nonTarget = 0.6,                       -- 1 = off
         keepFocus = true,
         casting   = true,                      -- casting plates stay at full alpha
+        ooc       = 1,                         -- enemy NPCs that are not fighting; 1 = off
+        range     = { enabled = false, alpha = 0.5, spell = 0 },   -- spell 0 = class default
     },
+    classPower = { enabled = false, height = 4, spacing = 2, position = "BOTTOM", offset = 2 },
     icons = {
         raidMarker     = { enabled = true, size = 20, point = "LEFT", x = -4, y = 0 },
         classification = { enabled = true, size = 14, point = "TOPLEFT", x = -2, y = 2 },
@@ -150,6 +157,11 @@ local DEFAULTS = {
         shield         = true,
         showInterrupter = true,
         holdTime       = 1.0,
+        kickTick       = { enabled = true, color = { 1, 1, 1 }, width = 2 },   -- where your interrupt gets ready
+        combineTarget  = false,                -- "Spell > Target" in one line
+        lockStripes    = false,                -- stripes over uninterruptible casts
+        inFront        = false,                -- castbars above neighbouring plates
+        castScale      = 1,                    -- plate scale while casting
         icon   = { show = true, side = "LEFT", large = true },
         name   = Text(true, 9, "LEFT", 3, 0, "white"),
         timer  = Text(true, 9, "RIGHT", -3, 0, "white"),
@@ -159,11 +171,14 @@ local DEFAULTS = {
         tooltips = false,
         cropIcons = true,
         debuffs = { enabled = true, filter = "blizzard", size = 22, max = 6, spacing = 2,
-                    anchor = "TOP", growth = "CENTER", x = 0, y = 3, typeBorder = false },
+                    anchor = "TOP", growth = "CENTER", x = 0, y = 3, typeBorder = false,
+                    include = {}, exclude = {} },      -- include: { { id =, any = bool } }, exclude: { id }
         buffs   = { enabled = true, filter = "important", size = 20, max = 4, spacing = 2,
-                    anchor = "LEFT", growth = "CENTER", x = -4, y = 0, stealable = true },
+                    anchor = "LEFT", growth = "CENTER", x = -4, y = 0, stealable = true,
+                    include = {}, exclude = {} },
         cc      = { enabled = true, size = 24, max = 2, spacing = 2,
-                    anchor = "RIGHT", growth = "CENTER", x = 4, y = 0 },
+                    anchor = "RIGHT", growth = "CENTER", x = 4, y = 0,
+                    include = {}, exclude = {} },
         duration = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
         stacks   = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
         tracking = { groups = {}, nextId = 1 },   -- custom tracking groups (NP.TrackGroupDefaults)
@@ -180,6 +195,8 @@ local DEFAULTS = {
         focus       = { enabled = true, color = { 0.05, 0.82, 0.62 } },
         quest       = { enabled = false, color = { 0.2, 0.85, 0.45 } },
         execute     = { enabled = false, percent = 20, color = { 1, 0.15, 0.15 } },
+        trash       = { enabled = false, color = { 0.65, 0.55, 0.45 }, dungeonOnly = false },
+        byDebuff    = { enabled = false, onlyMine = true, entries = {} },   -- entries: { spell =, color =, class = "" }
         darkenOOC   = false,
     },
     threat = {
@@ -376,6 +393,7 @@ function NP:RefreshStates(colorsToo)
             if colorsToo or wasT ~= d.isTarget or wasF ~= d.isFocus then self:UpdateHealthColor(frame) end
         end
     end
+    if self.UpdateClassPower then self:UpdateClassPower() end
 end
 
 -- mouseover has no "left" event: a short ticker runs while a plate is hovered
@@ -420,6 +438,14 @@ function NP:UpdateAlphaScale(frame)
             alpha = a.nonTarget
         end
     end
+    -- enemies that are not fighting (a secret combat state never fades)
+    if d.ptype == "enemyNPC" and a.ooc < 1 and not d.isTarget and d.unit then
+        if Plain(UnitAffectingCombat(d.unit)) == false then alpha = alpha * a.ooc end
+    end
+    if a.range.enabled and d.outOfRange and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer") then
+        alpha = alpha * a.range.alpha
+    end
+    if d.casting and (db.castbar.castScale or 1) ~= 1 then scale = scale * db.castbar.castScale end
     if d.hidden then alpha = 0 end
     if d.curScale ~= scale then
         d.curScale = scale
@@ -453,6 +479,7 @@ function NP:RefreshAll()
         if d.unit then self:SetupPlate(frame, d.unit, true) end
     end
     self:ApplySize()
+    if self.RefreshExtras then self:RefreshExtras() end
 end
 
 -------------------------------------------------------------------------------
@@ -504,13 +531,16 @@ function NP:OnPlateAdded(frame, unit)
     d.quest = nil
     self:UpdateStates(frame, PlateOf("target"), PlateOf("focus"), PlateOf("mouseover"))
     self:SetupPlate(frame, unit)
+    if d.isTarget and self.UpdateClassPower then self:UpdateClassPower() end
 end
 
 function NP:OnPlateRemoved(frame, unit)
     local d = self:FD(frame)
     if unit and self.byUnit[unit] == frame then self.byUnit[unit] = nil end
-    d.unit, d.casting, d.quest = nil, false, nil
+    d.unit, d.casting, d.quest, d.outOfRange = nil, false, nil, nil
+    if self.UpdateCastFront then self:UpdateCastFront(frame) end
     d.isTarget, d.isFocus, d.isMouse = false, false, false
+    if self.ClassPowerFrame and self:ClassPowerFrame() == frame then self:UpdateClassPower() end
 end
 
 -- the plate's unit changed hostility (duel end, faction change)
@@ -647,7 +677,7 @@ function NP:OnInitialize()
         tdb.width = U.Clamp(tonumber(tdb.width) or 160, 30, 400)
         tdb.height = U.Clamp(tonumber(tdb.height) or 12, 2, 60)
     end
-    for _, k in ipairs({ "highlight", "alpha", "icons", "castbar", "auras", "colors", "threat", "click", "cvars", "absorbs", "border" }) do
+    for _, k in ipairs({ "highlight", "alpha", "icons", "castbar", "auras", "colors", "threat", "click", "cvars", "absorbs", "border", "classPower" }) do
         if type(db[k]) ~= "table" then db[k] = {} end
         U.MergeDefaults(db[k], DEFAULTS[k])
     end
@@ -726,6 +756,41 @@ function NP:ValidateTracking()
     end
     tr.groups = list
     tr.nextId = math.max(tonumber(tr.nextId) or 1, maxId + 1)
+    -- per-row spell lists
+    for _, kind in ipairs({ "debuffs", "buffs", "cc" }) do
+        local row = a[kind]
+        if type(row) == "table" then
+            local inc, seen = {}, {}
+            for _, e in ipairs(type(row.include) == "table" and row.include or {}) do
+                local id = tonumber(type(e) == "table" and e.id or e)
+                if id and id > 0 and not seen[id] then
+                    seen[id] = true
+                    inc[#inc + 1] = { id = id, any = type(e) == "table" and e.any == true or false }
+                end
+            end
+            row.include = inc
+            local exc, seenX = {}, {}
+            for _, id in ipairs(type(row.exclude) == "table" and row.exclude or {}) do
+                id = tonumber(id)
+                if id and id > 0 and not seenX[id] then seenX[id] = true; exc[#exc + 1] = id end
+            end
+            row.exclude = exc
+        end
+    end
+    -- health colors by debuff
+    local bd = self.db.colors and self.db.colors.byDebuff
+    if type(bd) == "table" then
+        local out = {}
+        for _, e in ipairs(type(bd.entries) == "table" and bd.entries or {}) do
+            local id = type(e) == "table" and tonumber(e.spell)
+            if id and id > 0 then
+                local c = type(e.color) == "table" and e.color or {}
+                out[#out + 1] = { spell = id, color = { tonumber(c[1]) or 1, tonumber(c[2]) or 0.4, tonumber(c[3]) or 0 },
+                                  class = type(e.class) == "string" and e.class or "" }
+            end
+        end
+        bd.entries = out
+    end
 end
 
 function NP:TrackGroups()
@@ -872,6 +937,7 @@ function NP:Spawn()
     self:ApplyCVars()
     self:RegisterEvents()
     self:InstallHooks()
+    if self.SetupExtras then self:SetupExtras() end
     if self.UpdateKickSpell then self:UpdateKickSpell() end
     if self.RebuildExecuteCurve then self:RebuildExecuteCurve() end
 

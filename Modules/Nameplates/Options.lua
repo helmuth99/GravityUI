@@ -42,6 +42,20 @@ local ENEMY_VIS = Items({ { "always", "Always" }, { "combat", "Only in combat" }
 local FRIEND_VIS = Items({ { "always", "Always" }, { "ooc", "Hide in combat" } })
 local KEEP = Items({ { "keep", "Don't change" }, { "show", "Show" }, { "hide", "Hide" } })
 local OUTLINE_ITEMS = Items({ { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } })
+local BORDER_STYLE = Items({ { "pixel", "Pixel lines" }, { "texture", "Border texture" } })
+local CP_POS = Items({ { "BOTTOM", "Below the bar" }, { "TOP", "Above the bar" } })
+
+local function BorderItems()
+    local out = { { value = "", text = "None" } }
+    for _, it in ipairs(W:MediaItems("border")) do out[#out + 1] = it end
+    return out
+end
+
+local function OverlayItems()
+    local out = { { value = "", text = "Flat color" }, { value = "stripes", text = "Stripes" } }
+    for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
+    return out
+end
 
 local function FontItems()
     local out = { { value = "", text = "Theme font" } }
@@ -87,6 +101,14 @@ local function RExec() NP:RebuildExecuteCurve(); NP:Refresh() end
 
 local function Confirm(text, fn)
     StaticPopup_Show("GRAVITYUIV2_CONFIRM", text, nil, { fn = fn })
+end
+
+-- texture overlay over the health bar (target / focus)
+local function OverlayControls(S, ov)
+    S:Toggle("Texture overlay", Get(ov, "enabled"), Set(ov, "enabled", R))
+    S:Dropdown("Overlay texture", OverlayItems, Get(ov, "texture"), Set(ov, "texture", R))
+    S:Color("Overlay color", CGet(ov, "color"), CSet(ov, "color", R))
+    S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(ov, "alpha"), Set(ov, "alpha", R))
 end
 
 local function Tab(...)
@@ -146,6 +168,11 @@ function G.Look(L)
     S:Slider("Background opacity", 0, 1, 0.05, Get(db, "bgAlpha"), Set(db, "bgAlpha", R))
     S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", R))
     S:Color("Border color", CGet(br, "color"), CSet(br, "color", R))
+    S:Dropdown("Border style", BORDER_STYLE, Get(br, "style"), Set(br, "style", R),
+        "Pixel lines stay pixel-perfect at any scale. A border texture draws a LibSharedMedia border around the bars.")
+    S:Dropdown("Border texture", function() return BorderItems() end, Get(br, "texture"), Set(br, "texture", R))
+    S:Slider("Border texture size", 4, 32, 1, Get(br, "edgeSize"), Set(br, "edgeSize", R))
+    S:Toggle("Soft shadow behind the bars", Get(br, "shadow"), Set(br, "shadow", R))
     S:Slider("Vertical offset", -40, 40, 1, Get(db, "offsetY"), Set(db, "offsetY", R),
         "Moves every plate up or down relative to the unit.")
 
@@ -165,6 +192,17 @@ function G.Look(L)
         "1 = off. Your target and the personal resource display always stay at full opacity.")
     S:Toggle("Keep your focus at full opacity", Get(a, "keepFocus"), Set(a, "keepFocus", R))
     S:Toggle("Casting plates at full opacity", Get(a, "casting"), Set(a, "casting", R))
+    S:Slider("Opacity of enemies out of combat", 0.1, 1, 0.05, Get(a, "ooc"), Set(a, "ooc", R),
+        "Enemy NPCs that are not fighting anyone. 1 = off. Your target is never faded.")
+    local rg = DBRef("alpha", "range")
+    S:Skip()
+    S:Toggle("Fade enemies out of range", Get(rg, "enabled"), Set(rg, "enabled", R),
+        "Checks the range of one of your spells (class default or your own choice below).")
+    S:Slider("Out-of-range opacity", 0.1, 1, 0.05, Get(rg, "alpha"), Set(rg, "alpha", R))
+    S:Edit("Range check spell ID (0 = class default)", function() return tostring(NP.db.alpha.range.spell or 0) end, function(v)
+        NP.db.alpha.range.spell = tonumber(tostring(v or ""):match("%d+") or "0") or 0
+        R()
+    end, false, "Any spell of yours that targets enemies; its range decides the fade.")
     L:Text("Plates are part of the 3D world: they move with their units, so they have no Edit Mode position. "
         .. "Size, spacing and the clickable area live on the Advanced tab.")
 end
@@ -189,6 +227,8 @@ function G.Highlights(L)
     S:Toggle("Brighten the bar", Get(tg, "wash"), Set(tg, "wash", R))
     S:Color("Brighten color", CGet(tg, "washColor"), CSet(tg, "washColor", R))
     S:Slider("Brighten strength", 0.02, 0.5, 0.01, Get(tg, "washAlpha"), Set(tg, "washAlpha", R))
+    S:Skip()
+    OverlayControls(S, DBRef("highlight", "target", "overlay"))
 
     S = L:Section("Focus")
     S:Toggle("Colored border", Get(fo, "border"), Set(fo, "border", R))
@@ -196,12 +236,27 @@ function G.Highlights(L)
     S:Toggle("Glow", Get(fo, "glow"), Set(fo, "glow", R))
     S:Color("Glow color", CGet(fo, "glowColor"), CSet(fo, "glowColor", R))
     S:Slider("Glow opacity", 0.1, 1, 0.05, Get(fo, "glowAlpha"), Set(fo, "glowAlpha", R))
+    S:Skip()
+    OverlayControls(S, DBRef("highlight", "focus", "overlay"))
     L:Text("Focus health color: Colors & Threat > Health Colors. Target effects win over focus effects.")
 
     S = L:Section("Mouseover")
     S:Toggle("Highlight the hovered plate", Get(mo, "enabled"), Set(mo, "enabled", R))
     S:Color("Highlight color", CGet(mo, "color"), CSet(mo, "color", R))
     S:Slider("Highlight strength", 0.02, 0.5, 0.01, Get(mo, "alpha"), Set(mo, "alpha", R))
+    S:Dropdown("Highlight texture", OverlayItems, Get(mo, "texture"), Set(mo, "texture", R))
+end
+
+function G.ClassPower(L)
+    local ref = DBRef("classPower")
+    local S = L:Section("Class Resource on the Target")
+    S:Toggle("Show your class resource on the target plate", Get(ref, "enabled"), Set(ref, "enabled", R),
+        "Combo points, holy power, chi, soul shards, arcane charges or essence - only on enemies you can attack.")
+    S:Dropdown("Position", CP_POS, Get(ref, "position"), Set(ref, "position", R))
+    S:Slider("Height", 2, 16, 1, Get(ref, "height"), Set(ref, "height", R))
+    S:Slider("Spacing", 0, 8, 1, Get(ref, "spacing"), Set(ref, "spacing", R))
+    S:Slider("Distance from the bar", -20, 30, 1, Get(ref, "offset"), Set(ref, "offset", R))
+    L:Text("Colors: Global Settings > Colors > Class resource colors.")
 end
 
 function G.Icons(L)
@@ -307,6 +362,18 @@ function C.Bar(L)
     S:Slider("Background opacity", 0, 1, 0.05, Get(ref, "bgAlpha"), Set(ref, "bgAlpha", R))
     S:Toggle("Shield on uninterruptible casts", Get(ref, "shield"), Set(ref, "shield", R))
     S:Slider("Keep failed / interrupted casts (seconds)", 0, 3, 0.1, Get(ref, "holdTime"), Set(ref, "holdTime", R))
+    S:Toggle("Stripes on uninterruptible casts", Get(ref, "lockStripes"), Set(ref, "lockStripes", R))
+    S:Skip()
+    S:Toggle("Bring casting plates to the front", Get(ref, "inFront"), Set(ref, "inFront", R),
+        "A casting plate is drawn above its neighbours, so its castbar is never hidden.")
+    S:Slider("Scale while casting", 1, 1.5, 0.05, Get(ref, "castScale"), Set(ref, "castScale", R), "1 = off.")
+
+    local kt = DBRef("castbar", "kickTick")
+    S = L:Section("Interrupt Marker")
+    S:Toggle("Mark when your interrupt is ready", Get(kt, "enabled"), Set(kt, "enabled", R),
+        "A line on enemy castbars where your interrupt comes off cooldown. No line: ready now, or not in time.")
+    S:Color("Marker color", CGet(kt, "color"), CSet(kt, "color", R))
+    S:Slider("Marker width (pixels)", 1, 6, 1, Get(kt, "width"), Set(kt, "width", R))
 
     S = L:Section("Spell Icon")
     S:Toggle("Show icon", Get(ic, "show"), Set(ic, "show", R))
@@ -342,12 +409,15 @@ function C.Texts(L)
     TextSection(L, "Spell Target", DBRef("castbar", "target"), TARGET_POS, R)
     local S = L:Section("Interrupts")
     S:Toggle("Show who interrupted the cast", Get(ref, "showInterrupter"), Set(ref, "showInterrupter", R))
+    S:Toggle("Spell and target in one line", Get(ref, "combineTarget"), Set(ref, "combineTarget", R),
+        "\"Spell > Target\" in the spell name text; the target part in its class color.")
 end
 
 -------------------------------------------------------------------------------
 -- Auras
 -------------------------------------------------------------------------------
 local A = {}
+local RowLists   -- (L, D, key): "always show" / "never show" lists, defined below
 
 local function RowSection(L, title, key, extra)
     local ref = DBRef("auras", key)
@@ -366,27 +436,30 @@ local function RowSection(L, title, key, extra)
     return S
 end
 
-function A.Debuffs(L)
+function A.Debuffs(L, D)
     RowSection(L, "Debuffs", "debuffs", function(S, ref)
         S:Dropdown("Show", DEBUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA))
         S:Toggle("Border in the debuff type color", Get(ref, "typeBorder"), Set(ref, "typeBorder", RA))
         S:Skip()
     end)
     L:Text("\"My important debuffs\" is the list Blizzard shows on its own plates. With a crowd control row, CC effects move there.")
+    RowLists(L, D, "debuffs")
 end
 
-function A.Buffs(L)
+function A.Buffs(L, D)
     RowSection(L, "Buffs", "buffs", function(S, ref)
         S:Dropdown("Show", BUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA))
         S:Toggle("Highlight stealable / purgeable buffs", Get(ref, "stealable"), Set(ref, "stealable", RA))
         S:Skip()
     end)
     L:Text("Enrage effects count as dispellable (soothe). In restricted content the game decides what counts as important.")
+    RowLists(L, D, "buffs")
 end
 
-function A.CC(L)
+function A.CC(L, D)
     RowSection(L, "Crowd Control", "cc")
     L:Text("Stuns, roots, incapacitates and other crowd control effects from anyone.")
+    RowLists(L, D, "cc")
 end
 
 function A.Texts(L)
@@ -421,8 +494,8 @@ local function SpellLabel(id)
     return name or ("Unknown spell"), icon or 134400
 end
 
--- one spell of a group: icon, name, ID and a remove button
-local function SpellRow(parent, width, gid, id, onRemove)
+-- one spell of a list: icon, name, ID and a remove button
+local function SpellRow(parent, width, id, onRemove)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width, 26)
     local name, icon = SpellLabel(id)
@@ -434,10 +507,20 @@ local function SpellRow(parent, width, gid, id, onRemove)
     local fs = W:Text(f, 12)
     fs:SetPoint("LEFT", tex, "RIGHT", 8, 0)
     fs:SetText(("%s  |cFF808080%d|r"):format(name, id))
-    local b = W:Button(f, "Remove", 80, 20, function() NP:RemoveTrackSpell(gid, id); onRemove() end, "danger")
+    local b = W:Button(f, "Remove", 80, 20, onRemove, "danger")
     b:SetPoint("RIGHT", 0, 0)
     f.layoutHeight = 26
     return f
+end
+
+-- spell IDs from free text ("12345, 678 9012")
+local function ParseIDs(v)
+    local out = {}
+    for id in tostring(v or ""):gmatch("%d+") do
+        local n = tonumber(id)
+        if n and n > 0 then out[#out + 1] = n end
+    end
+    return out
 end
 
 local function DynamicTab(build)
@@ -527,7 +610,7 @@ function A.Tracking(L, D)
         L:Text("No spells yet.")
     end
     for _, id in ipairs(g.spells) do
-        S:Custom(nil, SpellRow(S, S:GetWidth() - 28, gid, id, Re), true)
+        S:Custom(nil, SpellRow(S, S:GetWidth() - 28, id, function() NP:RemoveTrackSpell(gid, id); Re() end), true)
     end
 
     S = L:Section("Position")
@@ -581,6 +664,72 @@ end
 GUI:On("PROFILE_CHANGED", trackTab, function()
     track.sel = nil
     if trackTab.D then C_Timer.After(0, function() trackTab.D:Rebuild() end) end
+end)
+
+-- per-row lists: "always show" (spell + any caster) and "never show"
+RowLists = function(L, D, key)
+    local function Re() C_Timer.After(0, function() D:Rebuild() end) end
+    local function Row() return NP.db.auras[key] end
+    local function Has(list, id)
+        for _, e in ipairs(list) do
+            if (type(e) == "table" and e.id or e) == id then return true end
+        end
+        return false
+    end
+
+    local S = L:Section("Always Show")
+    S:Edit("Add spell ID", function() return "" end, function(v)
+        local inc, added = Row().include, false
+        for _, id in ipairs(ParseIDs(v)) do
+            if not Has(inc, id) then inc[#inc + 1] = { id = id, any = key == "cc" }; added = true end
+        end
+        if added then RA(); Re() end
+    end, false, "These spells always show in this row, even when its filter would leave them out. Separate several IDs with spaces or commas.")
+    S:Skip()
+    local inc = Row().include
+    if #inc == 0 then L:Text("Nothing listed.") end
+    for i, e in ipairs(inc) do
+        local name = SpellLabel(e.id)
+        local entry = e
+        S:Toggle(("%s (%d): from any caster"):format(name, e.id), function() return entry.any end,
+            function(v) entry.any = v and true or false; RA() end, "Off: only when you applied it.")
+        S:Button(nil, "Remove", function()
+            table.remove(Row().include, i)
+            RA(); Re()
+        end, "danger")
+    end
+
+    S = L:Section("Never Show")
+    S:Edit("Add spell ID", function() return "" end, function(v)
+        local ex, added = Row().exclude, false
+        for _, id in ipairs(ParseIDs(v)) do
+            if not Has(ex, id) then ex[#ex + 1] = id; added = true end
+        end
+        if added then RA(); Re() end
+    end, false, "These spells are hidden from this row.")
+    S:Skip()
+    local ex = Row().exclude
+    if #ex == 0 then L:Text("Nothing listed.") end
+    for i, id in ipairs(ex) do
+        S:Custom(nil, SpellRow(S, S:GetWidth() - 28, id, function()
+            table.remove(Row().exclude, i)
+            RA(); Re()
+        end), true)
+    end
+end
+
+local rowTabs = {}
+local function RowTab(build)
+    return function(content, width)
+        local D = DynamicTab(build)(content, width)
+        rowTabs[#rowTabs + 1] = D
+        return D
+    end
+end
+GUI:On("PROFILE_CHANGED", rowTabs, function()
+    C_Timer.After(0, function()
+        for _, D in ipairs(rowTabs) do D:Rebuild() end
+    end)
 end)
 
 -------------------------------------------------------------------------------
@@ -640,6 +789,55 @@ function K.Health(L)
         "Tints the health bar of enemies below the threshold.")
     S:Slider("Threshold (% health)", 5, 50, 1, Get(ex, "percent"), Set(ex, "percent", RExec))
     S:Color("Execute color", CGet(ex, "color"), CSet(ex, "color", RExec))
+
+    local tr = DBRef("colors", "trash")
+    S = L:Section("Minor Enemies")
+    S:Toggle("Own color for minor enemies", Get(tr, "enabled"), Set(tr, "enabled", RColors),
+        "Non-elite and minor enemies (the weak adds in dungeon packs).")
+    S:Color("Minor enemy color", CGet(tr, "color"), CSet(tr, "color", RColors))
+    S:Toggle("Only in dungeons", Get(tr, "dungeonOnly"), Set(tr, "dungeonOnly", RColors))
+end
+
+-- health color by debuff: spell ID -> color (optionally only for one class)
+local CLASS_ITEMS = (function()
+    local out = { { value = "", text = "Every class" } }
+    for _, token in ipairs(CLASS_SORT_ORDER or {}) do
+        out[#out + 1] = { value = token, text = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]) or token }
+    end
+    return out
+end)()
+
+function K.Debuffs(L, D)
+    local function Re() C_Timer.After(0, function() D:Rebuild() end) end
+    local bd = DBRef("colors", "byDebuff")
+    local S = L:Section("Health Color by Debuff")
+    S:Toggle("Enable", Get(bd, "enabled"), Set(bd, "enabled", RA),
+        "Recolors an enemy's health bar while one of the listed debuffs is on it (e.g. your damage-over-time effects).")
+    S:Toggle("Only my debuffs", Get(bd, "onlyMine"), Set(bd, "onlyMine", RA))
+    S:Edit("Add spell ID", function() return "" end, function(v)
+        local list, added = NP.db.colors.byDebuff.entries, false
+        local _, class = UnitClass("player")
+        for _, id in ipairs(ParseIDs(v)) do
+            list[#list + 1] = { spell = id, color = { 0.6, 0.2, 1 }, class = class or "" }
+            added = true
+        end
+        if added then RA(); Re() end
+    end, false, "New entries apply to your current class; change that per entry below.")
+    S:Skip()
+    local list = NP.db.colors.byDebuff.entries
+    if #list == 0 then L:Text("Nothing listed.") end
+    for i, e in ipairs(list) do
+        local entry = e
+        S = L:Section(("%s (%d)"):format(SpellLabel(e.spell), e.spell))
+        S:Color("Color", function() local c = entry.color or { 1, 1, 1 } return c[1], c[2], c[3] end,
+            function(r, g, b) entry.color = { r, g, b }; RA() end)
+        S:Dropdown("Class", CLASS_ITEMS, function() return entry.class or "" end, function(v) entry.class = v; RA() end)
+        S:Button(nil, "Remove", function()
+            table.remove(NP.db.colors.byDebuff.entries, i)
+            RA(); Re()
+        end, "danger")
+    end
+    L:Text("Several listed debuffs at once: the bar shows one of their colors. The game matches the spells itself, so this also works in dungeons and raids.")
 end
 
 function K.Threat(L)
@@ -712,6 +910,7 @@ local tabs = {
         { key = "look", label = "Look", build = Tab(G.Look) },
         { key = "highlights", label = "Highlights", build = Tab(G.Highlights) },
         { key = "icons", label = "Icons", build = Tab(G.Icons) },
+        { key = "classpower", label = "Class Resource", build = Tab(G.ClassPower) },
     } },
     { key = "enemy", label = "Enemy", subtabs = {
         { key = "npc", label = "NPCs", build = Tab(TypePage("enemyNPC")) },
@@ -728,14 +927,15 @@ local tabs = {
         { key = "texts", label = "Texts", build = Tab(C.Texts) },
     } },
     { key = "auras", label = "Auras", subtabs = {
-        { key = "debuffs", label = "Debuffs", build = Tab(A.Debuffs) },
-        { key = "buffs", label = "Buffs", build = Tab(A.Buffs) },
-        { key = "cc", label = "Crowd Control", build = Tab(A.CC) },
+        { key = "debuffs", label = "Debuffs", build = RowTab(A.Debuffs) },
+        { key = "buffs", label = "Buffs", build = RowTab(A.Buffs) },
+        { key = "cc", label = "Crowd Control", build = RowTab(A.CC) },
         { key = "tracking", label = "Custom Tracking", build = BuildTrackingTab },
         { key = "texts", label = "Texts", build = Tab(A.Texts) },
     } },
     { key = "colors", label = "Colors & Threat", subtabs = {
         { key = "health", label = "Health Colors", build = Tab(K.Health) },
+        { key = "debuffcolors", label = "Debuff Colors", build = RowTab(K.Debuffs) },
         { key = "threat", label = "Threat", build = Tab(K.Threat) },
     } },
     { key = "advanced", label = "Advanced", build = Tab(BuildAdvanced) },

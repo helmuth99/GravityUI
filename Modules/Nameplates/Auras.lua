@@ -131,6 +131,8 @@ local function RowCount(kind, cfg)
     local n = cfg.max
     if kind == "buffs" and cfg.filter ~= "all" and cfg.filter ~= "dispellable" then n = n * 2 end
     for _, g in ipairs(ActiveTracking(kind)) do n = n + g.max end
+    local inc = cfg.include
+    if inc and #inc > 0 then n = n + math.min(#inc, cfg.max) end
     return n
 end
 
@@ -221,13 +223,32 @@ local function NewRow(frame, kind, cfg, ccRow, ex)
         pcall(el.AddGroup, el, TrackFilter(g), { maxFrameCount = g.max,
             candidateFilters = { includeSpellIDs = SpellSet(g.spells) }, guiTrack = g })
     end
-    local exSet = ex[kind == "buffs" and "HELPFUL" or "HARMFUL"]
+    -- the row's own "always show" list (split by caster), then its regular
+    -- groups minus that list and minus the "never show" list
+    local aura = kind == "buffs" and "HELPFUL" or "HARMFUL"
+    local skip = {}
+    for id in pairs(ex[aura] or {}) do skip[id] = true end
+    for _, id in ipairs(cfg.exclude or {}) do skip[id] = true end
+    local mine, any = {}, {}
+    for _, e in ipairs(cfg.include or {}) do
+        if type(e) == "table" and e.id and not skip[e.id] then
+            if e.any then any[e.id] = true else mine[e.id] = true end
+        end
+    end
+    for _, pair in ipairs({ { mine, "PLAYER" }, { any, false } }) do
+        local set, who = pair[1], pair[2]
+        if next(set) then
+            pcall(el.AddGroup, el, Filter(aura, "INCLUDE_NAME_PLATE_ONLY", who or nil),
+                { maxFrameCount = cfg.max, candidateFilters = { includeSpellIDs = set } })
+            for id in pairs(set) do skip[id] = true end
+        end
+    end
     for _, grp in ipairs(Groups(kind, cfg, ccRow)) do
         local opts = grp[2]
-        if exSet then
+        if next(skip) then
             opts.candidateFilters = opts.candidateFilters or {}
             local copy = {}
-            for id in pairs(exSet) do copy[id] = true end
+            for id in pairs(skip) do copy[id] = true end
             opts.candidateFilters.excludeSpellIDs = copy
         end
         pcall(el.AddGroup, el, grp[1], opts)
@@ -254,6 +275,66 @@ local function NewTrackRow(frame, g)
     return el
 end
 
+-------------------------------------------------------------------------------
+-- Health color by debuff: one invisible 1px button per configured spell; the
+-- button carries a tinted copy of the health fill, so it shows exactly while
+-- the client says the aura is there (no aura data read in Lua)
+-------------------------------------------------------------------------------
+local function TintEntries()
+    local bd = NP.db.colors.byDebuff
+    local out = {}
+    if not (bd and bd.enabled) then return out end
+    local _, class = UnitClass("player")
+    for _, e in ipairs(bd.entries or {}) do
+        if type(e) == "table" and type(e.spell) == "number" and e.spell > 0
+            and (not e.class or e.class == "" or e.class == class) then
+            out[#out + 1] = e
+        end
+    end
+    return out
+end
+NP.TintEntries = TintEntries
+
+local function TintButton(element, button, options)
+    local c = (type(options) == "table" and options.guiTintColor) or { 1, 0, 1 }
+    local frame = element.guiFrame
+    local health = frame and frame.Health
+    if button.SetMouseClickEnabled then pcall(button.SetMouseClickEnabled, button, false) end
+    if button.Icon then button.Icon:SetAlpha(0) end
+    if button.Count then button.Count:SetAlpha(0) end
+    if button.Time then button.Time:SetAlpha(0) end
+    if button.Cooldown then button.Cooldown:SetAlpha(0) end
+    if not health then return end
+    local tint = button:CreateTexture(nil, "ARTWORK", nil, 7)
+    tint:SetTexture(NP:FD(frame).healthTex or NP:Statusbar())
+    tint:SetVertexColor(c[1] or 1, c[2] or 1, c[3] or 1, 1)
+    local fill = health:GetStatusBarTexture()
+    tint:SetPoint("TOPLEFT", fill, "TOPLEFT")
+    tint:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+end
+
+local function NewTint(frame)
+    local list = TintEntries()
+    if #list == 0 then return nil end
+    local el = NewContainer(frame, FLOW.TOP.CENTER, #list + 1)
+    if not el then return nil end
+    el.guiTint = true
+    el.guiFrame = frame
+    el.guiSize = 1
+    el.width, el.height = 1, 1
+    el.elementSpacing, el.lineSpacing, el.groupSpacing = 0, 0, 0
+    el.showCount, el.showDuration = false, false
+    el.disableMouse = true
+    el.PostCreateButton = TintButton
+    local onlyMine = NP.db.colors.byDebuff.onlyMine
+    for _, e in ipairs(list) do
+        pcall(el.AddGroup, el, Filter("HARMFUL", "INCLUDE_NAME_PLATE_ONLY", onlyMine and "PLAYER" or nil),
+            { maxFrameCount = 1, candidateFilters = { includeSpellIDs = { [e.spell] = true } }, guiTintColor = e.color })
+    end
+    el:Hide()
+    return el
+end
+
 function NP:CreateAuras(frame)
     local d = self:FD(frame)
     local a = self.db.auras
@@ -266,6 +347,7 @@ function NP:CreateAuras(frame)
     for _, g in ipairs(ActiveTracking("own")) do
         d.auras["track" .. g.id] = NewTrackRow(frame, g)
     end
+    d.auras.tint = NewTint(frame)
 end
 
 -------------------------------------------------------------------------------
@@ -299,7 +381,10 @@ function NP:LayoutAuras(frame, d, tdb)
     local above = (nc.show and NP.IsAbove(nc.position) and not tdb.nameOnly) and (nc.size + 2 + math.max(0, nc.y or 0)) or 0
     local castH = (tdb.castbar and tdb.show) and (db.castbar.gap + db.castbar.height) or 0
     for kind, el in pairs(d.auras) do
-        if el.guiTrack then
+        if el.guiTint then
+            NP.Place(el, "CENTER", health, "CENTER", 0, 0, 1, 1)
+            pcall(el.SetFrameLevel, el, health:GetFrameLevel() + 1)
+        elseif el.guiTrack then
             PlaceTrack(el, el.guiTrack, health, above, castH)
         else
             local cfg = db.auras[kind]
@@ -327,7 +412,9 @@ function NP:UpdateAuraVisibility(frame, d)
     local base = tdb.show and not tdb.nameOnly and d.unit ~= nil
     for kind, el in pairs(d.auras) do
         local on
-        if el.guiTrack then
+        if el.guiTint then
+            on = base and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer") and frame.Health:IsShown()
+        elseif el.guiTrack then
             on = base and el.guiTrack.types[d.ptype]
         else
             on = base and tdb.auras[kind]

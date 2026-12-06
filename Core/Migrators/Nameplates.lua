@@ -65,6 +65,12 @@ local DEF = {
     showTargetArrows = false, targetArrowColor = WHITE, targetArrowClassColor = false, targetArrowScale = 1,
     targetOverlayTexture = "none", targetOverlayAlpha = 1, targetOverlayColor = WHITE,
     hoverOverlayTexture = "none", hoverColor = WHITE, hoverAlpha = 0.3,
+    focusOverlayTexture = "striped-v2", focusOverlayAlpha = 1, focusOverlayColor = WHITE,
+    kickTickEnabled = true, kickTickColor = WHITE, castOverlayEnabled = false, castScale = 100,
+    outOfCombatAlpha = 100, outOfRangeMode = "disabled", outOfRangeAlpha = 50,
+    customBorderTexture = "solid", debuffColorsEnabled = false, debuffColorsPlayerOnly = true,
+    showClassPower = false, classPowerPos = "bottom", classPowerYOffset = 1, classPowerGap = 2, classPowerScale = 1,
+    miniColoringMPlusOnly = false,
     lowHpGlow = false,
     stackingEnabled = true, stackingFriendly = false, stackSpacingScale = 100, hitboxScaleX = 100, hitboxScaleY = 100,
     showFriendlyPlayers = true, friendlyNameOnly = true, friendlyHealthBarWidth = 150, friendlyHealthBarHeight = 17,
@@ -227,56 +233,46 @@ end
 
 local SIDE_FROM_SLOT = { top = "TOP", bottom = "BOTTOM", left = "LEFT", right = "RIGHT", topleft = "TOPLEFT", topright = "TOPRIGHT" }
 
--- "always show" spell lists of the debuff / crowd control rows -> custom
--- tracking groups joined to the matching row (split by caster scope)
-local function ConvertTracking(d, out, f, ctx)
-    local groups = {}
-    local function Add(listKey, anyKey, label, row)
+-- "always show" / "never show" spell lists of the debuff and crowd control
+-- rows -> the matching row's include / exclude lists. The source lists are
+-- maps spellID -> true (active) / false (switched off).
+local function ConvertRowLists(d, out, f, ctx)
+    local ccRow = d.debuffIncludeCC and "debuffs" or "cc"
+    local function Include(listKey, anyKey, row)
         local list, any = f[listKey], type(f[anyKey]) == "table" and f[anyKey] or {}
         if type(list) ~= "table" then return end
-        local mine, all, off = {}, {}, 0
+        local ids, off = {}, 0
         for id, on in pairs(list) do
             id = tonumber(id)
-            if id and on == true then
-                if any[id] then all[#all + 1] = id else mine[#mine + 1] = id end
-            elseif id then
-                off = off + 1
-            end
+            if id and on == true then ids[#ids + 1] = id elseif id then off = off + 1 end
         end
         if off > 0 then ctx:Unmapped(MOD, ("npAuraFilters.%s (%d disabled entries)"):format(listKey, off), "only active entries are converted") end
-        local placement = row
-        if not (out.auras[row] and out.auras[row].enabled) then placement = "own" end
-        for _, set in ipairs({ { mine, true }, { all, false } }) do
-            local ids = set[1]
-            if #ids > 0 then
-                table.sort(ids)
-                local a = out.auras[row] or {}
-                groups[#groups + 1] = {
-                    id = #groups + 1,
-                    name = label .. (set[2] and "" or " (any caster)"),
-                    enabled = true,
-                    spells = ids,
-                    aura = "HARMFUL",
-                    onlyMine = set[2],
-                    exclusive = true,
-                    placement = placement,
-                    anchor = (a.anchor == "LEFT" or a.anchor == "RIGHT" or a.anchor == "BOTTOM") and a.anchor or "TOP",
-                    growth = a.growth or "CENTER",
-                    x = a.x or 0, y = a.y or 0,
-                    size = a.size or 24,
-                    max = math.min(12, math.max(1, #ids)),
-                    types = { enemyNPC = true, enemyPlayer = true, friendlyNPC = false, friendlyPlayer = false },
-                }
-                ctx:Mapped(MOD, ("npAuraFilters.%s (%d spells)"):format(listKey, #ids), "nameplates.auras.tracking: " .. groups[#groups].name)
-            end
+        if #ids == 0 then return end
+        table.sort(ids)
+        local inc = out.auras[row].include or {}
+        for _, id in ipairs(ids) do inc[#inc + 1] = { id = id, any = (any[id] or any[tostring(id)]) and true or false } end
+        out.auras[row].include = inc
+        ctx:Mapped(MOD, ("npAuraFilters.%s (%d spells)"):format(listKey, #ids), "nameplates.auras." .. row .. ".include")
+    end
+    local function Exclude(listKey, row)
+        local list = f[listKey]
+        if type(list) ~= "table" then return end
+        local ids = {}
+        for id, on in pairs(list) do
+            id = tonumber(id)
+            if id and on == true then ids[#ids + 1] = id end
         end
+        if #ids == 0 then return end
+        table.sort(ids)
+        local ex = out.auras[row].exclude or {}
+        for _, id in ipairs(ids) do ex[#ex + 1] = id end
+        out.auras[row].exclude = ex
+        ctx:Mapped(MOD, ("npAuraFilters.%s (%d spells)"):format(listKey, #ids), "nameplates.auras." .. row .. ".exclude")
     end
-    local ccRow = d.debuffIncludeCC and "debuffs" or "cc"
-    Add("include", "includeAnyCaster", "Tracked debuffs", "debuffs")
-    Add("ccInclude", "ccIncludeAnyCaster", "Tracked crowd control", ccRow)
-    if #groups > 0 then
-        out.auras.tracking = { groups = groups, nextId = #groups + 1 }
-    end
+    Include("include", "includeAnyCaster", "debuffs")
+    Include("ccInclude", "ccIncludeAnyCaster", ccRow)
+    Exclude("exclude", "debuffs")
+    Exclude("ccExclude", ccRow)
 end
 
 local function ConvertAuras(d, out, ctx)
@@ -302,12 +298,7 @@ local function ConvertAuras(d, out, ctx)
     out.auras.stacks.size = U.Round(H.Clamp(H.Num(d.auraStackTextSize, 11), 6, 20))
     out.auras.stacks.color = Col(d.auraStackTextColor)
     ctx:Mapped(MOD, "aura filters / texts", "nameplates.auras")
-    ConvertTracking(d, out, f, ctx)
-    for _, k in ipairs({ "exclude", "ccExclude" }) do
-        if type(f[k]) == "table" and next(f[k]) ~= nil then
-            ctx:Unmapped(MOD, "npAuraFilters." .. k, "hidden spell lists are not converted")
-        end
-    end
+    ConvertRowLists(d, out, f, ctx)
     if d.pandemicGlow then ctx:Unmapped(MOD, "pandemicGlow", "no pandemic glow in v2") end
 
     -- icons
@@ -376,13 +367,9 @@ local function ConvertCastbar(d, out, ctx)
     local tc = Col(d.castTimerColor)
     if tc and not (tc[1] > 0.99 and tc[2] > 0.99 and tc[3] > 0.99) then cb.timer.color, cb.timer.customColor = "custom", tc end
     local ts = d.castTargetSide
-    if d.castCombineNameTarget then
-        cb.target.show, cb.target.position = true, "BELOW"
-        ctx:Unmapped(MOD, "castCombineNameTarget", "spell target is its own text in v2 (below the castbar)")
-    else
-        cb.target.show = ts ~= "none"
-        cb.target.position = INSIDE[ts] or "RIGHT"
-    end
+    cb.combineTarget = d.castCombineNameTarget == true
+    cb.target.show = ts ~= "none"
+    cb.target.position = INSIDE[ts] or "RIGHT"
     cb.target.size = U.Round(H.Clamp(H.Num(d.castTargetSize, 10), 6, 24))
     if d.castTargetClassColor == false then
         cb.target.color, cb.target.customColor = "custom", Col(d.castTargetColor) or { 1, 1, 1 }
@@ -390,14 +377,47 @@ local function ConvertCastbar(d, out, ctx)
         cb.target.color = "class"
     end
     ctx:Mapped(MOD, "castbar (size, texture, colors, icon, texts, shield, important glow)", "nameplates.castbar")
-    if d.kickTickEnabled ~= false then ctx:Unmapped(MOD, "kickTickEnabled", "no kick tick in v2 (bar color shows interrupt cooldown)") end
-    if d.castOverlayEnabled then ctx:Unmapped(MOD, "castOverlayEnabled", "castbars stay inside their plate") end
+    cb.kickTick = { enabled = d.kickTickEnabled ~= false, color = Col(d.kickTickColor) or { 1, 1, 1 }, width = 2 }
+    cb.inFront = d.castOverlayEnabled == true
+    cb.castScale = H.Clamp(H.Num(d.castScale, 100) / 100, 1, 1.5)
+    ctx:Mapped(MOD, "kickTickEnabled / kickTickColor / castOverlayEnabled / castScale / castCombineNameTarget", "nameplates.castbar")
+    if d.interruptMidCastEnabled then ctx:Unmapped(MOD, "interruptMidCastEnabled", "interrupt marker is a line only in v2") end
 end
 
 -------------------------------------------------------------------------------
 -- Colors / threat
 -------------------------------------------------------------------------------
-local function ConvertColors(d, out, ctx)
+-- per-class strings "id:r,g,b;!id:r,g,b/id+id:r,g,b": single spells before
+-- the "/", combinations after it; "!" marks a switched-off row
+local function ConvertDebuffColors(d, c, ctx)
+    local entries, skipped, combos = {}, 0, 0
+    for key, v in pairs(d) do
+        local class = type(key) == "string" and key:match("^debuffColors(%u+)$")
+        if class and type(v) == "string" and v ~= "" then
+            local singles, rest = v:match("^([^/]*)/?(.*)$")
+            for part in (singles or ""):gmatch("[^;]+") do
+                local off, id, r, g, b = part:match("^%s*(!?)(%d+):([%d%.]+),([%d%.]+),([%d%.]+)")
+                if id and off == "" then
+                    entries[#entries + 1] = { spell = tonumber(id), class = class,
+                        color = { H.Clamp(r, 0, 1), H.Clamp(g, 0, 1), H.Clamp(b, 0, 1) } }
+                else
+                    skipped = skipped + 1
+                end
+            end
+            for _ in (rest or ""):gmatch("[^;]+") do combos = combos + 1 end
+        end
+    end
+    table.sort(entries, function(a, b) if a.class ~= b.class then return a.class < b.class end return a.spell < b.spell end)
+    c.byDebuff = { enabled = d.debuffColorsEnabled == true and #entries > 0, onlyMine = d.debuffColorsPlayerOnly ~= false, entries = entries }
+    if #entries > 0 then ctx:Mapped(MOD, ("debuffColors<CLASS> (%d spells)"):format(#entries), "nameplates.colors.byDebuff") end
+    if skipped > 0 then ctx:Unmapped(MOD, ("debuffColors (%d switched-off rows)"):format(skipped), "only active rows are converted") end
+    if combos > 0 then ctx:Unmapped(MOD, ("debuffColors (%d spell combinations)"):format(combos), "combinations are not supported in v2") end
+    if d.debuffColorsMode and d.debuffColorsMode ~= "nameplate" then
+        ctx:Unmapped(MOD, "debuffColorsMode=" .. tostring(d.debuffColorsMode), "v2 tints the health bar")
+    end
+end
+
+local function ConvertColors(d, out, ctx, raw)
     local c = { tapped = {}, mobTypes = {}, target = {}, focus = {}, quest = {}, execute = {} }
     out.colors = c
     c.ownReaction = true
@@ -420,9 +440,12 @@ local function ConvertColors(d, out, ctx)
     c.execute.enabled = d.lowHpGlow == true
     c.darkenOOC = d.darkenEnemiesOOC ~= false
     ctx:Mapped(MOD, "enemy / mob type / focus / target / quest colors", "nameplates.colors")
-    if d.miniEnemy then ctx:Unmapped(MOD, "miniEnemy", "no separate trash color in v2") end
+    -- non-elite trash: always active in the source, unset = the enemy color
+    c.trash = { enabled = type(raw) == "table" and type(raw.miniEnemy) == "table" or false,
+                color = Col(d.miniEnemy) or Col(d.enemyInCombat), dungeonOnly = d.miniColoringMPlusOnly == true }
+    ctx:Mapped(MOD, "miniEnemy / miniColoringMPlusOnly", "nameplates.colors.trash")
     if d.castingEnemyColors then ctx:Unmapped(MOD, "castingEnemyColors", "no casting-enemy health colors in v2") end
-    if d.debuffColorsEnabled then ctx:Unmapped(MOD, "debuffColors*", "no debuff based health colors in v2") end
+    ConvertDebuffColors(d, c, ctx)
 
     local t = { tank = {}, dps = {} }
     out.threat = t
@@ -448,6 +471,21 @@ end
 -------------------------------------------------------------------------------
 -- Highlights / alpha / scale
 -------------------------------------------------------------------------------
+-- overlay texture keys: "none", "sm:<statusbar>", or a built-in key
+local function Overlay(tex, color, alpha, ctx, key)
+    local o = { enabled = false, texture = "", color = Col(color) or { 1, 1, 1 }, alpha = H.Clamp(H.Alpha(H.Num(alpha, 1)) or 1, 0.05, 1) }
+    if type(tex) ~= "string" or tex == "none" or tex == "" then return o end
+    o.enabled = true
+    if tex:find("^sm:") then
+        o.texture = H.Statusbar(tex)
+    elseif tex:lower():find("stripe") then
+        o.texture = "stripes"
+    else
+        ctx:Unmapped(MOD, key .. "=" .. tex, "built-in texture shown as a flat color overlay")
+    end
+    return o
+end
+
 local function ConvertHighlights(d, out, ctx)
     local hl = { target = {}, focus = {}, mouseover = {} }
     out.highlight = hl
@@ -469,32 +507,32 @@ local function ConvertHighlights(d, out, ctx)
     tg.arrows = d.showTargetArrows == true
     tg.arrowColor = d.targetArrowClassColor and { U.ClassColor(select(2, UnitClass("player"))) } or Col(d.targetArrowColor)
     tg.arrowSize = U.Round(H.Clamp(14 * H.Num(d.targetArrowScale, 1), 8, 32))
-    -- the bar wash: highlight effect or a texture overlay on the target
+    -- the bar wash: highlight effect; texture overlays are their own effect
     if d.targetGlowHighlight then
         tg.wash, tg.washColor, tg.washAlpha = true, Col(d.targetHighlightColor), H.Clamp(H.Num(d.targetHighlightAlpha, 0.2), 0.02, 0.5)
-    elseif d.targetOverlayTexture and d.targetOverlayTexture ~= "none" then
-        tg.wash, tg.washColor, tg.washAlpha = true, Col(d.targetOverlayColor), H.Clamp(H.Num(d.targetOverlayAlpha, 1) * 0.3, 0.02, 0.5)
-        ctx:Unmapped(MOD, "targetOverlayTexture", "texture overlays become a flat brighten effect")
     else
         tg.wash = false
     end
+    tg.overlay = Overlay(d.targetOverlayTexture, d.targetOverlayColor, d.targetOverlayAlpha, ctx, "targetOverlayTexture")
     local mo = hl.mouseover
     mo.enabled = d.hoverGlowHighlight ~= false or (d.hoverOverlayTexture and d.hoverOverlayTexture ~= "none") or false
     mo.color = Col(d.hoverColor)
     mo.alpha = H.Clamp(H.Num(d.hoverAlpha, 0.3), 0.02, 0.5)
-    ctx:Mapped(MOD, "target / mouseover effects, target scale", "nameplates.highlight")
-    if d.focusOverlayTexture and d.focusOverlayTexture ~= "none" then
-        ctx:Unmapped(MOD, "focusOverlayTexture", "no focus texture overlay in v2 (focus color / border / glow instead)")
-    end
+    local hov = Overlay(d.hoverOverlayTexture, nil, nil, ctx, "hoverOverlayTexture")
+    mo.texture = hov.enabled and hov.texture or ""
+    ctx:Mapped(MOD, "target / mouseover effects, target scale, overlay textures", "nameplates.highlight")
+    hl.focus.overlay = Overlay(d.focusOverlayTexture, d.focusOverlayColor, d.focusOverlayAlpha, ctx, "focusOverlayTexture")
 
     local a = {}
     out.alpha = a
     a.nonTarget = H.Clamp(H.Num(d.nonTargetAlpha, 100) / 100, 0.1, 1)
     a.keepFocus = d.nonTargetKeepFocus ~= false
     a.casting = d.nonTargetCastFull == true
-    ctx:Mapped(MOD, "nonTargetAlpha / nonTargetKeepFocus / nonTargetCastFull", "nameplates.alpha")
-    if H.Num(d.outOfCombatAlpha, 100) < 100 then ctx:Unmapped(MOD, "outOfCombatAlpha", "no out-of-combat fade in v2") end
-    if d.outOfRangeMode and d.outOfRangeMode ~= "disabled" then ctx:Unmapped(MOD, "outOfRangeMode", "no range fade in v2") end
+    a.ooc = H.Clamp(H.Alpha(H.Num(d.outOfCombatAlpha, 100)) or 1, 0.1, 1)
+    local mode = d.outOfRangeMode
+    a.range = { enabled = mode == "auto" or mode == "custom", alpha = H.Clamp(H.Alpha(H.Num(d.outOfRangeAlpha, 50)) or 0.5, 0.1, 1), spell = 0 }
+    ctx:Mapped(MOD, "nonTargetAlpha / nonTargetKeepFocus / nonTargetCastFull / outOfCombatAlpha / outOfRange*", "nameplates.alpha")
+    if mode == "custom" then ctx:Unmapped(MOD, "outOfRangeCustomRange", "range comes from a spell in v2 (class default)") end
 end
 
 -------------------------------------------------------------------------------
@@ -552,8 +590,12 @@ local function ConvertLook(d, out, ctx)
     if custom then
         border.size = U.Round(H.Clamp(H.Num(d.customBorderSize, 1), 0, 4))
         border.color = Col(d.customBorderColor)
-        if d.customBorderTexture and d.customBorderTexture ~= "solid" then
-            ctx:Unmapped(MOD, "customBorderTexture=" .. tostring(d.customBorderTexture), "plain pixel border in v2")
+        local bt = d.customBorderTexture
+        if type(bt) == "string" and bt:find("^sm:") then
+            border.style, border.texture = "texture", H.Media(bt)
+            border.edgeSize = U.Round(H.Clamp(8 * H.Num(d.customBorderSize, 1), 4, 32))
+        elseif bt and bt ~= "solid" then
+            ctx:Unmapped(MOD, "customBorderTexture=" .. tostring(bt), "plain pixel border in v2")
         end
     else
         border.size = d.showBorder == false and 0 or U.Round(H.Clamp(H.Num(d.borderSize, 1), 0, 4))
@@ -581,6 +623,19 @@ local function ConvertLook(d, out, ctx)
     if d.hideEnemyPlatesOOC then out.cvars.enemyVisibility = "combat" end
     if d.showEnemyPets ~= nil then out.cvars.enemyMinions = d.showEnemyPets and "show" or "hide" end
     ctx:Mapped(MOD, "stacking / spacing / plate visibility", "nameplates.cvars")
+
+    -- class resource on the target plate
+    out.classPower = {
+        enabled = d.showClassPower == true,
+        position = d.classPowerPos == "top" and "TOP" or "BOTTOM",
+        offset = U.Round(H.Clamp(H.Num(d.classPowerYOffset, 1), -20, 30)),
+        spacing = U.Round(H.Clamp(H.Num(d.classPowerGap, 2), 0, 8)),
+        height = U.Round(H.Clamp(4 * H.Num(d.classPowerScale, 1), 2, 16)),
+    }
+    ctx:Mapped(MOD, "showClassPower / classPowerPos / classPowerYOffset / classPowerGap / classPowerScale", "nameplates.classPower")
+    if d.showClassPower and d.classPowerClassColors == false then
+        ctx:Unmapped(MOD, "classPowerCustomColor", "class resource colors come from Global Settings > Colors")
+    end
 end
 
 GUI:RegisterMigrator(MOD, {
@@ -597,7 +652,7 @@ GUI:RegisterMigrator(MOD, {
         ConvertTypes(d, np, ctx, raw)
         ConvertAuras(d, np, ctx)
         ConvertCastbar(d, np, ctx)
-        ConvertColors(d, np, ctx)
+        ConvertColors(d, np, ctx, raw)
         ConvertHighlights(d, np, ctx)
     end,
 })

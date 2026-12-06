@@ -184,9 +184,18 @@ function NP:ResolveHealthColor(frame, unit, d)
         local r, g, b, secret = ClassColorOf(unit)
         if r then return r, g, b, secret end
     end
-    if ptype == "enemyNPC" and tdb.mobColors then
-        local kind = MobType(unit)
-        local mc = kind and c.mobTypes[kind]
+    if ptype == "enemyNPC" then
+        local kind = (tdb.mobColors or c.trash.enabled) and MobType(unit) or nil
+        -- trash (non-elite) color: below boss / mini-boss, above caster
+        if c.trash.enabled and kind ~= "boss" and kind ~= "miniboss" then
+            local cls = Plain(UnitClassification(unit))
+            if (cls == "normal" or cls == "minus" or cls == "trivial")
+                and (not c.trash.dungeonOnly or select(2, IsInInstance()) == "party") then
+                local t = c.trash.color
+                return self:Darken(unit, t[1], t[2], t[3])
+            end
+        end
+        local mc = tdb.mobColors and kind and c.mobTypes[kind]
         if mc then return self:Darken(unit, mc[1], mc[2], mc[3]) end
     end
     local reaction = Plain(UnitReaction(unit, "player"))
@@ -218,6 +227,9 @@ function NP:HealthColorPath(frame, event, unit)
     if not unit or frame.__unit ~= unit then return end
     if event == "UNIT_FACTION" or event == "UNIT_FLAGS" then self:Step(self.CheckType, self, frame) end
     self:Step(self.UpdateHealthColor, self, frame)
+    if event == "UNIT_FLAGS" or event == "UNIT_THREAT_LIST_UPDATE" then
+        self:Step(self.UpdateAlphaScale, self, frame)   -- out-of-combat fade
+    end
 end
 
 -------------------------------------------------------------------------------

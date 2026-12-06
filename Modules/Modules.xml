@@ -41,6 +41,7 @@
     <Script file="Nameplates\Colors.lua"/>
     <Script file="Nameplates\Castbar.lua"/>
     <Script file="Nameplates\Auras.lua"/>
+    <Script file="Nameplates\Extras.lua"/>
     <Script file="Nameplates\Options.lua"/>
     <!-- Global Settings: Buffs & Debuffs (Blizzard aura frames) -->
     <Script file="Auras\Auras.lua"/>
