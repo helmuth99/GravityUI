@@ -4,7 +4,7 @@
 --   W:Toggle(parent, label, get, set, tooltip)
 --   W:Slider(parent, label, min, max, step, get, set, width, fmt)
 --   W:Dropdown(parent, label, width, items, get, set)      items: list|function -> { {value=,text=,font=,texture=} }
---   W:ColorSwatch(parent, label, get, set, hasAlpha)       get -> r,g,b,a ; set(r,g,b,a)
+--   W:ColorSwatch(parent, label, get, set, hasAlpha)       get -> r,g,b,a ; set(r,g,b,a) (own picker)
 --   W:EditBox(parent, label, width, get, set)
 --   W:MultiLineBox(parent, width, height)
 --   W:Header(parent, text) / W:Label(parent, text, size, colorKey)
@@ -505,8 +505,15 @@ function W:MediaItems(mediaType)
 end
 
 -------------------------------------------------------------------------------
--- Color swatch (Blizzard ColorPickerFrame for now; own picker comes later)
+-- Color swatch: GravityUI picker (Widgets/ColorPicker.lua) while enabled,
+-- Blizzard's ColorPickerFrame otherwise. Both get the same info table.
 -------------------------------------------------------------------------------
+local function ActivePicker()
+    local CP = GUI.ColorPicker
+    if CP and CP:IsEnabled() then return CP end
+    return ColorPickerFrame
+end
+
 function W:ColorSwatch(parent, label, get, set, hasAlpha)
     local f = CreateFrame("Button", nil, parent)
     f:SetHeight(W.CONTROL_H)
@@ -537,26 +544,29 @@ function W:ColorSwatch(parent, label, get, set, hasAlpha)
     f:SetScript("OnClick", function()
         if f.isDisabled then return end
         local r, g, b, a = get()
+        local picker = ActivePicker()
         local info = {
-            r = r, g = g, b = b,
+            r = r or 1, g = g or 1, b = b or 1,
             opacity = a or 1,
             hasOpacity = hasAlpha,
             swatchFunc = function()
-                local nr, ng, nb = ColorPickerFrame:GetColorRGB()
-                local na = hasAlpha and ColorPickerFrame:GetColorAlpha() or nil
+                local nr, ng, nb = picker:GetColorRGB()
+                local na = hasAlpha and picker:GetColorAlpha() or nil
                 set(nr, ng, nb, na)
                 f:Refresh()
             end,
             cancelFunc = function(prev)
-                set(prev.r, prev.g, prev.b, prev.a)
+                set(prev.r, prev.g, prev.b, hasAlpha and prev.a or nil)
                 f:Refresh()
             end,
         }
         info.opacityFunc = info.swatchFunc
-        -- keep the picker above our options / Edit Mode windows
-        ColorPickerFrame:SetFrameStrata("FULLSCREEN_DIALOG")
-        ColorPickerFrame:SetFrameLevel(500)
-        ColorPickerFrame:SetupColorPickerAndShow(info)
+        if picker == ColorPickerFrame then
+            -- keep the picker above our options / Edit Mode windows
+            ColorPickerFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+            ColorPickerFrame:SetFrameLevel(500)
+        end
+        picker:SetupColorPickerAndShow(info)
     end)
     f.layoutHeight = W.CONTROL_H
     return f

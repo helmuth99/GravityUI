@@ -54,12 +54,14 @@ Core\Migrators\DataPanels.lua
 Core\Migrators\Minimap.lua
 Core\Migrators\QuestTracker.lua
 Core\Migrators\GuildTools.lua
+Core\Migrators\ColorPicker.lua
 
 # Widgets
 Widgets\Base.lua
 Widgets\Controls.lua
 Widgets\Section.lua
 Widgets\Window.lua
+Widgets\ColorPicker.lua
 
 # Options
 Options\Options.lua

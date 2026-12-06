@@ -136,12 +136,53 @@ local function GroupSection(L, title, groupKeys, resetLabel)
     return S
 end
 
+-------------------------------------------------------------------------------
+-- Color Picker card (runtime: Widgets\ColorPicker.lua; account-wide)
+-------------------------------------------------------------------------------
+local function PickerSection(L)
+    local CP = GUI.ColorPicker
+    if not CP then return end
+    local S = L:Section("Color Picker")
+    S:Toggle("Custom color picker", function() return CP:IsEnabled() end,
+        function(v) CP:SetEnabled(v); L:Refresh() end,
+        "Every GravityUI color option opens the GravityUI picker: saturation / brightness field, hue and "
+        .. "opacity bars, R / G / B (0-255), hex code (Ctrl+V to paste, click + Ctrl+C to copy), theme, "
+        .. "class, saved and recent colors, live preview. Off: Blizzard's color picker.")
+    local global = S:Toggle("Use for all addons", function() return CP:IsGlobal() end,
+        function(v) CP:SetGlobal(v) end,
+        "Also replaces Blizzard's color picker when another addon opens it - live preview, Okay and "
+        .. "Cancel reach that addon as usual. Blizzard's own windows keep their picker, so nothing gets "
+        .. "tainted. Needs 'Custom color picker'.\n\nTurning it off applies to the next picker you open; "
+        .. "the (then inactive) hook stays until /reload.")
+    local baseRefresh = global.Refresh
+    function global:Refresh()
+        baseRefresh(self)
+        W:SetEnabled(self, CP:IsEnabled())
+    end
+    global:Refresh()
+    S:Button("Saved colors", "Clear saved", function()
+        CP:ClearSaved()
+        GUI:Print("Saved colors cleared.")
+    end, "danger", "Remove every saved color slot (account-wide).")
+    S:Button("Recent colors", "Clear recent", function()
+        CP:ClearRecent()
+        GUI:Print("Recent colors cleared.")
+    end, "danger", "Forget the recently applied colors (account-wide).")
+    S:Button("Try it", "Open picker", function()
+        local r, g, b = T:Accent()
+        CP:SetupColorPickerAndShow({ r = r, g = g, b = b, opacity = 1, hasOpacity = true,
+            swatchFunc = function() end, opacityFunc = function() end, cancelFunc = function() end })
+    end, nil, "Opens the picker on your accent color to try it out. Nothing is changed.")
+    return S
+end
+
 local function BuildColors(content, width)
     local L = W:Layout(content, width)
     GroupSection(L, "Class Colors", { "class" }, "Reset class colors")
     GroupSection(L, "Power Colors", { "power" }, "Reset power colors")
     GroupSection(L, "Class Resources", { "resource" }, "Reset resource colors")
     GroupSection(L, "Reaction & Status", { "reaction", "misc" }, "Reset reaction colors")
+    PickerSection(L)
 
     local S = L:Section("Info")
     S:Custom("Used by", W:Label(S,
@@ -220,9 +261,9 @@ end
 
 GUI.Options:RegisterPage({
     key = "general", label = "Global Settings", order = 1, quick = true,
-    desc = "Theme, colors, UI scale, performance, combat and buff settings shared by every GravityUI module.",
+    desc = "Theme, colors, color picker, UI scale, performance, combat and buff settings shared by every GravityUI module.",
     keywords = "theme accent color font texture shadow class power resource reaction runes combo "
         .. "scale ui scale pixel perfect resolution fps performance graphics shadow cvar preset "
-        .. "combat text spell queue lag tolerance buffs debuffs auras",
+        .. "combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent",
     tabs = GlobalTabs(),
 })
