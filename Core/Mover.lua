@@ -476,12 +476,21 @@ local function PositionTab(m)
         go:SetPoint("LEFT", eb, "RIGHT", 6, 0)
         S:Custom("Other addon frame", custom, true, "Anchor to any frame by its global name, e.g. a frame of another addon.")
 
+        -- picking a point snaps the element onto it (offsets back to 0), so the
+        -- choice is visible right away; fine-tune with X/Y or nudge afterwards
+        local function SnapToPoints(fn)
+            return function(v)
+                Update(m, function(pos) fn(pos, v); pos.x, pos.y, pos.auto = 0, 0, false end)
+            end
+        end
         S:Dropdown("Point", PointItems,
             function() return GetPos(m).point end,
-            function(v) Reanchor(m, function(pos) pos.point = v end) end)
+            SnapToPoints(function(pos, v) pos.point = v end),
+            "Point of this element that is attached. The element jumps onto the chosen points (offsets reset to 0).")
         S:Dropdown("Relative point", PointItems,
             function() return GetPos(m).relPoint end,
-            function(v) Reanchor(m, function(pos) pos.relPoint = v end) end)
+            SnapToPoints(function(pos, v) pos.relPoint = v end),
+            "Point of the anchor frame it attaches to. The element jumps onto the chosen points (offsets reset to 0).")
         local match = S:Toggle("Match anchor width",
             function() return GetPos(m).matchWidth or false end,
             function(v) Update(m, function(pos) pos.matchWidth = v and true or nil end) end,
