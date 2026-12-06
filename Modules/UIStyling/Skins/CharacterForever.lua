@@ -43,6 +43,7 @@ local CF = {}
 US.CharacterForever = CF
 
 local SKIN                              -- the "character" skin (set in Setup / Apply)
+local LAY                               -- wide layout instance (US.CharLayout, own sheet)
 local owner = {}                        -- event owner token
 local sideLines = U.WeakTable()         -- sidebar tab -> accent underline
 local modeLines = U.WeakTable()         -- mode tab -> accent bar
@@ -150,7 +151,7 @@ end
 local function SkinWindow(skin)
     local f = _G.CharacterFrame
     skin:StripFrame(f)
-    skin:Box(f, { kind = "window" })
+    skin:Box(f, { kind = "window", anchor = LAY and LAY.sheet or nil })
     SkinTitle(skin)
     skin:CloseButton(f.CloseButton or _G.CharacterFrameCloseButton)
     if Usable(f.LeftPaneHost) then
@@ -566,14 +567,21 @@ local OFFHAND_BLOCK = { INVTYPE_HOLDABLE = true }
 
 local cfg                               -- overlay settings snapshot
 local slotOf = U.WeakTable()            -- slot button -> { id, side }
+local wideOn = false                    -- wide layout active (paper doll shown, option on)
+local wideKey                           -- geometry the overlay settings were built for
+local widthOrig = U.WeakTable()         -- Blizzard frame -> original width (wide layout)
 
 local function SO() return US.SlotOverlay end
+
+-- the wide layout puts the off hand lines below the weapon row
+local WIDE_SIDE = { [S_OFF] = "below" }
 
 local function SlotUpdate(btn)
     local s = slotOf[btn]
     local so = SO()
     if not (s and cfg and so and SKIN and SKIN:IsActive()) then return end
-    so.Update(btn, "player", s.id, s.side, cfg)
+    local side = (cfg.sideBySlot and cfg.sideBySlot[s.id]) or s.side
+    so.Update(btn, "player", s.id, side, cfg)
 end
 
 local function RefreshSlots()
@@ -586,6 +594,14 @@ local function Room(a, b, pad)
     return b - a - pad
 end
 
+local function AmmoGap()
+    local rg, ammo = _G.CharacterRangedSlot, _G.CharacterAmmoSlot
+    if not (Usable(ammo) and ammo:IsShown() and Usable(rg)) then return 4 end
+    local r1, r2 = ammo:GetRight(), rg:GetRight()
+    if type(r1) == "number" and type(r2) == "number" and r1 > r2 then return r1 - r2 + 4 end
+    return 50
+end
+
 local function BuildCfg()
     local so = SO()
     if not (so and SKIN) then cfg = nil return end
@@ -595,35 +611,138 @@ local function BuildCfg()
     c.textWidth, c.weaponTextWidth = tw, tw
     c.enchantable, c.offhandBlock = CF.ENCHANTABLE, OFFHAND_BLOCK
     c.onPending = SlotUpdate
-    -- weapon row: room inside the left pane
-    local f = _G.CharacterFrame
-    local pane = Usable(f) and f.LeftPaneHost
-    local mh, oh, rg = _G.CharacterMainHandSlot, _G.CharacterSecondaryHandSlot, _G.CharacterRangedSlot
-    local ammo = _G.CharacterAmmoSlot
-    local gap = 4
-    if Usable(ammo) and ammo:IsShown() and Usable(rg) then
-        local r1, r2 = ammo:GetRight(), rg:GetRight()
-        if type(r1) == "number" and type(r2) == "number" and r1 > r2 then gap = r1 - r2 + 4 else gap = 50 end
-    end
+    local gap = AmmoGap()
     c.rangedGap = gap
     local w = {}
-    if Usable(pane) then
-        if Usable(mh) then w.mainhand = Room(pane:GetLeft(), mh:GetLeft(), 4 + 6) end
-        if Usable(rg) then w.ranged = Room(rg:GetRight(), pane:GetRight(), gap + 6) end
+    local Lm = US.CharLayout
+    if wideOn and LAY and LAY.geo and Lm then
+        -- wide layout: lanes next to the columns, weapon texts beside / below
+        -- the weapon row (room from the geometry, see Relayout)
+        local g = LAY.geo
+        c.textWidth, c.weaponTextWidth = g.tw - 6, g.tw - 6
+        c.size = math.min(c.size, 13)               -- three lines must fit the slot pitch
+        c.sideBySlot = WIDE_SIDE
+        w.mainhand = g.weaponX - 4 - Lm.MARGIN
+        w.ranged = g.dollW - Lm.MARGIN - (g.weaponX + 3 * Lm.SLOT + 12 + gap)
+        w.below = g.tw
+        for k, v in pairs(w) do w[k] = U.Clamp(v, 50, g.tw) end
+    else
+        -- Blizzard's layout: room inside the left pane
+        local f = _G.CharacterFrame
+        local pane = Usable(f) and f.LeftPaneHost
+        local mh, rg = _G.CharacterMainHandSlot, _G.CharacterRangedSlot
+        if Usable(pane) then
+            if Usable(mh) then w.mainhand = Room(pane:GetLeft(), mh:GetLeft(), 4 + 6) end
+            if Usable(rg) then w.ranged = Room(rg:GetRight(), pane:GetRight(), gap + 6) end
+        end
+        -- off hand lines between the two slot columns' text lanes
+        local lc, rc = _G.CharacterWristSlot, _G.CharacterTrinket1Slot
+        if Usable(lc) and Usable(rc) then
+            local free = Room(lc:GetRight(), rc:GetLeft(), 2 * (tw + 15))
+            if free then w.above = free end
+        end
+        for k, v in pairs(w) do w[k] = U.Clamp(v, (k == "above") and 80 or 50, tw) end
+        w.mainhand = w.mainhand or 100
+        w.ranged = w.ranged or 80
+        w.above = w.above or 90
     end
-    -- off hand lines between the two slot columns' text lanes
-    local lc, rc = _G.CharacterWristSlot, _G.CharacterTrinket1Slot
-    if Usable(lc) and Usable(rc) then
-        local free = Room(lc:GetRight(), rc:GetLeft(), 2 * (tw + 15))
-        if free then w.above = free end
-    end
-    for k, v in pairs(w) do w[k] = U.Clamp(v, (k == "above") and 80 or 50, tw) end
-    w.mainhand = w.mainhand or 100
-    w.ranged = w.ranged or 80
-    w.above = w.above or 90
     c.widthBySide = w
     cfg = c
 end
+
+-------------------------------------------------------------------------------
+-- Wide layout (US.CharLayout, same technique as retail): an own sheet frame
+-- defines the styled area (wider than the window on the paper doll), the
+-- window's own size stays Blizzard's (the UI panel manager reads it). Slot
+-- columns move out to give the overlay texts their lanes, the model gets the
+-- middle lane, the three weapons a row below it. Moved Blizzard frames keep
+-- their original anchors / width (saved, restored on narrow / off). No
+-- secure frames are involved (window, panes, slots, model scene).
+-------------------------------------------------------------------------------
+local function SetWidth(frame, w)
+    if not Usable(frame) then return end
+    if widthOrig[frame] == nil then
+        local cur = frame:GetWidth()
+        widthOrig[frame] = (type(cur) == "number") and cur or false
+    end
+    frame:SetWidth(w)
+end
+
+local function RestoreWidths()
+    for frame, w in pairs(widthOrig) do
+        if Usable(frame) and type(w) == "number" then frame:SetWidth(w) end
+        widthOrig[frame] = nil
+    end
+end
+
+local function Collapsed(f)
+    if type(f.IsRightPaneCollapsed) ~= "function" then return false end
+    local ok, c = pcall(f.IsRightPaneCollapsed, f)
+    return ok and c == true
+end
+
+local function Narrow()
+    if LAY then
+        LAY:RestoreAll()
+        LAY:Narrow()
+    end
+    RestoreWidths()
+    wideOn = false
+end
+
+local function Relayout()
+    if not (SKIN and SKIN:IsActive()) then return end
+    local Lm = US.CharLayout
+    local f, pd = _G.CharacterFrame, _G.PaperDollFrame
+    if not (Lm and LAY and Usable(f) and Usable(pd)) then return end
+    local db = SKIN:DB()
+    if db.wideLayout == false or not pd:IsShown() then
+        if wideOn or wideKey then
+            Narrow()
+            wideKey = nil
+            BuildCfg()
+            RefreshSlots()
+        end
+        return
+    end
+    local g = Lm.Geometry(db.slotTextWidth, false)
+    -- weapon row: main hand, off hand, ranged (+ ammo) centered below the model;
+    -- room for three off hand lines below it
+    local size = math.min(U.Clamp(tonumber(db.slotTextSize) or 10, 6, 24), 13)
+    g.weaponX = math.floor(g.dollW / 2 - 1.5 * Lm.SLOT - 6)
+    local fh = f:GetHeight()
+    fh = (type(fh) == "number") and fh or 0
+    g.h = math.max(fh, g.weaponsTop + Lm.SLOT + 3 * (size + 2) + 12)
+    local rp = f.RightPaneHost
+    local rw = Usable(rp) and rp:GetWidth() or 233
+    rw = (type(rw) == "number") and rw or 233
+    local w = g.dollW + (Collapsed(f) and 0 or rw)
+    LAY.geo = g
+    LAY:Wide(w, g.h)
+    local s = LAY.sheet
+    LAY:Retarget(f.TitleContainer, f, s)
+    LAY:Retarget(f.CloseButton or _G.CharacterFrameCloseButton, f, s)
+    LAY:Retarget(f.ModeTabs, f, s)
+    -- the left pane carries the right pane, level line, toggle button and the
+    -- model controls (all anchored to it)
+    local lp = f.LeftPaneHost
+    if Usable(lp) then
+        LAY:Move(lp, { { "TOPLEFT", s, "TOPLEFT", 0, -20 }, { "BOTTOMLEFT", s, "BOTTOMLEFT", 0, 0 } })
+        SetWidth(lp, g.dollW)
+    end
+    LAY:PlaceSlots("Character", g)
+    -- off hand, ranged and ammo stay chained to the main hand
+    LAY:Move(_G.CharacterMainHandSlot, { { "TOPLEFT", s, "TOPLEFT", g.weaponX, -g.weaponsTop } })
+    LAY:PlaceModel(_G.CharacterModelScene, g)
+    wideOn = true
+    local key = g.tw .. ":" .. size
+    if wideKey ~= key then
+        wideKey = key
+        BuildCfg()
+        RefreshSlots()
+    end
+end
+CF.Relayout = Relayout
 
 local function OnEquipmentChanged(_, _, slot)
     if not (SKIN and SKIN:IsActive()) then return end
@@ -643,8 +762,14 @@ local function OnDurability()
     for btn, s in pairs(slotOf) do so.UpdateDurability(btn, s.id, cfg) end
 end
 
-local function OnFrameShow()
+local function OnFrameShow(f)
+    -- Forever's paper doll sits on absolute frame levels (slots 100, model
+    -- 50) while the window background stays on the window's own level: bring
+    -- the window to the front of its strata so frames in between (e.g. a quest
+    -- tracker) cannot show through the background
+    if Usable(f) and not InCombatLockdown() then pcall(f.Raise, f) end
     BuildCfg()          -- geometry of the weapon row
+    Relayout()
     RefreshSlots()
 end
 
@@ -660,7 +785,12 @@ function CF.Setup(skin)
         skin:SecureHook(f, "RefreshDisplay", function()
             SkinTitle(skin)
             UpdateModeTabs()
+            Relayout()          -- right pane collapsed / expanded, page switch
         end, "charf-refresh")
+    end
+    if Usable(_G.PaperDollFrame) then
+        skin:HookScript(_G.PaperDollFrame, "OnShow", Relayout, "charf-layout-show")
+        skin:HookScript(_G.PaperDollFrame, "OnHide", Relayout, "charf-layout-hide")
     end
     for _, tab in ipairs(ModeTabs()) do
         skin:SecureHook(tab, "SetChecked", UpdateModeTab, "charf-mode")
@@ -682,21 +812,28 @@ end
 
 function CF.Apply(skin)
     SKIN = skin
-    if not Usable(_G.CharacterFrame) then return end
+    local f = _G.CharacterFrame
+    if not Usable(f) then return end
+    if US.CharLayout and not LAY then LAY = US.CharLayout.New(f) end
     SkinWindow(skin)
     SkinModeTabs(skin)
     SkinPaperDoll(skin)
     SkinPages(skin)
     SkinToken(skin)
+    wideKey = nil
     BuildCfg()
+    Relayout()
     RefreshSlots()
 end
 
 -- the kit undoes faded art, boxes, own textures and fonts
--- (skin:RestoreTracked()); the slot overlays are own frames
+-- (skin:RestoreTracked()); the slot overlays are own frames, the wide
+-- layout restores Blizzard's anchors and widths
 function CF.Restore()
     local so = SO()
     if so then so.HideAll("character") end
+    Narrow()
+    wideKey = nil
     cfg = nil
 end
 
@@ -706,11 +843,14 @@ function CF.Options(L, ref, H)
         H.Note(S, "|cffffaa00EllesmereUI Blizzard Skins styles the character sheet on WoW Forever - this skin "
             .. "stays off.|r To use it, turn the Character Sheet skin off there (or pick Blizz Default) and /reload.")
     end
-    H.Note(S, "WoW Forever: flat window, slots with overlays, stats pane and tabs. The wide layout and the "
-        .. "Mythic+ rating are retail only.")
+    H.Note(S, "WoW Forever: flat window, slots with overlays, stats pane and tabs. The Mythic+ rating is retail only.")
     H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
     S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
         "Scale of the character window (applied out of combat).", "%.2f")
+    S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
+        "Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below "
+        .. "it. The window keeps Blizzard's size for the panel manager, the styled area extends to the right. "
+        .. "Off: Blizzard's compact layout.")
 
     S = L:Section("Slot Overlays")
     S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")

@@ -368,11 +368,11 @@ local function GetOverlay(btn, side, owner)
 end
 
 -- text to the right of the slot (left column, off hand) or to the left.
--- WoW Forever adds "ranged" (text to the right, past cfg.rangedGap) and
--- "above" (lines stacked above the slot, centered)
+-- WoW Forever adds "ranged" (text to the right, past cfg.rangedGap),
+-- "above" / "below" (lines stacked above / below the slot, centered)
 local function TextRight(side) return side == "left" or side == "offhand" or side == "ranged" end
 local function IsWeapon(side)
-    return side == "mainhand" or side == "offhand" or side == "ranged" or side == "above"
+    return side == "mainhand" or side == "offhand" or side == "ranged" or side == "above" or side == "below"
 end
 
 local function Layout(o, btn, cfg)
@@ -381,6 +381,7 @@ local function Layout(o, btn, cfg)
     SetFont(o.enchant, cfg.size, "OUTLINE")
     local right = TextRight(o.side)
     local above = o.side == "above"
+    local below = o.side == "below"
     local width = IsWeapon(o.side) and (cfg.weaponTextWidth or 76) or (cfg.textWidth or 110)
     if cfg.widthBySide and cfg.widthBySide[o.side] then width = cfg.widthBySide[o.side] end
     o.lineH = (size or cfg.size) + 2
@@ -391,7 +392,7 @@ local function Layout(o, btn, cfg)
         fs:SetShadowOffset(1, -1)
         fs:SetShadowColor(0, 0, 0, 0.9)
         fs:SetWidth(width)
-        fs:SetJustifyH(above and "CENTER" or (right and "LEFT" or "RIGHT"))
+        fs:SetJustifyH((above or below) and "CENTER" or (right and "LEFT" or "RIGHT"))
     end
     -- backdrop behind the texts
     local bd = o.backdrop
@@ -401,6 +402,10 @@ local function Layout(o, btn, cfg)
         -- height follows the stacked lines (Stack)
         bd:SetWidth(width + 4)
         bd:SetPoint("BOTTOM", btn, "TOP", 0, 0)
+        bd:SetHeight(o.gap)
+    elseif below then
+        bd:SetWidth(width + 4)
+        bd:SetPoint("TOP", btn, "BOTTOM", 0, 0)
         bd:SetHeight(o.gap)
     elseif o.side == "ranged" then
         -- starts past the gap (the ammo slot sits there)
@@ -442,6 +447,15 @@ local function Stack(o, btn)
             fs:SetPoint("BOTTOM", btn, "TOP", 0, o.gap + (n - i) * lh)
         end
         o.backdrop:SetHeight(max(1, n * lh + o.gap))
+        return
+    end
+    if o.side == "below" then
+        -- first line right below the slot, the others downwards
+        for i, fs in ipairs(vis) do
+            fs:ClearAllPoints()
+            fs:SetPoint("TOP", btn, "BOTTOM", 0, -(o.gap + (i - 1) * lh))
+        end
+        o.backdrop:SetHeight(max(1, #vis * lh + o.gap))
         return
     end
     local h = PlainNumber(btn:GetHeight()) or 37
@@ -592,6 +606,12 @@ function SO.Update(btn, unit, slot, side, cfg)
     if not (Usable(btn) and cfg and unit and slot) then return end
     local o = GetOverlay(btn, side, cfg.owner)
     o.owner = cfg.owner
+    if o.side ~= side then
+        -- the layout moved the text to another side (WoW Forever wide layout)
+        o.side = side
+        o.cfg = nil
+        o.state.complete = nil
+    end
     o.frame:Show()
     local st = o.state
     local link = PlainString(Call(GetInventoryItemLink, unit, slot))
@@ -679,6 +699,8 @@ function SO.Update(btn, unit, slot, side, cfg)
         local solid, clear = CreateColor(r, g, b, a), CreateColor(r, g, b, 0)
         if side == "above" then
             o.backdrop:SetGradient("VERTICAL", solid, clear)
+        elseif side == "below" then
+            o.backdrop:SetGradient("VERTICAL", clear, solid)
         elseif right then
             o.backdrop:SetGradient("HORIZONTAL", solid, clear)
         else
@@ -1362,8 +1384,8 @@ SKIN = US:RegisterSkin({
         rightClickSockets = true,               -- right click a socketed item: socket window
     },
     note = FOREVER and ("WoW Forever: flat window, item slots with quality borders and overlays (name, item level, "
-        .. "enchant, gems, durability), stats pane, sidebar and side tabs. The wide layout and the Mythic+ rating "
-        .. "are retail only. Reputation and skill bars, "
+        .. "enchant, gems, durability), wide layout, stats pane, sidebar and side tabs. The Mythic+ rating "
+        .. "is retail only. Reputation and skill bars, "
         .. "the PvP page and the gear set icon picker keep Blizzard's look. Stays off while EllesmereUI Blizzard "
         .. "Skins styles the character sheet.")
         or ("Wide layout: the paper doll gets lanes for the slot texts and the model, the stats column own rows "
