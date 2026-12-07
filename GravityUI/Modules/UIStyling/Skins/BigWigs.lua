@@ -47,21 +47,54 @@ end
 local function Active() return SKIN and SKIN:IsActive() end
 
 -- accent instead of BigWigs' default colors
+-- final bar color: a vertical gradient (lighter top, darker bottom) of the
+-- chosen color - set on the fill texture after BigWigs colored the bar
+local function Paint(sb, r, g, b)
+    local fill = sb:GetStatusBarTexture()
+    if not (fill and fill.SetGradient and CreateColor) then
+        pcall(sb.SetStatusBarColor, sb, r, g, b, 1)
+        return
+    end
+    colorGuard = true
+    pcall(sb.SetStatusBarColor, sb, 1, 1, 1, 1)
+    pcall(fill.SetGradient, fill, "VERTICAL", CreateColor(r * 0.55, g * 0.55, b * 0.55, 1), CreateColor(r, g, b, 1))
+    colorGuard = false
+end
+
+-- accent instead of BigWigs' default colors; every color gets the gradient
+local bwColor = U.WeakTable()     -- bar -> last color BigWigs set (fill shows our gradient)
 local function Recolor(bar, r, g, b)
     if colorGuard or not styled[bar] or not Active() then return end
-    if SKIN:DB().barColor == "bigwigs" then return end
     local sb = bar.candyBarBar
     if not sb then return end
     if r == nil then
-        local ok, cr, cg, cb = pcall(sb.GetStatusBarColor, sb)
-        if not ok then return end
-        r, g, b = cr, cg, cb
+        local last = bwColor[bar]
+        if last then
+            r, g, b = last[1], last[2], last[3]
+        else
+            local ok, cr, cg, cb = pcall(sb.GetStatusBarColor, sb)
+            if not ok then return end
+            r, g, b = cr, cg, cb
+        end
     end
-    if not IsDefaultColor(r, g, b) then return end
-    local ar, ag, ab = T:Accent()
-    colorGuard = true
-    pcall(sb.SetStatusBarColor, sb, ar, ag, ab, 1)
-    colorGuard = false
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return end
+    bwColor[bar] = { r, g, b }
+    if SKIN:DB().barColor ~= "bigwigs" and IsDefaultColor(r, g, b) then
+        r, g, b = T:Accent()
+    end
+    Paint(sb, r, g, b)
+end
+
+-- readable texts on any bar color: theme font with outline + hard shadow
+-- (the size stays BigWigs' setting)
+local function StyleText(fs)
+    if not fs or not fs.GetFont then return end
+    local _, size = fs:GetFont()
+    size = (type(size) == "number" and size > 0) and size or 12
+    local p, s, f = US:FontPath(size, "OUTLINE")
+    pcall(fs.SetFont, fs, p, s, f)
+    pcall(fs.SetShadowColor, fs, 0, 0, 0, 1)
+    pcall(fs.SetShadowOffset, fs, 1, -1)
 end
 
 local function Border(frame, r, g, b)
@@ -80,23 +113,53 @@ local function ApplyStyle(bar)
     if bar.SetTexture then pcall(bar.SetTexture, bar, tex) end
     local back = bar.candyBarBackground
     if back then
-        pcall(back.SetTexture, back, tex)
-        pcall(back.SetVertexColor, back, 0.06, 0.06, 0.07, 0.8)
+        pcall(back.SetTexture, back, GUI.Media.tex.white)
+        pcall(back.SetVertexColor, back, 0.04, 0.04, 0.05, 0.85)
     end
+    -- texts
+    StyleText(bar.candyBarLabel)
+    StyleText(bar.candyBarDuration)
     -- border around the whole bar (icon included: BigWigs places the icon
     -- inside the bar frame)
     Border(bar, br, bg, bb)
     local d = GUI:GetBackdrop(bar)
     if d and d.bg then d.bg:SetAlpha(0) end      -- the candybar background already fills it
+    -- soft drop shadow + spark at the fill edge (own textures, made once)
+    local e = extras[bar]
+    if not e then
+        e = { frame = CreateFrame("Frame", nil, bar) }
+        local sh = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+        sh:SetTexture(GUI.Media.tex.shadow)
+        if sh.SetTextureSliceMargins then
+            sh:SetTextureSliceMargins(16, 16, 16, 16)
+            sh:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+        end
+        sh:SetPoint("TOPLEFT", bar, "TOPLEFT", -6, 6)
+        sh:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 6, -6)
+        sh:SetVertexColor(0, 0, 0, 0.7)
+        e.shadow = sh
+        if bar.candyBarBar then
+            local sp = bar.candyBarBar:CreateTexture(nil, "OVERLAY")
+            sp:SetTexture(GUI.Media.tex.white)
+            sp:SetBlendMode("ADD")
+            sp:SetVertexColor(1, 1, 1, 0.55)
+            e.spark = sp
+        end
+        extras[bar] = e
+    end
+    e.shadow:Show()
+    if e.spark and bar.candyBarBar then
+        local fill = bar.candyBarBar:GetStatusBarTexture()
+        e.spark:ClearAllPoints()
+        e.spark:SetPoint("TOP", fill, "TOPRIGHT", 0, 0)
+        e.spark:SetPoint("BOTTOM", fill, "BOTTOMRIGHT", 0, 0)
+        e.spark:SetWidth(GUI:Pixel(bar) * 2)
+        e.spark:Show()
+    end
     -- icon: cropped, own thin border
     local icon = bar.candyBarIconFrame
     if icon then
         pcall(icon.SetTexCoord, icon, 0.08, 0.92, 0.08, 0.92)
-        local e = extras[bar]
-        if not e then
-            e = { frame = CreateFrame("Frame", nil, bar) }
-            extras[bar] = e
-        end
         e.frame:ClearAllPoints()
         e.frame:SetAllPoints(icon)
         e.frame:SetFrameLevel(bar:GetFrameLevel() + 2)
@@ -115,8 +178,13 @@ end
 
 local function BarStopped(bar)
     styled[bar] = nil
+    bwColor[bar] = nil
     local e = extras[bar]
-    if e then e.frame:Hide() end
+    if e then
+        e.frame:Hide()
+        if e.shadow then e.shadow:Hide() end
+        if e.spark then e.spark:Hide() end
+    end
     local d = GUI:GetBackdrop(bar)
     if d then GUI:SetBorderSize(bar, 0) end
     local icon = bar.candyBarIconFrame
