@@ -56,7 +56,7 @@ local function Rehide(tex)
     local ok, r, g, b, a = pcall(tex.GetVertexColor, tex)
     if not ok or issecretvalue(a) or type(a) ~= "number" or a == 0 then return end
     -- the new color is Blizzard's: remember it for the restore
-    hiddenArt[tex] = { Num(r, 1), Num(g, 1), Num(b, 1), Num(a, 1) }
+    hiddenArt[tex] = { Num(r, 1), Num(g, 1), Num(b, 1), Num(a, 1), shown = hiddenArt[tex].shown }
     artGuard = true
     pcall(tex.SetVertexColor, tex, Num(r, 1), Num(g, 1), Num(b, 1), 0)
     artGuard = false
@@ -66,17 +66,28 @@ local function HideArt(tex)
     if not US.Usable(tex) or not tex.GetVertexColor then return end
     if not hiddenArt[tex] then
         local r, g, b, a = tex:GetVertexColor()
-        hiddenArt[tex] = { Num(r, 1), Num(g, 1), Num(b, 1), Num(a, 1) }
+        hiddenArt[tex] = { Num(r, 1), Num(g, 1), Num(b, 1), Num(a, 1), shown = tex:IsShown() and true or false }
     end
     if not hookedArt[tex] then
         hookedArt[tex] = true
         for _, m in ipairs({ "SetVertexColor", "SetAtlas", "SetTexture", "SetColorTexture" }) do
             if type(tex[m]) == "function" then hooksecurefunc(tex, m, Rehide) end
         end
+        -- Blizzard shows its art again on every line: keep it hidden while skinned
+        if type(tex.Show) == "function" then
+            hooksecurefunc(tex, "Show", function(t)
+                if artGuard or not hiddenArt[t] or not (SKIN and SKIN:IsActive()) then return end
+                hiddenArt[t].shown = true
+                artGuard = true
+                t:Hide()
+                artGuard = false
+            end)
+        end
     end
     local c = hiddenArt[tex]
     artGuard = true
     tex:SetVertexColor(c[1], c[2], c[3], 0)
+    tex:Hide()          -- decoration only; vertex alpha 0 stays as a second guard
     artGuard = false
 end
 
@@ -84,6 +95,7 @@ local function ShowArt()
     artGuard = true
     for tex, c in pairs(hiddenArt) do
         pcall(tex.SetVertexColor, tex, c[1], c[2], c[3], c[4])
+        if c.shown then pcall(tex.Show, tex) end
     end
     artGuard = false
     wipe(hiddenArt)
