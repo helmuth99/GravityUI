@@ -44,9 +44,10 @@ function UF:FrameUnit(frame)
     return frame.__unit or frame.unit or frame:GetAttribute("unit")
 end
 
+-- players and AI / NPC group members (follower dungeons); other NPCs: nil
 function UF:UnitClassColor(unit)
-    if not unit or not UnitIsPlayer(unit) then return end
-    local _, class = UnitClass(unit)
+    if not unit then return end
+    local class = GUI.Colors:UnitClassFile(unit)
     if not class or (issecretvalue and issecretvalue(class)) then return end
     local r, g, b = GUI.Colors:Class(class)
     if r then return r, g, b end

@@ -25,12 +25,13 @@ Methods["gui:name"] = function(u, r)
 end
 Events["gui:name"] = "UNIT_NAME_UPDATE"
 
--- Color prefix: class color for players, reaction color for NPCs.
+-- Color prefix: class color for players and AI / NPC group members
+-- (follower dungeons), reaction color for other NPCs.
 -- Returns nothing when the class is secret (name then stays white).
 Methods["gui:namecolor"] = function(u)
     local c
-    if UnitIsPlayer(u) then
-        local _, class = UnitClass(u)
+    if GUI.Colors:UnitUsesClassColor(u) then
+        local class = GUI.Colors:UnitClassFile(u)
         if class and not (issecretvalue and issecretvalue(class)) then
             c = oUF.colors.class[class] or C_ClassColor.GetClassColor(class)
         end

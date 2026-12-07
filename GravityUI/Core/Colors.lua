@@ -289,11 +289,50 @@ function C:IsHealthMode(mode)
     return mode == "darkgrey" or mode == "dark" or mode == "class" or mode == "custom"
 end
 
--- class color (players, AI party members) or reaction / tapped color (NPCs)
+local function Known(v)
+    if v == nil or IsSecret(v) then return nil end
+    return v
+end
+
+-- does the unit show a class color? Players, AI members of your group
+-- (follower dungeons, companions: UnitIsPlayer is false for them, UnitClass
+-- still gives their class) and every member of your party / raid. Other
+-- NPCs keep their reaction color (UnitClass gives every NPC some class).
+-- Secret answers count as "no".
+function C:UnitUsesClassColor(unit)
+    if type(unit) ~= "string" or IsSecret(unit) then return false end
+    if Known(UnitIsPlayer(unit)) then return true end
+    if UnitInPartyIsAI and Known(UnitInPartyIsAI(unit)) then return true end
+    -- group frame tokens (not their pets / targets)
+    if unit:match("^party%d+$") or unit:match("^raid%d+$") then return true end
+    if UnitInParty and Known(UnitInParty(unit)) then return true end
+    if UnitInRaid and Known(UnitInRaid(unit)) then return true end
+    return false
+end
+
+-- classFile of a unit that shows a class color (may be secret), else nil
+function C:UnitClassFile(unit)
+    if not self:UnitUsesClassColor(unit) then return nil end
+    local _, class = UnitClass(unit)
+    if class == nil or (not IsSecret(class) and class == "") then return nil end
+    return class
+end
+
+-- plain class color of a unit that shows one (nil: none / secret class)
+function C:UnitClassRGB(unit)
+    local class = self:UnitClassFile(unit)
+    if class == nil or IsSecret(class) then return nil end
+    local r, g, b = GUI.Utils.ClassColor(class)
+    if r then return r, g, b end
+    local cc = C_ClassColor and C_ClassColor.GetClassColor(class)
+    if cc then return cc:GetRGB() end
+end
+
+-- class color (players, AI / group members) or reaction / tapped color (NPCs)
 function C:UnitHealthRGB(unit)
     if not unit then return end
     local isPlayer = UnitIsPlayer(unit)
-    if not IsSecret(isPlayer) and (isPlayer or (UnitInPartyIsAI and UnitInPartyIsAI(unit))) then
+    if self:UnitUsesClassColor(unit) then
         local _, class = UnitClass(unit)
         if IsSecret(class) then
             local cc = C_ClassColor and C_ClassColor.GetClassColor(class)

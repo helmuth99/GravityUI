@@ -328,11 +328,10 @@ function PR:ApplyFont(fs, cfg, size)
     T:ApplyFont(fs, size or cfg.size or 10, T:OutlineFlag(cfg.outline, nil), nil, (face ~= "") and face or nil)
 end
 
+-- class color of a unit (players and AI / NPC group members), nil otherwise
 function PR:ClassColor(unit)
-    if not unit or not PR.Plain(UnitIsPlayer(unit)) then return end
-    local _, class = UnitClass(unit)
-    if issecretvalue(class) or not class then return end
-    return U.ClassColor(class)
+    if not unit then return end
+    return GUI.Colors:UnitClassRGB(unit)
 end
 
 -- effective health coloring of a group: mode, colors {dark, missing, custom},

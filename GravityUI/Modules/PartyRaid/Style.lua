@@ -350,8 +350,8 @@ local function UpdateHealthColor(frame, _, unit)
     elseif mode == "gradient" or mode == "classGradient" then
         local curve
         if mode == "classGradient" then
-            local _, class = UnitClass(unit)
-            if not issecretvalue(class) and class and Plain(UnitIsPlayer(unit)) then curve = ClassGradientCurve(d.kind, l, class) end
+            local class = GUI.Colors:UnitClassFile(unit)
+            if class and not issecretvalue(class) then curve = ClassGradientCurve(d.kind, l, class) end
         end
         curve = curve or GradientCurve(d.kind, l)
         local color = curve and el.values and el.values.EvaluateCurrentHealthPercent

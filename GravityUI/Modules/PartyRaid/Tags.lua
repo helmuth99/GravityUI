@@ -174,13 +174,11 @@ Methods["pr:target"] = function(u)
 end
 Events["pr:target"] = "UNIT_TARGET"
 
--- class color prefix (nothing when the class is secret)
+-- class color prefix: players, AI / NPC group members (follower dungeons);
+-- nothing when the class is secret or the unit is another NPC
 Methods["pr:classcolor"] = function(u)
-    local isP = UnitIsPlayer(u)
-    if issecretvalue(isP) or not isP then return end
-    local _, class = UnitClass(u)
-    if issecretvalue(class) or not class then return end
-    local r, g, b = GUI.Utils.ClassColor(class)
+    local r, g, b = GUI.Colors:UnitClassRGB(u)
+    if not r then return end
     return ("|cff%02x%02x%02x"):format(r * 255, g * 255, b * 255)
 end
 Events["pr:classcolor"] = "UNIT_NAME_UPDATE"
