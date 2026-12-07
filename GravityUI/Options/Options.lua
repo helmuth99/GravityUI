@@ -749,6 +749,8 @@ function O:InvalidatePages()
     wipe(self.holders)
     wipe(self.index)
     self.indexComplete = false
+    self.indexGen = (self.indexGen or 0) + 1   -- stops a running background index
+    self.indexing = false
     self.currentHolder = nil
     if self.current and self.frame and self.frame:IsShown() then
         local p = self.current
@@ -777,30 +779,58 @@ function O:RegisterRow(label, sectionTitle, cell)
     self.index[#self.index + 1] = entry
 end
 
-function O:EnsureIndex()
-    if self.indexComplete then return end
+-- Every page is built hidden once, spread over frames (a few ms per frame)
+-- instead of all at once: building ~260 views in one go froze the game for
+-- seconds. Starts when the search box gets focus; results fill in while it
+-- runs (O.onIndexProgress).
+local INDEX_BUDGET = 6   -- ms per frame
+
+function O:StartIndexing()
+    if self.indexComplete or self.indexing then return end
+    local queue = {}
     for _, page in pairs(self.pages) do
         if page.tabs then
             for _, tab in ipairs(page.tabs) do
                 if tab.subtabs then
-                    for _, sub in ipairs(tab.subtabs) do BuildHolder(page, tab, sub) end
+                    for _, sub in ipairs(tab.subtabs) do queue[#queue + 1] = { page, tab, sub } end
                 else
-                    BuildHolder(page, tab)
+                    queue[#queue + 1] = { page, tab }
                 end
             end
         else
-            BuildHolder(page)
+            queue[#queue + 1] = { page }
         end
     end
-    if self.currentHolder then self.currentHolder.scroll:Show() end
-    self.indexComplete = true
+    self.indexing = true
+    local gen = self.indexGen or 0
+    local i = 0
+    local clock = debugprofilestop
+    local function Step()
+        if gen ~= (O.indexGen or 0) then return end   -- pages were rebuilt meanwhile
+        local t0 = clock()
+        repeat
+            i = i + 1
+            local q = queue[i]
+            if q then BuildHolder(q[1], q[2], q[3]) end
+        until i >= #queue or clock() - t0 >= INDEX_BUDGET
+        -- BuildHolder hides what it builds: keep the visible page visible
+        if O.currentHolder then O.currentHolder.scroll:Show() end
+        if i >= #queue then
+            O.indexing = false
+            O.indexComplete = true
+        else
+            C_Timer.After(0, Step)
+        end
+        if O.onIndexProgress then O.onIndexProgress(O.indexComplete) end
+    end
+    Step()
 end
 
 function O:Search(text)
     local out = {}
     text = (text or ""):lower()
     if #text < 2 then return out end
-    self:EnsureIndex()
+    self:StartIndexing()
     local words = {}
     for w in text:gmatch("%S+") do words[#words + 1] = w end
     for _, e in ipairs(self.index) do
@@ -975,8 +1005,13 @@ function O:Build()
         if n == 0 then
             local r = ResultRow(1)
             r.entry = nil
-            r.label:SetText("No settings found")
-            r.path:SetText("Try another word, e.g. \"castbar\", \"border\" or \"font\".")
+            if O.indexing then
+                r.label:SetText("Searching…")
+                r.path:SetText("Going through every page, results appear in a moment.")
+            else
+                r.label:SetText("No settings found")
+                r.path:SetText("Try another word, e.g. \"castbar\", \"border\" or \"font\".")
+            end
             r:Show()
             n = 1
         end
@@ -1000,7 +1035,21 @@ function O:Build()
         self:SetText("")
         results:Hide()
     end)
-    search.editBox:HookScript("OnEditFocusGained", function(self) ShowResults(self:GetText() or "") end)
+    search.editBox:HookScript("OnEditFocusGained", function(self)
+        O:StartIndexing()   -- in the background while the player types
+        ShowResults(self:GetText() or "")
+    end)
+    -- results fill in while the index is built (refreshed at most every 0.25 s)
+    local lastProgress = 0
+    O.onIndexProgress = function(done)
+        local t = search.editBox:GetText() or ""
+        if #t < 2 or not search.editBox:HasFocus() then return end
+        local now = GetTime()
+        if done or now - lastProgress >= 0.25 then
+            lastProgress = now
+            ShowResults(t)
+        end
+    end
     search.editBox:HookScript("OnEditFocusLost", function()
         -- give a click on a result row time to register
         C_Timer.After(0.25, function()
