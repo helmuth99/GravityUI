@@ -746,7 +746,8 @@ function O:ResetCurrentModule()
     end)
 end
 
--- After a profile switch every built page is rebuilt (values/structure may differ)function O:InvalidatePages()
+-- After a profile switch every built page is rebuilt (values/structure may differ)
+function O:InvalidatePages()
     for _, h in pairs(self.holders) do
         h.scroll:Hide()
         UnbindTree(h.scroll)
