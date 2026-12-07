@@ -347,6 +347,16 @@ end
 -------------------------------------------------------------------------------
 local skinned = U.WeakTable()
 
+-- scrolling with the wheel (cursor may rest): scroll button right away
+-- (defined before SkinFrame, which hooks it)
+local wheelHooked = U.WeakTable()
+local function OnWheel() CH:Hot() end
+local function HookWheel(cf)
+    if wheelHooked[cf] then return end
+    wheelHooked[cf] = true
+    if cf.HasScript and cf:HasScript("OnMouseWheel") then pcall(cf.HookScript, cf, "OnMouseWheel", OnWheel) end
+end
+
 local function HideButtons(cf)
     for _, w in ipairs({ cf.buttonFrame, cf.ScrollBar, cf.ScrollToBottomButton }) do Conceal(w) end
 end
@@ -458,15 +468,6 @@ CH:OnFast("frames", function(self)
     pNow = GetTime()
     self.EachFrame(PollFrame)
 end)
-
--- scrolling with the wheel (cursor may rest): scroll button right away
-local wheelHooked = U.WeakTable()
-local function OnWheel() CH:Hot() end
-local function HookWheel(cf)
-    if wheelHooked[cf] then return end
-    wheelHooked[cf] = true
-    if cf.HasScript and cf:HasScript("OnMouseWheel") then pcall(cf.HookScript, cf, "OnMouseWheel", OnWheel) end
-end
 
 local quickShown = U.WeakTable()
 local scanFresh = false
