@@ -873,6 +873,7 @@ end
 
 function O:Jump(entry)
     if not (entry and entry.holder) then return end
+    self:ClearSearch()
     local h = entry.holder
     self:Select(h.page, h.tab, h.sub)
     -- scroll so the row sits near the top, then flash it
@@ -943,6 +944,14 @@ function O:Build()
     placeholder:SetPoint("LEFT", 8, 0)
     placeholder:SetText("Search settings…")
     self.searchBox = search
+    -- empty search field + closed results (after a jump / closing the window)
+    function O:ClearSearch()
+        local eb = search.editBox
+        if eb:HasFocus() then eb:ClearFocus() end
+        if (eb:GetText() or "") ~= "" then eb:SetText("") end
+        placeholder:Show()
+        if self.searchResults then self.searchResults:Hide() end
+    end
 
     -- search results popup (individual settings, click = jump there)
     local results = CreateFrame("Frame", nil, f)
@@ -953,6 +962,7 @@ function O:Build()
     GUI:Style(results, "window")
     results.rows = {}
     results:Hide()
+    self.searchResults = results
     local MAX_RESULTS = 12
     local function ResultRow(i)
         local r = results.rows[i]
@@ -1180,6 +1190,7 @@ function O:Build()
     f:HookScript("OnHide", function()
         local p = O.current
         if p and p.onLeave then p.onLeave(p) end
+        O:ClearSearch()
     end)
 
     f:SetScript("OnShow", function()
