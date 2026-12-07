@@ -342,6 +342,26 @@ end
 -------------------------------------------------------------------------------
 local function OnTick() A:OnTick() end
 
+-- The minimap draws its blips (quest / POI / map pin icons) ignoring the
+-- alpha of its parents: with UIParent at alpha 0 they kept floating on the
+-- screen. The minimap itself is hidden while the screen is up (not a
+-- protected frame; Show is retried out of combat should it ever be refused).
+local function SetMinimapHidden(st, hide)
+    local mm = _G.Minimap
+    if not mm then return end
+    if hide then
+        if mm:IsShown() then
+            st.minimapHidden = true
+            pcall(mm.Hide, mm)
+        end
+    elseif st.minimapHidden then
+        st.minimapHidden = nil
+        if not pcall(mm.Show, mm) then
+            GUI:RunOOC(function() if _G.Minimap then _G.Minimap:Show() end end, "afk-minimap")
+        end
+    end
+end
+
 function A:Enter(preview)
     local st = self.state
     if st.active or InCombatLockdown() then return false end
@@ -354,6 +374,7 @@ function A:Enter(preview)
     self.Notify:Begin(st.preview)
     self.Screen:Show()
     UIParent:SetAlpha(0)
+    SetMinimapHidden(st, true)
     self:StartCamera()
     GUI.Tick:Add(self.TICK, OnTick, 1, true)
     return true
@@ -369,6 +390,7 @@ function A:Exit(reason)
     GUI.Tick:Remove(self.TICK)
     self.Screen:Hide()
     UIParent:SetAlpha(st.savedAlpha or 1)    -- alpha is never protected: safe in combat
+    SetMinimapHidden(st, false)
     st.savedAlpha = nil
     if not wasPreview and st.afk and (reason == "user" or reason == "action") then
         st.dismissed = true
@@ -414,6 +436,7 @@ function A:Reveal()
     if st.overlay then return end
     st.overlay = true
     UIParent:SetAlpha(st.savedAlpha or 1)
+    SetMinimapHidden(st, false)
     self.Screen:SetOverlay(true)
 end
 
@@ -422,6 +445,7 @@ function A:Conceal()
     if not st.overlay then return end
     st.overlay = false
     UIParent:SetAlpha(0)
+    SetMinimapHidden(st, true)
     self.Screen:SetOverlay(false)
 end
 
