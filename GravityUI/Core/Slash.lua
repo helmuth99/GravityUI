@@ -277,6 +277,10 @@ local function Main(msg)
     elseif cmd == "migrate" then
         -- hidden (testing): re-open the first-start welcome / import window
         if GUI.Migration then GUI.Migration:ShowWelcome(true) end
+    elseif cmd == "thdebug" then
+        -- hidden (support): textures of the talking head
+        local US = GUI:GetModule("UIStyling")
+        if US and US.TalkingHeadDebug then US.TalkingHeadDebug() end
     elseif cmd == "nptest" then
         local NP = GUI:GetModule("Nameplates")
         if NP and NP.Test and NP:IsEnabled() then NP.Test:Toggle() else GUI:Print("The Nameplates module is not enabled.") end

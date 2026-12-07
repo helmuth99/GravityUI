@@ -261,6 +261,35 @@ local function OnPlay()
     C_Timer.After(0.3, LateArt)
 end
 
+-- support: "/gui thdebug" while a talking head is shown lists every texture
+-- under TalkingHeadFrame (path, layer, atlas/file, vertex alpha, alpha, shown)
+function US.TalkingHeadDebug()
+    local f = THF()
+    if not f then GUI:Print("TalkingHeadFrame is not loaded.") return end
+    local count = 0
+    local function Walk(frame, path, depth)
+        if not frame or depth > 8 then return end
+        for _, r in ipairs({ frame:GetRegions() }) do
+            if r.IsObjectType and r:IsObjectType("Texture") then
+                count = count + 1
+                local key = (r.GetDebugName and r:GetDebugName()) or "?"
+                local atlas = r.GetAtlas and r:GetAtlas()
+                local file = r.GetTexture and r:GetTexture()
+                local _, _, _, va = r:GetVertexColor()
+                GUI:Print(("%s | %s | %s | va=%s a=%.2f shown=%s own=%s hidden=%s"):format(
+                    tostring(key), tostring(r:GetDrawLayer()), tostring(atlas or file),
+                    tostring(va), r:GetAlpha() or -1, tostring(r:IsShown()),
+                    tostring(US.own[r] and true or false), tostring(hiddenArt[r] and true or false)))
+            end
+        end
+        if frame.GetChildren then
+            for _, c in ipairs({ frame:GetChildren() }) do Walk(c, path, depth + 1) end
+        end
+    end
+    Walk(f, "TalkingHeadFrame", 0)
+    GUI:Print(("%d textures."):format(count))
+end
+
 SKIN = US:RegisterSkin({
     key = "talkinghead", label = "Talking Head", order = 64,
     desc = "Talking head (NPC voice lines): flat window look, theme fonts, narrower width, scale.",
