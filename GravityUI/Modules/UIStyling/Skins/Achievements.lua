@@ -165,7 +165,7 @@ end
 -- Blizzard's bars are pure green (made for its dark, textured bar art); on
 -- the flat GravityUI bar texture that turns neon - such greens are muted
 -- (other colors stay as Blizzard sets them)
-local SOFT_GREEN = { 0.16, 0.58, 0.26 }
+local SOFT_GREEN = { 0.13, 0.46, 0.22 }
 local colorGuard = false
 local function SoftenColor(bar)
     if colorGuard or not (SKIN and SKIN:IsActive()) or SKIN:DB().keepBarColor == false then return end
@@ -216,19 +216,25 @@ local function SummaryBar(skin, bar)
     if name then
         -- title left, value right, both centered in the bar (the template
         -- anchors them for its taller border art: with the theme font they
-        -- sat on the top edge)
-        local title, text = G(name .. "Title"), G(name .. "Text")
+        -- sat on the top edge). Main bar: $parentTitle, category bars:
+        -- $parentLabel. Both in the theme text color (Blizzard's yellow on
+        -- the green fill is hard to read).
+        local title = G(name .. "Title") or G(name .. "Label") or bar.Title or bar.Label
+        local text = G(name .. "Text") or bar.Text
+        local tr, tg, tb = T:Color("text")
         if Usable(title) then
             skin:Text(title)
             title:ClearAllPoints()
             title:SetPoint("LEFT", bar, "LEFT", 6, 0)
             if title.SetJustifyV then title:SetJustifyV("MIDDLE") end
+            if tr then title:SetTextColor(tr, tg, tb, 1) end
         end
-        if Usable(text) then
+        if Usable(text) and text ~= title then
             skin:Text(text)
             text:ClearAllPoints()
             text:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
             if text.SetJustifyV then text:SetJustifyV("MIDDLE") end
+            if tr then text:SetTextColor(tr, tg, tb, 1) end
         end
         local btn = G(name .. "Button")
         if Usable(btn) then
