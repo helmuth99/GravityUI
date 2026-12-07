@@ -3,7 +3,7 @@
 -- Shown on the Info page of the options (Options\Pages\Info.lua).
 --
 -- Newest entry first. Every entry:
---   version = "5.00", date = "YYYY-MM-DD", title = "short headline",
+--   version = "5.01", date = "YYYY-MM-DD", title = "short headline",
 --   notes   = { { "new" | "improved" | "fixed", "text" }, ... }
 --
 -- The Info page opens once by itself whenever CL:CurrentKey() changes: the
@@ -18,7 +18,7 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
-        version = "5.00",
+        version = "5.01",
         date    = "2026-12-07",
         title   = "GravityUI 2.0 - a complete rewrite",
         notes   = {
