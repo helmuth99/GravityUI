@@ -767,6 +767,128 @@ function SO.Config(db, owner)
 end
 
 -------------------------------------------------------------------------------
+-- Window title with the unit's name (shared with Skins\Inspect.lua and
+-- Skins\CharacterForever.lua through US.NameTitle):
+--   * class color (GUI.Colors:UnitClassRGB - custom class colors included),
+--     fallback: the window's title / theme text color
+--   * own size (skin setting titleSize)
+--   * realm suffix ("-Mal'Ganis") in the dim text color: only when the
+--     title ends with the unit's plain realm name (UnitFullName); secret or
+--     unknown texts stay as Blizzard set them
+-- Blizzard sets the title again on updates (SetTitle / SetTitleColor):
+-- post-hooks on the title font string re-apply it. Settings per skin:
+-- titleClassColor (default on), titleSize.
+-------------------------------------------------------------------------------
+local NT = {}
+US.NameTitle = NT
+NT.DEFAULT_SIZE = 13
+
+local ntState = U.WeakTable()   -- title font string -> { skin, unit (token or function) }
+local ntOrig = U.WeakTable()    -- title font string -> Blizzard's text (before the realm recolor)
+local ntHooked = U.WeakTable()
+
+local function TitleUnit(st)
+    local unit = st.unit
+    if type(unit) == "function" then
+        local ok, u = pcall(unit)
+        unit = ok and u or nil
+    end
+    if type(unit) ~= "string" or issecretvalue(unit) or unit == "" then return nil end
+    return unit
+end
+
+local function UnitRealm(unit)
+    local _, realm = Call(UnitFullName, unit)
+    realm = PlainString(realm)
+    if realm and realm ~= "" then return realm end
+    return nil
+end
+
+local function TitleBody(fs, st)
+    local skin = st.skin
+    local db = skin:DB()
+    local unit = TitleUnit(st)
+    local size = U.Clamp(tonumber(db.titleSize) or NT.DEFAULT_SIZE, 8, 24)
+    local r, g, b
+    if db.titleClassColor ~= false and unit and GUI.Colors and GUI.Colors.UnitClassRGB then
+        local ok, cr, cg, cb = pcall(GUI.Colors.UnitClassRGB, GUI.Colors, unit)
+        if ok and PlainNumber(cr) and PlainNumber(cg) and PlainNumber(cb) then r, g, b = cr, cg, cb end
+    end
+    if r then
+        skin:Text(fs, { size = size, color = { r, g, b } })
+    else
+        skin:Title(fs, { size = size })      -- window text color override, else Blizzard's color
+    end
+    -- realm suffix dimmed (plain strings only)
+    local text = PlainString(fs:GetText())
+    local realm = unit and UnitRealm(unit)
+    if text and realm and not text:find("|c", 1, true) then
+        local suffix = "-" .. realm
+        if #text > #suffix and text:sub(-#suffix) == suffix then
+            local dr, dg, db2 = GUI.Theme:Color("textDim")
+            ntOrig[fs] = text
+            fs:SetText(text:sub(1, #text - #suffix) .. ("|cff%s%s|r"):format(U.ToHex(dr, dg, db2), suffix))
+        end
+    end
+end
+
+local function ApplyTitle(fs)
+    local st = ntState[fs]
+    if not st or st.busy then return end
+    local skin = st.skin
+    if not (skin and skin:IsActive()) then return end
+    st.busy = true            -- own SetText / SetTextColor calls re-enter the hooks
+    local ok, err = pcall(TitleBody, fs, st)
+    st.busy = false
+    if not ok then US.Report(err) end
+end
+
+-- skin: the window skin; fs: the title font string; unit: token or function
+-- returning one (nil: no class color)
+function NT.Attach(skin, fs, unit)
+    if not (skin and Usable(fs)) then return end
+    local st = ntState[fs]
+    if not st then
+        st = {}
+        ntState[fs] = st
+    end
+    st.skin, st.unit = skin, unit
+    if not ntHooked[fs] then
+        ntHooked[fs] = true
+        hooksecurefunc(fs, "SetText", function(f)
+            local s = ntState[f]
+            if s and not s.busy then ntOrig[f] = nil end      -- Blizzard set a new text
+            ApplyTitle(f)
+        end)
+        hooksecurefunc(fs, "SetTextColor", ApplyTitle)
+    end
+    -- Off: Blizzard's text back (color and font go back through the kit);
+    -- one undo step per activation (Forever attaches on every page switch)
+    if not st.undo then
+        st.undo = true
+        skin:OnRestore(function()
+            st.undo = nil
+            local orig = ntOrig[fs]
+            if orig and st.skin == skin then
+                ntOrig[fs] = nil
+                st.busy = true
+                pcall(fs.SetText, fs, orig)
+                st.busy = false
+            end
+        end)
+    end
+    ApplyTitle(fs)
+end
+
+-- options rows (same keys in every skin that uses NT)
+function NT.Options(S, ref, H)
+    S:Toggle("Name in class color", H.Get(ref, "titleClassColor"), H.Set(ref, "titleClassColor"),
+        "Name in the title in the class color (custom class colors included), the realm dimmed.")
+    S:Slider("Title size", 8, 24, 1, H.Get(ref, "titleSize"), H.Set(ref, "titleSize"),
+        "Font size of the name in the title.")
+end
+
+-------------------------------------------------------------------------------
 -- Character skin
 -------------------------------------------------------------------------------
 local SKIN                      -- the registered skin object
@@ -1062,7 +1184,7 @@ local function SkinWindow(skin)
     skin:Box(f, { kind = "window", anchor = LAY and LAY.sheet or nil })
     if f.GetTitleText then
         local ok, fs = pcall(f.GetTitleText, f)
-        if ok and fs then skin:Title(fs) end
+        if ok and fs then NT.Attach(skin, fs, "player") end
     end
     skin:CloseButton(f.CloseButton or _G.CharacterFrameCloseButton)
     local ir = f.InsetRight or _G.CharacterFrameInsetRight
@@ -1364,6 +1486,7 @@ SKIN = US:RegisterSkin({
     v1 = (not FOREVER) and "uiimprovements.character.enabled" or nil, v1Default = true,
     defaults = {
         panelScale = 1,
+        titleClassColor = true, titleSize = 13, -- name in the title (US.NameTitle)
         showItemName = true, showItemLevel = true, showEnchants = true, showGems = true,
         showDurability = false,
         showBackdrops = true, backdropFixedColor = false, backdropColor = { 0, 0, 0, 0.4 },
@@ -1487,6 +1610,7 @@ SKIN = US:RegisterSkin({
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
             "Scale of the character window (applied out of combat).", "%.2f")
+        NT.Options(S, ref, H)
         S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
             "Room for the slot texts next to the slots, the model in its own lane and an own stats column. "
             .. "Off: Blizzard's compact layout.")

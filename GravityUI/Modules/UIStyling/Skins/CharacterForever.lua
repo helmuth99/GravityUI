@@ -132,7 +132,9 @@ local function SkinTitle(skin)
         if ok then fs = res end
     end
     fs = fs or _G.CharacterFrameTitleText
-    if Usable(fs) then skin:Title(fs) end
+    if Usable(fs) then
+        if US.NameTitle then US.NameTitle.Attach(skin, fs, "player") else skin:Title(fs) end
+    end
 end
 
 -- right pane toggle: chevron left while the pane is open, right while collapsed
@@ -847,6 +849,7 @@ function CF.Options(L, ref, H)
     H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
     S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
         "Scale of the character window (applied out of combat).", "%.2f")
+    if US.NameTitle then US.NameTitle.Options(S, ref, H) end
     S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
         "Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below "
         .. "it. The window keeps Blizzard's size for the panel manager, the styled area extends to the right. "

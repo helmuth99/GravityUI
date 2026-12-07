@@ -194,7 +194,17 @@ local function SkinWindow(skin)
     skin:Box(f, { kind = "window", anchor = LAY and LAY.sheet or nil })
     if f.GetTitleText then
         local ok, fs = pcall(f.GetTitleText, f)
-        if ok and fs then skin:Title(fs) end
+        if ok and fs then
+            if US.NameTitle then
+                US.NameTitle.Attach(skin, fs, function()
+                    local u = _G.InspectFrame and _G.InspectFrame.unit
+                    if type(u) ~= "string" or (issecretvalue and issecretvalue(u)) then return nil end
+                    return u
+                end)
+            else
+                skin:Title(fs)
+            end
+        end
     end
     skin:CloseButton(f.CloseButton or _G.InspectFrameCloseButton)
     for i = 1, 3 do
@@ -251,6 +261,7 @@ SKIN = US:RegisterSkin({
     v1 = "uiimprovements.character.inspectEnabled", v1Default = true,
     defaults = {
         panelScale = 1,
+        titleClassColor = true, titleSize = 13, -- name in the title (US.NameTitle, Character.lua)
         showAvgItemLevel = true,
         showItemName = true, showItemLevel = true, showEnchants = true, showGems = true,
         showBackdrops = true, backdropFixedColor = false, backdropColor = { 0, 0, 0, 0.4 },
@@ -314,6 +325,7 @@ SKIN = US:RegisterSkin({
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
             "Scale of the inspect window (applied out of combat).", "%.2f")
+        if US.NameTitle then US.NameTitle.Options(S, ref, H) end
         S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
             "Room for the slot texts next to the slots and the model in its own lane. Off: Blizzard's compact layout.")
         S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
