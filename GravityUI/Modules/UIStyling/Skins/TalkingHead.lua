@@ -45,21 +45,47 @@ local function THF()
     return nil
 end
 
--- animated Blizzard art: vertex alpha 0 survives the alpha animations
+-- animated Blizzard art: vertex alpha 0 survives the alpha animations.
+-- Blizzard re-tints some of it (texture kits call SetVertexColor / SetAtlas
+-- on every line): post-hooks put the alpha back to 0 while the skin is on.
+local artGuard = false
+local hookedArt = U.WeakTable()
+local function Rehide(tex)
+    if artGuard or not hiddenArt[tex] then return end
+    if not (SKIN and SKIN:IsActive()) then return end
+    local ok, r, g, b, a = pcall(tex.GetVertexColor, tex)
+    if not ok or issecretvalue(a) or type(a) ~= "number" or a == 0 then return end
+    -- the new color is Blizzard's: remember it for the restore
+    hiddenArt[tex] = { Num(r, 1), Num(g, 1), Num(b, 1), Num(a, 1) }
+    artGuard = true
+    pcall(tex.SetVertexColor, tex, Num(r, 1), Num(g, 1), Num(b, 1), 0)
+    artGuard = false
+end
+
 local function HideArt(tex)
     if not US.Usable(tex) or not tex.GetVertexColor then return end
     if not hiddenArt[tex] then
         local r, g, b, a = tex:GetVertexColor()
         hiddenArt[tex] = { Num(r, 1), Num(g, 1), Num(b, 1), Num(a, 1) }
     end
+    if not hookedArt[tex] then
+        hookedArt[tex] = true
+        for _, m in ipairs({ "SetVertexColor", "SetAtlas", "SetTexture", "SetColorTexture" }) do
+            if type(tex[m]) == "function" then hooksecurefunc(tex, m, Rehide) end
+        end
+    end
     local c = hiddenArt[tex]
+    artGuard = true
     tex:SetVertexColor(c[1], c[2], c[3], 0)
+    artGuard = false
 end
 
 local function ShowArt()
+    artGuard = true
     for tex, c in pairs(hiddenArt) do
         pcall(tex.SetVertexColor, tex, c[1], c[2], c[3], c[4])
     end
+    artGuard = false
     wipe(hiddenArt)
 end
 
@@ -176,7 +202,7 @@ local function SweepArt(frame, skip, depth)
     for _, r in ipairs({ frame:GetRegions() }) do
         if not US.own[r] and r.IsObjectType and r:IsObjectType("Texture") then HideArt(r) end
     end
-    if depth < 4 and frame.GetChildren then
+    if depth < 8 and frame.GetChildren then
         for _, child in ipairs({ frame:GetChildren() }) do SweepArt(child, skip, depth + 1) end
     end
 end
@@ -219,11 +245,20 @@ local function ApplyScale(f)
     end
 end
 
+-- texture kits / art set up after PlayCurrent (next frame, model load) are
+-- caught by a second sweep shortly after
+local function LateArt()
+    local f = THF()
+    if f and SKIN:IsActive() then Art(f) end
+end
+
 local function OnPlay()
     local f = THF()
     if not (f and SKIN:IsActive()) then return end
     Art(f)            -- texture kits re-set the atlases (vertex color stays, new regions none)
     Texts(f)
+    C_Timer.After(0, LateArt)
+    C_Timer.After(0.3, LateArt)
 end
 
 SKIN = US:RegisterSkin({
