@@ -18,6 +18,15 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.04",
+        date    = "2026-12-07",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "Micro menu: buttons with a blue notification badge can be clicked again." },
+            { "fixed", "Achievements: progress bars in a calmer green, titles and values centered in the bar again." },
+        },
+    },
+    {
         version = "5.03",
         date    = "2026-12-07",
         title   = "Import from your current UI",
@@ -25,8 +34,6 @@ CL.entries = {
             { "fixed", "Settings of your current UI suite (action bars incl. positions, unit frames, cooldowns, nameplates ...) can now be imported without GravityUI 1.x data. The welcome window offers it once more on the next login; any time with /gui migrate." },
             { "improved", "Edit Mode snapping works live while dragging, with guide lines: edges and centers of other elements, screen edges and center, and the grid while it is shown. Hold Shift to place freely." },
             { "improved", "Smoother login: the bag window is prepared over several frames instead of all at once." },
-            { "fixed", "Achievements: progress bars in a calmer green, titles and values centered in the bar again." },
-            { "fixed", "Micro menu: buttons with a blue notification badge can be clicked again." },
         },
     },
     {
