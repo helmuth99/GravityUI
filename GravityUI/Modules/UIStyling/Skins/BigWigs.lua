@@ -53,7 +53,7 @@ local function Active() return SKIN and SKIN:IsActive() end
 -- our line is anchored to its fill texture, so it follows without scripts.
 -- "full" style: the whole bar filled flat in the color.
 local bwColor = U.WeakTable()     -- bar -> last color BigWigs set
-local LINE_PX = 5                 -- default height of the progress line (physical pixels)
+local LINE_PX = 7                 -- default height of the progress line (physical pixels)
 
 local function Mode() return SKIN:DB().barStyle == "full" and "full" or "line" end
 
@@ -65,9 +65,14 @@ local function Paint(bar, r, g, b)
         pcall(sb.SetStatusBarColor, sb, r, g, b, 0)
         e.line:SetVertexColor(r, g, b, 1)
         e.line:Show()
+        if e.track then
+            e.track:SetVertexColor(r, g, b, 0.22)
+            e.track:Show()
+        end
     else
         pcall(sb.SetStatusBarColor, sb, r, g, b, 1)
         if e and e.line then e.line:Hide() end
+        if e and e.track then e.track:Hide() end
     end
     colorGuard = false
 end
@@ -143,6 +148,11 @@ local function ApplyStyle(bar)
         sh:SetVertexColor(0, 0, 0, 0.45)
         e.shadow = sh
         if bar.candyBarBar then
+            -- track: the full line width in a dim version of the color (what is
+            -- left of the timer), the line itself on top
+            local track = bar.candyBarBar:CreateTexture(nil, "OVERLAY", nil, 5)
+            track:SetTexture(GUI.Media.tex.white)
+            e.track = track
             local line = bar.candyBarBar:CreateTexture(nil, "OVERLAY", nil, 6)
             line:SetTexture(GUI.Media.tex.white)
             e.line = line
@@ -156,7 +166,14 @@ local function ApplyStyle(bar)
         e.line:ClearAllPoints()
         e.line:SetPoint("BOTTOMLEFT", sb, "BOTTOMLEFT", 0, 0)
         e.line:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
-        e.line:SetHeight(GUI:Pixel(bar) * math.max(1, math.min(16, tonumber(SKIN:DB().lineHeight) or LINE_PX)))
+        local h = GUI:Pixel(bar) * math.max(1, math.min(16, tonumber(SKIN:DB().progressHeight) or LINE_PX))
+        e.line:SetHeight(h)
+        if e.track then
+            e.track:ClearAllPoints()
+            e.track:SetPoint("BOTTOMLEFT", sb, "BOTTOMLEFT", 0, 0)
+            e.track:SetPoint("BOTTOMRIGHT", sb, "BOTTOMRIGHT", 0, 0)
+            e.track:SetHeight(h)
+        end
     end
     -- icon: cropped, own thin border
     local icon = bar.candyBarIconFrame
@@ -184,6 +201,7 @@ local function BarStopped(bar)
         e.frame:Hide()
         if e.shadow then e.shadow:Hide() end
         if e.line then e.line:Hide() end
+        if e.track then e.track:Hide() end
     end
     local d = GUI:GetBackdrop(bar)
     if d then GUI:SetBorderSize(bar, 0) end
@@ -217,7 +235,7 @@ SKIN = US:RegisterSkin({
     defaults = {
         barColor = "accent",   -- accent | bigwigs
         barStyle = "line",     -- line (dark box, thin progress line) | full (flat filled bar)
-        lineHeight = 5,        -- progress line height in physical pixels (line style)
+        progressHeight = 7,    -- progress line height in physical pixels (line style)
     },
     note = "Choose it in BigWigs: /bw > Bars > Style > \"GravityUI\". Fonts and bar sizes stay BigWigs' settings "
         .. "(the Gravity fonts can be picked there).",
@@ -234,7 +252,7 @@ SKIN = US:RegisterSkin({
         }, H.Get(ref, "barStyle"), H.Set(ref, "barStyle"),
             "Dark box: the texts on a dark background, the progress as a thin line in the bar color along the bottom. "
             .. "Filled bar: the whole bar fills flat in the color.")
-        S:DependsOn(S:Slider("Progress line height", 1, 16, 1, H.Get(ref, "lineHeight"), H.Set(ref, "lineHeight"),
+        S:DependsOn(S:Slider("Progress line height", 1, 16, 1, H.Get(ref, "progressHeight"), H.Set(ref, "progressHeight"),
             "Height of the progress line in the dark box style (physical pixels). New bars use it.", W.PX),
             function() return ref().barStyle ~= "full" end)
         S:Dropdown("Bar color", {
