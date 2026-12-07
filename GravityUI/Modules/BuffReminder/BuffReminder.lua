@@ -51,8 +51,6 @@ local function ForeverDefaults(d)
 end
 
 local BR = GUI:NewModule("BuffReminder", {
-    retailOnly = true,   -- WoW Forever: needs its own classic buff catalog
-    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label = "Buff Reminder",
     desc  = "Missing buffs and consumables, ready check consumables and the raid status window.",
     key   = "buffreminder",

@@ -184,8 +184,6 @@ local DEFAULTS = {
 }
 
 local CDM = GUI:NewModule("CooldownManager", {
-    retailOnly = true,   -- WoW Forever: spec store / resources not adapted yet
-    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label    = "Cooldown Manager",
     desc     = "Restyles Blizzard's Cooldown Manager: icon groups for cooldowns and auras, aura timers, action highlights and helpers.",
     order    = 30,

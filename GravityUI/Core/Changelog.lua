@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.08",
+        date    = "2026-12-07",
+        title   = "WoW Forever: full UI",
+        notes   = {
+            { "improved", "WoW Forever: Action Bars, Bags, Cooldown Manager and Buff Reminder are now on by default like on Retail - no more /gui forever opt-in. Modules you turned off yourself stay off." },
+        },
+    },
+    {
         version = "5.07",
         date    = "2026-12-07",
         title   = "BigWigs bar style",

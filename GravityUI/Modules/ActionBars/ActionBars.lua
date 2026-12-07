@@ -209,8 +209,6 @@ DEFAULTS.bars.StanceBar.count.show = false
 DEFAULTS.bars.StanceBar.hotkey.size = 9
 
 local AB = GUI:NewModule("ActionBars", {
-    retailOnly = true,   -- WoW Forever: own path exists (see AB.Swapping / GUI.isForever), release after client test
-    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label    = "Action Bars",
     desc     = "Action bars 1-10, pet and stance bar, extra action, zone ability, vehicle leave, micro menu and bags.",
     order    = 20,

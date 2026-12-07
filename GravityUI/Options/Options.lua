@@ -563,14 +563,6 @@ end
 local function UnsupportedBuild(content, width, page)
     local L = W:Layout(content, width)
     L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r The settings of this module are kept in the profile.")
-    -- WoW Forever: modules with an experimental Forever path can be opted in
-    local m = page and page.module and GUI:GetModule(page.module)
-    if m and m.HasForeverBeta and m:HasForeverBeta() then
-        L:Text("This module has a WoW Forever mode that is still being tested. Turn it on to try it "
-            .. "(reload required). Turn off other addons that replace the same frames first.")
-        local S = L:Section("WoW Forever (experimental)")
-        S:Button(nil, "Enable on WoW Forever", function() GUI:SetForeverBeta(page.module, true) end, "primary")
-    end
     return L
 end
 

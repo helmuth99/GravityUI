@@ -257,20 +257,8 @@ local function Main(msg)
             GUI:Print("Unknown profile:", rest)
         end
     elseif cmd == "forever" and GUI.isForever then
-        -- /gui forever <Module> on|off : experimental WoW Forever mode of a module
-        local name, state = rest:match("^(%S+)%s*(%S*)")
-        local m
-        for n, mod in pairs(GUI.modules) do
-            if name and n:lower() == name:lower() then m = mod end
-        end
-        if not (m and m:HasForeverBeta()) then
-            local list = {}
-            for n, mod in pairs(GUI.modules) do if mod:HasForeverBeta() then list[#list + 1] = n end end
-            table.sort(list)
-            GUI:Print("Experimental WoW Forever modules: " .. table.concat(list, ", ") .. " - /gui forever <name> on|off")
-        else
-            GUI:SetForeverBeta(m.name, state:lower() ~= "off")
-        end
+        -- old opt-in command (5.07 and earlier): every module is on by default now
+        GUI:Print("All modules are on by default on WoW Forever. Turn single modules on or off in /gui.")
     elseif cmd == "debug" then
         GUI.db.global.debug = not GUI.db.global.debug
         GUI:Print("Debug:", GUI.db.global.debug and "on" or "off")

@@ -28,8 +28,6 @@ local _, GUI = ...
 local U = GUI.Utils
 
 local B = GUI:NewModule("Bags", {
-    retailOnly = true,   -- WoW Forever: own path built (bank bag slots, no Warband), released after a client test
-    foreverBeta = true,  -- WoW Forever: experimental opt-in (/gui forever)
     label = "Bags",
     desc  = GUI.isForever and "Combined bag window with categories, search, sorting, bag bar and a matching bank."
         or "Combined bag window with categories, search, sorting, bag bar and a matching bank (character + Warband).",
