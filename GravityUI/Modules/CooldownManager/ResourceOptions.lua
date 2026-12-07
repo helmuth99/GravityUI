@@ -686,9 +686,12 @@ local resourcesTab = {
         { key = "extras",   label = "Class Extras",   build = BarPage("extra", B.Extras, false, { AltManaSection }) },
         { key = "gcd",      label = "GCD",            build = Tab(B.GCD) },
         { key = "totems",   label = "Totems",         build = Tab(B.Totems) },
-        { key = "swing",    label = "Swing Timer",    build = Tab(B.Swing) },
     },
 }
+-- swing timer: only where the game has swing data (WoW Forever); Retail has none
+if RES.SwingAvailable and RES.SwingAvailable() then
+    table.insert(resourcesTab.subtabs, { key = "swing", label = "Swing Timer", build = Tab(B.Swing) })
+end
 RES.OptionsTab = resourcesTab
 
 -- hand the tab to the Cooldown Manager page (read when its page registers;
