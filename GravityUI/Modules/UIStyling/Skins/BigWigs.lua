@@ -66,7 +66,8 @@ local function Paint(bar, r, g, b)
         e.line:SetVertexColor(r, g, b, 1)
         e.line:Show()
         if e.track then
-            e.track:SetVertexColor(r, g, b, 0.22)
+            -- neutral track (a tinted one looked muddy under the colored line)
+            e.track:SetVertexColor(1, 1, 1, 0.10)
             e.track:Show()
         end
     else
@@ -148,8 +149,8 @@ local function ApplyStyle(bar)
         sh:SetVertexColor(0, 0, 0, 0.45)
         e.shadow = sh
         if bar.candyBarBar then
-            -- track: the full line width in a dim version of the color (what is
-            -- left of the timer), the line itself on top
+            -- track: the full line width in a neutral light grey (what is left
+            -- of the timer), the colored line on top
             local track = bar.candyBarBar:CreateTexture(nil, "OVERLAY", nil, 5)
             track:SetTexture(GUI.Media.tex.white)
             e.track = track
