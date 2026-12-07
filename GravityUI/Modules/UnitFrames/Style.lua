@@ -70,10 +70,14 @@ end
 -------------------------------------------------------------------------------
 -- Texts (left / right / center slot + power text)
 -------------------------------------------------------------------------------
-function UF:BuildTag(cfg)
+function UF:BuildTag(cfg, noStatus)
     local preset = self.TEXTS[cfg.content] or self.TEXTS.none
     local tag = preset.tag
     if tag == "" then return "" end
+    if noStatus then
+        tag = tag:gsub("%[gui:hp%]", "[gui:hpns]"):gsub("%[gui:perhp%]", "[gui:perhpns]")
+            :gsub("%[gui:missinghp%]", "[gui:missinghpns]"):gsub("%[gui:maxhp%]", "[gui:maxhpns]")
+    end
     if cfg.color == "class" then
         if tag:find("[gui:name]", 1, true) then
             tag = tag:gsub("%[gui:name%]", "[gui:namecolor][gui:name]")
@@ -86,10 +90,22 @@ function UF:BuildTag(cfg)
     return tag
 end
 
-function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth)
+-- "Status in health texts": auto = only while no text slot of this frame
+-- shows the status itself; always / never
+function UF:HealthWithoutStatus(udb)
+    local mode = self.db and self.db.healthStatus or "auto"
+    if mode == "always" then return false end
+    if mode == "never" then return true end
+    for _, slot in pairs(udb and udb.texts or {}) do
+        if type(slot) == "table" and slot.content == "status" then return true end
+    end
+    return false
+end
+
+function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth, noStatus)
     -- font first: oUF updates the tag immediately and needs a font
     T:ApplyTextFont(fs, cfg)
-    local tag = self:BuildTag(cfg)
+    local tag = self:BuildTag(cfg, noStatus)
     if fs.guiTag ~= tag then
         if fs.guiTag and fs.guiTag ~= "" then frame:Untag(fs) end
         fs.guiTag = tag
@@ -509,9 +525,10 @@ function UF:Layout(frame, unit)
     end
 
     -- texts
+    local noStatus = self:HealthWithoutStatus(udb)
     for slot, fs in pairs(frame.GUITexts) do
         local maxW = (slot == "center") and math.floor(udb.width * 0.8) or math.floor(udb.width * 0.62)
-        self:ApplyText(frame, fs, udb.texts[slot], frame.TextLayer, SLOT_POINT[slot], SLOT_JUSTIFY[slot], maxW)
+        self:ApplyText(frame, fs, udb.texts[slot], frame.TextLayer, SLOT_POINT[slot], SLOT_JUSTIFY[slot], maxW, noStatus)
     end
     local pt = udb.powerText
     local ppoint = (pt.x < 0 and "RIGHT") or (pt.x > 0 and "LEFT") or "CENTER"

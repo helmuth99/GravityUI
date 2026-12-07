@@ -174,6 +174,9 @@ local UF = GUI:NewModule("UnitFrames", {
         darkHealthColor    = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.dark),
         missingHealthColor = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.missing),
         smooth             = true,
+        -- "Dead" / "Offline" / "Ghost" inside health texts: auto = only when
+        -- the frame has no text slot showing the status | always | never
+        healthStatus       = "auto",
         -- shield / heal absorb / incoming heals / max health reduction / absorb bars:
         -- the shared schema of Party & Raid and Nameplates (Core\Absorbs.lua),
         -- one table for all unit frames. Older profiles stored flat keys

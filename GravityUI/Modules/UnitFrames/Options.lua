@@ -149,6 +149,13 @@ local function BuildGeneral(content, width)
     S = L:Section("Health Bar")
     S:Dropdown("Health color", HEALTH_MODES, Get(db, "healthColorMode"), Set(db, "healthColorMode", RA))
     S:Toggle("Smooth bars", Get(db, "smooth"), Set(db, "smooth", RA), "Animate health and power changes.")
+    S:Dropdown("Status in health texts", {
+        { value = "auto",   text = "Auto (not with a Status text)" },
+        { value = "always", text = "Always" },
+        { value = "never",  text = "Never" },
+    }, Get(db, "healthStatus"), Set(db, "healthStatus", RA),
+        "Health texts show \"Dead\", \"Ghost\" or \"Offline\" instead of the value. Auto: only on frames that have no "
+        .. "text slot with \"Status\" - otherwise they show 0 / 0% and the Status text shows the word once.")
     S:DependsOn(S:Color("Dark bar color", CGet(db, "darkHealthColor"), CSet(db, "darkHealthColor", RA), false, "Fill color in the dark modes."),
         function() return db.healthColorMode == "dark" or db.healthColorMode == "darkgrey" end)
     S:DependsOn(S:Color("Missing health color", CGet(db, "missingHealthColor"), CSet(db, "missingHealthColor", RA), false,

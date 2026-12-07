@@ -35,6 +35,7 @@ CL.entries = {
             { "improved", "Performance: raid frames, unit frame texts, action bars, Cooldown Manager, Aura Timers, Buff Reminder, chat, nameplates (interrupt marker, execute color), Mythic+ timer, damage meter and data texts do far less work per event and per frame - smoother raids and Mythic+, less idle CPU." },
             { "improved", "No hitch after combat: queued work is spread over a few frames, after-combat inspects and scans are staggered." },
             { "fixed", "Buffs & Debuffs: long auras (e.g. \"2 d\") no longer keep Blizzard's gold duration color with \"Own colors\"." },
+            { "new", "Unit Frames: \"Status in health texts\" (General) - with a Status text on the frame, health texts show 0 | 0% instead of a second \"Dead\"." },
             { "new", "Nameplates: test mode - sample auras (every row and tracking group) and a looping sample cast on every visible nameplate. Switch on the Castbar and Auras tabs or with /gui nptest." },
         },
     },

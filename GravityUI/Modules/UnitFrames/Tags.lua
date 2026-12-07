@@ -69,6 +69,28 @@ Methods["gui:missinghp"] = function(u)
 end
 Events["gui:missinghp"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
 
+-- health tags without the status word: used while the frame shows the status
+-- in its own text (UF "Status in health texts"), e.g. "0 | 0%" when dead
+Methods["gui:hpns"] = function(u)
+    return AbbreviateNumbers(UnitHealth(u, true))
+end
+Events["gui:hpns"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
+
+Methods["gui:perhpns"] = function(u)
+    return string.format("%d%%", UnitHealthPercent(u, true, CurveConstants.ScaleTo100))
+end
+Events["gui:perhpns"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
+
+Methods["gui:missinghpns"] = function(u)
+    return C_StringUtil.TruncateWhenZero(UnitHealthMissing(u, true))
+end
+Events["gui:missinghpns"] = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION UNIT_FLAGS"
+
+Methods["gui:maxhpns"] = function(u)
+    return AbbreviateNumbers(UnitHealthMax(u))
+end
+Events["gui:maxhpns"] = "UNIT_MAXHEALTH UNIT_CONNECTION"
+
 Methods["gui:power"] = function(u)
     if Status(u) then return nil end
     return AbbreviateNumbers(UnitPower(u))
