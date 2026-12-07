@@ -544,7 +544,18 @@ local function ScopeShort(ind)
     if k == "class" then return ClassName(PlayerClass()) end
     local sid = tonumber(k:match("^spec:(%d+)$"))
     if sid then return PR:SpecLabel(sid) end
-    return ScopeText(ind)
+    -- custom: roles by name, specializations as a count
+    local parts = {}
+    for _, r in ipairs(PR.ROLE_SCOPES or {}) do
+        if ind.roles[r] then parts[#parts + 1] = (ROLE_LABEL[r] or r):lower() end
+    end
+    local n = Count(ind.specs)
+    if n == 1 then
+        parts[#parts + 1] = PR:SpecLabel(next(ind.specs))
+    elseif n > 1 then
+        parts[#parts + 1] = n .. " specs"
+    end
+    return table.concat(parts, " + ")
 end
 
 -- the indicator open in the editor, while its page is the visible one
@@ -565,7 +576,7 @@ end
 -- one indicator card: icon, name, summary, up / down, on / off
 local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
     local f = CreateFrame("Button", nil, UIParent)
-    f:SetSize(width, 26)
+    f:SetSize(width, 24)
     local bg = W:Tex(f, "BACKGROUND")
     bg:SetAllPoints()
     local edge = W:Tex(f, "ARTWORK")
@@ -580,20 +591,23 @@ local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
     local tex = spells[1] and C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spells[1])
     icon:SetTexture(tex or 134400)
     icon:SetDesaturated(not ind.enabled)
+    local tg = W:Toggle(f, nil, function() return ind.enabled end, function(v) onToggle(v) end)
+    tg:SetPoint("RIGHT", -8, 0)
+    if tg.Refresh then tg:Refresh() end
+    local down = W:Button(f, "Down", 52, 20, function() onMove(1) end)
+    down:SetPoint("RIGHT", tg, "LEFT", -12, 0)
+    local up = W:Button(f, "Up", 40, 20, function() onMove(-1) end)
+    up:SetPoint("RIGHT", down, "LEFT", -4, 0)
     local name = W:Text(f, 12, ind.enabled and "text" or "textDim")
     name:SetPoint("LEFT", icon, "RIGHT", 8, 0)
     name:SetText(ind.name)
+    if (name:GetUnboundedStringWidth() or 0) > 200 then name:SetWidth(200) end
+    -- summary: cut with "..." before the buttons
     local info = W:Text(f, 11, "textDim")
     info:SetPoint("LEFT", name, "RIGHT", 10, 0)
-    info:SetText(("%s  \194\183  %s  \194\183  %d %s"):format(TYPE_LABEL[ind.type] or ind.type, ScopeShort(ind),
-        #spells, #spells == 1 and "spell" or "spells"))
-    local tg = W:Toggle(f, nil, function() return ind.enabled end, function(v) onToggle(v) end)
-    tg:SetPoint("RIGHT", -6, 0)
-    if tg.Refresh then tg:Refresh() end
-    local down = W:Button(f, "Down", 52, 20, function() onMove(1) end)
-    down:SetPoint("RIGHT", tg, "LEFT", -10, 0)
-    local up = W:Button(f, "Up", 40, 20, function() onMove(-1) end)
-    up:SetPoint("RIGHT", down, "LEFT", -4, 0)
+    info:SetPoint("RIGHT", up, "LEFT", -10, 0)
+    info:SetText(("%s  \194\183  %d %s  \194\183  %s"):format(TYPE_LABEL[ind.type] or ind.type,
+        #spells, #spells == 1 and "spell" or "spells", ScopeShort(ind)))
     local function Paint(hover)
         local r, g, b = T:Accent()
         if isSel then
@@ -613,7 +627,7 @@ local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
         onSelect()
     end)
     f.Refresh = function() Paint(false) end
-    f.layoutHeight = 26
+    f.layoutHeight = 24
     return f
 end
 

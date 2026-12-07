@@ -56,7 +56,9 @@ function Section:Row(label, control, tip, full)
     -- full-width controls taller than a row span several lines (color grids)
     local span = 1
     if full then
-        span = math.max(1, math.ceil(((control:GetHeight() or 0) + 12) / ROW_H))
+        -- (half a pixel of slack: scaled heights read back as 26.0001 and
+        -- used to take a second line)
+        span = math.max(1, math.ceil(((control:GetHeight() or 0) + 11.5) / ROW_H))
         if self.count % 2 == 1 then self.count = self.count + 1 end
         col, line = 0, self.count / 2
         self.count = self.count + 2 * span
