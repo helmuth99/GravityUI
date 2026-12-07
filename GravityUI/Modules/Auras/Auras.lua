@@ -151,6 +151,10 @@ function A:ColorDuration(fs, r, g)
     local col = durExpiring[fs] and c.expiringColor or c.color
     if type(col) ~= "table" then return end
     colorGuard = true
+    -- the font object Blizzard picks (e.g. its smaller font for long auras
+    -- like "2 d") carries its own yellow text color, which the vertex color
+    -- only multiplies: neutralize it, then tint
+    if fs.SetTextColor then fs:SetTextColor(1, 1, 1, 1) end
     fs:SetVertexColor(col[1] or 1, col[2] or 1, col[3] or 1, col[4] or 1)
     colorGuard = false
 end
@@ -270,7 +274,10 @@ function A:StyleButton(btn, frameKind)
         if not d.durHooked then
             d.durHooked = true
             -- Blizzard resets the font object (Edit Mode examples, small-font thresholds)
-            hooksecurefunc(dur, "SetFontObject", function(fs) A:ApplyDurationFont(fs) end)
+            hooksecurefunc(dur, "SetFontObject", function(fs)
+                A:ApplyDurationFont(fs)
+                A:ColorDuration(fs)      -- a new font object brings its own color
+            end)
             -- Blizzard colors the duration yellow / white (expiring) on every
             -- update; with a custom color we re-color right after. The color
             -- Blizzard passes is one of its constant font colors (plain).
