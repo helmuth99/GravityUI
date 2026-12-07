@@ -305,15 +305,22 @@ function A.DispelOptions(L, o)
     S:Dropdown("Highlight debuffs", A.DISPEL_MODES, o.getMode, o.setMode,
         "Colors the frame by debuff type (Magic, Curse, Disease, Poison, Bleed). \"Only what I can dispel\" uses the " ..
         "dispels of your class and talents." .. (o.allTip and (" " .. o.allTip) or ""))
-    S:Dropdown("Overlay", A.DISPEL_OVERLAY, Get(ref, "overlay"), Set(ref, "overlay", after),
-        "\"Health fill only\" colors the current health, \"Whole bar\" the full bar.")
-    S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", after))
-    S:Slider("Border (pixels)", 0, 6, 1, Get(ref, "border"), Set(ref, "border", after), "0 = no colored border.")
-    S:Toggle("Show debuff type icon", Get(ic, "enabled"), Set(ic, "enabled", after))
-    S:Slider("Icon size", 6, 48, 1, Get(ic, "size"), Set(ic, "size", after))
-    S:Dropdown("Icon anchor", POINT_ITEMS, Get(ic, "point"), Set(ic, "point", after))
-    S:Slider("Icon offset X", -100, 100, 1, Get(ic, "x"), Set(ic, "x", after))
-    S:Slider("Icon offset Y", -100, 100, 1, Get(ic, "y"), Set(ic, "y", after))
+    -- o.extra(S): own rows after the mode; o.lookOn(): false greys the look rows out
+    if o.extra then o.extra(S) end
+    local look = {
+        S:Dropdown("Overlay", A.DISPEL_OVERLAY, Get(ref, "overlay"), Set(ref, "overlay", after),
+            "\"Health fill only\" colors the current health, \"Whole bar\" the full bar."),
+        S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", after)),
+        S:Slider("Border (pixels)", 0, 6, 1, Get(ref, "border"), Set(ref, "border", after), "0 = no colored border."),
+        S:Toggle("Show debuff type icon", Get(ic, "enabled"), Set(ic, "enabled", after)),
+        S:Slider("Icon size", 6, 48, 1, Get(ic, "size"), Set(ic, "size", after)),
+        S:Dropdown("Icon anchor", POINT_ITEMS, Get(ic, "point"), Set(ic, "point", after)),
+        S:Slider("Icon offset X", -100, 100, 1, Get(ic, "x"), Set(ic, "x", after)),
+        S:Slider("Icon offset Y", -100, 100, 1, Get(ic, "y"), Set(ic, "y", after)),
+    }
+    if o.lookOn then
+        for _, w in ipairs(look) do S:DependsOn(w, o.lookOn) end
+    end
     S:Button(nil, "Debuff type colors", function()
         if GUI.Options and GUI.Options.Open then GUI.Options:Open("partyraid", "general") end
     end, nil, "The colors are shared by all frames: Party & Raid > General > Look & Colors.")

@@ -540,6 +540,13 @@ function B.Dispel(L, unit)
         setMode = function(v) local t = ref() if t then t.mode = v; R() end end,
         after = R,
         allTip = "On the unit frames \"Always\" only shows on friendly units (on enemies these would mostly be your own damage over time effects).",
+        extra = function(S)
+            S:Toggle("Same look as Party & Raid", function() return UF.db.dispelLikeGroup ~= false end,
+                function(v) UF.db.dispelLikeGroup = v and true or false; UF:RefreshAll() end,
+                "Overlay, opacity, border and icon come from Party & Raid > Party > Dispel, for all unit frames. " ..
+                "Off: the settings below, per frame.")
+        end,
+        lookOn = function() return UF.db.dispelLikeGroup == false end,
     })
 end
 

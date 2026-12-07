@@ -495,9 +495,24 @@ end
 -------------------------------------------------------------------------------
 local DISPEL_POISON_TOTEM = 383013
 
+-- the look (overlay / opacity / border / icon): the Party & Raid party frames'
+-- settings while "Same look as Party & Raid" is on (default), else the frame's own
+local function DispelLook(unit)
+    local dc = UF:UnitDB(unit).dispel
+    if UF.db.dispelLikeGroup ~= false then
+        local PR = GUI:GetModule("PartyRaid")
+        if PR and PR.db and PR.L then
+            local ok, l = pcall(PR.L, PR, "party")
+            local pd = ok and type(l) == "table" and l.dispel
+            if type(pd) == "table" and pd.overlay then return pd end
+        end
+    end
+    return dc
+end
+UF.DispelLook = function(_, unit) return DispelLook(unit) end
+
 local function DispelVisual(frame, button, dtype, prio, unit)
-    local udb = UF:UnitDB(unit)
-    local dc = udb.dispel
+    local dc = DispelLook(unit)
     local health = frame.Health
     local r, g, b = GUI.Colors:DispelColor(dtype)
     button:SetSize(1, 1)
@@ -548,9 +563,10 @@ local function DispelGate(el)
 end
 
 function UF:DispelSig(unit)
-    local dc = self:UnitDB(unit).dispel
+    local mode = self:UnitDB(unit).dispel.mode
+    local dc = DispelLook(unit)
     local ic = dc.icon or {}
-    local parts = { dc.mode, dc.overlay, tostring(dc.alpha), tostring(dc.border), tostring(ic.enabled),
+    local parts = { mode, dc.overlay, tostring(dc.alpha), tostring(dc.border), tostring(ic.enabled),
                     tostring(ic.size), tostring(ic.point), tostring(ic.x), tostring(ic.y) }
     for _, t in ipairs(GUI.Colors.DISPEL_TYPES) do
         parts[#parts + 1] = ("%.2f,%.2f,%.2f"):format(GUI.Colors:DispelColor(t))
@@ -561,6 +577,23 @@ end
 function UF:CreateDispel(frame, unit)
     local dc = self:UnitDB(unit).dispel
     if not dc or dc.mode == "off" or not frame.CreateAurasElement then return end
+    -- the Party & Raid look changes: rebuild the unit frames' highlights too
+    if not UF.dispelHooked then
+        local PR = GUI:GetModule("PartyRaid")
+        if PR and PR.Refresh then
+            UF.dispelHooked = true
+            hooksecurefunc(PR, "Refresh", function()
+                if UF.db.dispelLikeGroup == false then return end
+                C_Timer.After(0, function()
+                    for _, f in pairs(UF.frames) do
+                        if f.GUIDispel and f.guiUnit and f.guiDispelSig ~= UF:DispelSig(f.guiUnit) then
+                            UF:LayoutDispel(f, f.guiUnit)
+                        end
+                    end
+                end)
+            end)
+        end
+    end
     local ok, el = pcall(frame.CreateAurasElement, frame, { initialAnchor = "TOPLEFT" })
     if not ok or not el then return end
     el:SetAllPoints(frame.Health)

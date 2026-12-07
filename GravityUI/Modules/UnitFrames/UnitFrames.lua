@@ -209,6 +209,9 @@ local UF = GUI:NewModule("UnitFrames", {
         -- "Dead" / "Offline" / "Ghost" inside health texts: auto = only when
         -- the frame has no text slot showing the status | always | never
         healthStatus       = "auto",
+        -- debuff type highlight: overlay / opacity / border / icon of the
+        -- Party & Raid party frames (one look everywhere); off = per frame
+        dispelLikeGroup    = true,
         -- shield / heal absorb / incoming heals / max health reduction / absorb bars:
         -- the shared schema of Party & Raid and Nameplates (Core\Absorbs.lua),
         -- one table for all unit frames. Older profiles stored flat keys
