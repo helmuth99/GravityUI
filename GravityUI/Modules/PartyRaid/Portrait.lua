@@ -390,8 +390,27 @@ X.KINDS = { "pets", "targets", "boss" }
 local AURA_ROWS = {
     pets    = { debuffs = true, bigDebuffs = false, private = false, buffs = false },
     targets = { debuffs = false, bigDebuffs = false, private = false, buffs = false },
-    boss    = { debuffs = true, bigDebuffs = true, private = false, buffs = false },
+    boss    = { debuffs = true, bigDebuffs = false, private = false, buffs = true },
 }
+
+-- boss frames: auras outside the left edge, buffs on top, debuffs below
+-- (bossDebuffs / bossBuffs "auto" are turned into the row settings by
+-- Boss.lua, depending on friendly / all boss units)
+function X.BossAuraLayout(a)
+    if type(a) ~= "table" then return end
+    a.indicators, a.bossDebuffs, a.bossBuffs = "auto", "auto", "auto"
+    local d, b = a.debuffs, a.buffs
+    if type(d) == "table" then
+        d.point, d.growth, d.x, d.y, d.perRow, d.size, d.max = "BOTTOMLEFT", "LEFT", -3, 0, 0, 20, 4
+        d.ccFirst = false
+    end
+    if type(b) == "table" then
+        b.point, b.growth, b.x, b.y, b.perRow, b.size, b.max = "TOPLEFT", "LEFT", -3, 0, 0, 16, 4
+        b.hideIndicatorSpells = false
+    end
+    if type(a.bigDebuffs) == "table" then a.bigDebuffs.enabled = false end
+    if type(a.private) == "table" then a.private.enabled = false end
+end
 local function FillDefaults()
     local D = PR.DEFAULTS
     for _, kind in ipairs(X.KINDS) do
@@ -404,6 +423,8 @@ local function FillDefaults()
                         for row, on in pairs(AURA_ROWS[kind] or {}) do
                             if type(t.auras[row]) == "table" and t.auras[row].enabled ~= nil then t.auras[row].enabled = on end
                         end
+                        t.auras.indicators = "auto"
+                        if kind == "boss" then X.BossAuraLayout(t.auras) end
                     end
                 end
             end

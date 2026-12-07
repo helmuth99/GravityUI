@@ -49,9 +49,72 @@ local function Defaults()
     t.attachTo = "auto"               -- auto | party | raid
     t.attachSide = "RIGHT"            -- RIGHT | LEFT | BELOW | ABOVE
     t.attachGap = 8
+    -- castbar of the boss (oUF castbar element, below / above every button)
+    t.castbar = {
+        enabled = true, position = "BELOW", height = 12, gap = 2, icon = true, time = true, textSize = 10,
+        colorMode = "accent", color = { 1, 0.7, 0.2 }, lockedColor = { 0.55, 0.55, 0.55 },
+    }
     return t
 end
 PR.DEFAULTS.boss = Defaults()
+
+-------------------------------------------------------------------------------
+-- Boss auras: the "Debuffs" / "Buffs" choices of the options (auto = by the
+-- display: enemies -> your debuffs + all their buffs, friendly encounter
+-- NPCs -> all debuffs, no buff row - the buff indicators show your HoTs)
+-- are written into the aura rows, so the aura code needs no boss branch.
+-------------------------------------------------------------------------------
+local function SyncBossAuras(l)
+    local a = type(l) == "table" and l.auras
+    if type(a) ~= "table" or type(a.debuffs) ~= "table" or type(a.buffs) ~= "table" then return end
+    local enemies = l.display == "all"
+    local dm = a.bossDebuffs or "auto"
+    if dm == "auto" then dm = enemies and "mine" or "all" end
+    local d = a.debuffs
+    if dm == "off" then
+        d.enabled = false
+    else
+        d.enabled = true
+        if dm == "mine" then
+            d.mode = "custom"
+            if type(d.categories) ~= "table" then d.categories = {} end
+            for k in pairs(d.categories) do d.categories[k] = false end
+            d.categories.castbyme = true
+        elseif dm == "dispel" then
+            d.mode = "dispellable"
+        else
+            d.mode = "all"
+        end
+    end
+    local bm = a.bossBuffs or "auto"
+    if bm == "auto" then bm = enemies and "all" or "off" end
+    local b = a.buffs
+    if bm == "off" then
+        b.enabled = false
+    else
+        b.enabled = true
+        b.filter = (bm == "mine") and "own" or "all"
+    end
+end
+PR.SyncBossAuras = function(self) SyncBossAuras(self:L(KIND)) end
+
+-- saved boss sections from before 5.08: the new aura layout once, when the
+-- boss frames are off (switched-on frames keep what the player set up)
+do
+    local validate = PR.Validate
+    function PR:Validate(...)
+        local r = validate(self, ...)
+        local b = type(self.db) == "table" and self.db.boss
+        if type(b) == "table" and type(b.auras) == "table" then
+            if not b.auraModel then
+                b.auraModel = 2
+                if not b.enabled and X.BossAuraLayout then X.BossAuraLayout(b.auras) end
+            end
+            SyncBossAuras(b)
+        end
+        return r
+    end
+end
 
 -------------------------------------------------------------------------------
 -- Frames
@@ -154,6 +217,15 @@ local function IsHealer()
     return X.PlayerRole() == "HEALER"
 end
 
+-- room for the castbar between the buttons (vertical growth only)
+local function CastExtra(l)
+    local c = l.castbar
+    if type(c) == "table" and c.enabled and (l.growth == "DOWN" or l.growth == "UP") then
+        return (tonumber(c.height) or 12) + (tonumber(c.gap) or 2)
+    end
+    return 0
+end
+
 -- per button: friendly bosses (state driver) or every boss (unit watch)
 local function SetVisibility(f, i, display)
     local d = PR:FD(f)
@@ -182,6 +254,7 @@ function PR:LayoutBoss()
     local active = l.enabled and (not l.healersOnly or IsHealer())
     X.SetDriver(c, active and "[petbattle] hide; show" or "hide")
     local w, h = X.Size(KIND)
+    h = h + CastExtra(l)
     local s = PR:SpacingOf(KIND)
     local fw, fh = X.LineSize(COUNT, l.growth, w, h, s)
     local attached = X.Anchor(c, GUI:GetMover(MOVER), l, fw, fh)
@@ -224,6 +297,7 @@ local function LayoutPreview()
         return
     end
     local w, h = X.Size(KIND)
+    h = h + CastExtra(l)
     local s = PR:SpacingOf(KIND)
     local fw, fh = X.LineSize(COUNT, l.growth, w, h, s)
     local holder = X.Holder(MOVER, LABEL, fw, fh, DEFAULT_POS)
@@ -252,3 +326,184 @@ local function LayoutPreview()
 end
 
 PR:AddHook("previewLayout", LayoutPreview)
+
+-------------------------------------------------------------------------------
+-- Castbar (boss frames): oUF castbar element below / above every button.
+-- Duration objects drive the fill (secret-safe); the interruptible state may
+-- be secret, so its color goes through C_CurveUtil.EvaluateColorFromBoolean.
+-------------------------------------------------------------------------------
+local T = GUI.Theme
+local castColors = setmetatable({}, { __mode = "k" })
+local function CastCfg() return PR:L(KIND).castbar end
+
+local function CastColors(cb)
+    local c = castColors[cb]
+    if not c then
+        c = { fill = CreateColor(1, 1, 1, 1), locked = CreateColor(0.55, 0.55, 0.55, 1), failed = CreateColor(1, 0.25, 0.25, 1) }
+        castColors[cb] = c
+    end
+    return c
+end
+
+local function UpdateCastColors(cb)
+    local cfg, c = CastCfg(), CastColors(cb)
+    local r, g, b
+    if cfg.colorMode == "custom" and type(cfg.color) == "table" then
+        r, g, b = cfg.color[1] or 1, cfg.color[2] or 1, cfg.color[3] or 1
+    else
+        r, g, b = T:Accent()
+    end
+    c.fill:SetRGBA(r, g, b, 1)
+    local lc = type(cfg.lockedColor) == "table" and cfg.lockedColor or { 0.55, 0.55, 0.55 }
+    c.locked:SetRGBA(lc[1] or 0.55, lc[2] or 0.55, lc[3] or 0.55, 1)
+end
+
+local function ColorCast(el, _, notInterruptible)
+    local c = CastColors(el)
+    if issecretvalue and issecretvalue(notInterruptible) then
+        if C_CurveUtil and C_CurveUtil.EvaluateColorFromBoolean then
+            el:SetStatusBarColor(C_CurveUtil.EvaluateColorFromBoolean(notInterruptible, c.locked, c.fill):GetRGBA())
+        else
+            el:SetStatusBarColor(c.fill:GetRGBA())
+        end
+    elseif notInterruptible then
+        el:SetStatusBarColor(c.locked:GetRGBA())
+    else
+        el:SetStatusBarColor(c.fill:GetRGBA())
+    end
+end
+
+local function PostCastStart(el, unit, _, notInterruptible)
+    if el.TimeText then el.TimeText:SetAlpha(1) end
+    ColorCast(el, unit, notInterruptible)
+end
+
+local function PostCastFail(el)
+    el:SetStatusBarColor(CastColors(el).failed:GetRGBA())
+    if el.TimeText then el.TimeText:SetAlpha(0) end
+end
+
+PR:AddHook("build", function(frame)
+    local d = PR:FD(frame)
+    if d.kind ~= KIND or d.bossCast then return end
+    local cb = CreateFrame("StatusBar", nil, frame)
+    cb:SetStatusBarTexture(T:Statusbar())
+    cb:SetMinMaxValues(0, 1)
+    cb:SetValue(0)
+    GUI:CreateBackdrop(cb)
+    local iconFrame = CreateFrame("Frame", nil, cb)
+    GUI:CreateBackdrop(iconFrame)
+    GUI:SetBackdropColor(iconFrame, 0, 0, 0, 1)
+    local icon = iconFrame:CreateTexture(nil, "ARTWORK")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local layer = CreateFrame("Frame", nil, cb)
+    layer:SetAllPoints(cb)
+    layer:SetFrameLevel(cb:GetFrameLevel() + 5)
+    local text = layer:CreateFontString(nil, "OVERLAY")
+    local time = layer:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(text, 10)
+    T:ApplyFont(time, 10)
+    text:SetWordWrap(false)
+    cb.Text, cb.TimeText, cb.Icon, cb.IconFrame, cb.TextLayer = text, time, icon, iconFrame, layer
+    cb.timeToHold = 0.6
+    cb.smoothing = Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate or nil
+    cb.PostCastStart = PostCastStart
+    cb.PostCastInterruptible = ColorCast
+    cb.PostCastFail = PostCastFail
+    cb.PostCastInterrupted = PostCastFail
+    cb:Hide()
+    d.bossCast = cb
+end)
+
+-- real buttons: the element is handed to oUF while the button is styled
+PR:AddHook("style", function(frame)
+    local d = PR:FD(frame)
+    if d.kind ~= KIND or not d.bossCast or d.preview then return end
+    local cfg = CastCfg()
+    if cfg.time then d.bossCast.Time = d.bossCast.TimeText end
+    if cfg.enabled then frame.Castbar = d.bossCast end
+end)
+
+PR:AddHook("layout", function(frame)
+    local d = PR:FD(frame)
+    local cb = d.bossCast
+    if not cb then return end
+    local cfg = CastCfg()
+    local h = tonumber(cfg.height) or 12
+    local gap = tonumber(cfg.gap) or 2
+    local px = GUI:Pixel(cb)
+    local iconW = cfg.icon and (h + px) or 0
+    cb:ClearAllPoints()
+    if cfg.position == "ABOVE" then
+        cb:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", iconW, gap)
+        cb:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, gap)
+    else
+        cb:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", iconW, -gap)
+        cb:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -gap)
+    end
+    cb:SetHeight(h)
+    cb:SetStatusBarTexture(PR:Statusbar(PR:L(KIND).health.texture))
+    GUI:SetBackdropColor(cb, 0.05, 0.05, 0.06, 0.85)
+    GUI:SetBorderColor(cb, T:Color("border"))
+    GUI:SetBorderColor(cb.IconFrame, T:Color("border"))
+    cb.IconFrame:ClearAllPoints()
+    cb.IconFrame:SetPoint("TOPRIGHT", cb, "TOPLEFT", -px, 0)
+    cb.IconFrame:SetSize(h, h)
+    cb.IconFrame:SetShown(cfg.icon and true or false)
+    cb.Icon:ClearAllPoints()
+    cb.Icon:SetPoint("TOPLEFT", px, -px)
+    cb.Icon:SetPoint("BOTTOMRIGHT", -px, px)
+    local size = tonumber(cfg.textSize) or 10
+    T:ApplyFont(cb.Text, size, "OUTLINE")
+    T:ApplyFont(cb.TimeText, size, "OUTLINE")
+    cb.Text:SetTextColor(1, 1, 1)
+    cb.TimeText:SetTextColor(1, 1, 1)
+    cb.Text:ClearAllPoints()
+    cb.Text:SetPoint("LEFT", cb.TextLayer, "LEFT", 3, 0)
+    cb.Text:SetPoint("RIGHT", cb.TextLayer, "RIGHT", cfg.time and -30 or -3, 0)
+    cb.Text:SetJustifyH("LEFT")
+    cb.TimeText:ClearAllPoints()
+    cb.TimeText:SetPoint("RIGHT", cb.TextLayer, "RIGHT", -3, 0)
+    cb.TimeText:SetJustifyH("RIGHT")
+    cb.TimeText:SetShown(cfg.time and true or false)
+    UpdateCastColors(cb)
+    if d.preview or not frame.guiStyled then return end
+    -- live switches: oUF binds the time text only while enabling the element
+    local live = frame:IsElementEnabled("Castbar")
+    local wantTime = cfg.time and cb.TimeText or nil
+    if cb.Time ~= wantTime then
+        if live then frame:DisableElement("Castbar") end
+        cb.Time = wantTime
+        if live then frame:EnableElement("Castbar") end
+    end
+    if cfg.enabled and not frame:IsElementEnabled("Castbar") then
+        frame.Castbar = cb
+        frame:EnableElement("Castbar")
+    elseif not cfg.enabled and frame:IsElementEnabled("Castbar") then
+        frame:DisableElement("Castbar")
+        cb:Hide()
+    end
+end)
+
+-- preview: every other boss casts something
+local PREVIEW_CASTS = { "Shadow Bolt Volley", "Crushing Slam", "Unstable Rift" }
+PR:AddHook("preview", function(frame)
+    local d = PR:FD(frame)
+    local cb = d.bossCast
+    if not cb then return end
+    local e = d.fake
+    local idx = e and e.index or 1
+    if not CastCfg().enabled or idx % 2 == 0 or (e and (e.dead or e.offline)) then
+        cb:Hide()
+        return
+    end
+    UpdateCastColors(cb)
+    local c = CastColors(cb)
+    cb:SetMinMaxValues(0, 1)
+    cb:SetValue(0.3 + (idx % 3) * 0.22)
+    cb:SetStatusBarColor((idx % 3 == 2 and c.locked or c.fill):GetRGBA())
+    cb.Text:SetText(PREVIEW_CASTS[idx % 3 + 1])
+    cb.TimeText:SetText("1.4")
+    cb.Icon:SetTexture(136243)
+    cb:Show()
+end)

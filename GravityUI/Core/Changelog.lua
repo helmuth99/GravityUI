@@ -24,6 +24,8 @@ CL.entries = {
         notes   = {
             { "improved", "WoW Forever: Action Bars, Bags, Cooldown Manager and Buff Reminder are now on by default like on Retail - no more /gui forever opt-in. Modules you turned off yourself stay off." },
             { "improved", "Party & Raid > Auras > Buff Indicators reworked: preview switches on the page (the indicator you edit shows on every preview frame with an accent outline), indicators as cards, your class's buffs as clickable icons, three clear steps (which buffs / look / when active) and \"Quick setup\" for your current specialization." },
+            { "new", "Boss frames: castbar (below or above, spell icon, time, grey when it can't be interrupted) and the boss's own auras - your debuffs and its buffs on enemies, all debuffs on friendly encounter NPCs (Boss & Extras > Boss Frames)." },
+            { "fixed", "Buff indicators no longer show on party target frames and on enemy boss frames (Boss Frames > Buff indicators)." },
             { "new", "Cooldown Manager > Resources > Swing Timer (WoW Forever): main hand, off hand and ranged bars (Auto Shot, wands) from the game's own swing timer - own mover, dims out of range, can hide Blizzard's swing timer. Not shown on Retail (no swing data for addons there)." },
         },
     },

@@ -655,13 +655,28 @@ local function InScope(ind, spec, role)
 end
 PR.IndicatorInScope = function(_, ind) return InScope(ind, PR:CurrentSpecID(), PR:CurrentRole()) end
 
+-- buff indicators per frame group: always on party / raid; the extra groups
+-- follow auras.indicators (auto: friendly units only - no party targets, boss
+-- frames only while they show friendly encounter NPCs)
+local function IndicatorsOnKind(kind)
+    if kind == "party" or kind == "raid" then return true end
+    local l = PR:L(kind)
+    local mode = type(l) == "table" and type(l.auras) == "table" and l.auras.indicators or "auto"
+    if mode == "on" then return true end
+    if mode == "off" then return false end
+    if kind == "targets" then return false end
+    if kind == "boss" then return l.display ~= "all" end
+    return true
+end
+PR.IndicatorsOnKind = function(_, kind) return IndicatorsOnKind(kind) end
+
 -- indicators shown in a layout for the current spec. Views: the resolved
 -- spell list (direct + filters) in .spells, everything else from the saved
 -- indicator (._src)
 local function ActiveIndicators(kind)
     local t = PR:AuraIndicators()
     local out = {}
-    if not t then return out end
+    if not t or not IndicatorsOnKind(kind) then return out end
     local spec, role = PR:CurrentSpecID(), PR:CurrentRole()
     for _, ind in ipairs(t.list) do
         if ind.enabled and (ind.showIn == "both" or ind.showIn == kind) and InScope(ind, spec, role) then
@@ -2333,7 +2348,7 @@ local function PaintIndicators(P, f, d, e)
     -- the indicator open in the options editor: on every preview frame, full,
     -- with an accent outline (even when it is off / for another spec)
     local list = ActiveIndicators(d.kind)
-    local fid = PR.IndicatorFocus and PR:IndicatorFocus()
+    local fid = PR.IndicatorFocus and IndicatorsOnKind(d.kind) and PR:IndicatorFocus()
     local focus
     if fid then
         for _, v in ipairs(list) do
