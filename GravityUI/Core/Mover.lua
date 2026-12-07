@@ -26,7 +26,8 @@ local unlocked = false
 local selected
 
 local GRID_SIZE = 16
-local SNAP_DIST = 8
+local GRID_STEP = GRID_SIZE * 2   -- spacing of the drawn grid lines (from the screen center)
+local SNAP_PX = 12               -- snap range in physical pixels
 
 GUI.MOVER_POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
 
@@ -165,46 +166,173 @@ local function CapturePosition(m)
 end
 
 -------------------------------------------------------------------------------
--- Magnetic snapping (applied on drop)
+-- Magnetic snapping (live while dragging, with guide lines)
+--   targets: edges + centers of the other visible elements, screen edges and
+--   center, and the grid lines while the grid is shown. Shift = no snapping.
 -------------------------------------------------------------------------------
-local function Edges(frame)
+local function Rect(frame)
     local l, b, w, h = frame:GetRect()
     if not l then return nil end
     local s = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    l, b, w, h = l * s, b * s, w * s, h * s
-    return { l, l + w / 2, l + w }, { b, b + h / 2, b + h }
+    return l * s, b * s, w * s, h * s
 end
 
-local function SnapDelta(m)
-    local xs, ys = Edges(m.holder)
-    if not xs then return 0, 0 end
+-- does mover o follow mover m (directly or through a chain)? Those move
+-- together with m and are no snap targets.
+local function FollowsMover(o, m)
+    local pos = GetPos(o)
+    local rel, seen = pos and pos.rel, {}
+    while rel and rel:sub(1, 6) == "mover:" do
+        local key = rel:sub(7)
+        if key == m.key then return true end
+        if seen[key] then return false end
+        seen[key] = true
+        local other = movers[key]
+        if not other then return false end
+        rel = GetPos(other).rel
+    end
+    return false
+end
+
+-- snap targets, collected once per drag (the other elements do not move)
+local function SnapTargets(m)
     local uw, uh = UIParent:GetSize()
-    local candX, candY = { 0, uw / 2, uw }, { 0, uh / 2, uh }
+    local tx, ty = { 0, uw / 2, uw }, { 0, uh / 2, uh }
     for _, o in ipairs(moverOrder) do
-        if o ~= m and not o.disabled and o.holder:IsShown() then
-            local ox, oy = Edges(o.holder)
-            if ox then
-                for i = 1, 3 do candX[#candX + 1] = ox[i]; candY[#candY + 1] = oy[i] end
+        if o ~= m and not o.disabled and o.holder:IsVisible() and o.overlay and o.overlay:IsShown()
+            and not FollowsMover(o, m) then
+            local l, b, w, h = Rect(o.holder)
+            if l then
+                tx[#tx + 1], tx[#tx + 2], tx[#tx + 3] = l, l + w / 2, l + w
+                ty[#ty + 1], ty[#ty + 2], ty[#ty + 3] = b, b + h / 2, b + h
             end
         end
     end
-    local bestX, bestY = SNAP_DIST + 1, SNAP_DIST + 1
-    local dx, dy = 0, 0
-    for _, v in ipairs(xs) do
-        for _, c in ipairs(candX) do
+    return tx, ty
+end
+
+-- best correction for one axis: edges = own left/center/right (or bottom/...),
+-- targets = fixed lines, gridCenter = screen center when the grid snaps too
+local function BestDelta(edges, targets, gridCenter, range)
+    local best, line
+    for _, v in ipairs(edges) do
+        for _, c in ipairs(targets) do
             local d = c - v
-            if math.abs(d) < math.abs(bestX) then bestX, dx = d, d end
+            if math.abs(d) <= range and (not best or math.abs(d) < math.abs(best)) then best, line = d, c end
         end
     end
-    for _, v in ipairs(ys) do
-        for _, c in ipairs(candY) do
+    if gridCenter and not best then
+        for _, v in ipairs(edges) do
+            local c = gridCenter + U.Round((v - gridCenter) / GRID_STEP) * GRID_STEP
             local d = c - v
-            if math.abs(d) < math.abs(bestY) then bestY, dy = d, d end
+            if math.abs(d) <= range and (not best or math.abs(d) < math.abs(best)) then best, line = d, c end
         end
     end
-    if math.abs(bestX) > SNAP_DIST then dx = 0 end
-    if math.abs(bestY) > SNAP_DIST then dy = 0 end
-    return dx, dy
+    return best or 0, line
+end
+
+-- guide lines (accent colored) at the lines the element snapped to
+local guideV, guideH
+local function ShowGuides(x, y)
+    if not guideV then
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetAllPoints(UIParent)
+        f:SetFrameStrata("FULLSCREEN")
+        guideV = f:CreateTexture(nil, "OVERLAY")
+        guideH = f:CreateTexture(nil, "OVERLAY")
+        for _, t in ipairs({ guideV, guideH }) do
+            t:SetTexture(GUI.Media.tex.white)
+            if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) t:SetTexelSnappingBias(0) end
+        end
+    end
+    local px = PixelSize()
+    local r, g, b = T:Accent()
+    local parent = guideV:GetParent()
+    guideV:SetShown(x ~= nil)
+    guideH:SetShown(y ~= nil)
+    if x then
+        guideV:ClearAllPoints()
+        guideV:SetPoint("TOP", parent, "TOPLEFT", x, 0)
+        guideV:SetPoint("BOTTOM", parent, "BOTTOMLEFT", x, 0)
+        guideV:SetWidth(px)
+        guideV:SetVertexColor(r, g, b, 0.9)
+    end
+    if y then
+        guideH:ClearAllPoints()
+        guideH:SetPoint("LEFT", parent, "BOTTOMLEFT", 0, y)
+        guideH:SetPoint("RIGHT", parent, "BOTTOMRIGHT", 0, y)
+        guideH:SetHeight(px)
+        guideH:SetVertexColor(r, g, b, 0.9)
+    end
+end
+
+local function HideGuides()
+    if guideV then guideV:Hide() guideH:Hide() end
+end
+
+-- cursor in UIParent units
+local function CursorXY()
+    local x, y = GetCursorPosition()
+    local s = UIParent:GetEffectiveScale()
+    return x / s, y / s
+end
+
+-- live drag (replaces StartMoving so snapping is visible while dragging)
+local drag
+local dragDriver = CreateFrame("Frame")
+dragDriver:Hide()
+
+local function DragUpdate()
+    local d = drag
+    if not d then return end
+    if InCombatLockdown() then
+        -- combat started mid-drag: stop, the element snaps back on its saved spot
+        drag = nil
+        dragDriver:Hide()
+        HideGuides()
+        ApplyPosition(d.m)
+        return
+    end
+    local cx, cy = CursorXY()
+    local l = d.l + (cx - d.cx)
+    local b = d.b + (cy - d.cy)
+    local gx, gy
+    if GUI.db.global.moverSnap ~= false and not IsShiftKeyDown() then
+        local range = SNAP_PX * PixelSize()
+        local gridOn = GUI.db.global.moverGrid ~= false
+        local uw, uh = UIParent:GetSize()
+        local dx, lx = BestDelta({ l, l + d.w / 2, l + d.w }, d.tx, gridOn and uw / 2 or nil, range)
+        local dy, ly = BestDelta({ b, b + d.h / 2, b + d.h }, d.ty, gridOn and uh / 2 or nil, range)
+        l, b = l + dx, b + dy
+        gx, gy = lx, ly
+    end
+    local s = d.scale
+    d.m.holder:ClearAllPoints()
+    d.m.holder:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l / s, b / s)
+    if gx or gy then ShowGuides(gx, gy) else HideGuides() end
+end
+dragDriver:SetScript("OnUpdate", DragUpdate)
+
+local function BeginDrag(m)
+    local l, b, w, h = Rect(m.holder)
+    if not l then return false end
+    local cx, cy = CursorXY()
+    local tx, ty = SnapTargets(m)
+    drag = {
+        m = m, l = l, b = b, w = w, h = h, cx = cx, cy = cy, tx = tx, ty = ty,
+        scale = m.holder:GetEffectiveScale() / UIParent:GetEffectiveScale(),
+    }
+    dragDriver:Show()
+    return true
+end
+
+local function EndDrag()
+    local d = drag
+    if d then DragUpdate() end
+    drag = nil
+    dragDriver:Hide()
+    HideGuides()
+    return d ~= nil
 end
 
 -------------------------------------------------------------------------------
@@ -259,18 +387,12 @@ local function CreateOverlay(m)
     o:SetScript("OnDragStart", function()
         if InCombatLockdown() then return end
         Select(m)
-        m.holder:SetMovable(true)
-        m.holder:StartMoving()
+        BeginDrag(m)
     end)
     o:SetScript("OnDragStop", function()
-        m.holder:StopMovingOrSizing()
-        m.holder:SetUserPlaced(false)
-        local pos = CapturePosition(m)
-        if GUI.db.global.moverSnap ~= false then
-            local dx, dy = SnapDelta(m)
-            pos.x, pos.y = pos.x + dx, pos.y + dy
-        end
-        SetPos(m, pos)
+        if not EndDrag() then return end
+        if InCombatLockdown() then ApplyPosition(m) return end
+        SetPos(m, CapturePosition(m))
         ApplyPosition(m)
         Moved(m)
     end)
@@ -280,6 +402,7 @@ local function CreateOverlay(m)
         GameTooltip:AddLine(m.label, 1, 1, 1)
         GameTooltip:AddLine("Click: select  ·  Drag: move", 0.7, 0.7, 0.7)
         GameTooltip:AddLine("Arrow keys: 1 pixel  ·  Shift: 10 pixels", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Hold Shift while dragging: no snapping", 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     o:SetScript("OnLeave", GameTooltip_Hide)
@@ -1315,7 +1438,8 @@ local function BuildBar()
     done:SetPoint("RIGHT", -10, 0)
 
     local snap = W:Toggle(bar, "Snap", function() return GUI.db.global.moverSnap ~= false end,
-        function(v) GUI.db.global.moverSnap = v end, "Snap to other elements and the screen center when dropping.")
+        function(v) GUI.db.global.moverSnap = v end,
+        "Snap to the edges and centers of other elements, the screen edges and center - and to the grid while it is shown. Hold Shift while dragging to place freely.")
     snap:SetPoint("RIGHT", done, "LEFT", -16, 0)
 
     local gridT = W:Toggle(bar, "Grid", function() return GUI.db.global.moverGrid ~= false end,
@@ -1778,6 +1902,15 @@ function GUI:SetUnlocked(state)
     end
     if not grid then BuildGrid() end
     if not bar then BuildBar() end
+    -- leaving Edit Mode while dragging: keep where the element is right now
+    if not state and drag then
+        local m = drag.m
+        if EndDrag() and not InCombatLockdown() then
+            SetPos(m, CapturePosition(m))
+            Moved(m)
+        end
+        ApplyPosition(m)
+    end
     unlocked = state and true or false
     if unlocked then LayoutGrid() end
     grid:SetShown(unlocked and self.db.global.moverGrid ~= false)
