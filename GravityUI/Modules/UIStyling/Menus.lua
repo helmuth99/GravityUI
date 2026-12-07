@@ -206,11 +206,27 @@ end
 -------------------------------------------------------------------------------
 -- Menu frame
 -------------------------------------------------------------------------------
+-- a pooled menu frame that comes back restricted (e.g. an NPC unit menu in an
+-- instance) still carries the box of the last skinned menu - it covered the
+-- entries and made them look greyed out: hidden while the menu is restricted
+local function HideOwnBox(menu)
+    local box = skin and skin.GetBox and skin:GetBox(menu)
+    if not box then return end
+    for _, k in ipairs({ "bg", "title", "accent", "shadow", "ring", "under", "over" }) do
+        local r = box[k]
+        if r and r.Hide then pcall(r.Hide, r) end
+    end
+    for _, tex in pairs(box.border or {}) do pcall(tex.Hide, tex) end
+end
+
 local function SkinMenu(menu)
     if not (skin and skin:IsActive()) or not Usable(menu) then return false end
     -- probe: restricted menus answer secret / error on plain getters
     local ok, w = pcall(menu.GetWidth, menu)
-    if not ok or issecretvalue(w) then return false end
+    if not ok or issecretvalue(w) then
+        HideOwnBox(menu)
+        return false
+    end
     FadeMenuArt(menu)
     skin:Box(menu, { kind = "window", child = true, accent = skin:DB().accent, title = false })
     EachChild(menu, function(c)
