@@ -130,22 +130,11 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle (called from Boot)
 -------------------------------------------------------------------------------
--- startup cost per module (ms), shown by "/gui perf startup":
---   GUI.bootTimes = { { name, phase, ms }, ... }
-GUI.bootTimes = {}
-local function BootTime(name, phase, t0)
-    local list = GUI.bootTimes
-    list[#list + 1] = { name, phase, debugprofilestop() - t0 }
-end
-GUI.BootTime = BootTime
-
 function GUI:InitializeModules()
     for _, m in self:IterateModules() do
         m.db = self.db.profile[m.key]
         if m.OnInitialize and m:IsSupported() then
-            local t0 = debugprofilestop()
             local ok, err = pcall(m.OnInitialize, m)
-            BootTime(m.name, "init", t0)
             if not ok then geterrorhandler()(err) end
         end
     end
@@ -153,11 +142,7 @@ end
 
 function GUI:EnableModules()
     for _, m in self:IterateModules() do
-        if m:IsEnabledInProfile() then
-            local t0 = debugprofilestop()
-            m:Enable()
-            BootTime(m.name, "enable", t0)
-        end
+        if m:IsEnabledInProfile() then m:Enable() end
     end
 end
 

@@ -15,14 +15,6 @@ local CQ = {}
 
 function GUI:RunOOC(fn, key)
     if not InCombatLockdown() then
-        local P = GUI.Perf
-        if P and P.active then
-            -- profiling: deferred work shows up by its key (all mover moves as one row)
-            local label = type(key) == "string" and (key:find("^mover:") and "movers" or key) or "anonymous"
-            local ok, err = pcall(P.Timed, P, "RunOOC: " .. label, "Core", fn)
-            if not ok then geterrorhandler()(err) end
-            return true
-        end
         xpcall(fn, geterrorhandler())
         return true
     end

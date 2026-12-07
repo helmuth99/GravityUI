@@ -280,9 +280,7 @@ local function Main(msg)
         -- Performance Monitor window; start / stop for macros
         local P = GUI.Perf
         local arg = rest:lower()
-        if arg == "startup" then
-            GUI:RequestStartupProfile()
-        elseif arg == "start" then
+        if arg == "start" then
             if P then P:Start() GUI:Print("Profiling started.") end
         elseif arg == "stop" then
             if P then P:Stop() P:Report(15) end
