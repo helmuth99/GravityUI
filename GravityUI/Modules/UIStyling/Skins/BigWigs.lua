@@ -46,23 +46,32 @@ end
 
 local function Active() return SKIN and SKIN:IsActive() end
 
--- accent instead of BigWigs' default colors
--- final bar color: a vertical gradient (lighter top, darker bottom) of the
--- chosen color - set on the fill texture after BigWigs colored the bar
-local function Paint(sb, r, g, b)
-    local fill = sb:GetStatusBarTexture()
-    if not (fill and fill.SetGradient and CreateColor) then
-        pcall(sb.SetStatusBarColor, sb, r, g, b, 1)
-        return
-    end
+-- GravityUI look ("line" style): a dark box with the texts, the progress as
+-- a thin bar in the accent (or the ability's BigWigs) color along the bottom
+-- edge. BigWigs' own fill stays (it drives the timer) but is transparent;
+-- our line is anchored to its fill texture, so it follows without scripts.
+-- "full" style: the whole bar filled flat in the color.
+local bwColor = U.WeakTable()     -- bar -> last color BigWigs set
+local LINE_PX = 3                 -- physical pixels of the progress line
+
+local function Mode() return SKIN:DB().barStyle == "full" and "full" or "line" end
+
+local function Paint(bar, r, g, b)
+    local sb = bar.candyBarBar
+    local e = extras[bar]
     colorGuard = true
-    pcall(sb.SetStatusBarColor, sb, 1, 1, 1, 1)
-    pcall(fill.SetGradient, fill, "VERTICAL", CreateColor(r * 0.55, g * 0.55, b * 0.55, 1), CreateColor(r, g, b, 1))
+    if Mode() == "line" and e and e.line then
+        pcall(sb.SetStatusBarColor, sb, r, g, b, 0)
+        e.line:SetVertexColor(r, g, b, 1)
+        e.line:Show()
+    else
+        pcall(sb.SetStatusBarColor, sb, r, g, b, 1)
+        if e and e.line then e.line:Hide() end
+    end
     colorGuard = false
 end
 
--- accent instead of BigWigs' default colors; every color gets the gradient
-local bwColor = U.WeakTable()     -- bar -> last color BigWigs set (fill shows our gradient)
+-- accent instead of BigWigs' default colors; own BigWigs colors stay
 local function Recolor(bar, r, g, b)
     if colorGuard or not styled[bar] or not Active() then return end
     local sb = bar.candyBarBar
@@ -82,24 +91,23 @@ local function Recolor(bar, r, g, b)
     if SKIN:DB().barColor ~= "bigwigs" and IsDefaultColor(r, g, b) then
         r, g, b = T:Accent()
     end
-    Paint(sb, r, g, b)
+    Paint(bar, r, g, b)
 end
 
--- readable texts on any bar color: theme font with outline + hard shadow
--- (the size stays BigWigs' setting)
+-- readable texts: theme font with outline (the size stays BigWigs' setting)
 local function StyleText(fs)
     if not fs or not fs.GetFont then return end
     local _, size = fs:GetFont()
     size = (type(size) == "number" and size > 0) and size or 12
     local p, s, f = US:FontPath(size, "OUTLINE")
     pcall(fs.SetFont, fs, p, s, f)
-    pcall(fs.SetShadowColor, fs, 0, 0, 0, 1)
+    pcall(fs.SetShadowColor, fs, 0, 0, 0, 0.8)
     pcall(fs.SetShadowOffset, fs, 1, -1)
 end
 
 local function Border(frame, r, g, b)
     GUI:CreateBackdrop(frame)
-    GUI:SetBackdropColor(frame, 0, 0, 0, 0.55)
+    GUI:SetBackdropColor(frame, 0, 0, 0, 0)
     GUI:SetBorderSize(frame, 1)
     GUI:SetBorderColor(frame, r, g, b, 1)
 end
@@ -108,23 +116,18 @@ local function ApplyStyle(bar)
     styled[bar] = true
     if not Active() then return end
     local br, bg, bb = T:Color("border")
-    -- bar texture + background
-    local tex = T:Statusbar()
-    if bar.SetTexture then pcall(bar.SetTexture, bar, tex) end
+    local pr, pg, pb = T:Color("panel")
+    -- flat texture (no shading), dark panel-colored background
+    if bar.SetTexture then pcall(bar.SetTexture, bar, GUI.Media.tex.white) end
     local back = bar.candyBarBackground
     if back then
         pcall(back.SetTexture, back, GUI.Media.tex.white)
-        pcall(back.SetVertexColor, back, 0.04, 0.04, 0.05, 0.85)
+        pcall(back.SetVertexColor, back, pr * 0.7, pg * 0.7, pb * 0.7, 0.92)
     end
-    -- texts
     StyleText(bar.candyBarLabel)
     StyleText(bar.candyBarDuration)
-    -- border around the whole bar (icon included: BigWigs places the icon
-    -- inside the bar frame)
+    -- pixel border around the bar
     Border(bar, br, bg, bb)
-    local d = GUI:GetBackdrop(bar)
-    if d and d.bg then d.bg:SetAlpha(0) end      -- the candybar background already fills it
-    -- soft drop shadow + spark at the fill edge (own textures, made once)
     local e = extras[bar]
     if not e then
         e = { frame = CreateFrame("Frame", nil, bar) }
@@ -134,27 +137,25 @@ local function ApplyStyle(bar)
             sh:SetTextureSliceMargins(16, 16, 16, 16)
             sh:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
         end
-        sh:SetPoint("TOPLEFT", bar, "TOPLEFT", -6, 6)
-        sh:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 6, -6)
-        sh:SetVertexColor(0, 0, 0, 0.7)
+        sh:SetPoint("TOPLEFT", bar, "TOPLEFT", -5, 5)
+        sh:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 5, -5)
+        sh:SetVertexColor(0, 0, 0, 0.45)
         e.shadow = sh
         if bar.candyBarBar then
-            local sp = bar.candyBarBar:CreateTexture(nil, "OVERLAY")
-            sp:SetTexture(GUI.Media.tex.white)
-            sp:SetBlendMode("ADD")
-            sp:SetVertexColor(1, 1, 1, 0.55)
-            e.spark = sp
+            local line = bar.candyBarBar:CreateTexture(nil, "OVERLAY", nil, 6)
+            line:SetTexture(GUI.Media.tex.white)
+            e.line = line
         end
         extras[bar] = e
     end
     e.shadow:Show()
-    if e.spark and bar.candyBarBar then
-        local fill = bar.candyBarBar:GetStatusBarTexture()
-        e.spark:ClearAllPoints()
-        e.spark:SetPoint("TOP", fill, "TOPRIGHT", 0, 0)
-        e.spark:SetPoint("BOTTOM", fill, "BOTTOMRIGHT", 0, 0)
-        e.spark:SetWidth(GUI:Pixel(bar) * 2)
-        e.spark:Show()
+    if e.line and bar.candyBarBar then
+        local sb = bar.candyBarBar
+        local fill = sb:GetStatusBarTexture()
+        e.line:ClearAllPoints()
+        e.line:SetPoint("BOTTOMLEFT", sb, "BOTTOMLEFT", 0, 0)
+        e.line:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+        e.line:SetHeight(GUI:Pixel(bar) * LINE_PX)
     end
     -- icon: cropped, own thin border
     local icon = bar.candyBarIconFrame
@@ -164,8 +165,6 @@ local function ApplyStyle(bar)
         e.frame:SetAllPoints(icon)
         e.frame:SetFrameLevel(bar:GetFrameLevel() + 2)
         Border(e.frame, br, bg, bb)
-        local ed = GUI:GetBackdrop(e.frame)
-        if ed and ed.bg then ed.bg:SetAlpha(0) end
         e.frame:SetShown(icon:IsShown())
     end
     -- color: BigWigs sets / changes it (emphasize) through bar:SetColor
@@ -183,7 +182,7 @@ local function BarStopped(bar)
     if e then
         e.frame:Hide()
         if e.shadow then e.shadow:Hide() end
-        if e.spark then e.spark:Hide() end
+        if e.line then e.line:Hide() end
     end
     local d = GUI:GetBackdrop(bar)
     if d then GUI:SetBorderSize(bar, 0) end
@@ -216,6 +215,7 @@ SKIN = US:RegisterSkin({
     default = "gravity",
     defaults = {
         barColor = "accent",   -- accent | bigwigs
+        barStyle = "line",     -- line (dark box, thin progress line) | full (flat filled bar)
     },
     note = "Choose it in BigWigs: /bw > Bars > Style > \"GravityUI\". Fonts and bar sizes stay BigWigs' settings "
         .. "(the Gravity fonts can be picked there).",
@@ -226,12 +226,19 @@ SKIN = US:RegisterSkin({
 
     options = function(L, ref, H)
         local S = L:Section("BigWigs Bars")
+        S:Dropdown("Bar style", {
+            { value = "line", text = "Dark box, progress line" },
+            { value = "full", text = "Filled bar (flat)" },
+        }, H.Get(ref, "barStyle"), H.Set(ref, "barStyle"),
+            "Dark box: the texts on a dark background, the progress as a thin line in the bar color along the bottom. "
+            .. "Filled bar: the whole bar fills flat in the color.")
         S:Dropdown("Bar color", {
             { value = "accent",  text = "Accent (unless set in BigWigs)" },
             { value = "bigwigs", text = "BigWigs colors" },
         }, H.Get(ref, "barColor"), H.Set(ref, "barColor"),
             "Accent: bars use the accent color; abilities you gave their own color in BigWigs (and changed global "
             .. "bar colors) keep it. BigWigs colors: all colors as BigWigs sets them.")
-        H.Note(S, "Changes apply to new bars. Pick the style in BigWigs: /bw > Bars > Style > \"GravityUI\".")
+        H.Note(S, "Changes apply to new bars. Pick the style in BigWigs: /bw > Bars > Style > \"GravityUI\". "
+            .. "Bar width and height (also for emphasized bars) are BigWigs settings: /bw > Bars.")
     end,
 })
