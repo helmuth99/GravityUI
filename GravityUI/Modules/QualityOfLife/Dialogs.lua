@@ -163,7 +163,11 @@ local function BuildCover()
     c:RegisterForClicks("AnyUp", "AnyDown")
     GUI:Style(c, "control")
     c.text = W:AccentText(c, 12)
-    c.text:SetPoint("CENTER")
+    -- stays inside Blizzard's button (short labels, cut off if a font is huge)
+    c.text:SetPoint("LEFT", 6, 0)
+    c.text:SetPoint("RIGHT", -6, 0)
+    c.text:SetJustifyH("CENTER")
+    c.text:SetWordWrap(false)
     c:SetScript("OnMouseDown", function(self) self.mouseHeld = true end)
     c:SetScript("OnMouseUp", function(self) self.mouseHeld = false end)
     c:SetScript("OnClick", function() end)
@@ -180,10 +184,10 @@ local function BuildCover()
                 self:Hide()
                 return
             end
-            self.text:SetFormattedText("Keep holding... %.1f", left)
+            self.text:SetFormattedText("Releasing in %.1f", left)
         else
             self.start = nil
-            self.text:SetText("Hold Alt or the mouse button")
+            self.text:SetText("Hold Alt to release")
         end
     end)
     c:Hide()
