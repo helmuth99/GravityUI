@@ -26,6 +26,7 @@ CL.entries = {
             { "improved", "Edit Mode snapping works live while dragging, with guide lines: edges and centers of other elements, screen edges and center, and the grid while it is shown. Hold Shift to place freely." },
             { "improved", "Smoother login: the bag window is prepared over several frames instead of all at once." },
             { "fixed", "Achievements: progress bars in a calmer green, titles and values centered in the bar again." },
+            { "fixed", "Micro menu: buttons with a blue notification badge can be clicked again." },
         },
     },
     {

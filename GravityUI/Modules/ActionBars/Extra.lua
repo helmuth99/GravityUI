@@ -417,11 +417,25 @@ function AB:SetupBlizzBar(key)
     if self.EditTabs then GUI:SetMoverSettings(info.mover, self:EditTabs(key)) end
 
     -- mouseover fading: hover edges of the bar and its buttons (no polling;
-    -- OnBarHover's leave timer re-checks the ground truth)
+    -- OnBarHover's leave timer re-checks the ground truth). Only frames that
+    -- already take the mouse get the hook: an OnEnter script makes a frame
+    -- mouse-enabled, and decoration on top of a button (e.g. the blue
+    -- notification badge of a micro button) would then swallow its clicks.
     local function Hover() AB:OnBarHover(key) end
+    local function TakesMouse(f)
+        local ok, on = pcall(f.IsMouseEnabled, f)
+        if ok and on then return true end
+        if f.IsMouseMotionEnabled then
+            ok, on = pcall(f.IsMouseMotionEnabled, f)
+            if ok and on then return true end
+        end
+        return false
+    end
     local function HookHover(f, depth)
-        pcall(f.HookScript, f, "OnEnter", Hover)
-        pcall(f.HookScript, f, "OnLeave", Hover)
+        if TakesMouse(f) then
+            pcall(f.HookScript, f, "OnEnter", Hover)
+            pcall(f.HookScript, f, "OnLeave", Hover)
+        end
         if depth < 3 and f.GetChildren then
             for _, child in ipairs({ f:GetChildren() }) do HookHover(child, depth + 1) end
         end
