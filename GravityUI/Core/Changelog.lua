@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Cleanup",
         notes   = {
             { "improved", "Quest Tracker: one place for the hide rules (Quest Tracker > Visibility) and one switch for Mythic+ instead of two. Quality of Life > Autohide links there while the Quest Tracker module is on." },
+            { "fixed", "Talking head: leftover Blizzard art (portrait ring, strip on the right) hidden." },
         },
     },
     {

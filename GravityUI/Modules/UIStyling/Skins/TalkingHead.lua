@@ -166,6 +166,20 @@ local function Layout(f)
     end
 end
 
+-- every other Blizzard texture of the talking head (portrait frame ring,
+-- texture-kit borders, art that only exists in some kits / client builds,
+-- the strip right of our narrower box): made invisible the same way. Our own
+-- boxes and the close button (skinned separately) are skipped.
+local function SweepArt(frame, skip, depth)
+    if not US.Usable(frame) or US.own[frame] or skip[frame] then return end
+    for _, r in ipairs({ frame:GetRegions() }) do
+        if not US.own[r] and r.IsObjectType and r:IsObjectType("Texture") then HideArt(r) end
+    end
+    if depth < 4 and frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do SweepArt(child, skip, depth + 1) end
+    end
+end
+
 local function Art(f)
     local bg = f.BackgroundFrame
     if bg then HideArt(bg.TextBackground) end
@@ -187,6 +201,9 @@ local function Art(f)
             HideArt(ov.Glow_RightBar)
         end
     end
+    local skip = {}
+    if main and main.CloseButton then skip[main.CloseButton] = true end
+    SweepArt(f, skip, 0)
 end
 
 local function ApplyScale(f)
