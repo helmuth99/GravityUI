@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.05",
+        date    = "2026-12-07",
+        title   = "Cleanup",
+        notes   = {
+            { "improved", "Quest Tracker: one place for the hide rules (Quest Tracker > Visibility) and one switch for Mythic+ instead of two. Quality of Life > Autohide links there while the Quest Tracker module is on." },
+        },
+    },
+    {
         version = "5.04",
         date    = "2026-12-07",
         title   = "Fixes",

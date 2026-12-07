@@ -340,10 +340,19 @@ local function BuildAutohide(content, width)
     local S
 
     S = L:Section("Objective Tracker")
-    Toggle(S, "Always", TR, "always", "tracker", "Hides the objective tracker everywhere.")
-    local notAlways = function() return not TR().always end
-    for _, r in ipairs(TRACKER_ROWS) do
-        Toggle(S, r[2], TR, r[1], "tracker", "Hides the objective tracker in this content.", notAlways)
+    -- one place for the tracker rules: while the Quest Tracker module runs,
+    -- they live on its Visibility tab (same switches, not shown twice)
+    local QT = GUI:GetModule("QuestTracker")
+    if QT and QT:IsEnabled() then
+        S:Custom(nil, W:Label(S, "The objective tracker's hide rules (always, per instance type, Mythic+) are on "
+            .. "Quest Tracker > Visibility while the Quest Tracker module is enabled.", 11, "textDim", S:GetWidth() - 28), true)
+        S:Button(nil, "Open Quest Tracker > Visibility", function() GUI.Options:Open("questtracker", "visibility") end)
+    else
+        Toggle(S, "Always", TR, "always", "tracker", "Hides the objective tracker everywhere.")
+        local notAlways = function() return not TR().always end
+        for _, r in ipairs(TRACKER_ROWS) do
+            Toggle(S, r[2], TR, r[1], "tracker", "Hides the objective tracker in this content.", notAlways)
+        end
     end
 
     S = L:Section("Minigames & Pet Battles")

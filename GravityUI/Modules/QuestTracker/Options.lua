@@ -250,8 +250,12 @@ function B.Visibility(L)
         "From the boss pull until the encounter ends.")
     Note(S, "The tracker always shows while GravityUI's or Blizzard's Edit Mode is open.")
 
-    -- shared with Quality of Life > Autohide (one rule set for the tracker)
+    -- shared with Quality of Life > Autohide (one rule set for the tracker);
+    -- "Mythic+ keys" also drives the Mythic+ timer's key fade, so there is
+    -- only one switch for Mythic+
     local Q = GUI:GetModule("QualityOfLife")
+    local MP = GUI:GetModule("MythicPlus")
+    local hasMP = MP and MP:IsSupported() and MP.DB and MP.Refresh
     if Q and Q.AH and Q.Set then
         S = L:Section("Hide in Instances")
         local function TRef() return Q:AH().tracker end
@@ -260,21 +264,28 @@ function B.Visibility(L)
         for _, r in ipairs(TRACKER_RULES) do
             local key = r[1]
             if not r[3] or GUI:HasFeature(r[3]) then
-                S:Toggle(r[2], function() return TRef()[key] end,
-                    function(v) Q:Set(TRef(), key, v and true or false, "tracker") end)
+                if key == "mythicPlus" and hasMP then
+                    S:Toggle(r[2], function() return TRef().mythicPlus or MP:DB().hideTracker end,
+                        function(v)
+                            v = v and true or false
+                            MP:DB().hideTracker = v
+                            Q:Set(TRef(), "mythicPlus", v, "tracker")
+                            MP:Refresh()
+                        end,
+                        "Hidden in Mythic+ dungeons and while a key runs (this is also the Mythic+ timer's tracker fade).")
+                else
+                    S:Toggle(r[2], function() return TRef()[key] end,
+                        function(v) Q:Set(TRef(), key, v and true or false, "tracker") end)
+                end
             end
         end
-        Note(S, "Shared with Quality of Life > Autohide (needs that module enabled) - both pages edit the same switches.")
-    end
-
-    -- shared with Mythic+ (its key fade)
-    local MP = GUI:GetModule("MythicPlus")
-    if MP and MP:IsSupported() and MP.DB and MP.Refresh then
+        Note(S, "These rules need the Quality of Life module enabled. Hiding only changes the opacity: taint-free, "
+            .. "also in combat, and a hidden tracker does not take clicks.")
+    elseif hasMP then
         S = L:Section("Mythic+")
         S:Toggle("Fade during keys", function() return MP:DB().hideTracker end,
             function(v) MP:DB().hideTracker = v and true or false; MP:Refresh() end,
             "The Mythic+ timer fades the tracker while a key runs (needs the Mythic+ module and its timer enabled).")
-        Note(S, "Shared with Mythic+ > Timer. Both fades combine: the tracker shows only when no rule hides it.")
     end
 end
 
