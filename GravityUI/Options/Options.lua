@@ -256,6 +256,7 @@ local function PowerToggle(parent, moduleName)
         if not m or not m:IsSupported() then return end
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         GUI:SetModuleEnabled(self.moduleName, not m:IsEnabledInProfile())
+        O:InvalidateModuleBanner()
         self:Refresh()
     end)
     b:SetScript("OnEnter", function(self)
@@ -588,6 +589,9 @@ local function BuildHolder(page, tab, sub)
         holder = h,
         path = { page.label, tab and tab.label or nil, sub and sub.label or nil },
     }
+    -- module turned off: the page's first layout starts with the shared banner
+    local mod = page.module and GUI:GetModule(page.module)
+    if mod and not Unsupported(page) and not mod:IsEnabledInProfile() then O.buildCtx.banner = mod end
     local ok, res = pcall(build, child, w - 16)
     O.buildCtx = nil
     if not ok then
@@ -632,6 +636,7 @@ function O:Select(key, tabKey, subKey)
     end
     self.pageTitle:SetText(page.label)
     self.pageDesc:SetText(page.desc or "")
+    if self.resetBtn then self.resetBtn:SetShown(self:ResetKey(page) ~= nil) end
     local blocked = Unsupported(page)
     LayoutBar(self.tabBar, (not blocked) and page.tabs or nil, false, function(k) O:SelectTab(k) end)
 
@@ -699,8 +704,49 @@ local function UnbindTree(f)
     end
 end
 
--- After a profile switch every built page is rebuilt (values/structure may differ)
-function O:InvalidatePages()
+-- the page of a module whose on/off state changed: rebuild built pages so the
+-- "module disabled" banner appears / goes away
+function O:InvalidateModuleBanner()
+    if not next(self.holders) then return end
+    if self.bannerPending then return end
+    self.bannerPending = true
+    C_Timer.After(0, function()
+        O.bannerPending = false
+        O:InvalidatePages()
+    end)
+end
+
+-- profile section of the page's module (nil: no reset button)
+function O:ResetKey(page)
+    if not page then return nil end
+    if page.resetKey then return page.resetKey end
+    local m = page.module and GUI:GetModule(page.module)
+    if not m or not m.key or not (GUI.defaults and GUI.defaults.profile[m.key]) then return nil end
+    return m.key
+end
+
+function O:ResetCurrentModule()
+    local page = self.current
+    local key = self:ResetKey(page)
+    if not key then return end
+    W:Confirm(("Reset every %s setting of this profile to the defaults?"):format(page.label), function()
+        GUI:ResetSection(key)
+        local m = page.module and GUI:GetModule(page.module)
+        if m and m:IsEnabled() then
+            if m.OnProfileChanged then
+                local ok, err = pcall(m.OnProfileChanged, m)
+                if not ok then geterrorhandler()(err) end
+            else
+                GUI:RequestReload()
+            end
+        end
+        GUI:NotifySettingsChanged()
+        O:InvalidatePages()
+        GUI:Print(page.label .. " settings reset to the defaults.")
+    end)
+end
+
+-- After a profile switch every built page is rebuilt (values/structure may differ)function O:InvalidatePages()
     for _, h in pairs(self.holders) do
         h.scroll:Hide()
         UnbindTree(h.scroll)
@@ -1001,6 +1047,14 @@ function O:Build()
     end)
     header:SetScript("OnLeave", function() GameTooltip_Hide() end)
 
+    -- "Reset module": every page of a module with its own profile section
+    local reset = W:Button(header, "Reset module", 112, 22, function() O:ResetCurrentModule() end)
+    reset:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
+    W:SetTooltip(reset, "Reset module", "Sets every setting of this module in the current profile back to "
+        .. "the defaults (asks first). Positions in Edit Mode and other modules stay as they are.")
+    reset:Hide()
+    self.resetBtn = reset
+
     local tabBar = CreateFrame("Frame", nil, f)
     tabBar:SetPoint("TOPLEFT", side, "TOPRIGHT", 18, -64)
     tabBar:SetPoint("RIGHT", -18, 0)
@@ -1108,8 +1162,8 @@ function O:Build()
         end
         O:UpdateNavState()
     end)
-    GUI:On("MODULE_ENABLED", self, function() O:UpdateNavState() end)
-    GUI:On("MODULE_DISABLED", self, function() O:UpdateNavState() end)
+    GUI:On("MODULE_ENABLED", self, function() O:UpdateNavState(); O:InvalidateModuleBanner() end)
+    GUI:On("MODULE_DISABLED", self, function() O:UpdateNavState(); O:InvalidateModuleBanner() end)
     -- keep the visible page in sync with changes made in the Edit Mode panel / by dragging
     GUI:On("SETTINGS_CHANGED", self, function()
         if O.frame and O.frame:IsShown() then O:RefreshCurrent() end

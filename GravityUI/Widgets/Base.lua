@@ -14,6 +14,30 @@ W.CONTROL_H    = 24
 W.PADDING      = 14
 W.SPACING      = 8
 
+-- slider format presets (W:Slider / S:Slider fmt argument)
+W.PCT = "%pct"        -- value 0-1 shown and typed as percent ("35%")
+W.PX  = "%d px"       -- whole pixels
+W.SEC = "%.1f s"      -- seconds with one decimal
+W.SECS = "%d s"       -- whole seconds
+
+-- shared tooltip texts
+W.TIP_STRATA = "Drawing layer: frames on a higher layer are drawn above frames on a lower one."
+
+-- Yes / No confirmation (one dialog for every page)
+StaticPopupDialogs["GRAVITYUI_CONFIRM"] = StaticPopupDialogs["GRAVITYUI_CONFIRM"] or {
+    text = "%s",
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function(_, data) if data and data.fn then data.fn() end end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+function W:Confirm(text, fn)
+    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
+end
+
 -- Font string bound to the theme font
 function W:Text(parent, size, colorKey, layer)
     local fs = parent:CreateFontString(nil, layer or "OVERLAY")

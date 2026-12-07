@@ -167,6 +167,33 @@ function Section:Edit(label, get, set, full, tip)
     return self:Row(label, W:EditBox(self, nil, FitWidth(self, label, tip, full, 120), get, Notify(set)), tip, full)
 end
 
+-- Grey out a control while fn() is false (re-checked on every refresh, i.e.
+-- after every settings change). Returns the control.
+--   S:DependsOn(S:Color("Glow color", ...), function() return db.glow end)
+function Section:DependsOn(ctrl, fn)
+    if not (ctrl and fn) then return ctrl end
+    local base = ctrl.Refresh
+    function ctrl:Refresh()
+        if base then base(self) end
+        local ok, on = pcall(fn)
+        W:SetEnabled(self, (not ok) or (on and true or false))
+    end
+    ctrl:Refresh()
+    return ctrl
+end
+
+-- Several controls depending on the same condition
+function Section:DependAll(fn, ...)
+    for i = 1, select("#", ...) do self:DependsOn((select(i, ...)), fn) end
+end
+
+-- Destructive action: red button that always asks first
+function Section:DangerButton(label, text, fn, confirmText, tip)
+    return self:Button(label, text, function()
+        W:Confirm(confirmText or (text .. "?"), fn)
+    end, "danger", tip)
+end
+
 function Section:Custom(label, control, full, tip)
     return self:Row(label, control, tip, full)
 end

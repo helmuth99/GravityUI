@@ -180,8 +180,12 @@ function W:Slider(parent, label, minV, maxV, step, get, set, width, fmt)
         title:SetText(label)
     end
 
-    -- value text: fixed decimals for fractional steps (also sizes the box)
+    -- value text: fixed decimals for fractional steps (also sizes the box).
+    -- fmt: format string ("%d px", "%.1f s"), W.PCT (0-1 value shown as
+    -- "35%") or a function(v) -> text
     local function Format(v)
+        if fmt == W.PCT then return ("%d%%"):format(math.floor(v * 100 + 0.5)) end
+        if type(fmt) == "function" then return fmt(v) end
         if fmt then return fmt:format(v) end
         if step < 1 then
             local dec = (step < 0.1) and 2 or 1
@@ -271,8 +275,15 @@ function W:Slider(parent, label, minV, maxV, step, get, set, width, fmt)
         box:SetText(Format(v))
         if userInput then set(v) end
     end)
+    -- typed value: the number in the text (units like "px" / "%" may stay);
+    -- percent sliders take the typed number as percent
+    local function Parse(text)
+        local n = tonumber(text) or tonumber((tostring(text or ""):gsub(",", "."):match("%-?%d+%.?%d*")))
+        if n and fmt == W.PCT then n = n / 100 end
+        return n
+    end
     box:SetScript("OnEnterPressed", function(self)
-        local v = tonumber(self:GetText())
+        local v = Parse(self:GetText())
         if v then
             v = Snap(v)
             updating = true
@@ -810,6 +821,23 @@ function W:Layout(parent, width)
 
     function L:Refresh()
         for _, w in ipairs(self.widgets) do W:Refresh(w) end
+    end
+
+    -- module pages: one banner while the module is off (Options.lua sets
+    -- buildCtx.banner for the first layout of a page build)
+    local O = GUI.Options
+    local ctx = O and O.buildCtx
+    if ctx and ctx.banner and not ctx.bannerDone then
+        ctx.bannerDone = true
+        local m = ctx.banner
+        local S = L:Section("Module Disabled")
+        S:Custom(nil, W:Label(S, ("|cffff5555%s is turned off.|r Its settings can still be changed and apply once it "
+            .. "is on. Turning it on may need a reload."):format(m.info.label or m.name), 12, "text",
+            S:GetWidth() - 28), true)
+        S:Button(nil, "Enable " .. (m.info.label or m.name), function()
+            GUI:SetModuleEnabled(m.name, true)
+            if O.InvalidatePages then O:InvalidatePages() end
+        end, "primary")
     end
 
     return L
