@@ -273,11 +273,18 @@ local function ConvertShared(src, eui, out, ctx)
         end
         ctx:Mapped("unitframes", "healthClassColored / customFillColor", "unitframes.healthColorMode")
     end
+    -- absorbs: shared schema (Core\Absorbs.lua); missing keys are filled on load
     local absorbStyle = p.showPlayerAbsorb
-    if absorbStyle ~= nil then uf.absorbs = absorbStyle ~= "none" end
-    uf.absorbColor = H.Color(p.absorbColor) or uf.absorbColor
-    uf.absorbAlpha = H.Alpha(p.absorbOpacity) or (absorbStyle and absorbStyle ~= "none" and 0.8) or nil
-    uf.healAbsorbColor = H.Color(p.healAbsorbColor) or H.Color(p.healAbsorbBarColor)
+    local ab = type(uf.absorbs) == "table" and uf.absorbs or {}
+    ab.shield = type(ab.shield) == "table" and ab.shield or {}
+    ab.healAbsorb = type(ab.healAbsorb) == "table" and ab.healAbsorb or {}
+    if absorbStyle ~= nil then ab.shield.enabled = absorbStyle ~= "none" end
+    ab.shield.color = H.Color(p.absorbColor) or ab.shield.color
+    ab.shield.alpha = H.Alpha(p.absorbOpacity) or (absorbStyle and absorbStyle ~= "none" and 0.8) or ab.shield.alpha
+    ab.healAbsorb.color = H.Color(p.healAbsorbColor) or H.Color(p.healAbsorbBarColor) or ab.healAbsorb.color
+    if next(ab.shield) == nil then ab.shield = nil end
+    if next(ab.healAbsorb) == nil then ab.healAbsorb = nil end
+    uf.absorbs = next(ab) ~= nil and ab or nil
     -- the health texture becomes the theme statusbar only when nothing else set one
     local tex = H.Statusbar(p.healthBarTexture)
     if tex ~= "" then
