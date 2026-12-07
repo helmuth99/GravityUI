@@ -69,17 +69,22 @@ local function SyncBossAuras(l)
     if type(a) ~= "table" or type(a.debuffs) ~= "table" or type(a.buffs) ~= "table" then return end
     local enemies = l.display == "all"
     local dm = a.bossDebuffs or "auto"
-    if dm == "auto" then dm = enemies and "mine" or "all" end
+    -- auto with "All boss units" serves both kinds at once: your debuffs on
+    -- enemies, dispellable / boss debuffs on friendly encounter NPCs
+    if dm == "auto" then dm = enemies and "mixed" or "all" end
     local d = a.debuffs
     if dm == "off" then
         d.enabled = false
     else
         d.enabled = true
-        if dm == "mine" then
+        if dm == "mine" or dm == "mixed" then
             d.mode = "custom"
             if type(d.categories) ~= "table" then d.categories = {} end
             for k in pairs(d.categories) do d.categories[k] = false end
             d.categories.castbyme = true
+            if dm == "mixed" then
+                d.categories.dispel, d.categories.boss, d.categories.important = true, true, true
+            end
         elseif dm == "dispel" then
             d.mode = "dispellable"
         else
@@ -89,6 +94,7 @@ local function SyncBossAuras(l)
     local bm = a.bossBuffs or "auto"
     if bm == "auto" then bm = enemies and "all" or "off" end
     local b = a.buffs
+    b.hideIndicatorSpells = true     -- your HoTs show in the buff indicators
     if bm == "off" then
         b.enabled = false
     else

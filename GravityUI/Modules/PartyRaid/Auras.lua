@@ -665,7 +665,8 @@ local function IndicatorsOnKind(kind)
     if mode == "on" then return true end
     if mode == "off" then return false end
     if kind == "targets" then return false end
-    if kind == "boss" then return l.display ~= "all" end
+    -- boss frames: your HoT spells never match on enemies, so friendly
+    -- encounter NPCs get them in both displays
     return true
 end
 PR.IndicatorsOnKind = function(_, kind) return IndicatorsOnKind(kind) end
@@ -2508,7 +2509,7 @@ function AU:PaintPreview(f)
             end
         end
         PaintRow(P, d, a.buffs, 2, PREVIEW_BUFFS, false)
-        if not e.dead then PaintIndicators(P, f, d, e) end
+        if not e.dead and not (d.kind == "boss" and (e.reaction or 5) < 5) then PaintIndicators(P, f, d, e) end
     end
     -- missing raid buff sample
     local m = d.missing

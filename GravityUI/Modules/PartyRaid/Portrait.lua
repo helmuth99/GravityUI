@@ -406,7 +406,7 @@ function X.BossAuraLayout(a)
     end
     if type(b) == "table" then
         b.point, b.growth, b.x, b.y, b.perRow, b.size, b.max = "TOPLEFT", "LEFT", -3, 0, 0, 16, 4
-        b.hideIndicatorSpells = false
+        b.hideIndicatorSpells = true
     end
     if type(a.bigDebuffs) == "table" then a.bigDebuffs.enabled = false end
     if type(a.private) == "table" then a.private.enabled = false end

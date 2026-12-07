@@ -28,7 +28,7 @@ local SIDES = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" } })
 local TARGET_SIDES = Items({ { "RIGHT", "Right" }, { "LEFT", "Left" }, { "BELOW", "Below" } })
 local TARGET_MODES = Items({ { "attached", "Beside the party frames" }, { "free", "Own column (movable)" } })
 local GROWTH = Items({ { "DOWN", "Down" }, { "UP", "Up" }, { "RIGHT", "Right" }, { "LEFT", "Left" } })
-local DISPLAY = Items({ { "friendly", "Friendly bosses only (healable)" }, { "all", "All boss units" } })
+local DISPLAY = Items({ { "friendly", "Friendly bosses only (healable)" }, { "all", "All boss units (enemies + friendly NPCs)" } })
 local STRATA = Items({ { "BACKGROUND", "Background" }, { "LOW", "Low" }, { "MEDIUM", "Medium" }, { "HIGH", "High" } })
 local TOOLTIP_MODES = Items({ { "always", "Always" }, { "ooc", "Out of combat only" }, { "never", "Never" } })
 
@@ -408,11 +408,11 @@ end
 -------------------------------------------------------------------------------
 local CAST_POS = Items({ { "BELOW", "Below the frame" }, { "ABOVE", "Above the frame" } })
 local CAST_COLOR = Items({ { "accent", "Accent color" }, { "custom", "Custom" } })
-local BOSS_DEBUFFS = Items({ { "auto", "Auto (mine on enemies, all on friendly NPCs)" }, { "mine", "Only mine" },
+local BOSS_DEBUFFS = Items({ { "auto", "Auto (yours on enemies, dispellable / boss debuffs on friendly NPCs)" }, { "mine", "Only mine" },
                              { "all", "All" }, { "dispel", "Only dispellable" }, { "off", "Off" } })
-local BOSS_BUFFS = Items({ { "auto", "Auto (all on enemies, off on friendly NPCs)" }, { "all", "All buffs" },
+local BOSS_BUFFS = Items({ { "auto", "Auto (with All boss units: all except your indicator spells)" }, { "all", "All buffs" },
                            { "mine", "Only mine" }, { "off", "Off" } })
-local IND_MODES = Items({ { "auto", "Auto (friendly NPCs only)" }, { "on", "On" }, { "off", "Off" } })
+local IND_MODES = Items({ { "auto", "Auto (only match on NPCs you heal)" }, { "on", "On" }, { "off", "Off" } })
 local AURA_GROWTH = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" }, { "UP", "Up" }, { "DOWN", "Down" }, { "CENTER", "Centered" } })
 
 local function RA()
