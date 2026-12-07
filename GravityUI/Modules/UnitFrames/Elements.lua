@@ -1,5 +1,6 @@
 -------------------------------------------------------------------------------
--- GravityUI - Unit frame elements: indicators, portrait, class power, auras
+-- GravityUI - Unit frame elements: indicators, portrait, class power, auras,
+-- dispel highlight
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local UF = GUI:GetModule("UnitFrames")
@@ -453,4 +454,130 @@ function UF:LayoutAuras(frame, unit)
     local udb = self:UnitDB(unit)
     PlaceAuras(frame.GUIDebuffs, frame, udb.debuffs, udb.width)
     PlaceAuras(frame.GUIBuffs, frame, udb.buffs, udb.width)
+end
+
+-------------------------------------------------------------------------------
+-- Dispel highlight (same technique as Party & Raid): one engine aura slot
+-- per debuff type. The engine shows a slot while a matching debuff exists;
+-- everything visible is built in the creation window (initializeFrame), Lua
+-- never reads the debuff type (secret-safe). Modes per frame:
+--   off   nothing
+--   all   every debuff type - friendly units only (on enemies these would
+--         mostly be your own damage-over-time effects)
+--   mine  only what you can dispel (HARMFUL|RAID_PLAYER_DISPELLABLE, the
+--         engine knows your dispels on Retail and WoW Forever); Poison
+--         Cleansing Totem counts all poisons, like on the group frames
+-- Colors: GUI.Colors:DispelColor (the Party & Raid dispel colors).
+-------------------------------------------------------------------------------
+local DISPEL_POISON_TOTEM = 383013
+
+local function DispelVisual(frame, button, dtype, prio, unit)
+    local udb = UF:UnitDB(unit)
+    local dc = udb.dispel
+    local health = frame.Health
+    local r, g, b = GUI.Colors:DispelColor(dtype)
+    button:SetSize(1, 1)
+    if button.EnableMouse then button:EnableMouse(false) end
+    -- above the health fill + absorbs, below the texts (TextLayer = health + 6)
+    button:SetFrameLevel(health:GetFrameLevel() + 6 - prio)
+    if dc.overlay ~= "none" then
+        local ov = button:CreateTexture(nil, "ARTWORK", nil, 2)
+        if dc.overlay == "fill" then
+            ov:SetPoint("TOPLEFT", health:GetStatusBarTexture(), "TOPLEFT")
+            ov:SetPoint("BOTTOMRIGHT", health:GetStatusBarTexture(), "BOTTOMRIGHT")
+        else
+            ov:SetAllPoints(health)
+        end
+        ov:SetTexture(dc.overlay == "gradient" and GUI.Media.tex.fadeV or GUI.Media.tex.white)
+        ov:SetVertexColor(r, g, b, tonumber(dc.alpha) or 0.35)
+    end
+    if (tonumber(dc.border) or 0) > 0 then
+        local bf = CreateFrame("Frame", nil, button)
+        bf:SetAllPoints(frame)
+        bf:SetFrameLevel(health:GetFrameLevel() + 7)
+        GUI:CreateBackdrop(bf)
+        GUI:SetBackdropColor(bf, 0, 0, 0, 0)
+        GUI:SetBorderSize(bf, dc.border)
+        GUI:SetBorderColor(bf, r, g, b, 1)
+    end
+    local ic = dc.icon
+    if ic and ic.enabled then
+        local it = button:CreateTexture(nil, "OVERLAY", nil, 3)
+        it:SetAtlas("RaidFrame-Icon-Debuff" .. dtype)
+        it:SetSize(ic.size, ic.size)
+        it:SetPoint("CENTER", health, ic.point, ic.x, ic.y)
+    end
+end
+
+-- "all": only on units you can help (secret answer: shown)
+local function DispelGate(el)
+    local frame = el.__owner
+    local unit = frame and UF:FrameUnit(frame)
+    local udb = el.guiUnit and UF:UnitDB(el.guiUnit)
+    if not (unit and udb and udb.dispel.mode == "all") then
+        el:SetAlpha(1)
+        return
+    end
+    local can = UnitCanAssist("player", unit)
+    if issecretvalue and issecretvalue(can) then el:SetAlpha(1) return end
+    el:SetAlpha(can and 1 or 0)
+end
+
+function UF:DispelSig(unit)
+    local dc = self:UnitDB(unit).dispel
+    local ic = dc.icon or {}
+    local parts = { dc.mode, dc.overlay, tostring(dc.alpha), tostring(dc.border), tostring(ic.enabled),
+                    tostring(ic.size), tostring(ic.point), tostring(ic.x), tostring(ic.y) }
+    for _, t in ipairs(GUI.Colors.DISPEL_TYPES) do
+        parts[#parts + 1] = ("%.2f,%.2f,%.2f"):format(GUI.Colors:DispelColor(t))
+    end
+    return table.concat(parts, "|")
+end
+
+function UF:CreateDispel(frame, unit)
+    local dc = self:UnitDB(unit).dispel
+    if not dc or dc.mode == "off" or not frame.CreateAurasElement then return end
+    local ok, el = pcall(frame.CreateAurasElement, frame, { initialAnchor = "TOPLEFT" })
+    if not ok or not el then return end
+    el:SetAllPoints(frame.Health)
+    el:SetFrameLevel(frame.Health:GetFrameLevel() + 1)
+    el.disableMouse = true
+    el.disableCooldown = true
+    el.PostUpdate = DispelGate
+    el.guiUnit = unit
+    local pct = IsPlayerSpell and IsPlayerSpell(DISPEL_POISON_TOTEM)
+    for prio, dtype in ipairs(GUI.Colors.DISPEL_TYPES) do
+        local filter = "HARMFUL"
+        if dc.mode == "mine" and not (dtype == "Poison" and pct) then filter = "HARMFUL|RAID_PLAYER_DISPELLABLE" end
+        pcall(el.AddSlot, el, filter, {
+            candidateFilters = { includeDispelTypes = { [dtype] = true } },
+            initializeFrame = function(button) pcall(DispelVisual, frame, button, dtype, prio, unit) end,
+        })
+    end
+    frame.GUIDispel = el
+    frame.guiDispelSig = self:DispelSig(unit)
+end
+
+-- visuals are fixed at creation: rebuild when they changed (out of combat)
+function UF:LayoutDispel(frame, unit)
+    if frame.GUIDispel and frame.guiDispelSig == self:DispelSig(unit) then
+        DispelGate(frame.GUIDispel)
+        return
+    end
+    if not frame.GUIDispel and self:UnitDB(unit).dispel.mode == "off" then return end
+    if InCombatLockdown() then
+        GUI:RunOOC(function() UF:LayoutDispel(frame, unit) end, "uf-dispel-" .. unit)
+        return
+    end
+    KillAuras(frame.GUIDispel)
+    frame.GUIDispel, frame.guiDispelSig = nil, nil
+    self:CreateDispel(frame, unit)
+    local el = frame.GUIDispel
+    if not el then return end
+    local u = self:FrameUnit(frame)
+    pcall(el.SetEnabled, el, true)
+    if u then pcall(el.SetUnit, el, u) end
+    DispelGate(el)
+    -- oUF only activates the Auras element when a container existed at spawn
+    if frame.guiStyled and not frame:IsElementEnabled("Auras") then frame:EnableElement("Auras") end
 end

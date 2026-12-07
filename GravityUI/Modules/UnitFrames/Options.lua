@@ -28,6 +28,8 @@ local STANCE_COLORS = Items({ { "class", "Class color" }, { "accent", "Theme acc
 local STRATAS = Items({ { "BACKGROUND", "Background" }, { "LOW", "Low" }, { "MEDIUM", "Medium" }, { "HIGH", "High" },
                         { "DIALOG", "Dialog" }, { "TOOLTIP", "Tooltip (top layer)" } })
 local CHANNELS = Items({ { "Master", "Master" }, { "SFX", "Sound effects" }, { "Dialog", "Dialog" }, { "Music", "Music" }, { "Ambience", "Ambience" } })
+local DISPEL_MODES = Items({ { "off", "Off" }, { "all", "Always (all debuff types)" }, { "mine", "Only what I can dispel" } })
+local DISPEL_OVERLAY = Items({ { "none", "None" }, { "fill", "Health fill only" }, { "full", "Whole bar" }, { "gradient", "Gradient" } })
 local OUTLINES = GUI.Theme.OUTLINE_OVERRIDE_ITEMS
 local function FontItems() return GUI.Theme:FontOverrideItems() end
 
@@ -139,10 +141,22 @@ local function BuildGeneral(content, width)
     S:Color("Custom health color", CGet(db, "customHealthColor"), CSet(db, "customHealthColor", RA))
 
     S = L:Section("Absorbs")
-    S:Toggle("Show absorb shields", Get(db, "absorbs"), Set(db, "absorbs", RA))
+    S:Toggle("Show absorb shields", Get(db, "absorbs"), Set(db, "absorbs", RA),
+        "Shields fill the missing health from the end of the health bar (striped); heal absorbs cover the current health from its end backwards.")
+    S:Toggle("Over-absorb glow", Get(db, "absorbOvershield"), Set(db, "absorbOvershield", RA),
+        "A glow at the end of the bar when the shield is larger than the missing health (e.g. at full health).")
     S:Color("Absorb color", CGet(db, "absorbColor"), CSet(db, "absorbColor", RA))
     S:Slider("Absorb opacity", 0.1, 1, 0.05, Get(db, "absorbAlpha"), Set(db, "absorbAlpha", RA))
+    S:Toggle("Show heal absorbs", Get(db, "healAbsorbs"), Set(db, "healAbsorbs", RA),
+        "Healing that will be absorbed, over the current health from its end backwards.")
+    S:Skip()
     S:Color("Heal absorb color", CGet(db, "healAbsorbColor"), CSet(db, "healAbsorbColor", RA))
+    S:Slider("Heal absorb opacity", 0.1, 1, 0.05, Get(db, "healAbsorbAlpha"), Set(db, "healAbsorbAlpha", RA))
+    S:Toggle("Show max health reduction", Get(db, "maxHealthLoss"), Set(db, "maxHealthLoss", RA),
+        "Maximum health a unit lost for a while (e.g. boss debuffs), as a striped area at the end of the bar.")
+    S:Skip()
+    S:Color("Max health reduction color", CGet(db, "maxHealthLossColor"), CSet(db, "maxHealthLossColor", RA))
+    S:Slider("Max health reduction opacity", 0.1, 1, 0.05, Get(db, "maxHealthLossAlpha"), Set(db, "maxHealthLossAlpha", RA))
 
     local cc = db.classificationColors
     S = L:Section("Classification Border Colors")
@@ -451,8 +465,27 @@ function B.Auras(L, unit)
     local udb = UF:UnitDB(unit)
     local function R() UF:Refresh(unit) end
     local function RB() UF:QueueAuraRebuild(unit) end
+    B.Dispel(L, unit)
     AuraSection(L, "Debuffs", udb.debuffs, R, RB)
     AuraSection(L, "Buffs", udb.buffs, R, RB)
+end
+
+-- debuff type highlight (Elements.lua); visuals are rebuilt on change
+function B.Dispel(L, unit)
+    local dc = UF:UnitDB(unit).dispel
+    if not dc then return end
+    local function R() UF:Refresh(unit) end
+    local S = L:Section("Dispel Highlight")
+    S:Dropdown("Highlight debuffs", DISPEL_MODES, Get(dc, "mode"), Set(dc, "mode", R),
+        "Colors the frame by debuff type (Magic, Curse, Disease, Poison, Bleed). \"Always\" shows every type on friendly units " ..
+        "(on enemies these would mostly be your own damage over time effects). \"Only what I can dispel\" uses the dispels " ..
+        "of your class and talents, so hostile units never light up.")
+    S:Dropdown("Overlay", DISPEL_OVERLAY, Get(dc, "overlay"), Set(dc, "overlay", R),
+        "\"Health fill only\" colors the current health, \"Whole bar\" the full bar.")
+    S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(dc, "alpha"), Set(dc, "alpha", R))
+    S:Slider("Border (pixels)", 0, 6, 1, Get(dc, "border"), Set(dc, "border", R), "0 = no colored border.")
+    if dc.icon then IndicatorRows(S, dc.icon, R, "Debuff type icon") end
+    L:Text("Debuff type colors: Party & Raid > General > Look & Colors (shared with the group frames).")
 end
 
 -- Stance Text (player only). Changes apply directly (no secure frames involved).

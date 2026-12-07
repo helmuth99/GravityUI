@@ -414,6 +414,30 @@ function C:HealthPreviewRGB(mode, colors, r, g, b)
 end
 
 -------------------------------------------------------------------------------
+-- Dispel type colors shared by Party & Raid and the Unit Frames. The values
+-- are set in Party & Raid (General > dispel colors, profile.partyraid.general
+-- .dispelColors); without them the defaults below apply.
+--   C.DISPEL_TYPES, C:DispelColor(dtype) -> r, g, b
+-------------------------------------------------------------------------------
+C.DISPEL_TYPES = { "Magic", "Curse", "Disease", "Poison", "Bleed" }
+C.DISPEL_DEFAULTS = {
+    Magic   = { 0.35, 0.48, 1.0 },
+    Curse   = { 0.64, 0.0, 0.64 },
+    Disease = { 0.67, 0.38, 0.1 },
+    Poison  = { 0.0, 0.7, 0.29 },
+    Bleed   = { 0.75, 0.15, 0.15 },
+}
+
+function C:DispelColor(dtype)
+    local p = GUI.db and GUI.db.profile
+    local pr = p and p.partyraid
+    local t = type(pr) == "table" and type(pr.general) == "table" and pr.general.dispelColors
+    local c = type(t) == "table" and t[dtype]
+    if type(c) ~= "table" or not c[3] then c = self.DISPEL_DEFAULTS[dtype] or { 1, 1, 1 } end
+    return c[1], c[2], c[3]
+end
+
+-------------------------------------------------------------------------------
 -- Role icons shared by Party & Raid and the Unit Frames:
 --   C.ROLE_STYLES            dropdown items (GravityUI icon set + Blizzard atlases)
 --   C.ROLE_COLOR_MODES       color modes of the GravityUI set

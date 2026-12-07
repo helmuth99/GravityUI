@@ -100,6 +100,9 @@ local function UnitDefaults(w, h, o)
                  tankColor = { 0.23, 0.51, 0.96 }, healerColor = { 0.13, 0.79, 0.59 }, dpsColor = { 0.94, 0.39, 0.21 } },
         debuffs = Auras(false, 24, 8, "TOP", true),
         buffs = Auras(false, 22, 8, "BOTTOM", false),
+        -- debuff type highlight (Elements.lua): off | all | mine (what you can dispel)
+        dispel = { mode = "mine", overlay = "fill", alpha = 0.35, border = 2,
+                   icon = Indicator(false, 16, "TOPRIGHT", -2, -2) },
         aliases = {},
     }
     for k, v in pairs(o or {}) do t[k] = v end
@@ -134,6 +137,7 @@ local totDefaults = UnitDefaults(130, 26, {
     texts = { left = Text("name", 6, 0, "class", 11), right = Text("none", -6, 0, "white", 11), center = Text("none", 0, 0, "white", 11) },
 })
 totDefaults.power.enabled = false
+totDefaults.dispel.mode = "off"
 totDefaults.power.height = 4
 
 local focusDefaults = UnitDefaults(190, 34, {
@@ -152,6 +156,7 @@ playerDefaults.castbar.ticks = true
 playerDefaults.castbar.tickColor = { 1, 1, 1, 0.6 }
 playerDefaults.castbar.tickWidth = 1                 -- pixels
 petDefaults.power.height = 4
+petDefaults.dispel.mode = "off"
 petDefaults.castbar.enabled = false
 petDefaults.castbar.name.size = 10
 petDefaults.castbar.time.size = 10
@@ -172,7 +177,13 @@ local UF = GUI:NewModule("UnitFrames", {
         absorbs            = true,
         absorbColor        = { 1, 1, 1 },
         absorbAlpha        = 0.45,
+        absorbOvershield   = true,    -- glow at the bar end when the shield exceeds the missing health
         healAbsorbColor    = { 0.6, 0.05, 0.05 },
+        healAbsorbs        = true,
+        healAbsorbAlpha    = 0.6,
+        maxHealthLoss      = true,    -- temporarily lost maximum health (striped, end of the bar)
+        maxHealthLossColor = { 0.7, 0.1, 0.1 },
+        maxHealthLossAlpha = 0.8,
         classificationColors = {
             elite = { 1, 0.78, 0.2 }, rare = { 0.75, 0.8, 1 }, boss = { 1, 0.3, 0.3 },
         },
