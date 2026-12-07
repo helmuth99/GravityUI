@@ -23,6 +23,7 @@ CL.entries = {
         title   = "WoW Forever: full UI",
         notes   = {
             { "improved", "WoW Forever: Action Bars, Bags, Cooldown Manager and Buff Reminder are now on by default like on Retail - no more /gui forever opt-in. Modules you turned off yourself stay off." },
+            { "new", "Cooldown Manager > Resources > Swing Timer (WoW Forever): main hand, off hand and ranged bars (Auto Shot, wands) from the game's own swing timer - own mover, dims out of range, can hide Blizzard's swing timer. Retail has no swing data for addons, so it stays off there." },
         },
     },
     {

@@ -102,6 +102,7 @@ local function RR() RES:QueueRefresh() end
 local function RRes() RES:Resolve(); RES:QueueRefresh() end
 local function RG() RES:RefreshGCD() end
 local function RT() RES:RefreshTotems() end
+local function RS() if RES.RefreshSwing then RES:RefreshSwing() end end
 
 -- grey out every control of section S built after the first `from` ones while fn() is false
 local function DependRest(S, from, fn)
@@ -520,6 +521,74 @@ function B.Totems(L)
     DependRest(S, 0, on)
 end
 
+function B.Swing(L)
+    local ref, br, tr = SecRef("swing"), SecRef("swing", "border"), SecRef("swing", "timer")
+    local avail = RES.SwingAvailable and RES.SwingAvailable() or false
+    if not avail then
+        L:Text("|cff888888Needs the game's swing timer data. WoW Forever has it; Retail (Midnight) gives addons no "
+            .. "auto attack data. The settings are kept in the profile.|r")
+    end
+    local function on() return avail and ref().enabled end
+    local S = L:Section("Swing Timer")
+    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", RS),
+        "Bars that run with your auto attack: main hand, off hand and ranged (Auto Shot, wands).")
+    S:Toggle("Hide Blizzard's swing timer", Get(ref, "hideBlizzard"), Set(ref, "hideBlizzard", RS),
+        "Turns the game's own swing timer off while this one is on (and back on when you turn this off).")
+    S:Toggle("Main hand", Get(ref, "mainHand"), Set(ref, "mainHand", RS))
+    S:Toggle("Off hand", Get(ref, "offHand"), Set(ref, "offHand", RS), "Only shown while you dual wield.")
+    S:Toggle("Ranged", Get(ref, "ranged"), Set(ref, "ranged", RS), "Auto Shot and wands; shown while it repeats.")
+    S:Skip()
+    S:Toggle("Show while auto attacking", Get(ref, "showAttacking"), Set(ref, "showAttacking", RS),
+        "Melee bars stay visible (empty) between swings while auto attack is on. Off: only while a swing runs.")
+    S:Toggle("Always show", Get(ref, "alwaysShow"), Set(ref, "alwaysShow", RS), "Visible (empty) without auto attack.")
+    S:Toggle("Dim out of range", Get(ref, "checkRange"), Set(ref, "checkRange", RS),
+        "A bar fades while your target is out of range of that weapon.")
+    S:DependsOn(S:Slider("Out of range opacity", 0, 1, 0.05, Get(ref, "rangeAlpha"), Set(ref, "rangeAlpha", RS), nil, W.PCT),
+        function() return ref().checkRange end)
+    S:Toggle("Only in instances", Get(ref, "instanceOnly"), Set(ref, "instanceOnly", RS))
+    S:Toggle("Empty instead of fill", Get(ref, "deplete"), Set(ref, "deplete", RS))
+    S:Slider("Width", 20, 800, 1, Get(ref, "width"), Set(ref, "width", RS), nil, W.PX)
+    S:Slider("Height", 2, 40, 1, Get(ref, "height"), Set(ref, "height", RS), "Main hand and ranged bar.", W.PX)
+    S:DependsOn(S:Slider("Off hand height", 2, 40, 1, Get(ref, "offHeight"), Set(ref, "offHeight", RS), nil, W.PX),
+        function() return ref().offHand end)
+    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", RS), "Gap between the bars.", W.PX)
+    S:Toggle("Reverse fill", Get(ref, "reverse"), Set(ref, "reverse", RS))
+    S:DependsOn(S.widgets[1], function() return avail end)
+    DependRest(S, 1, on)
+
+    S = L:Section("Swing Timer Style")
+    S:Dropdown("Texture", StatusbarItems, Get(ref, "texture"), Set(ref, "texture", RS))
+    S:Dropdown("Fill color", GCD_COLOR_ITEMS, Get(ref, "colorMode"), Set(ref, "colorMode", RS), "Main hand and ranged bar.")
+    S:DependsOn(S:Color("Custom fill color", CGet(ref, "color"), CSet(ref, "color", RS), nil, "Used with fill color \"Custom\"."),
+        function() return ref().colorMode == "custom" end)
+    S:DependsOn(S:Dropdown("Off hand color", GCD_COLOR_ITEMS, Get(ref, "offColorMode"), Set(ref, "offColorMode", RS)),
+        function() return ref().offHand end)
+    S:DependsOn(S:Color("Custom off hand color", CGet(ref, "offColor"), CSet(ref, "offColor", RS), nil,
+        "Used with off hand color \"Custom\"."), function() return ref().offHand and ref().offColorMode == "custom" end)
+    S:Dropdown("Background", BG_ITEMS, Get(ref, "bgMode"), Set(ref, "bgMode", RS))
+    S:Color("Background color", CGet(ref, "bgColor"), CSet(ref, "bgColor", RS), true)
+    BorderRows(S, br, RS)
+    S:Toggle("Spark", Get(ref, "spark"), Set(ref, "spark", RS))
+    S:DependsOn(S:Color("Spark color", CGet(ref, "sparkColor"), CSet(ref, "sparkColor", RS), true), function() return ref().spark end)
+    S:Slider("Opacity", 0.1, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", RS), nil, W.PCT)
+    S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RS), W.TIP_STRATA)
+    DependRest(S, 0, on)
+
+    S = L:Section("Swing Timer Text")
+    S:Toggle("Show time left", Get(tr, "show"), Set(tr, "show", RS), "On the main hand and ranged bar.")
+    S:Skip()
+    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tr, "font"), Set(tr, "font", RS))
+    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tr, "outline"), Set(tr, "outline", RS))
+    S:Slider("Font size", 6, 32, 1, Get(tr, "size"), Set(tr, "size", RS))
+    S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RS))
+    S:Dropdown("Anchor", PointItems, Get(tr, "point"), Set(tr, "point", RS))
+    S:Skip()
+    S:Slider("Offset X", -40, 40, 1, Get(tr, "x"), Set(tr, "x", RS))
+    S:Slider("Offset Y", -40, 40, 1, Get(tr, "y"), Set(tr, "y", RS))
+    DependRest(S, 0, on)
+    DependRest(S, 1, function() return tr().show end)
+end
+
 -------------------------------------------------------------------------------
 -- Tabs
 -------------------------------------------------------------------------------
@@ -581,6 +650,10 @@ function RES:TotemEditTabs()
     return { { key = "totems", label = "Totems", build = Tab(B.Totems) } }
 end
 
+function RES:SwingEditTabs()
+    return { { key = "swing", label = "Swing Timer", build = Tab(B.Swing) } }
+end
+
 -- full option page of one bar (all sections on one sub-tab)
 local function BarPage(key, specific, countBased, extra)
     local parts = {}
@@ -613,6 +686,7 @@ local resourcesTab = {
         { key = "extras",   label = "Class Extras",   build = BarPage("extra", B.Extras, false, { AltManaSection }) },
         { key = "gcd",      label = "GCD",            build = Tab(B.GCD) },
         { key = "totems",   label = "Totems",         build = Tab(B.Totems) },
+        { key = "swing",    label = "Swing Timer",    build = Tab(B.Swing) },
     },
 }
 RES.OptionsTab = resourcesTab

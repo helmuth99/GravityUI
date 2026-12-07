@@ -15,6 +15,7 @@
 --                         Whirlwind, Sweeping Strikes, Fire Blast)
 --   ResourceGCD.lua       global cooldown bar
 --   ResourceTotems.lua    totem bar
+--   ResourceSwing.lua     swing timer (main hand / off hand / ranged)
 --   ResourceOptions.lua   "Resources" tab (sub-tabs) + Edit Mode tabs
 --
 -- Layout: bars marked "in the stack" share one mover (one width, fixed
@@ -187,6 +188,37 @@ local DEFAULTS = {
         strata       = "MEDIUM",
         alpha        = 1,
     },
+    swing = {
+        enabled       = false,
+        mainHand      = true,
+        offHand       = true,
+        ranged        = true,
+        width         = 240,
+        height        = 10,
+        offHeight     = 6,
+        spacing       = 2,
+        reverse       = false,
+        deplete       = false,
+        texture       = "",
+        colorMode     = "class",            -- class | accent | custom
+        color         = { 1, 0.82, 0.2 },
+        offColorMode  = "accent",
+        offColor      = { 0.6, 0.6, 0.6 },
+        bgMode        = "theme",
+        bgColor       = { 0.06, 0.06, 0.07, 0.7 },
+        border        = { size = 1, colorMode = "theme", color = { 0, 0, 0 } },
+        spark         = true,
+        sparkColor    = { 1, 1, 1, 0.9 },
+        timer         = Text(10, "RIGHT", -3, 0),
+        alwaysShow    = false,
+        showAttacking = true,               -- melee bars while auto attack is on
+        checkRange    = true,
+        rangeAlpha    = 0.35,
+        hideBlizzard  = true,
+        instanceOnly  = false,
+        strata        = "MEDIUM",
+        alpha         = 1,
+    },
 }
 RES.DEFAULTS = DEFAULTS
 
@@ -216,6 +248,7 @@ end
 function RES:LayoutDB() local d = self:DB() return d and d.layout end
 function RES:GCDDB() local d = self:DB() return d and d.gcd end
 function RES:TotemDB() local d = self:DB() return d and d.totems end
+function RES:SwingDB() local d = self:DB() return d and d.swing end
 
 local VIS = { always = true, combat = true, nocombat = true, hidden = true }
 local COLOR_MODES = { power = true, class = true, accent = true, custom = true, dark = true }
@@ -257,6 +290,7 @@ function RES:Validate()
     lay.order = out
     if not STRATA[d.gcd.strata] then d.gcd.strata = "MEDIUM" end
     if not STRATA[d.totems.strata] then d.totems.strata = "MEDIUM" end
+    if not STRATA[d.swing.strata] then d.swing.strata = "MEDIUM" end
     if type(d.totems.classes) ~= "table" then d.totems.classes = {} end
 end
 
@@ -1061,6 +1095,7 @@ function RES:ApplyVisibility()
     end
     if self.ApplyGCDVisibility then self:ApplyGCDVisibility() end
     if self.ApplyTotemVisibility then self:ApplyTotemVisibility() end
+    if self.ApplySwingVisibility then self:ApplySwingVisibility() end
 end
 
 -- "hide while resting" via the game-side alpha curve (value may be secret)
@@ -1115,6 +1150,7 @@ function RES:RefreshAll()
     self:UpdateAll()
     if self.RefreshGCD then self:RefreshGCD() end
     if self.RefreshTotems then self:RefreshTotems() end
+    if self.RefreshSwing then self:RefreshSwing() end
     self:ArmTicker()
 end
 
@@ -1347,6 +1383,7 @@ function RES:Setup()
     end
     if self.SetupGCD then self:SetupGCD() end
     if self.SetupTotems then self:SetupTotems() end
+    if self.SetupSwing then self:SetupSwing() end
     if self.SetupExtras then self:SetupExtras() end
 
     self:RegisterEvents()

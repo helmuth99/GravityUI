@@ -54,6 +54,7 @@
     <Script file="CooldownManager\ResourceExtras.lua"/>
     <Script file="CooldownManager\ResourceGCD.lua"/>
     <Script file="CooldownManager\ResourceTotems.lua"/>
+    <Script file="CooldownManager\ResourceSwing.lua"/>
     <Script file="CooldownManager\ResourceOptions.lua"/>
     <Script file="CooldownManager\Options.lua"/>
     <!-- M4: Nameplates -->
