@@ -24,6 +24,8 @@ CL.entries = {
         notes   = {
             { "fixed", "Settings of your current UI suite (action bars incl. positions, unit frames, cooldowns, nameplates ...) can now be imported without GravityUI 1.x data. The welcome window offers it once more on the next login; any time with /gui migrate." },
             { "improved", "Edit Mode snapping works live while dragging, with guide lines: edges and centers of other elements, screen edges and center, and the grid while it is shown. Hold Shift to place freely." },
+            { "improved", "Smoother login: the bag window is prepared over several frames instead of all at once." },
+            { "new", "/gui perf startup measures the next login or reload (module start times, events, deferred work) and prints the result." },
         },
     },
     {

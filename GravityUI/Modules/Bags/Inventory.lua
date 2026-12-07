@@ -533,8 +533,36 @@ function B:CreateInventory()
     win.freeText:SetJustifyH("RIGHT")
     B.Tip(win.sellButton, "Sell junk", "Sells grey items and items you marked as junk (not: items of equipment sets, refundable items). Unmarked grey items are kept.")
 
+    -- built a few slots per frame (no hitch after login); stops in combat,
+    -- the rest is built on first open as before
+    local PREWARM_PER_FRAME = 12
     function win:Prewarm()
-        self:EnsureWidgets(B.INVENTORY)
+        if self.prewarming then return end
+        local list = {}
+        for _, bag in ipairs(B.INVENTORY) do
+            for slot = 1, B.Data:NumSlots(bag) do list[#list + 1] = { bag, slot } end
+        end
+        local i = 0
+        self.prewarming = true
+        local driver = self.prewarmDriver or CreateFrame("Frame")
+        self.prewarmDriver = driver
+        driver:SetScript("OnUpdate", function(f)
+            if InCombatLockdown() then
+                f:SetScript("OnUpdate", nil)
+                win.prewarming = false
+                return
+            end
+            for _ = 1, PREWARM_PER_FRAME do
+                i = i + 1
+                local e = list[i]
+                if not e then
+                    f:SetScript("OnUpdate", nil)
+                    win.prewarming = false
+                    return
+                end
+                win:Widget(e[1], e[2], true)
+            end
+        end)
     end
     return win
 end
