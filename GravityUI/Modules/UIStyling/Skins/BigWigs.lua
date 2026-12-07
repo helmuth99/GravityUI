@@ -128,7 +128,7 @@ local function ApplyStyle(bar)
     local back = bar.candyBarBackground
     if back then
         pcall(back.SetTexture, back, GUI.Media.tex.white)
-        pcall(back.SetVertexColor, back, pr * 0.7, pg * 0.7, pb * 0.7, 0.92)
+        pcall(back.SetVertexColor, back, pr * 0.7, pg * 0.7, pb * 0.7, math.max(0, math.min(1, tonumber(SKIN:DB().bgAlpha) or 0.65)))
     end
     StyleText(bar.candyBarLabel)
     StyleText(bar.candyBarDuration)
@@ -236,6 +236,7 @@ SKIN = US:RegisterSkin({
         barColor = "accent",   -- accent | bigwigs
         barStyle = "line",     -- line (dark box, thin progress line) | full (flat filled bar)
         progressHeight = 7,    -- progress line height in physical pixels (line style)
+        bgAlpha = 0.65,        -- opacity of the dark bar background
     },
     note = "Choose it in BigWigs: /bw > Bars > Style > \"GravityUI\". Fonts and bar sizes stay BigWigs' settings "
         .. "(the Gravity fonts can be picked there).",
@@ -255,6 +256,8 @@ SKIN = US:RegisterSkin({
         S:DependsOn(S:Slider("Progress line height", 1, 16, 1, H.Get(ref, "progressHeight"), H.Set(ref, "progressHeight"),
             "Height of the progress line in the dark box style (physical pixels). New bars use it.", W.PX),
             function() return ref().barStyle ~= "full" end)
+        S:Slider("Background opacity", 0, 1, 0.05, H.Get(ref, "bgAlpha"), H.Set(ref, "bgAlpha"),
+            "Opacity of the dark background behind the texts. New bars use it.", W.PCT)
         S:Dropdown("Bar color", {
             { value = "accent",  text = "Accent (unless set in BigWigs)" },
             { value = "bigwigs", text = "BigWigs colors" },
