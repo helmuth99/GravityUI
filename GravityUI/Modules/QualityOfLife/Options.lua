@@ -339,25 +339,25 @@ local function BuildAutohide(content, width)
     local L = W:Layout(content, width)
     local S
 
-    S = L:Section("Objective Tracker")
+    S = L:Section("Quest Tracker")
     -- one place for the tracker rules: while the Quest Tracker module runs,
     -- they live on its Visibility tab (same switches, not shown twice)
     local QT = GUI:GetModule("QuestTracker")
     if QT and QT:IsEnabled() then
-        S:Custom(nil, W:Label(S, "The objective tracker's hide rules (always, per instance type, Mythic+) are on "
+        S:Custom(nil, W:Label(S, "The quest tracker's hide rules (always, per instance type, Mythic+) are on "
             .. "Quest Tracker > Visibility while the Quest Tracker module is enabled.", 11, "textDim", S:GetWidth() - 28), true)
         S:Button(nil, "Open Quest Tracker > Visibility", function() GUI.Options:Open("questtracker", "visibility") end)
     else
-        Toggle(S, "Always", TR, "always", "tracker", "Hides the objective tracker everywhere.")
+        Toggle(S, "Always", TR, "always", "tracker", "Hides the quest tracker everywhere.")
         local notAlways = function() return not TR().always end
         for _, r in ipairs(TRACKER_ROWS) do
-            Toggle(S, r[2], TR, r[1], "tracker", "Hides the objective tracker in this content.", notAlways)
+            Toggle(S, r[2], TR, r[1], "tracker", "Hides the quest tracker in this content.", notAlways)
         end
     end
 
     S = L:Section("Minigames & Pet Battles")
     Toggle(S, "Hide UI in minigames", A, "minigame", "minigame",
-        "Fades the objective tracker and unit frames during vehicle minigames and pet battles (not in dungeons or raids).")
+        "Fades the quest tracker and unit frames during vehicle minigames and pet battles (not in dungeons or raids).")
 
     S = L:Section("Frames & Buttons")
     Toggle(S, "Raid frame manager", A, "raidManager", "raidManager",
@@ -405,7 +405,7 @@ local function BuildAutohide(content, width)
         "Game setting: hides nameplates of friendly NPCs. The Nameplates module can manage this too.")
 
     Note(L, "Blizzard frames are hidden with transparency, so nothing is blocked in combat and Blizzard's Edit Mode keeps "
-        .. "working; while Edit Mode is open every hidden frame shows. A hidden objective tracker keeps its place on screen.")
+        .. "working; while Edit Mode is open every hidden frame shows. A hidden quest tracker keeps its place on screen.")
     return L
 end
 
@@ -415,7 +415,7 @@ GUI.Options:RegisterPage({
     desc = "Automation and convenience for the default interface, plus hiding Blizzard elements.",
     keywords = "qol automation loot containers repair junk vendor quest gossip cinematic movie skip delete release "
         .. "resurrection invite whisper keystone group finder lfg reset auction trainer transform bonus roll prey "
-        .. "coordinates durability repair warning edit mode autohide objective tracker talking head error tutorial privacy toast",
+        .. "coordinates durability repair warning edit mode autohide quest tracker objective tracker talking head error tutorial privacy toast",
     tabs = {
         { key = "general",  label = "General",  build = BuildGeneral },
         { key = "autohide", label = "Autohide", build = BuildAutohide },
