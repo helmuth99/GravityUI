@@ -433,7 +433,301 @@ end
 
 -------------------------------------------------------------------------------
 -- Buff indicators (list editor)
+--   Preview on top (the indicator being edited shows on every preview frame
+--   with an accent outline), the indicators as cards, then the editor in
+--   three steps: which buffs / look / when active.
 -------------------------------------------------------------------------------
+local indPage = {}            -- .D = dynamic tab of the page
+local scopeCustom = {}        -- [indicator id] = true: custom scope rows stay open
+
+local TYPE_HELP = {
+    icon = "Shows the spell icons with swipe, time left and stacks.",
+    square = "A colored square per spell, every spell on its own fixed spot.",
+    bar = "A small bar per spell that runs out with the buff.",
+    healthcolor = "The health bar takes the color while one of the buffs is on the member.",
+    border = "A colored border around the frame while one of the buffs is on the member.",
+}
+
+local function PlayerClass() local _, c = UnitClass("player") return c end
+local function ClassName(c)
+    return (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c or ""]) or c or "class"
+end
+local function SpellKnownToClient(id)
+    return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(id) ~= nil
+end
+
+-- the spells of the picker: buff lists of the class's specs (current spec
+-- first) + buffs every spec of the class has; spells the client lacks are left out
+local function PickerSpells()
+    local out, seen = {}, {}
+    local function Add(id)
+        if seen[id] then return end
+        seen[id] = true
+        if SpellKnownToClient(id) then out[#out + 1] = id end
+    end
+    local cls, cur = PlayerClass(), PR:CurrentSpecID()
+    local order = { cur }
+    for _, sid in ipairs((PR.CLASS_SPECS or {})[cls or ""] or {}) do
+        if sid ~= cur then order[#order + 1] = sid end
+    end
+    for _, sid in ipairs(order) do
+        local b = PR.SPEC_BUFFS and PR.SPEC_BUFFS[sid]
+        if b then
+            for _, id in ipairs(b.main) do Add(id) end
+            for _, id in ipairs(b.more) do Add(id) end
+        end
+    end
+    for _, id in ipairs((PR.CLASS_BUFFS or {})[cls or ""] or {}) do Add(id) end
+    return out
+end
+
+-- scope ("when active") as one choice -------------------------------------------
+local function Count(t) local n = 0 for _ in pairs(t or {}) do n = n + 1 end return n end
+
+local function ClassSpecList() return (PR.CLASS_SPECS or {})[PlayerClass() or ""] or {} end
+
+local function ScopeKey(ind)
+    local nS, nR = Count(ind.specs), Count(ind.roles)
+    if nS == 0 and nR == 0 then return "always" end
+    if nS == 0 and nR == 1 and ind.roles.HEALER then return "healer" end
+    if nR == 0 then
+        local own = {}
+        for _, sid in ipairs(ClassSpecList()) do own[sid] = true end
+        if GUI.isForever then
+            local all = nS == #ClassSpecList()
+            for sid in pairs(ind.specs) do if not own[sid] then all = false end end
+            if all and nS > 0 then return "class" end
+        elseif nS == 1 then
+            local sid = next(ind.specs)
+            if own[sid] then return "spec:" .. sid end
+        end
+    end
+    return "custom"
+end
+
+local function ScopeItems()
+    local items = { { value = "always", text = "Always" }, { value = "healer", text = "While I play a healer" } }
+    if GUI.isForever then
+        items[#items + 1] = { value = "class", text = "Only on my " .. ClassName(PlayerClass()) }
+    else
+        for _, sid in ipairs(ClassSpecList()) do
+            items[#items + 1] = { value = "spec:" .. sid, text = "Only as " .. PR:SpecLabel(sid) }
+        end
+    end
+    items[#items + 1] = { value = "custom", text = "Custom selection" }
+    return items
+end
+
+local function ApplyScope(ind, key)
+    if key == "custom" then
+        scopeCustom[ind.id] = true
+        return
+    end
+    scopeCustom[ind.id] = nil
+    wipe(ind.specs)
+    wipe(ind.roles)
+    if key == "healer" then
+        ind.roles.HEALER = true
+    elseif key == "class" then
+        for _, sid in ipairs(ClassSpecList()) do ind.specs[sid] = true end
+    else
+        local sid = tonumber(key:match("^spec:(%d+)$"))
+        if sid then ind.specs[sid] = true end
+    end
+end
+
+-- short scope text for the cards
+local function ScopeShort(ind)
+    local k = ScopeKey(ind)
+    if k == "always" then return "always" end
+    if k == "healer" then return "healers" end
+    if k == "class" then return ClassName(PlayerClass()) end
+    local sid = tonumber(k:match("^spec:(%d+)$"))
+    if sid then return PR:SpecLabel(sid) end
+    return ScopeText(ind)
+end
+
+-- the indicator open in the editor, while its page is the visible one
+-- (Auras.lua paints it on every preview frame with an accent outline)
+function PR:IndicatorFocus()
+    local D = indPage.D
+    if not (D and sel) then return nil end
+    local O = GUI.Options
+    local h = O and O.currentHolder
+    if not (O and O.frame and O.frame:IsShown() and h and h.layout == D) then return nil end
+    return sel
+end
+
+local function RepaintPreview()
+    if PR.RefreshPreview then PR:RefreshPreview() end
+end
+
+-- one indicator card: icon, name, summary, up / down, on / off
+local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
+    local f = CreateFrame("Button", nil, UIParent)
+    f:SetSize(width, 26)
+    local bg = W:Tex(f, "BACKGROUND")
+    bg:SetAllPoints()
+    local edge = W:Tex(f, "ARTWORK")
+    edge:SetPoint("TOPLEFT")
+    edge:SetPoint("BOTTOMLEFT")
+    edge:SetWidth(3)
+    local spells = PR:IndicatorSpells(ind)
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("LEFT", 10, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local tex = spells[1] and C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(spells[1])
+    icon:SetTexture(tex or 134400)
+    icon:SetDesaturated(not ind.enabled)
+    local name = W:Text(f, 12, ind.enabled and "text" or "textDim")
+    name:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+    name:SetText(ind.name)
+    local info = W:Text(f, 11, "textDim")
+    info:SetPoint("LEFT", name, "RIGHT", 10, 0)
+    info:SetText(("%s  \194\183  %s  \194\183  %d %s"):format(TYPE_LABEL[ind.type] or ind.type, ScopeShort(ind),
+        #spells, #spells == 1 and "spell" or "spells"))
+    local tg = W:Toggle(f, nil, function() return ind.enabled end, function(v) onToggle(v) end)
+    tg:SetPoint("RIGHT", -6, 0)
+    if tg.Refresh then tg:Refresh() end
+    local down = W:Button(f, "Down", 52, 20, function() onMove(1) end)
+    down:SetPoint("RIGHT", tg, "LEFT", -10, 0)
+    local up = W:Button(f, "Up", 40, 20, function() onMove(-1) end)
+    up:SetPoint("RIGHT", down, "LEFT", -4, 0)
+    local function Paint(hover)
+        local r, g, b = T:Accent()
+        if isSel then
+            bg:SetVertexColor(r * 0.22, g * 0.22, b * 0.22, 0.9)
+            edge:SetVertexColor(r, g, b, 1)
+            edge:Show()
+        else
+            bg:SetVertexColor(1, 1, 1, hover and 0.07 or 0.03)
+            edge:Hide()
+        end
+    end
+    Paint(false)
+    f:SetScript("OnEnter", function() Paint(true) end)
+    f:SetScript("OnLeave", function() Paint(false) end)
+    f:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        onSelect()
+    end)
+    f.Refresh = function() Paint(false) end
+    f.layoutHeight = 26
+    return f
+end
+
+-- clickable spell icons (accent frame = tracked by the indicator)
+local PICK, PICK_GAP = 30, 6
+local function SpellPicker(width, spells, isOn, onClick)
+    local per = math.max(1, math.floor((width + PICK_GAP) / (PICK + PICK_GAP)))
+    local rows = math.ceil(#spells / per)
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetSize(width, math.max(1, rows) * (PICK + PICK_GAP) - PICK_GAP)
+    local buttons = {}
+    for i, id in ipairs(spells) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(PICK, PICK)
+        b:SetPoint("TOPLEFT", ((i - 1) % per) * (PICK + PICK_GAP), -math.floor((i - 1) / per) * (PICK + PICK_GAP))
+        GUI:CreateBackdrop(b)
+        local t = b:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOPLEFT", 2, -2)
+        t:SetPoint("BOTTOMRIGHT", -2, 2)
+        t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        t:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id)) or 134400)
+        b.tex, b.id = t, id
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            pcall(GameTooltip.SetSpellByID, GameTooltip, self.id)
+            GameTooltip:AddLine(isOn(self.id) and "Click: stop tracking" or "Click: track this buff", 0.19, 0.82, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        b:SetScript("OnClick", function(self)
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            onClick(self.id)
+        end)
+        buttons[i] = b
+    end
+    function f:Refresh()
+        local r, g, bl = T:Accent()
+        for _, b in ipairs(buttons) do
+            local on = isOn(b.id)
+            b.tex:SetDesaturated(not on)
+            b.tex:SetAlpha(on and 1 or 0.45)
+            GUI:SetBackdropColor(b, 0, 0, 0, 0.6)
+            GUI:SetBorderSize(b, on and 2 or 1)
+            if on then GUI:SetBorderColor(b, r, g, bl, 1) else GUI:SetBorderColor(b, 0, 0, 0, 1) end
+        end
+    end
+    f:Refresh()
+    f.layoutHeight = f:GetHeight()
+    return f
+end
+
+-- a free corner for a new placed indicator (not used by the debuff / buff
+-- rows or by another indicator active for this spec)
+local CORNERS = { "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", "LEFT", "RIGHT" }
+local function FreeCorner()
+    local used = {}
+    for _, kind in ipairs({ "party", "raid" }) do
+        local a = PR:L(kind).auras
+        if a.debuffs.enabled then used[a.debuffs.point] = true end
+        if a.buffs.enabled then used[a.buffs.point] = true end
+        if a.private.enabled then used[a.private.point] = true end
+    end
+    for _, ind in ipairs(PR:AuraIndicators().list) do
+        if ind.enabled and ind.type ~= "healthcolor" and ind.type ~= "border" and PR:IndicatorInScope(ind) then
+            used[ind.point] = true
+        end
+    end
+    for _, p in ipairs(CORNERS) do
+        if not used[p] then return p end
+    end
+    return "TOPLEFT"
+end
+
+local function CornerSetup(o, point)
+    o.point = point
+    o.growth = point:find("RIGHT") and "LEFT" or "RIGHT"
+    o.x = point:find("RIGHT") and -2 or 2
+    o.y = point:find("TOP") and -2 or (point:find("BOTTOM") and 2 or 0)
+end
+
+-- "Quick setup": one icon indicator with the main buffs of the current spec
+local function QuickSetup()
+    local sid = PR:CurrentSpecID()
+    local cls = PlayerClass()
+    local b = sid and PR.SPEC_BUFFS and PR.SPEC_BUFFS[sid]
+    if GUI.isForever and not b then
+        for _, s in ipairs(ClassSpecList()) do
+            if PR.SPEC_BUFFS and PR.SPEC_BUFFS[s] then b = PR.SPEC_BUFFS[s] break end
+        end
+    end
+    local spells = {}
+    for _, id in ipairs(b and b.main or (PR.CLASS_BUFFS or {})[cls or ""] or {}) do
+        if SpellKnownToClient(id) then spells[#spells + 1] = id end
+    end
+    local label = sid and PR:SpecLabel(sid) or ClassName(cls)
+    if #spells == 0 then
+        GUI:Print("No buffs to track known for " .. label .. ". Add spells to a new indicator instead.")
+        return nil
+    end
+    local name = label .. (b and " Buffs" or " Externals")
+    for _, ind in ipairs(PR:AuraIndicators().list) do
+        if ind.name == name then return ind end
+    end
+    local o = { name = name, type = "icon", spells = spells, ownOnly = true, size = 14, max = math.min(#spells, 5),
+                spacing = 1, specs = {}, roles = {} }
+    if sid then
+        o.specs[sid] = true
+    elseif GUI.isForever then
+        for _, s in ipairs(ClassSpecList()) do o.specs[s] = true end
+    end
+    CornerSetup(o, FreeCorner())
+    return PR:AddIndicator(o)
+end
+
 local function IndicatorPage(L, D)
     local t = PR:AuraIndicators()
     if not t then
@@ -442,17 +736,50 @@ local function IndicatorPage(L, D)
     end
     if sel and not PR:FindIndicator(sel) then sel = nil end
     if not sel and t.list[1] then sel = t.list[1].id end
-    local function Re() C_Timer.After(0, function() D:Rebuild() end) end
+    local function Re()
+        C_Timer.After(0, function()
+            D:Rebuild()
+            RepaintPreview()
+        end)
+    end
 
-    local S = L:Section("Buff Indicators")
-    S:Button(nil, "New indicator", function()
-        local ind = PR:AddIndicator({ name = "Indicator " .. (#t.list + 1) })
+    -- preview -------------------------------------------------------------------
+    local S = L:Section("Preview")
+    for _, kind in ipairs({ "party", "raid" }) do
+        S:Toggle((PR.KIND_LABEL and PR.KIND_LABEL[kind] or kind) .. " preview",
+            function() return PR.IsPreviewShown and PR:IsPreviewShown(kind) or false end,
+            function(v) if PR.TogglePreview then PR:TogglePreview(kind, v and true or false) end end,
+            "Fake members with sample auras. Hidden when combat starts.")
+    end
+    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end)
+    L:Text("The indicator you edit below shows on every preview frame, framed in the accent color.")
+
+    -- the list ------------------------------------------------------------------
+    S = L:Section("Your Indicators")
+    local cardW = S:GetWidth() - 28
+    for _, ind in ipairs(t.list) do
+        local id = ind.id
+        S:Custom(nil, IndicatorCard(cardW, ind, id == sel,
+            function() sel = id; Re() end,
+            function(dir) PR:MoveIndicator(id, dir); RA(); Re() end,
+            function(v) local r = PR:FindIndicator(id); if r then r.enabled = v and true or false end; RA(); Re() end), true)
+    end
+    if not t.list[1] then L:Text("No indicators yet: start with \"Quick setup\" or \"New indicator\".") end
+    local spec = PR:CurrentSpecID()
+    S:Button(nil, "Quick setup for " .. (spec and PR:SpecLabel(spec) or ClassName(PlayerClass())), function()
+        local ind = QuickSetup()
         if ind then sel = ind.id end
         RA()
         Re()
-    end, "primary", "An indicator shows the buffs of its spell list and filters at its own spot of every frame.")
-    S:Dropdown("Edit indicator", IndicatorItems, function() return sel or 0 end,
-        function(v) if v ~= 0 then sel = v; Re() end end)
+    end, "primary", "Creates an icon indicator with the main buffs of your current specialization on a free corner.")
+    S:Button(nil, "New indicator", function()
+        local o = { name = "Indicator " .. (#t.list + 1) }
+        CornerSetup(o, FreeCorner())
+        local ind = PR:AddIndicator(o)
+        if ind then sel = ind.id end
+        RA()
+        Re()
+    end, nil, "An empty indicator: pick its buffs below.")
     S:DangerButton(nil, "Restore starter indicators", function()
         t.list = {}
         t.seeded = false
@@ -461,9 +788,8 @@ local function IndicatorPage(L, D)
         RA()
         Re()
     end, "Replace every buff indicator with the starter set (HoTs for healers + defensives)?")
-    L:Text("The game matches the spell IDs itself, so indicators keep working in dungeons and raids where " ..
-        "aura data is hidden from addons. Spells come from the indicator's own list and from buff filters " ..
-        "(tab Buff Filters).")
+    L:Text("Click a card to edit it. The game matches the spells itself, so indicators keep working in dungeons and " ..
+        "raids where aura data is hidden from addons.")
 
     local ind = sel and PR:FindIndicator(sel)
     if not ind then return end
@@ -471,90 +797,37 @@ local function IndicatorPage(L, D)
     local ref = function() return PR:FindIndicator(id) or DUMMY end
     local typ = ind.type
 
-    S = L:Section("Indicator: " .. ind.name)
+    -- 1. which buffs -------------------------------------------------------------
+    L:Header("Edit: " .. ind.name)
+    S = L:Section("1. Which Buffs")
     S:Edit("Name", Get(ref, "name"), function(v)
         v = v and v:gsub("^%s+", ""):gsub("%s+$", "") or ""
         if v ~= "" then ref().name = v; Re() end
     end)
-    S:Toggle("Enabled", Get(ref, "enabled"), Set(ref, "enabled", RA))
-    S:Dropdown("Type", IND_TYPES, Get(ref, "type"), Set(ref, "type", function() RA(); Re() end))
-    S:Dropdown("Show in", SHOW_IN, Get(ref, "showIn"), Set(ref, "showIn", RA))
-    S:Toggle("Only my auras", Get(ref, "ownOnly"), Set(ref, "ownOnly", RA), "Off: from any caster.")
-    S:Skip()
-    S:Button(nil, "Move up", function() PR:MoveIndicator(id, -1); RA(); Re() end)
-    S:Button(nil, "Move down", function() PR:MoveIndicator(id, 1); RA(); Re() end)
-    S:DangerButton(nil, "Delete indicator", function()
-        PR:RemoveIndicator(id)
-        sel = nil
-        RA()
-        Re()
-    end, ("Delete the indicator |cff30d1ff%s|r?"):format(ind.name))
-
-    -- where it shows: roles and specializations
-    local specs = function() return ref().specs end
-    local roles = function() return ref().roles end
-    S = L:Section("Specializations")
-    S:Toggle("All specializations", function()
-        local r = ref()
-        return not next(r.specs or {}) and not next(r.roles or {})
-    end, function(v)
-        local r = ref()
-        if v then
-            for k in pairs(r.specs) do r.specs[k] = nil end
-            for k in pairs(r.roles) do r.roles[k] = nil end
-        else
-            local cur = PR:CurrentSpecID()
-            if cur then r.specs[cur] = true end
-            -- WoW Forever: no spec ID - scope the whole class
-            if GUI.isForever then
-                local _, cls = UnitClass("player")
-                for _, sid in ipairs((PR.CLASS_SPECS or {})[cls or ""] or {}) do r.specs[sid] = true end
-            end
+    S:Toggle("Only my buffs", Get(ref, "ownOnly"), Set(ref, "ownOnly", RA),
+        "On: only buffs you cast. Off: the same buffs from other players count too.")
+    local picks = PickerSpells()
+    local inPicker = {}
+    for _, s in ipairs(picks) do inPicker[s] = true end
+    if #picks > 0 then
+        local function Has(s)
+            for _, x in ipairs(ref().spells) do if x == s then return true end end
+            return false
         end
-        RA()
-        Re()
-    end, "Off: only for the checked roles or specializations.")
-    S:Skip()
-    for _, role in ipairs(PR.ROLE_SCOPES or {}) do
-        S:Toggle(ROLE_LABEL[role] or role, Get(roles, role), function(v)
-            ref().roles[role] = v and true or nil
+        S:Custom(nil, SpellPicker(S:GetWidth() - 28, picks, Has, function(s)
+            local list = ref().spells
+            for i, x in ipairs(list) do
+                if x == s then table.remove(list, i); RA(); Re() return end
+            end
+            list[#list + 1] = s
             RA()
             Re()
-        end, role == "NONHEALER" and "Tanks and damage specializations." or nil)
-    end
-    local _, class = UnitClass("player")
-    local own = {}
-    if GUI.isForever then
-        -- one spec per class: a single class switch (all Retail specs of the class)
-        local list = (PR.CLASS_SPECS or {})[class or ""] or {}
-        for _, sid in ipairs(list) do own[sid] = true end
-        local label = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[class or ""]) or class or "Class"
-        S:Toggle(label, function() return PR.ClassInSpecs(ref().specs or {}) end, function(v)
-            for _, sid in ipairs(list) do ref().specs[sid] = v and true or nil end
-            RA()
-            Re()
-        end, "Your class (WoW Forever has one specialization per class).")
-    end
-    for _, sid in ipairs(GUI.isForever and {} or ((PR.CLASS_SPECS or {})[class or ""] or {})) do
-        own[sid] = true
-        S:Toggle(PR:SpecLabel(sid), Get(specs, sid), function(v)
-            ref().specs[sid] = v and true or nil
-            RA()
-            Re()
-        end)
-    end
-    local others = {}
-    for sid in pairs(ind.specs) do
-        if not own[sid] then others[#others + 1] = PR:SpecLabel(sid) end
-    end
-    if #others > 0 then
-        table.sort(others)
-        L:Text("Also shown for: " .. table.concat(others, ", ") .. " (other classes).")
+        end), true)
+        L:Text("Your class's buffs: click an icon to track it (accent frame = tracked).")
     end
 
-    -- filters
     local F = PR:AuraFilters()
-    S = L:Section("Buff Filters")
+    S = L:Section("Buff Groups")
     for _, f in ipairs(F and F.list or {}) do
         local fid = f.id
         S:Toggle(("%s (%d)"):format(f.name, #PR:FilterSpells(f)), function() return ref().filters[fid] and true or false end,
@@ -565,11 +838,10 @@ local function IndicatorPage(L, D)
             end)
     end
     if not (F and F.list[1]) then S:Skip() end
-    L:Text(("This indicator shows %d spells (own list + filters). Edit the filters on the Buff Filters tab."):format(
+    L:Text(("A group adds all of its spells (edit the groups on the Buff Filters tab). This indicator tracks %d spells."):format(
         #PR:IndicatorSpells(ref())))
 
-    -- direct spells
-    S = L:Section("Own Spells")
+    S = L:Section("More Spells")
     S:Edit("Add spell ID", function() return "" end, function(v)
         local list = ref().spells
         local has, added = {}, false
@@ -578,20 +850,27 @@ local function IndicatorPage(L, D)
             if not has[n] then list[#list + 1] = n; has[n] = true; added = true end
         end
         if added then RA(); Re() end
-    end, false, "Type a spell ID and press Enter (several IDs: separate them with spaces or commas). " ..
+    end, false, "Any other buff: type its spell ID and press Enter (several IDs: separate them with spaces or commas). " ..
         "Find IDs on wowhead.com.")
     S:Skip()
     for i, spell in ipairs(ind.spells) do
-        S:Custom(nil, SpellRow(S, S:GetWidth() - 28, spell, function()
-            local list = ref().spells
-            if list[i] == spell then table.remove(list, i) end
-            RA()
-            Re()
-        end), true)
+        if not inPicker[spell] then
+            S:Custom(nil, SpellRow(S, S:GetWidth() - 28, spell, function()
+                local list = ref().spells
+                if list[i] == spell then table.remove(list, i) end
+                RA()
+                Re()
+            end), true)
+        end
     end
 
-    -- placement
-    S = L:Section("Position")
+    -- 2. look --------------------------------------------------------------------
+    S = L:Section("2. Look")
+    S:Dropdown("Type", IND_TYPES, Get(ref, "type"), Set(ref, "type", function() RA(); Re() end))
+    S:Dropdown("Show in", SHOW_IN, Get(ref, "showIn"), Set(ref, "showIn", RA))
+    L:Text(TYPE_HELP[typ] or "")
+
+    S = L:Section(typ == "healthcolor" and "Color" or (typ == "border" and "Border" or "Position & Size"))
     if typ == "healthcolor" then
         S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true, "Tints the current health while a listed buff is on the member.")
     elseif typ == "border" then
@@ -623,7 +902,6 @@ local function IndicatorPage(L, D)
         end
     end
 
-    -- look
     if typ == "icon" or typ == "square" then
         local ib = function() return ref().iconBorder end
         S = L:Section("Style")
@@ -658,6 +936,68 @@ local function IndicatorPage(L, D)
             TextRows(S, st, On(st, "show"))
         end
     end
+
+    -- 3. when active ----------------------------------------------------------------
+    S = L:Section("3. When Active")
+    S:Dropdown("Active", ScopeItems, function()
+        if scopeCustom[id] then return "custom" end
+        return ScopeKey(ref())
+    end, function(v)
+        ApplyScope(ref(), v)
+        RA()
+        Re()
+    end, "Depends on the specialization YOU play - not on the member's.")
+    L:Text("Example: \"Only as Restoration Druid\" hides the indicator while you play Feral. " ..
+        "Indicators of other specs keep their settings.")
+    if scopeCustom[id] or ScopeKey(ind) == "custom" then
+        local specs = function() return ref().specs end
+        local roles = function() return ref().roles end
+        S = L:Section("Custom Selection")
+        for _, role in ipairs(PR.ROLE_SCOPES or {}) do
+            S:Toggle("While I play " .. (ROLE_LABEL[role] or role):lower(), Get(roles, role), function(v)
+                ref().roles[role] = v and true or nil
+                RA()
+                Re()
+            end, role == "NONHEALER" and "Tank and damage specializations." or nil)
+        end
+        local own = {}
+        if GUI.isForever then
+            local list = ClassSpecList()
+            for _, s in ipairs(list) do own[s] = true end
+            S:Toggle("On my " .. ClassName(PlayerClass()), function() return PR.ClassInSpecs(ref().specs or {}) end, function(v)
+                for _, s in ipairs(list) do ref().specs[s] = v and true or nil end
+                RA()
+                Re()
+            end, "WoW Forever has one specialization per class.")
+        else
+            for _, s in ipairs(ClassSpecList()) do
+                own[s] = true
+                S:Toggle("As " .. PR:SpecLabel(s), Get(specs, s), function(v)
+                    ref().specs[s] = v and true or nil
+                    RA()
+                    Re()
+                end)
+            end
+        end
+        local others = {}
+        for s in pairs(ind.specs) do
+            if not own[s] then others[#others + 1] = PR:SpecLabel(s) end
+        end
+        if #others > 0 then
+            table.sort(others)
+            L:Text("Also active for: " .. table.concat(others, ", ") .. " (other classes).")
+        end
+        L:Text("Nothing checked = always active. Any checked entry that matches turns the indicator on.")
+    end
+
+    S = L:Section("Manage")
+    S:DangerButton(nil, "Delete indicator", function()
+        PR:RemoveIndicator(id)
+        scopeCustom[id] = nil
+        sel = nil
+        RA()
+        Re()
+    end, ("Delete the indicator |cff30d1ff%s|r?"):format(ind.name))
 end
 
 -------------------------------------------------------------------------------
@@ -943,6 +1283,26 @@ local indTab = {}
 local function BuildIndicatorTab(content, width)
     local D = DynamicTab(IndicatorPage)(content, width)
     indTab.D = D
+    indPage.D = D
+    -- the preview outline follows the visible page: repaint when the options
+    -- window changes page or closes
+    local O = GUI.Options
+    if O and not indPage.hooked then
+        indPage.hooked = true
+        local pending = false
+        local function Repaint()
+            if pending then return end
+            pending = true
+            C_Timer.After(0, function()
+                pending = false
+                RepaintPreview()
+            end)
+        end
+        hooksecurefunc(O, "Select", Repaint)
+        hooksecurefunc(O, "SelectSub", Repaint)
+        hooksecurefunc(O, "SelectTab", Repaint)
+        if O.frame then O.frame:HookScript("OnHide", Repaint) end
+    end
     return D
 end
 

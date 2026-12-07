@@ -106,6 +106,27 @@ PR.FILTER_PRESETS = FILTER_PRESETS
 local ROLE_SCOPES = { "TANK", "HEALER", "DAMAGER", "NONHEALER" }
 PR.ROLE_SCOPES = ROLE_SCOPES
 
+-- Spell picker of the Buff Indicators page + "Quick setup": the buffs a
+-- specialization puts on others. main = what the quick setup tracks.
+-- Spells the client does not know are left out of the picker.
+PR.SPEC_BUFFS = {
+    [105]  = { main = { 774, 155777, 33763, 8936, 48438 }, more = { 102352, 207386, 200389, 102342, 29166 } },  -- Restoration Druid
+    [256]  = { main = { 194384, 17, 41635 }, more = { 139, 33206, 10060 } },                                  -- Discipline Priest
+    [257]  = { main = { 139, 41635, 77489 }, more = { 17, 47788, 10060 } },                                   -- Holy Priest
+    [270]  = { main = { 119611, 124682, 115175 }, more = { 191840, 116849 } },                                -- Mistweaver Monk
+    [264]  = { main = { 61295, 974, 383648 }, more = { 207400, 73685 } },                                     -- Restoration Shaman
+    [65]   = { main = { 53563, 156910, 287280 }, more = { 200025, 1022, 6940, 1044 } },                       -- Holy Paladin
+    [1468] = { main = { 364343, 366155, 355941 }, more = { 363502, 373862, 357170 } },                        -- Preservation Evoker
+    [1473] = { main = { 410089, 395152, 413984 }, more = { 360827, 357170 } },                                -- Augmentation Evoker
+}
+-- buffs any spec of a class can put on others (non-healer specs, quick setup)
+PR.CLASS_BUFFS = {
+    PALADIN = { 1022, 6940, 1044, 204018 }, PRIEST = { 10060, 17 }, DRUID = { 29166 },
+    SHAMAN = { 974 }, EVOKER = { 357170, 374227 }, WARRIOR = { 3411 }, ROGUE = { 57934 },
+    HUNTER = { 34477, 53480 }, WARLOCK = { 20707 }, MONK = { 116841 }, MAGE = { 1459 },
+    DEATHKNIGHT = {}, DEMONHUNTER = {},
+}
+
 -- debuff categories: client filter token, candidate boolean or dispel type
 local CATS = {
     cc = { token = "CROWD_CONTROL" }, dispel = { token = "RAID_PLAYER_DISPELLABLE" },
@@ -2226,6 +2247,25 @@ local function PBar(P)
     return b
 end
 
+-- accent outline around the area of the indicator open in the editor
+local function FocusOutline(P, h)
+    local o = P.focus
+    if not o then
+        o = CreateFrame("Frame", nil, P.layer)
+        GUI:CreateBackdrop(o)
+        GUI:SetBackdropColor(o, 0, 0, 0, 0)
+        P.focus = o
+    end
+    o:SetFrameLevel(P.layer:GetFrameLevel() + 6)
+    o:ClearAllPoints()
+    o:SetPoint("TOPLEFT", h, "TOPLEFT", -2, 2)
+    o:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT", 2, -2)
+    GUI:SetBorderSize(o, 1)
+    local r, g, b = T:Accent()
+    GUI:SetBorderColor(o, r, g, b, 1)
+    o:Show()
+end
+
 local function PaintIcon(ic, st, texture, idx, borderColor)
     ic:SetSize(st.size, st.size)
     ic.tex:SetTexture(texture)
@@ -2290,15 +2330,37 @@ end
 
 local function PaintIndicators(P, f, d, e)
     local idx = e.index or 1
-    for _, ind in ipairs(ActiveIndicators(d.kind)) do
+    -- the indicator open in the options editor: on every preview frame, full,
+    -- with an accent outline (even when it is off / for another spec)
+    local list = ActiveIndicators(d.kind)
+    local fid = PR.IndicatorFocus and PR:IndicatorFocus()
+    local focus
+    if fid then
+        for _, v in ipairs(list) do
+            if v._src.id == fid then focus = v end
+        end
+        if not focus then
+            local src = PR:FindIndicator(fid)
+            if src and (src.showIn == "both" or src.showIn == d.kind) then
+                local spells = ResolveSpells(src)
+                if #spells > 0 then
+                    focus = setmetatable({ spells = spells, _src = src }, { __index = src })
+                    list[#list + 1] = focus
+                end
+            end
+        end
+    end
+    for _, ind in ipairs(list) do
+        local foc = ind == focus
         local n = #ind.spells
         if ind.type == "icon" then
-            local cnt = math.min(ind.max, n, 1 + idx % 3)
+            local cnt = foc and math.min(ind.max, n) or math.min(ind.max, n, 1 + idx % 3)
             local g = Geometry(ind.point, ind.growth, ind.perRow, ind.max, ind.size, ind.size, ind.spacing)
             local h = PHolder(P)
             Place(h, g, d.health, ind.point, ind.x, ind.y)
+            if foc then FocusOutline(P, h) end
             local st = IndicatorStyle(ind)
-            if ind.point == "CENTER" and idx % 3 ~= 1 then cnt = 0 end
+            if ind.point == "CENTER" and idx % 3 ~= 1 and not foc then cnt = 0 end
             for i = 1, cnt do
                 local ic = PIcon(P)
                 ic:ClearAllPoints()
@@ -2315,8 +2377,9 @@ local function PaintIndicators(P, f, d, e)
             local g = Geometry(ind.point, ind.growth, ind.perRow, n, cw, ch, ind.spacing)
             local h = PHolder(P)
             Place(h, g, d.health, ind.point, ind.x, ind.y)
+            if foc then FocusOutline(P, h) end
             local c = ind.color
-            for i = 1, math.min(n, 1 + idx % 2) do
+            for i = 1, foc and n or math.min(n, 1 + idx % 2) do
                 local x, y = FlowPos(g, i - 1, n)
                 if bar then
                     local b = PBar(P)
@@ -2339,7 +2402,7 @@ local function PaintIndicators(P, f, d, e)
                 end
             end
         elseif ind.type == "healthcolor" then
-            if idx % 3 == 1 then
+            if foc or idx % 3 == 1 then
                 local tint = P.tint
                 tint:ClearAllPoints()
                 tint:SetAllPoints(d.health:GetStatusBarTexture())
@@ -2349,7 +2412,7 @@ local function PaintIndicators(P, f, d, e)
                 tint:Show()
             end
         elseif ind.type == "border" then
-            if idx % 4 == 3 then
+            if foc or idx % 4 == 3 then
                 local c = ind.color
                 GUI:SetBorderSize(P.border, ind.borderSize)
                 GUI:SetBorderColor(P.border, c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
@@ -2415,6 +2478,7 @@ function AU:PaintPreview(f)
     P.ni, P.nh, P.ns, P.nb = 0, 0, 0, 0
     P.tint:Hide()
     P.border:Hide()
+    if P.focus then P.focus:Hide() end
     local a = PR:L(d.kind).auras
     local idx = e.index or 1
     if not e.offline then
