@@ -763,7 +763,7 @@ local function BuildExtrasTab(content, width) return Placeholder(content, width)
 -------------------------------------------------------------------------------
 local function PartySubtabs()
     local k = "party"
-    return {
+    local list = {
         { key = "frame",   label = "Frame",             build = Tab(k, B.Frame, B.Range) },
         { key = "sorting", label = "Sorting",           build = Tab(k, B.Sorting) },
         { key = "health",  label = "Health & Power",    build = Tab(k, B.Health, B.Power) },
@@ -771,13 +771,15 @@ local function PartySubtabs()
         { key = "texts",   label = "Texts",             build = Tab(k, B.Texts) },
         { key = "icons",   label = "Icons",             build = Tab(k, B.Icons) },
         { key = "dispel",  label = "Dispel",            build = Tab(k, B.Dispel) },
-        { key = "copy",    label = "Copy",              build = Tab(k, B.Copy) },
     }
+    for _, t in ipairs(PR.partyExtraSubtabs or {}) do list[#list + 1] = t end
+    list[#list + 1] = { key = "copy", label = "Copy", build = Tab(k, B.Copy) }
+    return list
 end
 
 local function RaidSubtabs()
     local k = "raid"
-    return {
+    local list = {
         { key = "frame",   label = "Frame & Groups",    build = Tab(k, B.Frame, B.Range) },
         { key = "tiers",   label = "Size Tiers",        build = Tab(k, B.Tiers) },
         { key = "sorting", label = "Sorting",           build = Tab(k, B.Sorting) },
@@ -786,8 +788,10 @@ local function RaidSubtabs()
         { key = "texts",   label = "Texts",             build = Tab(k, B.Texts) },
         { key = "icons",   label = "Icons",             build = Tab(k, B.Icons) },
         { key = "dispel",  label = "Dispel",            build = Tab(k, B.Dispel) },
-        { key = "copy",    label = "Copy",              build = Tab(k, B.Copy) },
     }
+    for _, t in ipairs(PR.raidExtraSubtabs or {}) do list[#list + 1] = t end
+    list[#list + 1] = { key = "copy", label = "Copy", build = Tab(k, B.Copy) }
+    return list
 end
 
 -- Edit Mode panel tabs (looked up by Headers.lua when the movers exist)
@@ -825,9 +829,9 @@ GUI.Options:RegisterPage({
         { key = "party",     label = "Party",         subtabs = PartySubtabs() },
         { key = "raid",      label = "Raid",          subtabs = RaidSubtabs() },
         -- later files (auras, click casting, extras) hand over their tab via PR.optionTabs[key]
+        (PR.optionTabs and PR.optionTabs.extras) or { key = "extras", label = "Extra Frames", build = BuildExtrasTab },
         (PR.optionTabs and PR.optionTabs.auras) or { key = "auras", label = "Auras", build = BuildAurasTab },
         (PR.optionTabs and PR.optionTabs.clickcast) or { key = "clickcast", label = "Click Casting", build = BuildClickCastTab },
-        (PR.optionTabs and PR.optionTabs.extras) or { key = "extras", label = "Boss & Extras", build = BuildExtrasTab },
     },
 })
 

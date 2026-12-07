@@ -272,29 +272,21 @@ end
 
 function XB.BossFrame(L, kind)
     local l = LRef(kind)
-    local S = L:Section("Boss Frames")
+    local S = L:Section("Healable NPCs")
     local function On() local t = l() return t and t.enabled end
-    S:Toggle("Enable boss frames", Get(l, "enabled"), Set(l, "enabled", RL))
+    S:Toggle("Enable healable NPC frames", Get(l, "enabled"), Set(l, "enabled", RL),
+        "Encounter NPCs you have to heal (escort / heal-the-NPC fights), with click casting and your buff indicators. " ..
+        "Own mover \"Healable NPCs\". Enemy bosses: Unit Frames > Boss.")
     PreviewToggle(S, "boss")
-    S:DependAll(On,
-        S:Dropdown("Show", DISPLAY, Get(l, "display"), Set(l, "display", function()
-            if PR.SyncBossAuras then PR:SyncBossAuras() end
-            if PR.QueueAuraRebuild then PR:QueueAuraRebuild() end
-            RL()
-            local t = l()
-            if t and t.hideBlizzard then GUI:RequestReload() end
-        end), "Friendly: only encounter NPCs you can heal. All: every boss unit of the encounter."),
-        S:Toggle("Only as a healer", Get(l, "healersOnly"), Set(l, "healersOnly", RL),
-            "Hidden unless your specialization is a healer."))
-    S:DependsOn(S:Toggle("Hide Blizzard boss frames", Get(l, "hideBlizzard"), Set(l, "hideBlizzard", RLReload),
-        "Only with \"All boss units\". Needs a reload."), function() local t = l() return On() and t.display == "all" end)
+    S:DependsOn(S:Toggle("Only as a healer", Get(l, "healersOnly"), Set(l, "healersOnly", RL),
+        "Hidden unless your specialization is a healer."), On)
     FrameRows(S, l, On)
     S:DependAll(On,
         S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),
         S:Slider("Spacing", 0, 30, 1, Get(l, "spacing"), Set(l, "spacing", RL), nil, W.PX),
         S:Toggle("Fill the first slots", Get(l, "collapse"), Set(l, "collapse", RL),
-            "Visible bosses move up into the first slots (also in combat). Off: every boss keeps its own slot."))
-    PositionSection(L, l, "Boss Frames", On)
+            "Visible NPCs move up into the first slots (also in combat). Off: every NPC keeps its own slot."))
+    PositionSection(L, l, "Healable NPCs", On)
 end
 
 function XB.PlayerGroup(L)
@@ -408,11 +400,11 @@ end
 -------------------------------------------------------------------------------
 local CAST_POS = Items({ { "BELOW", "Below the frame" }, { "ABOVE", "Above the frame" } })
 local CAST_COLOR = Items({ { "accent", "Accent color" }, { "custom", "Custom" } })
-local BOSS_DEBUFFS = Items({ { "auto", "Auto (yours on enemies, dispellable / boss debuffs on friendly NPCs)" }, { "mine", "Only mine" },
+local BOSS_DEBUFFS = Items({ { "auto", "Auto (all debuffs)" }, { "mine", "Only mine" },
                              { "all", "All" }, { "dispel", "Only dispellable" }, { "off", "Off" } })
-local BOSS_BUFFS = Items({ { "auto", "Auto (with All boss units: all except your indicator spells)" }, { "all", "All buffs" },
+local BOSS_BUFFS = Items({ { "auto", "Auto (off - the buff indicators show your HoTs)" }, { "all", "All buffs" },
                            { "mine", "Only mine" }, { "off", "Off" } })
-local IND_MODES = Items({ { "auto", "Auto (only match on NPCs you heal)" }, { "on", "On" }, { "off", "Off" } })
+local IND_MODES = Items({ { "auto", "Auto (on)" }, { "on", "On" }, { "off", "Off" } })
 local AURA_GROWTH = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" }, { "UP", "Up" }, { "DOWN", "Down" }, { "CENTER", "Centered" } })
 
 local function RA()
@@ -455,14 +447,14 @@ end
 function XB.BossAuras(L, kind)
     local a = LRef(kind, "auras")
     local d, b, big = LRef(kind, "auras", "debuffs"), LRef(kind, "auras", "buffs"), LRef(kind, "auras", "bigDebuffs")
-    local S = L:Section("Boss Auras")
+    local S = L:Section("NPC Auras")
     S:Dropdown("Debuffs", BOSS_DEBUFFS, function() local t = a() return t and t.bossDebuffs or "auto" end,
-        Set(a, "bossDebuffs", RA), "\"Only mine\": your DoTs and debuffs on the boss.")
+        Set(a, "bossDebuffs", RA), "The mechanics on the NPC (dispellable / boss debuffs).")
     S:Dropdown("Buffs", BOSS_BUFFS, function() local t = a() return t and t.bossBuffs or "auto" end,
-        Set(a, "bossBuffs", RA), "The boss's own buffs (shields, enrage, damage buffs).")
+        Set(a, "bossBuffs", RA), "Buffs on the NPC, except the spells of your buff indicators.")
     S:Toggle("Big boss debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
     S:Dropdown("Buff indicators", IND_MODES, function() local t = a() return t and t.indicators or "auto" end,
-        Set(a, "indicators", RA), "Your buff indicators (HoTs etc., Auras > Buff Indicators) - only useful on NPCs you heal.")
+        Set(a, "indicators", RA), "Your buff indicators (HoTs etc., Auras > Buff Indicators).")
     AuraRowSection(L, "Debuff Icons", d, function() local t = d() return t and t.enabled end)
     AuraRowSection(L, "Buff Icons", b, function() local t = b() return t and t.enabled end)
 end
@@ -471,19 +463,32 @@ end
 -- Options page tab
 -------------------------------------------------------------------------------
 PR.optionTabs = PR.optionTabs or {}
+-- "Extra Frames" tab: frames that are no party / raid layout of their own
 PR.optionTabs.extras = {
-    key = "extras", label = "Boss & Extras", subtabs = {
-        { key = "portraits", label = "Portraits", build = Tab(nil, XB.Portraits) },
+    key = "extras", label = "Extra Frames", subtabs = {
         { key = "pets", label = "Pets",
           build = Tab("pets", XB.PetsFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
-        { key = "targets", label = "Party Targets",
-          build = Tab("targets", XB.TargetsFrame, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker) },
-        { key = "boss", label = "Boss Frames",
-          build = Tab("boss", XB.BossFrame, XB.BossCastbar, XB.BossAuras, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
+        { key = "boss", label = "Healable NPCs",
+          build = Tab("boss", XB.BossFrame, XB.BossAuras, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
         { key = "extra", label = "Extra Frames",
           build = Tab("extra", XB.ExtraFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
-        { key = "playergroup", label = "Group Label", build = Tab(nil, XB.PlayerGroup) },
     },
+}
+
+-- portrait + party targets live on the Party tab, portrait + group label on
+-- the Raid tab (Options.lua puts them before "Copy")
+function XB.PortraitTab(L, kind)
+    PreviewToggle(L:Section("Preview"))
+    XB.Portrait(L, kind)
+end
+PR.partyExtraSubtabs = {
+    { key = "portrait", label = "Portrait", build = Tab("party", XB.PortraitTab) },
+    { key = "targets", label = "Party Targets",
+      build = Tab("targets", XB.TargetsFrame, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker) },
+}
+PR.raidExtraSubtabs = {
+    { key = "portrait", label = "Portrait", build = Tab("raid", XB.PortraitTab) },
+    { key = "playergroup", label = "Group Label", build = Tab(nil, XB.PlayerGroup) },
 }
 
 -------------------------------------------------------------------------------
@@ -509,7 +514,6 @@ function PR:ExtraEditTabs(kind)
     }
     -- tabs of other files (e.g. auras) when this group carries their settings
     if kind == "boss" then
-        list[#list + 1] = { key = "castbar", label = "Castbar", build = Tab(kind, XB.BossCastbar) }
         list[#list + 1] = { key = "bossAuras", label = "Auras", build = Tab(kind, XB.BossAuras) }
     end
     local l = PR:L(kind)

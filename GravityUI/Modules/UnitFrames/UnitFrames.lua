@@ -34,7 +34,21 @@ local ALIAS_SUGGESTIONS = {
     targettarget = { "ElvUF_TargetTarget", "SUFUnittargettarget" },
     focus        = { "ElvUF_Focus", "SUFUnitfocus" },
     pet          = { "ElvUF_Pet", "SUFUnitpet" },
+    boss         = {},
 }
+
+-- Boss frames: boss1 .. boss5 share one settings table (units.boss) and one
+-- mover (UF_boss); every frame keeps its real unit as key (frames.boss1 ...)
+local BOSS_COUNT = 5
+local BOSS_UNITS, IS_BOSS = {}, {}
+for i = 1, BOSS_COUNT do
+    local u = "boss" .. i
+    BOSS_UNITS[i], IS_BOSS[u] = u, true
+    INFO[u] = { name = "GravityUI_Boss" .. i, label = "Boss " .. i }
+end
+INFO.boss = { name = "GravityUI_Boss1 - GravityUI_Boss5", label = "Boss", pos = { "RIGHT", "RIGHT", -260, 120 } }
+-- settings keys (UNITS + the shared boss table)
+local SETTING_KEYS = { "player", "target", "targettarget", "focus", "pet", "boss" }
 
 -------------------------------------------------------------------------------
 -- Default builders
@@ -163,9 +177,27 @@ petDefaults.castbar.time.size = 10
 focusDefaults.border.classification = true
 focusDefaults.role.enabled = true
 
+local bossDefaults = UnitDefaults(200, 34, {
+    castbar = Castbar(200, 16),
+    texts = { left = Text("name", 6, 0, "class", 11), right = Text("perc", -6, 0, "white", 11), center = Text("none", 0, 0, "white", 11) },
+    debuffs = Auras(true, 24, 6, "LEFT", true),      -- your debuffs, left of the frame
+    buffs = Auras(true, 20, 4, "RIGHT", false),      -- the boss's buffs, right of the frame
+})
+bossDefaults.enabled = false
+bossDefaults.debuffs.growth = "LEFT"
+bossDefaults.power.height = 5
+bossDefaults.role.enabled = false
+bossDefaults.leader.enabled = false
+bossDefaults.dispel.mode = "off"
+bossDefaults.growth = "DOWN"               -- DOWN | UP
+bossDefaults.spacing = 12                  -- between a castbar and the next frame
+bossDefaults.castbar.gap = 3               -- castbar below its frame
+bossDefaults.castbar.name.size = 10
+bossDefaults.castbar.time.size = 10
+
 local UF = GUI:NewModule("UnitFrames", {
     label = "Unit Frames",
-    desc  = "Player, Target, Target of Target and Focus frames with castbars.",
+    desc  = "Player, Target, Target of Target, Focus, Pet and Boss frames with castbars.",
     order = 10,
     defaults = {
         -- health color modes + colors are shared with Party & Raid (GUI.Colors)
@@ -191,6 +223,7 @@ local UF = GUI:NewModule("UnitFrames", {
             targettarget = totDefaults,
             focus = focusDefaults,
             pet = petDefaults,
+            boss = bossDefaults,
         },
         focusSound = { enabled = true, sound = "Gravity: Focus", channel = "Master", onlyInterruptible = false },
     },
@@ -198,6 +231,8 @@ local UF = GUI:NewModule("UnitFrames", {
 
 UF.UNITS = UNITS
 UF.INFO = INFO
+UF.BOSS_UNITS = BOSS_UNITS
+UF.IS_BOSS = IS_BOSS
 UF.CASTBAR_POS = CASTBAR_POS
 UF.ALIAS_SUGGESTIONS = ALIAS_SUGGESTIONS
 UF.frames = {}       -- unit -> oUF frame
@@ -226,7 +261,8 @@ UF.TEXT_ORDER = { "none", "name", "namelevel", "level", "hp", "perc", "hpperc", 
                   "deficit", "power", "powerperc", "powermax", "status", "classif" }
 
 function UF:UnitDB(unit)
-    return self.db.units[unit]
+    local units = self.db.units
+    return units[unit] or (IS_BOSS[unit] and units.boss) or nil
 end
 
 -- the absorb table (shared schema). Converts the flat keys of older
@@ -306,7 +342,7 @@ end
 -------------------------------------------------------------------------------
 function UF:OnInitialize()
     local defaults = GUI.defaults.profile.unitframes.units
-    for _, unit in ipairs(UNITS) do
+    for _, unit in ipairs(SETTING_KEYS) do
         local udb = self.db.units[unit]
         if type(udb) ~= "table" or type(udb.power) ~= "table" or type(udb.texts) ~= "table" then
             local aliases = type(udb) == "table" and udb.aliases or nil
@@ -359,7 +395,53 @@ function UF:Spawn()
             end
         end
     end
+    self:SpawnBoss(oUF)
     self:UpdateOOCFade()
+end
+
+-------------------------------------------------------------------------------
+-- Boss frames: five oUF buttons in one mover, castbars below each frame
+-------------------------------------------------------------------------------
+function UF:SpawnBoss(oUF)
+    local udb = self.db.units.boss
+    if not udb.enabled or self.bossHolder then return end
+    self.bossHolder = GUI:CreateMover("UF_boss", "Boss Frames", udb.width, udb.height * BOSS_COUNT, INFO.boss.pos)
+    for _, unit in ipairs(BOSS_UNITS) do
+        local frame = oUF:Spawn(unit, INFO[unit].name)
+        frame.guiUnit = unit
+        self.frames[unit] = frame
+    end
+    if self.EditTabs then GUI:SetMoverSettings("UF_boss", self:EditTabs("boss")) end
+    self:LayoutBoss()
+end
+
+-- room below each frame for its castbar
+function UF:BossCastExtra()
+    local cb = self.db.units.boss.castbar
+    if cb and cb.enabled then return (tonumber(cb.gap) or 3) + cb.height end
+    return 0
+end
+
+function UF:LayoutBoss()
+    local holder = self.bossHolder
+    if not holder or InCombatLockdown() then return end
+    local udb = self.db.units.boss
+    local extra = self:BossCastExtra()
+    local sp = tonumber(udb.spacing) or 0
+    local step = udb.height + extra + sp
+    GUI:SetMoverSize("UF_boss", udb.width, step * BOSS_COUNT - sp)
+    local up = udb.growth == "UP"
+    for i, unit in ipairs(BOSS_UNITS) do
+        local frame = self.frames[unit]
+        if frame then
+            frame:ClearAllPoints()
+            if up then
+                frame:SetPoint("BOTTOM", holder, "BOTTOM", 0, extra + (i - 1) * step)
+            else
+                frame:SetPoint("TOP", holder, "TOP", 0, -(i - 1) * step)
+            end
+        end
+    end
 end
 
 function UF:OnEnable()
@@ -437,6 +519,10 @@ function UF:OnProfileChanged()
             self:QueueAuraRebuild(unit)
         end
     end
+    if self.bossHolder then
+        if not self.db.units.boss.enabled then needReload = true end
+        self:QueueAuraRebuild("boss")
+    end
     -- units enabled in the new profile
     GUI:RunOOC(function() UF:Spawn() end, "uf-spawn")
     self:RefreshAll()
@@ -461,7 +547,7 @@ end
 -- Test mode: show target / ToT / focus with the player as unit (preview),
 -- plus fake casts on every castbar. Turned on together with unlock mode.
 -------------------------------------------------------------------------------
-local TEST_UNITS = { "target", "targettarget", "focus", "pet" }
+local TEST_UNITS = { "target", "targettarget", "focus", "pet", "boss1", "boss2", "boss3", "boss4", "boss5" }
 
 function UF:SetTestMode(on)
     on = on and true or false
@@ -536,6 +622,11 @@ end
 -- Live refresh after option changes
 -------------------------------------------------------------------------------
 function UF:Refresh(unit)
+    if unit == "boss" then
+        for _, u in ipairs(BOSS_UNITS) do self:Refresh(u) end
+        GUI:RunOOC(function() UF:LayoutBoss() end, "uf-boss-layout")
+        return
+    end
     local frame = self.frames[unit]
     if not frame then return end
     GUI:NotifySettingsChanged()
@@ -551,4 +642,5 @@ end
 
 function UF:RefreshAll()
     for _, unit in ipairs(UNITS) do self:Refresh(unit) end
+    self:Refresh("boss")
 end

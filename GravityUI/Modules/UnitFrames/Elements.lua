@@ -354,14 +354,23 @@ local function StyleAuraButton(element, button)
 end
 
 local function NewAuraElement(self, frame, unit, cfg, filter)
+    local side = cfg.anchor == "LEFT" or cfg.anchor == "RIGHT"
     local top = cfg.anchor ~= "BOTTOM"
     local left = cfg.growth == "LEFT"
     local initial = (top and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT")
+    local limit = self:UnitDB(unit).width
+    if side then
+        -- beside the frame: one row growing away from it
+        left = cfg.anchor == "LEFT"
+        initial = "TOP" .. (left and "RIGHT" or "LEFT")
+        top = false
+        limit = cfg.max * (cfg.size + cfg.spacing)
+    end
     local ok, auras = pcall(frame.CreateAurasElement, frame, {
         initialAnchor = initial,
         growthX = left and "LEFT" or "RIGHT",
         growthY = top and "UP" or "DOWN",
-        layoutLimit = self:UnitDB(unit).width,
+        layoutLimit = limit,
     })
     if not ok or not auras then
         GUI:Debug("Auras unavailable:", tostring(auras))
@@ -406,6 +415,10 @@ end
 -- Aura settings change live: debounced rebuild (no reload needed)
 local rebuildTimers = {}
 function UF:QueueAuraRebuild(unit)
+    if unit == "boss" then
+        for _, u in ipairs(self.BOSS_UNITS or {}) do self:QueueAuraRebuild(u) end
+        return
+    end
     if rebuildTimers[unit] then rebuildTimers[unit]:Cancel() end
     rebuildTimers[unit] = C_Timer.NewTimer(0.35, function()
         rebuildTimers[unit] = nil
@@ -436,10 +449,21 @@ end
 
 local function PlaceAuras(auras, frame, cfg, width)
     if not auras then return end
+    auras:ClearAllPoints()
+    if cfg.anchor == "LEFT" or cfg.anchor == "RIGHT" then
+        local w = cfg.max * (cfg.size + cfg.spacing)
+        if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(w) end
+        if cfg.anchor == "LEFT" then
+            auras:SetPoint("TOPRIGHT", frame, "TOPLEFT", -4 + cfg.x, cfg.y)
+        else
+            auras:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4 + cfg.x, cfg.y)
+        end
+        auras:SetSize(math.max(w, 1), cfg.size)
+        return
+    end
     -- row wrap follows the frame width live
     if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(width) end
     local top = cfg.anchor ~= "BOTTOM"
-    auras:ClearAllPoints()
     if top then
         auras:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", cfg.x, 6 + cfg.y)
         auras:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", cfg.x, 6 + cfg.y)

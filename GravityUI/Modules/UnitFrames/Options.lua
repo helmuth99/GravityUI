@@ -113,7 +113,8 @@ local function AuraSection(L, title, cfg, R, RB)
             "Only show auras you applied yourself."),
         S:Slider("Icon size", 12, 60, 1, Get(cfg, "size"), Set(cfg, "size", RB), nil, W.PX),
         S:Slider("Max icons", 1, 40, 1, Get(cfg, "max"), Set(cfg, "max", RB)),
-        S:Dropdown("Row position", TOP_BOTTOM, Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Whether the aura row sits above or below the frame."),
+        S:Dropdown("Row position", Items({ { "TOP", "Above the frame" }, { "BOTTOM", "Below the frame" }, { "LEFT", "Left of the frame" }, { "RIGHT", "Right of the frame" } }),
+            Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Where the aura row sits. Left / right: one row growing away from the frame."),
         S:Dropdown("Grow direction", Items({ { "RIGHT", "Right" }, { "LEFT", "Left" } }), Get(cfg, "growth"), Set(cfg, "growth", RB)),
         S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB), nil, W.PX),
         S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB)))
@@ -261,6 +262,14 @@ function B.Frame(L, unit)
     else
         S:Slider("Out of range opacity", 0.1, 1, 0.05, Get(udb, "rangeAlpha"), Set(udb, "rangeAlpha", R), nil, W.PCT)
     end
+    if unit == "boss" then
+        S = L:Section("Boss Frames")
+        S:Dropdown("Growth direction", Items({ { "DOWN", "Down" }, { "UP", "Up" } }), Get(udb, "growth"), Set(udb, "growth", R),
+            "boss1 sits at the top (down) or at the bottom (up). All five share these settings.")
+        S:Slider("Spacing", 0, 60, 1, Get(udb, "spacing"), Set(udb, "spacing", R), "Space between a castbar and the next boss frame.", W.PX)
+        S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, nil,
+            "Edit Mode shows all five boss frames (with your character as sample) and lets you move them.")
+    end
 
     local b = udb.border
     S = L:Section("Border")
@@ -318,11 +327,11 @@ function B.Icons(L, unit)
 
     S = L:Section("Raid Marker")
     IndicatorRows(S, udb.raidMarker, R, "Raid marker")
-    if udb.leader and unit ~= "targettarget" and unit ~= "pet" then
+    if udb.leader and unit ~= "targettarget" and unit ~= "pet" and unit ~= "boss" then
         S = L:Section("Leader Icon")
         IndicatorRows(S, udb.leader, R, "Leader icon")
     end
-    if udb.role and unit ~= "pet" then
+    if udb.role and unit ~= "pet" and unit ~= "boss" then
         local rc = udb.role
         S = L:Section("Role Icon")
         local on = IndicatorRows(S, rc, R, "Role icon")
@@ -405,6 +414,10 @@ function B.Castbar(L, unit)
     local cbOn = function() return cb.enabled end
     local S = L:Section("Castbar")
     S:Toggle("Enable castbar", Get(cb, "enabled"), Set(cb, "enabled", R))
+    if unit == "boss" then
+        -- boss castbars hang below their frame, as wide as the frame
+        S:DependsOn(S:Slider("Gap to frame", 0, 30, 1, function() return cb.gap or 3 end, Set(cb, "gap", R), nil, W.PX), cbOn)
+    else
     S:Toggle("Attach below " .. info.label .. " frame", function() return Attached() end,
         function(v)
             if v then GUI:AttachMover(moverKey, frameKey, "TOP", "BOTTOM", 0, -4 * GUI:Pixel(UIParent), true)
@@ -429,6 +442,7 @@ function B.Castbar(L, unit)
     S:DependsOn(S:Slider("Width", 40, 700, 1, Get(cb, "width"), Set(cb, "width", R),
         "Locked while \"Same width as frame\" is active.", W.PX),
         function() local p = Pos() return not (p and p.matchWidth and Attached()) end)
+    end
     S:DependAll(cbOn,
         S:Slider("Height", 6, 80, 1, Get(cb, "height"), Set(cb, "height", R), nil, W.PX),
         S:Dropdown("Bar texture", StatusbarItems, Get(cb, "texture"), Set(cb, "texture", R)),
@@ -637,7 +651,11 @@ local function UnitSubtabs(unit)
         list[#list + 1] = { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) }
     end
     list[#list + 1] = { key = "auras", label = "Auras", build = Tab(unit, B.Auras) }
-    list[#list + 1] = { key = "copy", label = "Copy & Aliases", build = Tab(unit, B.Copy, B.Aliases) }
+    if unit == "boss" then
+        list[#list + 1] = { key = "copy", label = "Copy", build = Tab(unit, B.Copy) }
+    else
+        list[#list + 1] = { key = "copy", label = "Copy & Aliases", build = Tab(unit, B.Copy, B.Aliases) }
+    end
     return list
 end
 
@@ -653,6 +671,9 @@ function UF:EditTabs(unit)
     }
     if unit == "player" then
         table.insert(tabs, 4, { key = "stance", label = "Stance", build = Tab(unit, B.StanceText) })
+    end
+    if unit == "boss" then
+        table.insert(tabs, 4, { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) })
     end
     return tabs
 end
@@ -673,8 +694,8 @@ end
 GUI.Options:RegisterPage({
     key = "unitframes", label = "Unit Frames", order = 10, group = "Modules",
     module = "UnitFrames",
-    desc = "Player, Target, Target of Target and Focus frames with castbars.",
-    keywords = "player target focus castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura test mode preview class resource vehicle pet battle",
+    desc = "Player, Target, Target of Target, Focus, Pet and Boss frames with castbars.",
+    keywords = "player target focus boss encounter castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura test mode preview class resource vehicle pet battle",
     tabs = {
         { key = "general",      label = "General",          build = BuildGeneral },
         { key = "player",       label = "Player",           subtabs = UnitSubtabs("player") },
@@ -682,5 +703,6 @@ GUI.Options:RegisterPage({
         { key = "targettarget", label = "Target of Target", subtabs = UnitSubtabs("targettarget") },
         { key = "focus",        label = "Focus",            subtabs = UnitSubtabs("focus") },
         { key = "pet",          label = "Pet",              subtabs = UnitSubtabs("pet") },
+        { key = "boss",         label = "Boss",             subtabs = UnitSubtabs("boss") },
     },
 })

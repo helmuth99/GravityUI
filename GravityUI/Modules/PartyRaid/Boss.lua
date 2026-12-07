@@ -22,7 +22,7 @@ local PR = GUI:GetModule("PartyRaid")
 local X = PR.Extra
 
 local KIND = "boss"
-local MOVER, LABEL = "PR_boss", "Boss Frames"
+local MOVER, LABEL = "PR_boss", "Healable NPCs"
 local DEFAULT_POS = { "RIGHT", "RIGHT", -280, 120 }
 local COUNT = 5
 
@@ -51,7 +51,7 @@ local function Defaults()
     t.attachGap = 8
     -- castbar of the boss (oUF castbar element, below / above every button)
     t.castbar = {
-        enabled = true, position = "BELOW", height = 12, gap = 2, icon = true, time = true, textSize = 10,
+        enabled = false, position = "BELOW", height = 12, gap = 2, icon = true, time = true, textSize = 10,
         colorMode = "accent", color = { 1, 0.7, 0.2 }, lockedColor = { 0.55, 0.55, 0.55 },
     }
     return t
@@ -111,6 +111,12 @@ do
     function PR:Validate(...)
         local r = validate(self, ...)
         local b = type(self.db) == "table" and self.db.boss
+        if type(b) == "table" then
+            -- 5.08: enemy bosses moved to Unit Frames > Boss; these frames are the
+            -- healable encounter NPCs only (click casting + buff indicators)
+            b.display, b.hideBlizzard = "friendly", false
+            if type(b.castbar) == "table" then b.castbar.enabled = false end
+        end
         if type(b) == "table" and type(b.auras) == "table" then
             if not b.auraModel then
                 b.auraModel = 2

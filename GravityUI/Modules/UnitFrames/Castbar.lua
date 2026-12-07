@@ -206,18 +206,25 @@ end
 function UF:CreateCastbar(frame, unit)
     local cdb = self:UnitDB(unit).castbar
     local label = self.INFO[unit].label
-    local holder = GUI:CreateMover("Castbar_" .. unit, label .. " Castbar", cdb.width, cdb.height, self.CASTBAR_POS[unit])
-    -- Edit Mode "match width of anchor frame" writes the castbar width
-    if self.CastbarEditTabs then GUI:SetMoverSettings("Castbar_" .. unit, self:CastbarEditTabs(unit)) end
-    GUI:SetMoverResizeHandler("Castbar_" .. unit, function(w)
-        local c = UF:UnitDB(unit).castbar
-        if c.width ~= w then
-            c.width = w
-            UF:Refresh(unit)
-        end
-    end)
+    local boss = self.IS_BOSS and self.IS_BOSS[unit]
+    local holder
+    if boss then
+        -- boss castbars hang below their frame (no own mover)
+        holder = CreateFrame("Frame", nil, frame)
+    else
+        holder = GUI:CreateMover("Castbar_" .. unit, label .. " Castbar", cdb.width, cdb.height, self.CASTBAR_POS[unit])
+        -- Edit Mode "match width of anchor frame" writes the castbar width
+        if self.CastbarEditTabs then GUI:SetMoverSettings("Castbar_" .. unit, self:CastbarEditTabs(unit)) end
+        GUI:SetMoverResizeHandler("Castbar_" .. unit, function(w)
+            local c = UF:UnitDB(unit).castbar
+            if c.width ~= w then
+                c.width = w
+                UF:Refresh(unit)
+            end
+        end)
+    end
 
-    local cb = self:Bar(UIParent, self.INFO[unit].name .. "Castbar")
+    local cb = self:Bar(boss and frame or UIParent, self.INFO[unit].name .. "Castbar")
     cb.guiUnit = unit
     cb:SetFrameStrata("MEDIUM")
     cb:SetFrameLevel(20)
@@ -284,8 +291,17 @@ function UF:LayoutCastbar(cb, unit, frame)
     local px = GUI:Pixel(cb)
 
     -- size / position: always through the mover (Edit Mode handles anchoring,
-    -- e.g. "below the Target Frame, same width")
+    -- e.g. "below the Target Frame, same width"); boss castbars sit below their frame
     local width = cdb.width
+    if self.IS_BOSS and self.IS_BOSS[unit] and frame then
+        width = udb.width
+        local h = cb.guiHolder
+        local gap = tonumber(cdb.gap) or 3
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", 0, -gap)
+        h:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -gap)
+        h:SetHeight(cdb.height)
+    end
     GUI:SetMoverSize("Castbar_" .. unit, width, cdb.height)
     local iconW = cdb.icon and (cdb.height + px) or 0
     cb:ClearAllPoints()
