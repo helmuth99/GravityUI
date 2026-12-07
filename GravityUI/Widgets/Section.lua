@@ -168,16 +168,27 @@ function Section:Edit(label, get, set, full, tip)
 end
 
 -- Grey out a control while fn() is false (re-checked on every refresh, i.e.
--- after every settings change). Returns the control.
+-- after every settings change). Several conditions on the same control are
+-- combined (all must be true). Returns the control.
 --   S:DependsOn(S:Color("Glow color", ...), function() return db.glow end)
 function Section:DependsOn(ctrl, fn)
     if not (ctrl and fn) then return ctrl end
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        local ok, on = pcall(fn)
-        W:SetEnabled(self, (not ok) or (on and true or false))
+    local deps = ctrl.guiDeps
+    if not deps then
+        deps = {}
+        ctrl.guiDeps = deps
+        local base = ctrl.Refresh
+        function ctrl:Refresh()
+            if base then base(self) end
+            local on = true
+            for _, f in ipairs(self.guiDeps) do
+                local ok, v = pcall(f)
+                if ok and not v then on = false break end
+            end
+            W:SetEnabled(self, on)
+        end
     end
+    deps[#deps + 1] = fn
     ctrl:Refresh()
     return ctrl
 end

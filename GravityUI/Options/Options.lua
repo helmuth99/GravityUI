@@ -79,10 +79,12 @@ local function SortedGroups(filter)
             table.insert(groups[g], p)
         end
     end
+    -- A-Z inside every category (easier to find a module); categories keep their order
     for _, list in pairs(groups) do
         table.sort(list, function(a, b)
-            if a.order ~= b.order then return a.order < b.order end
-            return a.label < b.label
+            local la, lb = a.label:lower(), b.label:lower()
+            if la ~= lb then return la < lb end
+            return a.order < b.order
         end)
     end
     local out, seen = {}, {}
