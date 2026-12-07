@@ -13,11 +13,20 @@ local OFFLINE = PLAYER_OFFLINE or "Offline"
 local DEAD    = DEAD or "Dead"
 local GHOST   = "Ghost"
 
--- Non-secret status checks (connection / death flags are never secret)
+-- Status checks: these flags can be secret (e.g. UnitIsAFK in instances);
+-- a secret answer counts as "no" (the plain values are tested only)
+local function Secret(v) return issecretvalue and issecretvalue(v) end
+local function Yes(fn, u)
+    local v = fn(u)
+    if Secret(v) then return false end
+    return v and true or false
+end
+
 local function Status(u)
-    if not UnitIsConnected(u) then return OFFLINE end
-    if UnitIsGhost(u) then return GHOST end
-    if UnitIsDead(u) then return DEAD end
+    local connected = UnitIsConnected(u)
+    if not Secret(connected) and not connected then return OFFLINE end
+    if Yes(UnitIsGhost, u) then return GHOST end
+    if Yes(UnitIsDead, u) then return DEAD end
 end
 
 Methods["gui:name"] = function(u, r)
@@ -118,8 +127,8 @@ Events["gui:maxpower"] = "UNIT_MAXPOWER UNIT_DISPLAYPOWER"
 Methods["gui:status"] = function(u)
     local s = Status(u)
     if s then return s end
-    if UnitIsAFK(u) then return "AFK" end
-    if UnitIsDND(u) then return "DND" end
+    if Yes(UnitIsAFK, u) then return "AFK" end
+    if Yes(UnitIsDND, u) then return "DND" end
 end
 Events["gui:status"] = "UNIT_HEALTH UNIT_CONNECTION UNIT_FLAGS PLAYER_FLAGS_CHANGED"
 
@@ -128,7 +137,9 @@ local CLASSIFICATION_TEXT = {
     elite = "|cffffc733Elite|r", rare = "|cffd0d0ffRare|r",
 }
 Methods["gui:classification"] = function(u)
-    return CLASSIFICATION_TEXT[UnitClassification(u) or ""]
+    local c = UnitClassification(u)
+    if Secret(c) then return nil end
+    return CLASSIFICATION_TEXT[c or ""]
 end
 Events["gui:classification"] = "UNIT_CLASSIFICATION_CHANGED"
 
@@ -153,7 +164,8 @@ local CLASSIFICATION = {
 Methods["gui:level"] = function(u)
     local level = UnitLevel(u)
     if issecretvalue and issecretvalue(level) then return level end
-    local suffix = CLASSIFICATION[UnitClassification(u) or ""] or ""
+    local cls = UnitClassification(u)
+    local suffix = (not Secret(cls) and CLASSIFICATION[cls or ""]) or ""
     if not level or level <= 0 then
         return "|cffff4040??|r"
     end
