@@ -133,7 +133,14 @@ local function SkinTitle(skin)
     end
     fs = fs or _G.CharacterFrameTitleText
     if Usable(fs) then
-        if US.NameTitle then US.NameTitle.Attach(skin, fs, "player") else skin:Title(fs) end
+        -- class color only while the character page shows (the other pages
+        -- put their own name into the same title - those stay white)
+        local function Unit()
+            local pd = _G.PaperDollFrame
+            if pd and pd:IsShown() then return "player" end
+            return nil
+        end
+        if US.NameTitle then US.NameTitle.Attach(skin, fs, Unit) else skin:Title(fs) end
     end
 end
 

@@ -25,6 +25,7 @@ CL.entries = {
             { "fixed", "Micro menu: buttons with a blue notification badge can be clicked again." },
             { "fixed", "Achievements: progress bars in a darkened accent color with white text, titles and values centered in the bar." },
             { "improved", "Reputation: bar colors darkened - standing colors stay, just less glaring." },
+            { "fixed", "Character window: the class-colored name only on the character tab - Reputation and Currency titles stay white." },
         },
     },
     {

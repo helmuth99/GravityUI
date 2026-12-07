@@ -817,7 +817,10 @@ local function TitleBody(fs, st)
     if r then
         skin:Text(fs, { size = size, color = { r, g, b } })
     else
-        skin:Title(fs, { size = size })      -- window text color override, else Blizzard's color
+        -- window text color override, else the theme text color (white) -
+        -- also resets a class color set before (e.g. after a tab switch)
+        local tr, tg, tb = GUI.Theme:Color("text")
+        skin:Title(fs, { size = size, color = tr and { tr, tg, tb } or nil })
     end
     -- realm suffix dimmed (plain strings only)
     local text = PlainString(fs:GetText())
@@ -1184,7 +1187,15 @@ local function SkinWindow(skin)
     skin:Box(f, { kind = "window", anchor = LAY and LAY.sheet or nil })
     if f.GetTitleText then
         local ok, fs = pcall(f.GetTitleText, f)
-        if ok and fs then NT.Attach(skin, fs, "player") end
+        -- class color only on the character tab: the same title shows
+        -- "Reputation" / "Currency" on the other tabs (they stay white)
+        if ok and fs then
+            NT.Attach(skin, fs, function()
+                local pd = _G.PaperDollFrame
+                if pd and pd:IsShown() then return "player" end
+                return nil
+            end)
+        end
     end
     skin:CloseButton(f.CloseButton or _G.CharacterFrameCloseButton)
     local ir = f.InsetRight or _G.CharacterFrameInsetRight
