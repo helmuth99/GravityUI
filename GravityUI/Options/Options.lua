@@ -573,7 +573,7 @@ local function BuildHolder(page, tab, sub)
     h = { page = page.key, tab = tab and tab.key, sub = sub and sub.key }
     local build = (sub and sub.build) or (tab and tab.build) or page.build
     if Unsupported(page) then build = function(c, w) return UnsupportedBuild(c, w, page) end end
-    local sf, child = W:ScrollArea(O.content)
+    local sf, child = W:ScrollArea(O.content, true)
     sf:SetAllPoints(O.content)
     local w = O.content:GetWidth()
     if not w or w < 100 then w = WIDTH - SIDEBAR_W - 40 end
