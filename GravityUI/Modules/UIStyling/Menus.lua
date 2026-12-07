@@ -81,8 +81,13 @@ driver:SetScript("OnUpdate", function(self)
             if Usable(menu) then pcall(menu.SetAlpha, menu, 1) end
             animating[menu] = nil
         else
-            pcall(menu.SetAlpha, menu, p)
-            any = true
+            -- a menu that turned restricted refuses SetAlpha: never leave it half faded
+            if not pcall(menu.SetAlpha, menu, p) then
+                animating[menu] = nil
+                pcall(menu.SetAlpha, menu, 1)
+            else
+                any = true
+            end
         end
     end
     if not any then self:Hide() end
@@ -93,8 +98,14 @@ local function Animate(menu)
     if db.animation ~= "fade" or animating[menu] then return end
     local ok, a = pcall(menu.GetAlpha, menu)
     if not ok or issecretvalue(a) then return end
+    if not pcall(menu.SetAlpha, menu, 0) then return end
+    -- the alpha must read back plain, else the fade can't be driven
+    local ok2, a2 = pcall(menu.GetAlpha, menu)
+    if not ok2 or issecretvalue(a2) then
+        pcall(menu.SetAlpha, menu, 1)
+        return
+    end
     animating[menu] = GetTime()
-    pcall(menu.SetAlpha, menu, 0)
     driver:Show()
 end
 
@@ -186,10 +197,10 @@ end
 -- Menu frame
 -------------------------------------------------------------------------------
 local function SkinMenu(menu)
-    if not (skin and skin:IsActive()) or not Usable(menu) then return end
+    if not (skin and skin:IsActive()) or not Usable(menu) then return false end
     -- probe: restricted menus answer secret / error on plain getters
     local ok, w = pcall(menu.GetWidth, menu)
-    if not ok or issecretvalue(w) then return end
+    if not ok or issecretvalue(w) then return false end
     FadeMenuArt(menu)
     skin:Box(menu, { kind = "window", child = true, accent = skin:DB().accent, title = false })
     EachChild(menu, function(c)
@@ -211,12 +222,13 @@ local function SkinMenu(menu)
             end)
         end
     end
+    return true
 end
 
 local function OnMenuShow(_, menu)
     if not (skin and skin:IsActive()) then return end
-    SkinMenu(menu)
-    Animate(menu)
+    -- restricted menus (secret geometry) are left alone, also not faded
+    if SkinMenu(menu) then Animate(menu) end
     -- second pass: layouts that finish after the show
     C_Timer.After(0, function() SkinMenu(menu) end)
 end
