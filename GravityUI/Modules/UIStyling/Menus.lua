@@ -78,7 +78,7 @@ driver:SetScript("OnUpdate", function(self)
     for menu, start in pairs(animating) do
         local p = (now - start) / dur
         if p >= 1 or not Usable(menu) then
-            if Usable(menu) then pcall(menu.SetAlpha, menu, 1) end
+            pcall(menu.SetAlpha, menu, 1)
             animating[menu] = nil
         else
             -- a menu that turned restricted refuses SetAlpha: never leave it half faded
@@ -95,6 +95,11 @@ end)
 
 local function Animate(menu)
     local db = skin:DB()
+    -- 5.08: the fade could leave unit menus half transparent; off once (option stays)
+    if not db.animV2 then
+        db.animV2 = true
+        db.animation = "none"
+    end
     if db.animation ~= "fade" or animating[menu] then return end
     local ok, a = pcall(menu.GetAlpha, menu)
     if not ok or issecretvalue(a) then return end
@@ -107,6 +112,11 @@ local function Animate(menu)
     end
     animating[menu] = GetTime()
     driver:Show()
+    -- safety net: whatever happens to the driver, the menu ends fully visible
+    C_Timer.After((db.duration or 0.15) + 0.2, function()
+        animating[menu] = nil
+        if menu then pcall(menu.SetAlpha, menu, 1) end
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -227,6 +237,8 @@ end
 
 local function OnMenuShow(_, menu)
     if not (skin and skin:IsActive()) then return end
+    -- pooled menu frames: never start from an alpha a previous menu left behind
+    if not animating[menu] and menu then pcall(menu.SetAlpha, menu, 1) end
     -- restricted menus (secret geometry) are left alone, also not faded
     if SkinMenu(menu) then Animate(menu) end
     -- second pass: layouts that finish after the show
@@ -256,7 +268,7 @@ skin = US:RegisterSkin({
     key = "menus", label = "Menus & Dropdown Lists", order = 10, group = "menus",
     desc = "Right-click menus, unit menus and the lists of dropdown buttons (Blizzard menu system).",
     defaults = {
-        animation = "fade", duration = 0.15,
+        animation = "none", duration = 0.15,
         hover = true, hoverAlpha = 0.25,
         dividers = true, titles = true, font = true, accent = false,
     },
