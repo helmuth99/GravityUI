@@ -237,6 +237,7 @@ local DEFAULTS = {
         friendlyVisibility = "always",         -- always | ooc | hidden
         friendlyNPCs  = "keep",                -- keep | show | hide
         enemyMinions  = "keep",
+        npcNames      = "keep",                -- keep | show | hide  (CVar UnitNameNPC)
         personal      = "keep",
     },
 }
@@ -760,6 +761,7 @@ function NP:ApplyCVars()
     if npcs then Keep(CV, npcs, c.friendlyNPCs) end
     if CV:Exists("nameplateShowEnemyMinions") then Keep(CV, "nameplateShowEnemyMinions", c.enemyMinions) end
     if CV:Exists("nameplateShowSelf") then Keep(CV, "nameplateShowSelf", c.personal) end
+    if CV:Exists("UnitNameNPC") then Keep(CV, "UnitNameNPC", c.npcNames) end
     self:ApplyCombatVisibility()
 end
 

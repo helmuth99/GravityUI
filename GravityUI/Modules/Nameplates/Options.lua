@@ -1003,7 +1003,11 @@ local function BuildAdvanced(L)
             .. "Hidden: the friendly player nameplate CVar stays off."),
         S:Dropdown("Friendly NPC plates", KEEP, Get(cv, "friendlyNPCs"), Set(cv, "friendlyNPCs", RC)),
         S:Dropdown("Enemy minions / pets", KEEP, Get(cv, "enemyMinions"), Set(cv, "enemyMinions", RC)),
-        S:Dropdown("Personal resource display", KEEP, Get(cv, "personal"), Set(cv, "personal", RC)))
+        S:Dropdown("Personal resource display", KEEP, Get(cv, "personal"), Set(cv, "personal", RC)),
+        S:Dropdown("NPC names", Items({ { "keep", "Don't change" }, { "show", "All NPCs (always)" },
+            { "hide", "Game default (hostile / quest NPCs)" } }), Get(cv, "npcNames"), Set(cv, "npcNames", RC),
+            "Names over NPCs - also on the game's own friendly plates in dungeons and raids, which otherwise only show " ..
+            "the name on target / mouseover. \"All NPCs\" shows names over every NPC, also in cities."))
     L:Text("Game setting changes made in combat are applied when the fight ends. \"Don't change\" leaves the game's own setting alone.")
 end
 
