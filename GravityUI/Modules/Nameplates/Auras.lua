@@ -352,23 +352,33 @@ end
 -------------------------------------------------------------------------------
 -- Layout / visibility
 -------------------------------------------------------------------------------
+-- every container placement is remembered (the test mode puts its sample
+-- icons at the same spot; nothing may be anchored TO a container)
+local placeArgs = setmetatable({}, { __mode = "k" })
+local function PlaceEl(el, ...)
+    placeArgs[el] = { ... }
+    NP.Place(el, ...)
+    if NP.OnAuraPlaced then NP.OnAuraPlaced(el) end
+end
+function NP.AuraPlacement(el) return placeArgs[el] end
+
 local function PlaceTrack(el, g, health, above, castH)
     local _, h = IconSize(g.size)
     local rw = Width(g.max, g.size, g.spacing)
     local edge = (g.growth == "RIGHT" and "LEFT") or (g.growth == "LEFT" and "RIGHT") or ""
     local a = g.anchor
     if a == "LEFT" then
-        NP.Place(el, "RIGHT", health, "LEFT", g.x - 2, g.y, rw, h)
+        PlaceEl(el, "RIGHT", health, "LEFT", g.x - 2, g.y, rw, h)
     elseif a == "RIGHT" then
-        NP.Place(el, "LEFT", health, "RIGHT", g.x + 2, g.y, rw, h)
+        PlaceEl(el, "LEFT", health, "RIGHT", g.x + 2, g.y, rw, h)
     elseif a == "BOTTOM" then
-        NP.Place(el, "TOP" .. edge, health, "BOTTOM" .. edge, g.x, g.y - castH - 2, rw, h)
+        PlaceEl(el, "TOP" .. edge, health, "BOTTOM" .. edge, g.x, g.y - castH - 2, rw, h)
     elseif a == "CENTER" then
-        NP.Place(el, "CENTER", health, "CENTER", g.x, g.y, rw, h)
+        PlaceEl(el, "CENTER", health, "CENTER", g.x, g.y, rw, h)
     elseif a == "BARTOP" then
-        NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, g.x, g.y + 2, rw, h)
+        PlaceEl(el, "BOTTOM" .. edge, health, "TOP" .. edge, g.x, g.y + 2, rw, h)
     else
-        NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, g.x, g.y + 2 + above, rw, h)
+        PlaceEl(el, "BOTTOM" .. edge, health, "TOP" .. edge, g.x, g.y + 2 + above, rw, h)
     end
 end
 
@@ -381,7 +391,7 @@ function NP:LayoutAuras(frame, d, tdb)
     local castH = (tdb.castbar and tdb.show) and (db.castbar.gap + db.castbar.height) or 0
     for kind, el in pairs(d.auras) do
         if el.guiTint then
-            NP.Place(el, "CENTER", health, "CENTER", 0, 0, 1, 1)
+            PlaceEl(el, "CENTER", health, "CENTER", 0, 0, 1, 1)
             pcall(el.SetFrameLevel, el, health:GetFrameLevel() + 1)
         elseif el.guiTrack then
             PlaceTrack(el, el.guiTrack, health, above, castH)
@@ -392,13 +402,13 @@ function NP:LayoutAuras(frame, d, tdb)
             -- rows above / below: centered, or pinned to the bar edge they grow away from
             local edge = (cfg.growth == "RIGHT" and "LEFT") or (cfg.growth == "LEFT" and "RIGHT") or ""
             if cfg.anchor == "BOTTOM" then
-                NP.Place(el, "TOP" .. edge, health, "BOTTOM" .. edge, cfg.x, cfg.y - castH - 2, rw, h)
+                PlaceEl(el, "TOP" .. edge, health, "BOTTOM" .. edge, cfg.x, cfg.y - castH - 2, rw, h)
             elseif cfg.anchor == "LEFT" then
-                NP.Place(el, "RIGHT", health, "LEFT", cfg.x, cfg.y, rw, h)
+                PlaceEl(el, "RIGHT", health, "LEFT", cfg.x, cfg.y, rw, h)
             elseif cfg.anchor == "RIGHT" then
-                NP.Place(el, "LEFT", health, "RIGHT", cfg.x, cfg.y, rw, h)
+                PlaceEl(el, "LEFT", health, "RIGHT", cfg.x, cfg.y, rw, h)
             else
-                NP.Place(el, "BOTTOM" .. edge, health, "TOP" .. edge, cfg.x, cfg.y + above, rw, h)
+                PlaceEl(el, "BOTTOM" .. edge, health, "TOP" .. edge, cfg.x, cfg.y + above, rw, h)
             end
         end
     end
@@ -524,3 +534,7 @@ function NP:QueueAuraRebuild()
         GUI:RunOOC(function() NP:RebuildAuras() end, "np-auras")
     end)
 end
+
+-- layout helpers for the test mode (TestMode.lua draws sample icons where
+-- the client would put real ones)
+NP.AuraLayout = { FLOW = FLOW, IconSize = IconSize }

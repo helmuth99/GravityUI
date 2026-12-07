@@ -122,6 +122,17 @@ local function Tab(...)
     end
 end
 
+-- nameplate test mode (TestMode.lua): sample auras and casts on the visible plates
+local function TestSection(L)
+    local S = L:Section("Test Mode")
+    S:Toggle("Test mode", function() return NP.Test and NP.Test.active or false end,
+        function(v) if NP.Test then NP.Test:SetActive(v) end end,
+        "Sample auras (every row and tracking group, with stacks, durations and swipe) and a looping sample cast "
+        .. "(normal, uninterruptible, channel, interrupted) on every visible nameplate - to see placement, size and "
+        .. "colors while you change settings. Out of combat; also " .. GUI.slash .. " nptest.")
+    S:Skip()
+end
+
 -- text config section: show / position / font / outline / size / color / offsets / width
 local function TextSection(L, title, ref, positions, after, extra)
     local S = L:Section(title)
@@ -437,6 +448,7 @@ local function RowSection(L, title, key, extra)
 end
 
 function A.Debuffs(L, D)
+    TestSection(L)
     RowSection(L, "Debuffs", "debuffs", function(S, ref)
         S:Dropdown("Show", DEBUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA))
         S:Toggle("Border in the debuff type color", Get(ref, "typeBorder"), Set(ref, "typeBorder", RA))
@@ -447,6 +459,7 @@ function A.Debuffs(L, D)
 end
 
 function A.Buffs(L, D)
+    TestSection(L)
     RowSection(L, "Buffs", "buffs", function(S, ref)
         S:Dropdown("Show", BUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA))
         S:Toggle("Highlight stealable / purgeable buffs", Get(ref, "stealable"), Set(ref, "stealable", RA))
@@ -457,6 +470,7 @@ function A.Buffs(L, D)
 end
 
 function A.CC(L, D)
+    TestSection(L)
     RowSection(L, "Crowd Control", "cc")
     L:Text("Stuns, roots, incapacitates and other crowd control effects from anyone.")
     RowLists(L, D, "cc")
@@ -932,16 +946,16 @@ local tabs = {
         { key = "personal", label = "Personal", build = Tab(TypePage("personal")) },
     } },
     { key = "castbar", label = "Castbar", subtabs = {
-        { key = "bar", label = "Bar", build = Tab(C.Bar) },
-        { key = "colors", label = "Colors", build = Tab(C.Colors) },
-        { key = "texts", label = "Texts", build = Tab(C.Texts) },
+        { key = "bar", label = "Bar", build = Tab(TestSection, C.Bar) },
+        { key = "colors", label = "Colors", build = Tab(TestSection, C.Colors) },
+        { key = "texts", label = "Texts", build = Tab(TestSection, C.Texts) },
     } },
     { key = "auras", label = "Auras", subtabs = {
         { key = "debuffs", label = "Debuffs", build = RowTab(A.Debuffs) },
         { key = "buffs", label = "Buffs", build = RowTab(A.Buffs) },
         { key = "cc", label = "Crowd Control", build = RowTab(A.CC) },
         { key = "tracking", label = "Custom Tracking", build = BuildTrackingTab },
-        { key = "texts", label = "Texts", build = Tab(A.Texts) },
+        { key = "texts", label = "Texts", build = Tab(TestSection, A.Texts) },
     } },
     { key = "colors", label = "Colors & Threat", subtabs = {
         { key = "health", label = "Health Colors", build = Tab(K.Health) },

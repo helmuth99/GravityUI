@@ -207,6 +207,7 @@ local function Help()
     Line(c .. " reset movers", "reset all frame positions")
     Line(c .. " reset window", "reset size, position and scale of the options window")
     Line(c .. " perf", "Performance Monitor")
+    Line(c .. " nptest", "nameplate test mode (sample auras and casts)")
     Line(c .. " block", "list the frames under the mouse (finds click blockers)")
     Line(c .. " debug", "toggle debug output")
     local list = {}
@@ -276,6 +277,9 @@ local function Main(msg)
     elseif cmd == "migrate" then
         -- hidden (testing): re-open the first-start welcome / import window
         if GUI.Migration then GUI.Migration:ShowWelcome(true) end
+    elseif cmd == "nptest" then
+        local NP = GUI:GetModule("Nameplates")
+        if NP and NP.Test and NP:IsEnabled() then NP.Test:Toggle() else GUI:Print("The Nameplates module is not enabled.") end
     elseif cmd == "perf" then
         -- Performance Monitor window; start / stop for macros
         local P = GUI.Perf

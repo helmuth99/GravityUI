@@ -24,6 +24,7 @@ CL.entries = {
         notes   = {
             { "improved", "Quest Tracker: one place for the hide rules (Quest Tracker > Visibility) and one switch for Mythic+ instead of two. Quality of Life > Autohide links there while the Quest Tracker module is on." },
             { "fixed", "Talking head: leftover Blizzard art (portrait ring, strip on the right) hidden." },
+            { "new", "Nameplates: test mode - sample auras (every row and tracking group) and a looping sample cast on every visible nameplate. Switch on the Castbar and Auras tabs or with /gui nptest." },
         },
     },
     {

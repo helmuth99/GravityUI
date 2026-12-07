@@ -63,6 +63,7 @@
     <Script file="Nameplates\Castbar.lua"/>
     <Script file="Nameplates\Auras.lua"/>
     <Script file="Nameplates\Extras.lua"/>
+    <Script file="Nameplates\TestMode.lua"/>
     <Script file="Nameplates\Options.lua"/>
     <!-- Damage Meter -->
     <Script file="DamageMeter\DamageMeter.lua"/>
