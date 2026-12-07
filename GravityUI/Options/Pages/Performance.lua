@@ -44,29 +44,6 @@ local function InfoLine(parent, width, fn, size)
     return f
 end
 
--- Button that needs a second click within 4 seconds (destructive actions)
-local function ConfirmButton(S, label, text, fn, tip)
-    local b
-    local armed = false
-    b = S:Button(label, text, function()
-        if not armed then
-            armed = true
-            b.text:SetText("Click again")
-            C_Timer.After(4, function()
-                if armed then
-                    armed = false
-                    b.text:SetText(text)
-                end
-            end)
-            return
-        end
-        armed = false
-        b.text:SetText(text)
-        fn()
-    end, "danger", tip)
-    return b
-end
-
 local function BuildPerformance(content, width)
     local P = GUI.Performance
     local CV = GUI.CVars
@@ -103,12 +80,12 @@ local function BuildPerformance(content, width)
         return state
     end), true)
 
-    local restore = S:Button("Previous settings", "Restore", function()
+    S:DependsOn(S:Button("Previous settings", "Restore", function()
         P:Restore()
-    end, nil, "Writes back the settings you had before the first preset was applied, then deletes the backup.")
-    function restore:Refresh() W:SetEnabled(self, P:HasBackup()) end
-    restore:Refresh()
-    ConfirmButton(S, "Blizzard defaults", "Reset", function() P:ResetToBlizzard() end,
+    end, nil, "Writes back the settings you had before the first preset was applied, then deletes the backup."),
+        function() return P:HasBackup() end)
+    S:DangerButton("Blizzard defaults", "Reset", function() P:ResetToBlizzard() end,
+        "Set every listed graphics setting to Blizzard's default? Your current values are backed up first.",
         "Sets every graphics setting listed below to Blizzard's default. Your current values are backed up first, Restore brings them back.")
 
     -- Current vs preset ----------------------------------------------------------
@@ -140,22 +117,17 @@ local function BuildPerformance(content, width)
         for _, lim in ipairs(limits) do
             sec:Toggle(lim.label, function() return CV:GetBool(lim.toggle) end,
                 function(v) CV:Set(lim.toggle, v) end, lim.tip)
-            local sl = sec:Slider("Limit", lim.min, lim.max, lim.step,
+            sec:DependsOn(sec:Slider("Frames per second", lim.min, lim.max, lim.step,
                 DeferredGet(lim.value, lim.max),
-                DeferredSet(lim.value), nil, "%d fps")
-            local base = sl.Refresh
-            function sl:Refresh()
-                base(self)
-                W:SetEnabled(self, CV:GetBool(lim.toggle))
-            end
-            sl:Refresh()
+                DeferredSet(lim.value), "Value of \"" .. lim.label .. "\" (used while it is on).", "%d fps"),
+                function() return CV:GetBool(lim.toggle) end)
         end
     end
 
     -- Image -----------------------------------------------------------------------
     local image = {
-        { cvar = "renderScale", label = "Render scale", min = 0.33, max = 2, step = 0.01, fmt = "%.2f",
-          tip = "Resolution the 3D world is rendered at (1.00 = native). Lower values raise FPS, the interface stays sharp." },
+        { cvar = "renderScale", label = "Render scale", min = 0.33, max = 2, step = 0.01, fmt = W.PCT,
+          tip = "Resolution the 3D world is rendered at (100% = native). Lower values raise FPS, the interface stays sharp." },
         { cvar = "Contrast", label = "Contrast", min = 0, max = 100, step = 1, fmt = "%d" },
         { cvar = "Brightness", label = "Brightness", min = 0, max = 100, step = 1, fmt = "%d" },
         { cvar = "Gamma", label = "Gamma", min = 0.3, max = 2.8, step = 0.05, fmt = "%.2f" },
@@ -173,7 +145,7 @@ local function BuildPerformance(content, width)
         sec = sec or L:Section("Image")
         sec:Toggle("Image sharpening", function() return CV:GetBool("ResampleAlwaysSharpen") end,
             function(v) CV:Set("ResampleAlwaysSharpen", v) end,
-            "Sharpens the picture, most useful with a render scale below 1.00.")
+            "Sharpens the picture, most useful with a render scale below 100%.")
     end
 
     -- Notes -------------------------------------------------------------------
@@ -186,7 +158,7 @@ local function BuildPerformance(content, width)
     notes:Button(nil, "Open Performance Monitor", function()
         local PM = GUI:GetModule("PerformanceMonitor")
         if PM then PM:Show() end
-    end, nil, "How much CPU time each GravityUI module uses (Modules > Performance Monitor).")
+    end, nil, "How much CPU time each GravityUI module uses (Utilities > Performance Monitor).")
 
     return L
 end

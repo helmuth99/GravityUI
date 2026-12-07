@@ -142,21 +142,24 @@ local XB = {}
 PR.ExtrasB = XB
 
 -- own mover or attached beside the party / raid frames (pets, boss)
-local function PositionSection(L, l, label)
+local function PositionSection(L, l, label, on)
     local S = L:Section("Position")
-    S:Dropdown("Position", POSITION, Get(l, "position"), Set(l, "position", RL),
-        "Own mover: placed in Edit Mode (\"" .. label .. "\"). Beside the group frames: follows the party or raid frames.")
-    S:Dropdown("Attach to", ATTACH_TO, Get(l, "attachTo"), Set(l, "attachTo", RL))
-    S:Dropdown("Side", ATTACH_SIDES, Get(l, "attachSide"), Set(l, "attachSide", RL))
-    S:Slider("Gap", 0, 60, 1, Get(l, "attachGap"), Set(l, "attachGap", RL), "Pixels between the group frames and these frames.")
+    local function Attached() local t = l() return t and t.position == "attached" end
+    S:DependsOn(S:Dropdown("Position", POSITION, Get(l, "position"), Set(l, "position", RL),
+        "Own mover: placed in Edit Mode (\"" .. label .. "\"). Beside the group frames: follows the party or raid frames."), on)
+    S:DependAll(function() return on() and Attached() end,
+        S:Dropdown("Attach to", ATTACH_TO, Get(l, "attachTo"), Set(l, "attachTo", RL)),
+        S:Dropdown("Side", ATTACH_SIDES, Get(l, "attachSide"), Set(l, "attachSide", RL)),
+        S:Slider("Gap", 0, 60, 1, Get(l, "attachGap"), Set(l, "attachGap", RL), "Space between the group frames and these frames.", W.PX))
 end
 
 -- size / strata / tooltip of an extra group
-local function FrameRows(S, l)
-    S:Slider("Width", 20, 300, 1, Get(l, "width"), Set(l, "width", RL))
-    S:Slider("Height", 10, 150, 1, Get(l, "height"), Set(l, "height", RL))
-    S:Dropdown("Frame strata", STRATA, Get(l, "strata"), Set(l, "strata", RL))
-    S:Dropdown("Tooltip", TOOLTIP_MODES, Get(l, "tooltip"), Set(l, "tooltip", R))
+local function FrameRows(S, l, on)
+    S:DependAll(on,
+        S:Slider("Width", 20, 300, 1, Get(l, "width"), Set(l, "width", RL), nil, W.PX),
+        S:Slider("Height", 10, 150, 1, Get(l, "height"), Set(l, "height", RL), nil, W.PX),
+        S:Dropdown("Frame strata", STRATA, Get(l, "strata"), Set(l, "strata", RL), W.TIP_STRATA),
+        S:Dropdown("Tooltip", TOOLTIP_MODES, Get(l, "tooltip"), Set(l, "tooltip", R)))
 end
 
 -- the extra groups (portraits, pets, targets, boss, extra) preview together
@@ -168,7 +171,7 @@ end
 
 -- focus: the group of this tab previews (dimmed) even while it is disabled
 local function PreviewToggle(S, focus)
-    S:Toggle("Show preview", PreviewOn, function(v)
+    S:Toggle("Preview", PreviewOn, function(v)
         if not PR.TogglePreview then return end
         if v then
             PR.previewFocus = focus
@@ -186,19 +189,24 @@ function XB.Portrait(L, kind)
     local p = LRef(kind, "portrait")
     local b = LRef(kind, "portrait", "border")
     local S = L:Section((PR.KIND_LABEL[kind] or kind) .. " Portrait")
+    local function Mode() local t = p() return t and t.mode ~= "none" end
+    local function Placed(style) return function() local t = p() return Mode() and t.style == style end end
     S:Dropdown("Portrait", MODES, Get(p, "mode"), Set(p, "mode", R),
         "2D: the face of the unit. 3D: an animated model. Class icon: the class emblem.")
-    S:Dropdown("Placement", PLACEMENT, Get(p, "style"), Set(p, "style", R),
-        "Attached portraits sit outside the frame; inside portraits overlay the health bar.")
-    S:Dropdown("Side", SIDES, Get(p, "side"), Set(p, "side", R))
-    S:Slider("Size", 0, 200, 1, Get(p, "size"), Set(p, "size", R),
-        "0 = frame height (attached) or health bar height (inside).")
-    S:Slider("Gap", 0, 30, 1, Get(p, "gap"), Set(p, "gap", R), "Attached portraits only.")
-    S:Slider("Opacity (inside)", 0.05, 1, 0.05, Get(p, "alpha"), Set(p, "alpha", R), "Portraits inside the health bar only.")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", R))
+    S:DependAll(Mode,
+        S:Dropdown("Placement", PLACEMENT, Get(p, "style"), Set(p, "style", R),
+            "Attached portraits sit outside the frame; inside portraits overlay the health bar."),
+        S:Dropdown("Side", SIDES, Get(p, "side"), Set(p, "side", R)),
+        S:Slider("Size", 0, 200, 1, Get(p, "size"), Set(p, "size", R),
+            "0 = frame height (attached) or health bar height (inside).", W.PX))
+    S:DependsOn(S:Slider("Gap", 0, 30, 1, Get(p, "gap"), Set(p, "gap", R), "Attached portraits only.", W.PX), Placed("attached"))
+    S:DependsOn(S:Slider("Opacity", 0.05, 1, 0.05, Get(p, "alpha"), Set(p, "alpha", R),
+        "Portraits inside the health bar only.", W.PCT), Placed("inside"))
+    S:DependsOn(S:Slider("Border size", 0, 4, 1, Get(b, "size"), Set(b, "size", R), nil, W.PX), Mode)
     S:Skip()
-    S:Color("Border color", CGet(b, "color"), CSet(b, "color", R))
-    S:Toggle("Class colored border", Get(b, "classColor"), Set(b, "classColor", R))
+    S:DependAll(Mode,
+        S:Color("Border color", CGet(b, "color"), CSet(b, "color", R)),
+        S:Toggle("Class colored border", Get(b, "classColor"), Set(b, "classColor", R)))
     if kind == "party" then
         L:Text("Attached portraits take room beside the frames: with left / right growth raise the spacing, " ..
             "party targets or pets on the same side may need an offset.")
@@ -214,42 +222,50 @@ end
 function XB.PetsFrame(L, kind)
     local l = LRef(kind)
     local S = L:Section("Pet Frames")
+    local function On() local t = l() return t and (t.party or t.raid) end
     S:Toggle("Show pets in parties", Get(l, "party"), Set(l, "party", RL),
         "Pets of your party members next to the party frames (own mover \"Pet Frames\" in Edit Mode).")
     S:Toggle("Show pets in raids", Get(l, "raid"), Set(l, "raid", RL), "Pets of every raid member.")
-    S:Toggle("Include your own pet", Get(l, "includeOwn"), Set(l, "includeOwn", RL))
+    S:DependsOn(S:Toggle("Include your own pet", Get(l, "includeOwn"), Set(l, "includeOwn", RL)), On)
     PreviewToggle(S, "pets")
-    FrameRows(S, l)
+    FrameRows(S, l, On)
 
     S = L:Section("Pet Layout")
-    S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL))
-    S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), "Pixels between two pets.")
-    S:Slider("Pets per column", 1, 40, 1, Get(l, "unitsPerColumn"), Set(l, "unitsPerColumn", RL))
-    S:Slider("Max columns", 1, 8, 1, Get(l, "maxColumns"), Set(l, "maxColumns", RL))
-    S:Dropdown("Column direction", GROWTH, Get(l, "columnGrowth"), Set(l, "columnGrowth", RL),
-        "Where the next column is placed.")
-    S:Slider("Column spacing", 0, 40, 1, Get(l, "columnSpacing"), Set(l, "columnSpacing", RL))
-    PositionSection(L, l, "Pet Frames")
+    S:DependAll(On,
+        S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),
+        S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), "Space between two pets.", W.PX),
+        S:Slider("Pets per column", 1, 40, 1, Get(l, "unitsPerColumn"), Set(l, "unitsPerColumn", RL)),
+        S:Slider("Max columns", 1, 8, 1, Get(l, "maxColumns"), Set(l, "maxColumns", RL)),
+        S:Dropdown("Column direction", GROWTH, Get(l, "columnGrowth"), Set(l, "columnGrowth", RL),
+            "Where the next column is placed."),
+        S:Slider("Column spacing", 0, 40, 1, Get(l, "columnSpacing"), Set(l, "columnSpacing", RL), nil, W.PX))
+    PositionSection(L, l, "Pet Frames", On)
 end
 
 function XB.TargetsFrame(L, kind)
     local l = LRef(kind)
     local S = L:Section("Party Targets")
+    local function On() local t = l() return t and t.enabled end
+    local function Mode(m) return function() local t = l() return On() and t.mode == m end end
     S:Toggle("Enable party targets", Get(l, "enabled"), Set(l, "enabled", RL),
         "A small frame with the target of every party member. Shown with the party frames.")
     PreviewToggle(S, "targets")
-    S:Toggle("Include your own target", Get(l, "includeOwn"), Set(l, "includeOwn", RL))
-    S:Dropdown("Position", TARGET_MODES, Get(l, "mode"), Set(l, "mode", RL),
-        "\"Own column\" places the frames in their own mover \"Party Target Frames\" (Edit Mode).")
-    S:Dropdown("Side", TARGET_SIDES, Get(l, "side"), Set(l, "side", RL), "Beside the party frames only.")
-    S:Slider("Gap", 0, 40, 1, Get(l, "gap"), Set(l, "gap", RL), "Beside the party frames only.")
-    S:Slider("Offset X", -100, 100, 1, Get(l, "x"), Set(l, "x", RL))
-    S:Slider("Offset Y", -100, 100, 1, Get(l, "y"), Set(l, "y", RL))
+    S:DependAll(On,
+        S:Toggle("Include your own target", Get(l, "includeOwn"), Set(l, "includeOwn", RL)),
+        S:Dropdown("Position", TARGET_MODES, Get(l, "mode"), Set(l, "mode", RL),
+            "\"Own column\" places the frames in their own mover \"Party Target Frames\" (Edit Mode)."))
+    S:DependAll(Mode("attached"),
+        S:Dropdown("Side", TARGET_SIDES, Get(l, "side"), Set(l, "side", RL), "Beside the party frames only."),
+        S:Slider("Gap", 0, 40, 1, Get(l, "gap"), Set(l, "gap", RL), "Beside the party frames only.", W.PX))
+    S:DependAll(On,
+        S:Slider("Offset X", -100, 100, 1, Get(l, "x"), Set(l, "x", RL)),
+        S:Slider("Offset Y", -100, 100, 1, Get(l, "y"), Set(l, "y", RL)))
 
     S = L:Section("Target Frames")
-    FrameRows(S, l)
-    S:Dropdown("Column growth", GROWTH, Get(l, "growth"), Set(l, "growth", RL), "Own column only.")
-    S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), "Own column only.")
+    FrameRows(S, l, On)
+    S:DependAll(Mode("free"),
+        S:Dropdown("Column growth", GROWTH, Get(l, "growth"), Set(l, "growth", RL), "Own column only."),
+        S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), "Own column only.", W.PX))
     L:Text("The targets are updated twice a second (the game sends no events for them) and at once " ..
         "when a party member changes the target.")
 end
@@ -257,45 +273,55 @@ end
 function XB.BossFrame(L, kind)
     local l = LRef(kind)
     local S = L:Section("Boss Frames")
+    local function On() local t = l() return t and t.enabled end
     S:Toggle("Enable boss frames", Get(l, "enabled"), Set(l, "enabled", RL))
     PreviewToggle(S, "boss")
-    S:Dropdown("Show", DISPLAY, Get(l, "display"), Set(l, "display", function()
-        RL()
-        local t = l()
-        if t and t.hideBlizzard then GUI:RequestReload() end
-    end), "Friendly: only encounter NPCs you can heal. All: every boss unit of the encounter.")
-    S:Toggle("Only as a healer", Get(l, "healersOnly"), Set(l, "healersOnly", RL),
-        "Hidden unless your specialization is a healer.")
-    S:Toggle("Hide Blizzard boss frames", Get(l, "hideBlizzard"), Set(l, "hideBlizzard", RLReload),
-        "Only with \"All boss units\". Needs a reload.")
-    FrameRows(S, l)
-    S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL))
-    S:Slider("Spacing", 0, 30, 1, Get(l, "spacing"), Set(l, "spacing", RL))
-    S:Toggle("Fill the first slots", Get(l, "collapse"), Set(l, "collapse", RL),
-        "Visible bosses move up into the first slots (also in combat). Off: every boss keeps its own slot.")
-    PositionSection(L, l, "Boss Frames")
+    S:DependAll(On,
+        S:Dropdown("Show", DISPLAY, Get(l, "display"), Set(l, "display", function()
+            RL()
+            local t = l()
+            if t and t.hideBlizzard then GUI:RequestReload() end
+        end), "Friendly: only encounter NPCs you can heal. All: every boss unit of the encounter."),
+        S:Toggle("Only as a healer", Get(l, "healersOnly"), Set(l, "healersOnly", RL),
+            "Hidden unless your specialization is a healer."))
+    S:DependsOn(S:Toggle("Hide Blizzard boss frames", Get(l, "hideBlizzard"), Set(l, "hideBlizzard", RLReload),
+        "Only with \"All boss units\". Needs a reload."), function() local t = l() return On() and t.display == "all" end)
+    FrameRows(S, l, On)
+    S:DependAll(On,
+        S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),
+        S:Slider("Spacing", 0, 30, 1, Get(l, "spacing"), Set(l, "spacing", RL), nil, W.PX),
+        S:Toggle("Fill the first slots", Get(l, "collapse"), Set(l, "collapse", RL),
+            "Visible bosses move up into the first slots (also in combat). Off: every boss keeps its own slot."))
+    PositionSection(L, l, "Boss Frames", On)
 end
 
 function XB.PlayerGroup(L)
     local c = LRef("playerGroup")
     local bg = LRef("playerGroup", "background")
     local b = LRef("playerGroup", "border")
+    local function On() local t = c() return t and t.enabled end
     local S = L:Section("Player Group Label")
     S:Toggle("Show your raid group", Get(c, "enabled"), Set(c, "enabled", TD),
         "Your subgroup number, only in raids (own mover \"Player Group\" in Edit Mode).")
-    S:Dropdown("Format", LABEL_FORMAT, Get(c, "format"), Set(c, "format", TD))
-    S:Slider("Text size", 6, 32, 1, Get(c, "textSize"), Set(c, "textSize", TD))
-    S:Slider("Padding", 0, 20, 1, Get(c, "padding"), Set(c, "padding", TD))
-    S:Dropdown("Text color", LABEL_COLOR, Get(c, "colorMode"), Set(c, "colorMode", TD))
-    S:Color("Custom text color", CGet(c, "color"), CSet(c, "color", TD))
-    S:Dropdown("Font", FontItems, Get(c, "font"), Set(c, "font", TD))
-    S:Dropdown("Outline", OUTLINES, Get(c, "outline"), Set(c, "outline", TD))
+    S:DependAll(On,
+        S:Dropdown("Format", LABEL_FORMAT, Get(c, "format"), Set(c, "format", TD)),
+        S:Slider("Font size", 6, 32, 1, Get(c, "textSize"), Set(c, "textSize", TD)),
+        S:Slider("Padding", 0, 20, 1, Get(c, "padding"), Set(c, "padding", TD), nil, W.PX),
+        S:Dropdown("Text color", LABEL_COLOR, Get(c, "colorMode"), Set(c, "colorMode", TD)))
+    S:DependsOn(S:Color("Custom text color", CGet(c, "color"), CSet(c, "color", TD), false, "Used when Text color is Custom color."),
+        function() local t = c() return On() and t.colorMode == "custom" end)
+    S:DependAll(On,
+        S:Dropdown("Font", FontItems, Get(c, "font"), Set(c, "font", TD)),
+        S:Dropdown("Outline", OUTLINES, Get(c, "outline"), Set(c, "outline", TD)))
     S = L:Section("Label Background")
-    S:Toggle("Background", Get(bg, "enabled"), Set(bg, "enabled", TD))
-    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", TD), true)
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", TD))
-    S:Dropdown("Border color", LABEL_COLOR, Get(b, "colorMode"), Set(b, "colorMode", TD))
-    S:Color("Custom border color", CGet(b, "color"), CSet(b, "color", TD))
+    local function BgOn() local t = bg() return On() and t and t.enabled end
+    S:DependsOn(S:Toggle("Background", Get(bg, "enabled"), Set(bg, "enabled", TD)), On)
+    S:DependAll(BgOn,
+        S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", TD), true),
+        S:Slider("Border size", 0, 4, 1, Get(b, "size"), Set(b, "size", TD), nil, W.PX),
+        S:Dropdown("Border color", LABEL_COLOR, Get(b, "colorMode"), Set(b, "colorMode", TD)))
+    S:DependsOn(S:Color("Custom border color", CGet(b, "color"), CSet(b, "color", TD), false, "Used when Border color is Custom color."),
+        function() local t = b() return BgOn() and t and t.colorMode == "custom" end)
 end
 
 local function PlayersGet(l)
@@ -325,48 +351,54 @@ end
 function XB.ExtraFrame(L, kind)
     local l = LRef(kind)
     local S = L:Section("Extra Frames")
+    local function On() local t = l() return t and t.enabled end
     S:Toggle("Enable extra frames", Get(l, "enabled"), Set(l, "enabled", RL),
         "A second frame for the tanks and chosen players (own mover \"Extra Frames\" in Edit Mode).")
     PreviewToggle(S, "extra")
-    S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL))
-    S:Toggle("Tanks (assigned role)", Get(l, "tanks"), Set(l, "tanks", RL))
-    S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),
-        "Also members the raid leader marked as main tank or main assist.")
-    S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL))
-    S:Edit("Chosen players", PlayersGet(l), PlayersSet(l), true,
-        "Names separated by commas, as the raid shows them (Name or Name-Realm). Changes apply out of combat.")
-    S:Button(nil, "Add my target", function()
-        local ok, why = PR:AddExtraPlayer("target")
-        if not ok then
-            PR:Print(why == "exists" and "This player is already on the list." or "Target a player of your group first.")
-        end
-        GUI:NotifySettingsChanged()
-    end, "primary")
-    S:Button(nil, "Clear the list", function()
-        local t = l()
-        if t then t.players = {} end
-        RL()
-    end, "danger")
-    FrameRows(S, l)
+    S:DependAll(On,
+        S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL)),
+        S:Toggle("Tanks (assigned role)", Get(l, "tanks"), Set(l, "tanks", RL)),
+        S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),
+            "Also members the raid leader marked as main tank or main assist."),
+        S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL)),
+        S:Edit("Chosen players", PlayersGet(l), PlayersSet(l), true,
+            "Names separated by commas, as the raid shows them (Name or Name-Realm). Changes apply out of combat."),
+        S:Button(nil, "Add my target", function()
+            local ok, why = PR:AddExtraPlayer("target")
+            if not ok then
+                PR:Print(why == "exists" and "This player is already on the list." or "Target a player of your group first.")
+            end
+            GUI:NotifySettingsChanged()
+        end, "primary"),
+        S:DangerButton(nil, "Clear the list", function()
+            local t = l()
+            if t then t.players = {} end
+            RL()
+        end, "Remove every chosen player from the list?"))
+    FrameRows(S, l, On)
     S = L:Section("Extra Layout")
-    S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL))
-    S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL))
-    S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 = no wrap.")
-    S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL),
-        "Where the next column (and the chosen players after the tanks) go.")
-    S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL))
+    S:DependAll(On,
+        S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),
+        S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), nil, W.PX),
+        S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 = no wrap."),
+        S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL),
+            "Where the next column (and the chosen players after the tanks) go."),
+        S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL), nil, W.PX))
 end
 
 -- raid marker (the only indicator of the extra groups)
 function XB.Marker(L, kind)
     local ref = LRef(kind, "icons", "raidMarker")
     local S = L:Section("Raid Marker")
+    local function On() local t = ref() return t and t.enabled end
     S:Toggle("Show raid marker", Get(ref, "enabled"), Set(ref, "enabled", R))
-    S:Slider("Size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", R))
-    S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", R))
+    S:DependAll(On,
+        S:Slider("Size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", R), nil, W.PX),
+        S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", R)))
     S:Skip()
-    S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", R))
-    S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", R))
+    S:DependAll(On,
+        S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", R)),
+        S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", R)))
 end
 
 -------------------------------------------------------------------------------
@@ -405,7 +437,7 @@ function PR:ExtraEditTabs(kind)
     else icons = Tab(kind, XB.Marker, "Dispel") end
     local list = {
         { key = "frame", label = "Frame", build = (kind == "pets" or kind == "extra") and Tab(kind, frame, "Range") or Tab(kind, frame) },
-        { key = "look",  label = "Look",  build = Tab(kind, "Health", "Power", "Borders", "Absorbs") },
+        { key = "look",  label = "Style", build = Tab(kind, "Health", "Power", "Borders", "Absorbs") },
         { key = "texts", label = "Texts", build = Tab(kind, "Texts") },
         { key = "icons", label = "Icons", build = icons },
     }

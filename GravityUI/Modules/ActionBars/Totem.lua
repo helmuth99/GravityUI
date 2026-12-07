@@ -30,7 +30,7 @@ local BTN = 30          -- Blizzard's button size inside the bar (its own units)
 local ZOOM = 0.08
 
 -- Forever-only special element + defaults (Retail profiles never see them)
-AB.SPECIAL[KEY] = { key = KEY, label = "Totem Bar", mover = MOVER, pos = { "BOTTOM", "BOTTOM", -150, 130 } }
+AB.SPECIAL[KEY] = { key = KEY, label = "Call Totem Bar", mover = MOVER, pos = { "BOTTOM", "BOTTOM", -150, 130 } }
 GUI.defaults.profile.actionbars[KEY] = {
     enabled     = true,
     visibility  = "always",            -- always | mouseover | hidden

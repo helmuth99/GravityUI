@@ -17,6 +17,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -237,8 +238,8 @@ SKIN = US:RegisterSkin({
         textSize  = 13,
         nameAccent = true,   -- name in the accent color (off: window text color)
     },
-    note = "The talking head belongs to Blizzard's Edit Mode: move it there. Hiding / muting it is in "
-        .. "Quality of Life.",
+    note = "The talking head belongs to Blizzard's Edit Mode: move it there. Hiding / muting it: "
+        .. "Quality of Life > Autohide.",
 
     setup = function(skin)
         local f = THF()
@@ -268,10 +269,10 @@ SKIN = US:RegisterSkin({
     options = function(L, ref, H)
         local S = L:Section("Talking Head")
         S:Slider("Width", 400, 700, 5, H.Get(ref, "width"), H.Set(ref, "width"),
-            "Width of the box and the text area (Blizzard: 570). The frame itself stays Blizzard's.")
-        S:Slider("Scale", 0.5, 1.5, 0.05, H.Get(ref, "scale"), H.Set(ref, "scale"), nil, "%.2f")
-        S:Slider("Name size", 10, 30, 1, H.Get(ref, "nameSize"), H.Set(ref, "nameSize"))
-        S:Slider("Text size", 8, 24, 1, H.Get(ref, "textSize"), H.Set(ref, "textSize"))
+            "Width of the box and the text area (Blizzard: 570). The frame itself stays Blizzard's.", W.PX)
+        S:Slider("Scale", 0.5, 1.5, 0.05, H.Get(ref, "scale"), H.Set(ref, "scale"), nil, W.PCT)
+        S:Slider("Name font size", 10, 30, 1, H.Get(ref, "nameSize"), H.Set(ref, "nameSize"))
+        S:Slider("Font size", 8, 24, 1, H.Get(ref, "textSize"), H.Set(ref, "textSize"), "Size of the spoken text.")
         S:Toggle("Name in accent color", H.Get(ref, "nameAccent"), H.Set(ref, "nameAccent"),
             "Off: the window text color.")
         H.Note(S, "Position: Blizzard's Edit Mode (Esc > Edit Mode > Talking Head).")

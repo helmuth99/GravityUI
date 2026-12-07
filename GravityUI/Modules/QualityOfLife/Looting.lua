@@ -259,9 +259,21 @@ local function RepairCost()
     return cost, canRepair and true or false
 end
 
+-- While the Bags module runs, its junk list decides what is sold (items marked
+-- as junk are sold, grey items unmarked there are kept). Returns true when the
+-- Bags module took over; false = fall back to Blizzard's "sell all greys".
+-- B:SellJunk(true) is silent and waits for the merchant window itself.
+local function BagsSellJunk()
+    local B = GUI:GetModule("Bags")
+    if not (B and B.HandlesJunk and type(B.SellJunk) == "function") then return false end
+    local okH, handles = pcall(B.HandlesJunk, B)
+    if not (okH and handles) then return false end
+    return pcall(B.SellJunk, B, true) and true or false
+end
+
 local function OnMerchantShow()
     local db = DB()
-    if db.sellJunk and C_MerchantFrame and C_MerchantFrame.SellAllJunkItems then
+    if db.sellJunk and not BagsSellJunk() and C_MerchantFrame and C_MerchantFrame.SellAllJunkItems then
         local n = C_MerchantFrame.GetNumJunkItems and C_MerchantFrame.GetNumJunkItems()
         if n == nil or Q.Secret(n) then
             C_MerchantFrame.SellAllJunkItems()

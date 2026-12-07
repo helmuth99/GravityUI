@@ -66,6 +66,11 @@ function O.Font(S, alert, ref, minSize, maxSize)
     S:Slider("Font size", minSize or 10, maxSize or 60, 1, O.Get(ref, "size"), O.Set(alert, ref, "size"))
 end
 
+-- "Frame strata" dropdown with the shared tooltip
+function O.Strata(S, alert, ref)
+    S:Dropdown("Frame strata", CA.STRATA, O.Get(ref, "strata"), O.Set(alert, ref, "strata"), W.TIP_STRATA)
+end
+
 local function SoundItems()
     local out = { { value = "None", text = "None" } }
     for _, it in ipairs(W:MediaItems("sound")) do out[#out + 1] = it end
@@ -97,8 +102,8 @@ function O.Position(L, alert)
     end
     local gx, sx = Axis("x")
     local gy, sy = Axis("y")
-    S:Slider("X offset", -1000, 1000, 1, gx, sx, "Offset from the anchor point (Edit Mode: drag or arrow keys).")
-    S:Slider("Y offset", -1000, 1000, 1, gy, sy)
+    S:Slider("Offset X", -1000, 1000, 1, gx, sx, "Offset from the anchor point (Edit Mode: drag or arrow keys).")
+    S:Slider("Offset Y", -1000, 1000, 1, gy, sy)
     S:Button(nil, "Reset position", function() if Pos() then GUI:ResetMover(key) end end)
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
 end
@@ -106,12 +111,6 @@ end
 -------------------------------------------------------------------------------
 -- Tabs
 -------------------------------------------------------------------------------
-local function Disabled(L)
-    if not CA:IsEnabled() then
-        L:Text("|cffff5555The Combat Alerts module is disabled.|r Use the power button next to \"Combat Alerts\" in the sidebar.")
-    end
-end
-
 -- alert.dynamic: the tab can rebuild itself (lists that grow / shrink);
 -- A:Sections gets the rebuild handle as 4th argument
 local function DynamicTab(alert, edit)
@@ -123,7 +122,6 @@ local function DynamicTab(alert, edit)
             page:SetPoint("TOPLEFT")
             page:SetWidth(width + 16)
             local L = W:Layout(page, width)
-            Disabled(L)
             alert:Sections(L, O, edit, self)
             if not edit then O.Position(L, alert) end
             L:CloseSection()
@@ -142,7 +140,6 @@ local function Tab(alert, edit)
     if alert.dynamic then return DynamicTab(alert, edit) end
     return function(content, width)
         local L = W:Layout(content, width)
-        Disabled(L)
         alert:Sections(L, O, edit)
         if not edit then O.Position(L, alert) end
         return L

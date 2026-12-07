@@ -25,6 +25,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -162,8 +163,8 @@ US:RegisterSkin({
         S:Toggle("Color by type", H.Get(ref, "colorByType"), H.Set(ref, "colorByType"),
             "Breath blue, fatigue yellow, feign death orange. Off: global bar color.")
         S:Toggle("Text inside the bar", H.Get(ref, "textInside"), H.Set(ref, "textInside"))
-        S:Slider("Bar width", 0, 400, 1, H.Get(ref, "barWidth"), H.Set(ref, "barWidth"), "0 = Blizzard's width.")
-        S:Slider("Bar height", 0, 24, 1, H.Get(ref, "barHeight"), H.Set(ref, "barHeight"), "0 = Blizzard's height.")
+        S:Slider("Bar width", 0, 400, 1, H.Get(ref, "barWidth"), H.Set(ref, "barWidth"), "0 = Blizzard's width.", W.PX)
+        S:Slider("Bar height", 0, 24, 1, H.Get(ref, "barHeight"), H.Set(ref, "barHeight"), "0 = Blizzard's height.", W.PX)
         H.Note(S, "Position: Blizzard Edit Mode (Timer Bars).")
     end,
     note = "Only the bars are resized; the timer frames keep their size (Blizzard Edit Mode layout).",
@@ -243,7 +244,7 @@ US:RegisterSkin({
         local S = L:Section("Widget Bars")
         S:Toggle("Keep Blizzard's bar color", H.Get(ref, "keepTint"), H.Set(ref, "keepTint"),
             "The bar color often carries meaning (red, yellow, green). Off: global bar color.")
-        H.Note(S, "Texture and color come from the global bar style (Window Skins > Global Settings).")
+        H.Note(S, "Texture and color come from the global bar style (Window Skins > Bars).")
     end,
     note = "Top center, below minimap and power bar widget areas. Double bars, spark and glow pulses keep "
         .. "Blizzard's art.",

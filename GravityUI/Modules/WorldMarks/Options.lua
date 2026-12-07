@@ -73,9 +73,6 @@ local function Tab(...)
     local parts = { ... }
     return function(content, width)
         local L = W:Layout(content, width)
-        if not WM:IsEnabled() then
-            L:Text("|cffff5555The World Marks module is disabled.|r Use the power button next to \"World Marks\" in the sidebar.")
-        end
         for _, fn in ipairs(parts) do fn(L) end
         return L
     end
@@ -94,15 +91,16 @@ function B.BarGeneral(L)
         "Eight raid markers: raid target icon on your target or world marker on the ground, plus clear buttons, ready check, pull timer and tools.")
     S:Toggle("Preview", function() return WM.preview.bar end, function(v) WM:SetPreview("bar", v) end,
         "Shows the bar while the options are open, whatever the visibility setting says.")
-    S:Dropdown("Mouse buttons", CLICK_MODE, Get(b, "clickMode"), Set(b, "clickMode"),
-        "Right-click removes (your target's icon / that world marker), Shift + right-click the other one.")
-    S:Dropdown("Marker order", ORDER, Get(b, "reverse"), Set(b, "reverse"))
-    S:Toggle("Highlight placed world markers", Get(b, "activeHighlight"), Set(b, "activeHighlight"),
-        "A colored line under every marker that is on the ground. Works in restricted content too (the game resolves the hidden answer).")
-    S:Toggle("Marker colors", Get(b, "markerColors"), Set(b, "markerColors"), "Hover and highlight in the marker's own color instead of the accent color.")
-    S:Toggle("Dim when not allowed", Get(b, "dimNoPermission"), Set(b, "dimNoPermission"),
-        "In a raid without lead / assist the markers are dimmed (they still try - promotions work at once, even in combat).")
-    S:Toggle("Tooltips", Get(b, "tooltips"), Set(b, "tooltips"))
+    S:DependAll(function() return b().enabled end,
+        S:Dropdown("Mouse buttons", CLICK_MODE, Get(b, "clickMode"), Set(b, "clickMode"),
+            "Right-click removes (your target's icon / that world marker), Shift + right-click the other one."),
+        S:Dropdown("Marker order", ORDER, Get(b, "reverse"), Set(b, "reverse")),
+        S:Toggle("Highlight placed world markers", Get(b, "activeHighlight"), Set(b, "activeHighlight"),
+            "A colored line under every marker that is on the ground. Works in restricted content too (the game resolves the hidden answer)."),
+        S:Toggle("Marker colors", Get(b, "markerColors"), Set(b, "markerColors"), "Hover and highlight in the marker's own color instead of the accent color."),
+        S:Toggle("Dim when not allowed", Get(b, "dimNoPermission"), Set(b, "dimNoPermission"),
+            "In a raid without lead / assist the markers are dimmed (they still try - promotions work at once, even in combat)."),
+        S:Toggle("Tooltips", Get(b, "tooltips"), Set(b, "tooltips")))
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
 
     local sh = Ref("bar", "show")
@@ -128,12 +126,14 @@ function B.BarLayout(L)
     S:Dropdown("Arrangement", LAYOUT, Get(b, "layout"), Set(b, "layout"))
     S:Toggle("Compact (icons only)", Get(b, "compact"), Set(b, "compact"), "Ready check, pull, role check and tools as square icons.")
     S:Slider("Markers per line", 1, 10, 1, Get(b, "perLine"), Set(b, "perLine"), "Wraps the marker buttons (clear buttons included).")
-    S:Slider("Button size", 14, 60, 1, Get(b, "size"), Set(b, "size"))
-    S:Slider("Spacing", 0, 12, 1, Get(b, "spacing"), Set(b, "spacing"))
-    S:Slider("Padding", 0, 12, 1, Get(b, "padding"), Set(b, "padding"))
-    S:Slider("Text button width", 40, 160, 1, Get(b, "textWidth"), Set(b, "textWidth"), "Text buttons on the marker line or in vertical layouts.")
-    S:Slider("Text button height", 0, 40, 1, Get(b, "textHeight"), Set(b, "textHeight"), "0 = button size.")
-    S:Slider("Scale", 0.5, 2, 0.05, Get(b, "scale"), Set(b, "scale"))
+    S:Slider("Button size", 14, 60, 1, Get(b, "size"), Set(b, "size"), nil, W.PX)
+    S:Slider("Spacing", 0, 12, 1, Get(b, "spacing"), Set(b, "spacing"), nil, W.PX)
+    S:Slider("Padding", 0, 12, 1, Get(b, "padding"), Set(b, "padding"), nil, W.PX)
+    S:Slider("Text button width", 40, 160, 1, Get(b, "textWidth"), Set(b, "textWidth"),
+        "Text buttons on the marker line or in vertical layouts.", W.PX)
+    S:Slider("Text button height", 0, 40, 1, Get(b, "textHeight"), Set(b, "textHeight"), "0 = button size.",
+        function(v) v = tonumber(v) or 0; return v == 0 and "Auto" or string.format("%d px", v) end)
+    S:Slider("Scale", 0.5, 2, 0.05, Get(b, "scale"), Set(b, "scale"), nil, W.PCT)
 end
 
 function B.BarStyle(L)
@@ -141,10 +141,13 @@ function B.BarStyle(L)
     local S = L:Section("Style")
     S:Toggle("Button backgrounds", Get(b, "buttonStyle"), Set(b, "buttonStyle"), "Off: flat icons, a border only while hovered.")
     S:Toggle("Bar background", Get(b, "background"), Set(b, "background"))
-    S:Color("Background color", CGet(b, "bgColor"), CSet(b, "bgColor"), true)
+    S:DependsOn(S:Color("Background color", CGet(b, "bgColor"), CSet(b, "bgColor"), true),
+        function() return b().background end)
     S:Toggle("Border", Get(b, "border"), Set(b, "border"))
-    S:Toggle("Border in accent color", Get(b, "borderAccent"), Set(b, "borderAccent"))
-    S:Color("Border color", CGet(b, "borderColor"), CSet(b, "borderColor"), true)
+    S:DependsOn(S:Toggle("Border in accent color", Get(b, "borderAccent"), Set(b, "borderAccent")),
+        function() return b().border end)
+    S:DependsOn(S:Color("Border color", CGet(b, "borderColor"), CSet(b, "borderColor"), true),
+        function() return b().border and not b().borderAccent end)
     S = L:Section("Text")
     Fonts(S, Ref("bar", "text"), 6, 20)
 end
@@ -158,8 +161,9 @@ function B.Visibility(L)
     S:Dropdown("Show", VIS_MODE, Get(v, "mode"), Set(v, "mode"))
     S:Toggle("Hide in combat", Get(v, "hideInCombat"), Set(v, "hideInCombat"))
     S:Toggle("Show on mouseover only", Get(v, "mouseover"), Set(v, "mouseover"))
-    S:Slider("Faded opacity", 0, 1, 0.05, Get(v, "fadeAlpha"), Set(v, "fadeAlpha"), "Opacity while the mouse is elsewhere.", "%.2f")
-    S:Slider("Opacity", 0.1, 1, 0.05, Get(v, "alpha"), Set(v, "alpha"), nil, "%.2f")
+    S:DependsOn(S:Slider("Faded opacity", 0, 1, 0.05, Get(v, "fadeAlpha"), Set(v, "fadeAlpha"),
+        "Opacity while the mouse is elsewhere.", W.PCT), function() return v().mouseover end)
+    S:Slider("Opacity", 0.1, 1, 0.05, Get(v, "alpha"), Set(v, "alpha"), nil, W.PCT)
     Note(S, "The bar holds secure buttons: group / zone changes that show or hide it apply when combat ends. "
         .. "Mouseover fading and \"Hide in combat\" work in combat.")
 end
@@ -168,36 +172,42 @@ end
 -- Pull & Break
 -------------------------------------------------------------------------------
 local function Presets(S, ref, maxV, unit)
+    local suffix = (unit == "minutes") and "min" or "s"
+    local function Fmt(v)
+        v = tonumber(v) or 0
+        return v == 0 and "Off" or string.format("%d %s", v, suffix)
+    end
     for i = 1, 4 do
         S:Slider(("Preset %d"):format(i), 0, maxV, 1, function() return ref()[i] or 0 end,
-            function(val) ref()[i] = val; R() end, i == 1 and ("Quick chips in the tools panel and the input (" .. unit .. ", 0 = off).") or nil)
+            function(val) ref()[i] = val; R() end, i == 1 and ("Quick chips in the tools panel and the input (" .. unit .. ", 0 = off).") or nil,
+            Fmt)
     end
 end
 
 function B.Pull(L)
     local p = Ref("pull")
     local S = L:Section("Pull Timer")
-    S:Slider("Default duration", 1, 60, 1, Get(p, "seconds"), Set(p, "seconds"), "Seconds. Left-click on the pull button.")
+    S:Slider("Default duration", 1, 60, 1, Get(p, "seconds"), Set(p, "seconds"), "Left-click on the pull button.", W.SECS)
     S:Toggle("Left-click uses the last custom value", Get(p, "useLast"), Set(p, "useLast"),
         "The value typed into the right-click input is remembered and used instead of the default.")
-    S:Slider("Last custom value", 1, 120, 1, Get(p, "last"), Set(p, "last"))
+    S:Slider("Last custom value", 1, 120, 1, Get(p, "last"), Set(p, "last"), nil, W.SECS)
     S:Toggle("Left-click cancels a running countdown", Get(p, "clickCancels"), Set(p, "clickCancels"), "Middle-click always cancels.")
-    S = L:Section("Presets")
-    Presets(S, Ref("pull", "presets"), 60, "seconds")
-    S = L:Section("How it works")
     Note(S, "Blizzard's group countdown: everyone sees it, boss mods start their pull bar from it. It needs lead / assist "
         .. "(party leader in 5-player groups) and is blocked in combat and while the game restricts chat (encounters, active keys).")
+    S = L:Section("Presets")
+    Presets(S, Ref("pull", "presets"), 60, "seconds")
 end
 
 function B.Break(L)
     local b = Ref("breakTimer")
     local S = L:Section("Break Timer")
-    S:Slider("Default break", 1, 60, 1, Get(b, "minutes"), Set(b, "minutes"), "Minutes (key binding / tools panel).")
-    S:Slider("Last custom value", 1, 60, 1, Get(b, "last"), Set(b, "last"))
+    S:Slider("Default break", 1, 60, 1, Get(b, "minutes"), Set(b, "minutes"), "Key binding / tools panel.", "%d min")
+    S:Slider("Last custom value", 1, 60, 1, Get(b, "last"), Set(b, "last"), nil, "%d min")
     S:Toggle("Announce to DBM / BigWigs users", Get(b, "announce"), Set(b, "announce"),
         "Sends the break in both boss mod formats, so their users get their own break bar (needs lead / assist).")
     S:Toggle("Chat message", Get(b, "chat"), Set(b, "chat"), "\"Break: 10 min\" in group chat.")
-    S:Toggle("... as raid warning", Get(b, "warning"), Set(b, "warning"), "In raids with lead / assist.")
+    S:DependsOn(S:Toggle("... as raid warning", Get(b, "warning"), Set(b, "warning"), "In raids with lead / assist."),
+        function() return b().chat end)
     S:Toggle("Show breaks of other leaders", Get(b, "receive"), Set(b, "receive"),
         "Our break bar also starts when a leader / assistant starts a break with DBM or BigWigs.")
     S = L:Section("Presets")
@@ -209,14 +219,18 @@ function B.BreakBar(L)
     local S = L:Section("Break Bar")
     S:Toggle("Show break bar", Get(bar, "enabled"), Set(bar, "enabled"), "Right-click the bar to cancel your break (or hide one of somebody else).")
     S:Toggle("Preview", function() return WM.preview.breakBar end, function(v) WM:SetPreview("breakBar", v) end)
-    S:Slider("Width", 80, 600, 1, Get(bar, "width"), Set(bar, "width"))
-    S:Slider("Height", 10, 50, 1, Get(bar, "height"), Set(bar, "height"))
-    S:Dropdown("Texture", function() return StatusbarItems() end, Get(bar, "texture"), Set(bar, "texture"))
-    S:Slider("Background opacity", 0, 1, 0.05, Get(bar, "bgAlpha"), Set(bar, "bgAlpha"), nil, "%.2f")
-    S:Toggle("Accent color", Get(bar, "useAccent"), Set(bar, "useAccent"))
-    S:Color("Bar color", CGet(bar, "color"), CSet(bar, "color"))
-    S:Toggle("Icon", Get(bar, "icon"), Set(bar, "icon"))
-    S:Toggle("Sound when the break ends", Get(bar, "sound"), Set(bar, "sound"))
+    local function On() return bar().enabled end
+    S:DependAll(On,
+        S:Slider("Width", 80, 600, 1, Get(bar, "width"), Set(bar, "width"), nil, W.PX),
+        S:Slider("Height", 10, 50, 1, Get(bar, "height"), Set(bar, "height"), nil, W.PX),
+        S:Dropdown("Texture", function() return StatusbarItems() end, Get(bar, "texture"), Set(bar, "texture")),
+        S:Slider("Background opacity", 0, 1, 0.05, Get(bar, "bgAlpha"), Set(bar, "bgAlpha"), nil, W.PCT),
+        S:Toggle("Accent color", Get(bar, "useAccent"), Set(bar, "useAccent")))
+    S:DependsOn(S:Color("Bar color", CGet(bar, "color"), CSet(bar, "color")),
+        function() return On() and not bar().useAccent end)
+    S:DependAll(On,
+        S:Toggle("Icon", Get(bar, "icon"), Set(bar, "icon")),
+        S:Toggle("Sound when the break ends", Get(bar, "sound"), Set(bar, "sound")))
     Fonts(S, Ref("breakTimer", "bar", "text"), 8, 24)
 end
 
@@ -228,7 +242,7 @@ local SECTION_NAMES = { timers = "Timers", group = "Group", setup = "Setup Manag
 function B.ToolsPanel(L)
     local t = Ref("tools")
     local S = L:Section("Tools Panel")
-    S:Slider("Scale", 0.6, 1.6, 0.05, Get(t, "scale"), Set(t, "scale"))
+    S:Slider("Scale", 0.6, 1.6, 0.05, Get(t, "scale"), Set(t, "scale"), nil, W.PCT)
     S:Toggle("Remember collapsed sections", Get(t, "rememberCollapsed"), Set(t, "rememberCollapsed"),
         "Click a section header in the panel to collapse it.")
     S:Button(nil, "Open tools panel", function() if WM:IsEnabled() and WM.Tools then WM.Tools:Open() end end)
@@ -282,9 +296,12 @@ function B.MarksGeneral(L)
     local S = L:Section("Raid & Dungeon Marks")
     S:Toggle("Enable", Get(m, "enabled"), Set(m, "enabled"),
         "A \"Set Marks\" button appears with every ready check while you can mark and something is set up for your group.")
-    S:Toggle("Preview the button", function() return WM.preview.marks end, function(v) WM:SetPreview("marks", v) end)
-    S:Toggle("Chat confirmation", Get(m, "announce"), Set(m, "announce"), "\"Marks set: ...\" after the click.")
-    S:Toggle("Forget raid assignments when leaving the raid", Get(m, "clearOnLeave"), Set(m, "clearOnLeave"))
+    S:Toggle("Preview", function() return WM.preview.marks end, function(v) WM:SetPreview("marks", v) end,
+        "Shows the Set Marks button while the options are open.")
+    S:DependAll(function() return m().enabled end,
+        S:Toggle("Chat confirmation", Get(m, "announce"), Set(m, "announce"), "\"Marks set: ...\" after the click."),
+        S:Toggle("Forget assignments on leaving", Get(m, "clearOnLeave"), Set(m, "clearOnLeave"),
+            "Forgets the raid member assignments when you leave the raid."))
     S:Button(nil, "Show the button now", function() if WM:IsEnabled() and WM.PM then WM.PM:ManualShow() end end)
     Note(S, "Requires raid lead / assist in raids (anyone can mark in 5-player groups). Same as /gravitymarks.")
 end
@@ -398,11 +415,11 @@ function B.MarksRaid(L)
     local list = RosterList(S)
     S:Custom(nil, list, true)
     S:Button(nil, "Refresh list", function() list:Refresh() end)
-    S:Button(nil, "Clear all assignments", function()
+    S:DangerButton(nil, "Clear all assignments", function()
         wipe(Ref("marks", "raid", "players")())
         list:Refresh()
         WM:Notify("Raid assignments cleared. Icons already on players stay until removed (Clear raid icons on the bar / tools).")
-    end, "danger")
+    end, "Clear all raid member icon assignments?")
 end
 
 -- custom targets: name + icon, add / remove
@@ -507,8 +524,8 @@ end
 function B.MarksButton(L)
     local b = Ref("marks", "button")
     local S = L:Section("Set Marks Button")
-    S:Slider("Width", 80, 300, 1, Get(b, "width"), Set(b, "width"))
-    S:Slider("Height", 18, 48, 1, Get(b, "height"), Set(b, "height"))
+    S:Slider("Width", 80, 300, 1, Get(b, "width"), Set(b, "width"), nil, W.PX)
+    S:Slider("Height", 18, 48, 1, Get(b, "height"), Set(b, "height"), nil, W.PX)
     Fonts(S, Ref("marks", "button", "text"), 8, 24)
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
 end

@@ -64,6 +64,16 @@ local function Get(t, k) return function() return t[k] end end
 local function Set(t, k, after) return function(v) t[k] = v; if after then after() end end end
 local function Reload() GUI:RequestReload() end
 
+-- Cooldown Manager > Resources class resource bar (read lazily: other module)
+local function CDMRes()
+    local CDM = GUI:GetModule("CooldownManager")
+    return CDM and CDM.RES
+end
+local function CDMClassRes()
+    local RES = CDMRes()
+    return RES and RES.BarDB and RES:BarDB("classres")
+end
+
 -------------------------------------------------------------------------------
 -- Reusable section builders
 -------------------------------------------------------------------------------
@@ -72,7 +82,8 @@ local function TextSection(L, title, cfg, R)
     S:Dropdown("Content", TextItems, Get(cfg, "content"), Set(cfg, "content", R))
     S:Dropdown("Color", TEXT_COLORS, Get(cfg, "color"), Set(cfg, "color", R))
     S:Slider("Font size", 6, 32, 1, Get(cfg, "size"), Set(cfg, "size", R))
-    S:Color("Custom color", CGet(cfg, "customColor"), CSet(cfg, "customColor", R), false, "Used when Color is set to Custom.")
+    S:DependsOn(S:Color("Custom color", CGet(cfg, "customColor"), CSet(cfg, "customColor", R), false, "Used when Color is set to Custom."),
+        function() return cfg.color == "custom" end)
     S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
     S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
     S:Dropdown("Font", FontItems, Get(cfg, "font"), Set(cfg, "font", R),
@@ -82,35 +93,43 @@ end
 
 local function IndicatorRows(S, cfg, R, label)
     S:Toggle("Show " .. label, Get(cfg, "enabled"), Set(cfg, "enabled", R))
-    S:Slider(label .. " size", 6, 48, 1, Get(cfg, "size"), Set(cfg, "size", R))
-    S:Dropdown(label .. " anchor", PointItems, Get(cfg, "point"), Set(cfg, "point", R))
+    local on = function() return cfg.enabled end
+    S:DependsOn(S:Slider(label .. " size", 6, 48, 1, Get(cfg, "size"), Set(cfg, "size", R), nil, W.PX), on)
+    S:DependsOn(S:Dropdown(label .. " anchor", PointItems, Get(cfg, "point"), Set(cfg, "point", R)), on)
     S:Skip()
-    S:Slider(label .. " offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
-    S:Slider(label .. " offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
+    S:DependsOn(S:Slider(label .. " offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R)), on)
+    S:DependsOn(S:Slider(label .. " offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R)), on)
+    return on
 end
 
 local function AuraSection(L, title, cfg, R, RB)
     -- structural aura settings rebuild the aura container live (RB), no reload
     local S = L:Section(title)
+    local on = function() return cfg.enabled end
+    local dur = function() return cfg.enabled and cfg.duration end
     S:Toggle("Enable", Get(cfg, "enabled"), Set(cfg, "enabled", RB))
-    S:Toggle("Only mine", Get(cfg, "onlyPlayer"), Set(cfg, "onlyPlayer", RB))
-    S:Slider("Icon size", 12, 60, 1, Get(cfg, "size"), Set(cfg, "size", RB))
-    S:Slider("Max icons", 1, 40, 1, Get(cfg, "max"), Set(cfg, "max", RB))
-    S:Dropdown("Row position", TOP_BOTTOM, Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Whether the aura row sits above or below the frame.")
-    S:Dropdown("Grow direction", Items({ { "RIGHT", "Right" }, { "LEFT", "Left" } }), Get(cfg, "growth"), Set(cfg, "growth", RB))
-    S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB))
-    S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB))
-    S:Slider("Duration text size", 6, 20, 1, Get(cfg, "durationSize"), Set(cfg, "durationSize", RB))
-    S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(cfg, "durationFormat"), Set(cfg, "durationFormat", RB),
-        "Number only: 9 under a minute and a half, then 2m / 2h.")
-    S:Dropdown("Duration position", PointItems, Get(cfg, "durationPoint"), Set(cfg, "durationPoint", RB), "Where the duration sits on the icon.")
-    S:Dropdown("Stack position", PointItems, Get(cfg, "stackPoint"), Set(cfg, "stackPoint", RB), "Where the stack count sits on the icon.")
-    S:Slider("Stack text size", 6, 20, 1, Get(cfg, "stackSize"), Set(cfg, "stackSize", RB))
-    S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R))
-    S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R))
-    S:Dropdown("Font", FontItems, Get(cfg, "font"), Set(cfg, "font", RB),
-        "Font of the duration and stack texts (overrides the global font).")
-    S:Dropdown("Outline", OUTLINES, Get(cfg, "outline"), Set(cfg, "outline", RB))
+    S:DependAll(on,
+        S:Toggle("Only mine", Get(cfg, "onlyPlayer"), Set(cfg, "onlyPlayer", RB),
+            "Only show auras you applied yourself."),
+        S:Slider("Icon size", 12, 60, 1, Get(cfg, "size"), Set(cfg, "size", RB), nil, W.PX),
+        S:Slider("Max icons", 1, 40, 1, Get(cfg, "max"), Set(cfg, "max", RB)),
+        S:Dropdown("Row position", TOP_BOTTOM, Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Whether the aura row sits above or below the frame."),
+        S:Dropdown("Grow direction", Items({ { "RIGHT", "Right" }, { "LEFT", "Left" } }), Get(cfg, "growth"), Set(cfg, "growth", RB)),
+        S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB), nil, W.PX),
+        S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB)))
+    S:DependAll(dur,
+        S:Slider("Duration font size", 6, 20, 1, Get(cfg, "durationSize"), Set(cfg, "durationSize", RB)),
+        S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(cfg, "durationFormat"), Set(cfg, "durationFormat", RB),
+            "Number only: 9 under a minute and a half, then 2m / 2h."),
+        S:Dropdown("Duration position", PointItems, Get(cfg, "durationPoint"), Set(cfg, "durationPoint", RB), "Where the duration sits on the icon."))
+    S:DependAll(on,
+        S:Dropdown("Stack position", PointItems, Get(cfg, "stackPoint"), Set(cfg, "stackPoint", RB), "Where the stack count sits on the icon."),
+        S:Slider("Stack font size", 6, 20, 1, Get(cfg, "stackSize"), Set(cfg, "stackSize", RB)),
+        S:Slider("Offset X", -200, 200, 1, Get(cfg, "x"), Set(cfg, "x", R)),
+        S:Slider("Offset Y", -100, 100, 1, Get(cfg, "y"), Set(cfg, "y", R)),
+        S:Dropdown("Font", FontItems, Get(cfg, "font"), Set(cfg, "font", RB),
+            "Font of the duration and stack texts (overrides the global font)."),
+        S:Dropdown("Outline", OUTLINES, Get(cfg, "outline"), Set(cfg, "outline", RB)))
 end
 
 -------------------------------------------------------------------------------
@@ -121,29 +140,29 @@ local function BuildGeneral(content, width)
     local db = UF.db
     local function RA() UF:RefreshAll() end
 
-    if not UF:IsEnabled() then
-        L:Text("|cffff5555The Unit Frames module is disabled.|r Use the power button next to \"Unit Frames\" in the sidebar.")
-    end
-
     local S = L:Section("Preview")
-    S:Toggle("Test mode", function() return UF.testMode end, function(v) UF:SetTestMode(v) end,
-        "Shows Target, Target of Target and Focus with your character plus test casts. Also active in Edit Mode.")
+    S:Toggle("Preview", function() return UF.testMode end, function(v) UF:SetTestMode(v) end,
+        "Test mode: shows Target, Target of Target and Focus with your character plus test casts until you turn it off. Also active in Edit Mode.")
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary")
+    L:Text("Hiding the unit frames in vehicles and pet battles: Quality of Life > Autohide > \"Hide UI in minigames\".")
 
     S = L:Section("Health Bar")
     S:Dropdown("Health color", HEALTH_MODES, Get(db, "healthColorMode"), Set(db, "healthColorMode", RA))
     S:Toggle("Smooth bars", Get(db, "smooth"), Set(db, "smooth", RA), "Animate health and power changes.")
-    S:Color("Dark bar color", CGet(db, "darkHealthColor"), CSet(db, "darkHealthColor", RA), false, "Fill color in the dark modes.")
-    S:Color("Missing health color", CGet(db, "missingHealthColor"), CSet(db, "missingHealthColor", RA), false,
-        "Missing part in \"Dark - grey missing health\".")
-    S:Color("Custom health color", CGet(db, "customHealthColor"), CSet(db, "customHealthColor", RA))
+    S:DependsOn(S:Color("Dark bar color", CGet(db, "darkHealthColor"), CSet(db, "darkHealthColor", RA), false, "Fill color in the dark modes."),
+        function() return db.healthColorMode == "dark" or db.healthColorMode == "darkgrey" end)
+    S:DependsOn(S:Color("Missing health color", CGet(db, "missingHealthColor"), CSet(db, "missingHealthColor", RA), false,
+        "Missing part in \"Dark - grey missing health\"."), function() return db.healthColorMode == "darkgrey" end)
+    S:DependsOn(S:Color("Custom health color", CGet(db, "customHealthColor"), CSet(db, "customHealthColor", RA), false,
+        "Used when Health color is set to Custom color."), function() return db.healthColorMode == "custom" end)
 
     -- shared builder (Core\Absorbs.lua): same options as Party & Raid / Nameplates
     GUI.Absorbs.BuildOptions(L, function() return UF:AbsorbCfg() end, RA)
 
     local cc = db.classificationColors
     S = L:Section("Classification Border Colors")
-    S:Color("Elite", CGet(cc, "elite"), CSet(cc, "elite", RA), false, "Used when \"Color border by classification\" is on.")
+    S:Color("Elite", CGet(cc, "elite"), CSet(cc, "elite", RA), false,
+        "Used when \"Color by classification\" is on (frame tabs > Frame > Border).")
     S:Color("Rare", CGet(cc, "rare"), CSet(cc, "rare", RA))
     S:Color("Boss", CGet(cc, "boss"), CSet(cc, "boss", RA))
     return L
@@ -206,12 +225,11 @@ function B.Copy(L, unit)
         "Copies size, bars, texts, colors, castbar, auras and icons. Enable state, alias names and positions stay as they are.")
     S:Button(nil, "Copy to " .. info.label, function()
         local src = copyFrom
-        StaticPopup_Show("GRAVITYUI_CONFIRM",
-            ("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(UF.INFO[src].label, info.label),
-            nil, { fn = function()
+        W:Confirm(("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(UF.INFO[src].label, info.label),
+            function()
                 UF:CopyUnitSettings(src, unit)
                 GUI:NotifySettingsChanged()
-            end })
+            end)
     end, "primary")
 end
 
@@ -224,23 +242,25 @@ function B.Frame(L, unit)
     S:Toggle("Enable " .. info.label .. " frame", Get(udb, "enabled"), Set(udb, "enabled", Reload),
         "When disabled, Blizzard's default frame is used (reload). Global name: " .. info.name)
     S:Dropdown("Tooltip", TOOLTIP_MODES, Get(udb, "tooltip"), Set(udb, "tooltip"))
-    S:Slider("Width", 40, 600, 1, Get(udb, "width"), Set(udb, "width", R))
-    S:Slider("Height", 10, 150, 1, Get(udb, "height"), Set(udb, "height", R))
-    S:Slider("Health bar opacity", 0.1, 1, 0.05, Get(udb, "healthOpacity"), Set(udb, "healthOpacity", R))
+    S:Slider("Width", 40, 600, 1, Get(udb, "width"), Set(udb, "width", R), nil, W.PX)
+    S:Slider("Height", 10, 150, 1, Get(udb, "height"), Set(udb, "height", R), nil, W.PX)
+    S:Slider("Health bar opacity", 0.1, 1, 0.05, Get(udb, "healthOpacity"), Set(udb, "healthOpacity", R), nil, W.PCT)
     S:Toggle("Reverse health fill", Get(udb, "healthReverse"), Set(udb, "healthReverse", R))
     if unit == "player" then
         S:Toggle("Fade out of combat", Get(udb.oocFade, "enabled"), Set(udb.oocFade, "enabled", R),
             "Fades the frame while out of combat and without a target.")
-        S:Slider("Faded opacity", 0, 1, 0.05, Get(udb.oocFade, "alpha"), Set(udb.oocFade, "alpha", R))
+        S:DependsOn(S:Slider("Faded opacity", 0, 1, 0.05, Get(udb.oocFade, "alpha"), Set(udb.oocFade, "alpha", R), nil, W.PCT),
+            function() return udb.oocFade.enabled end)
     else
-        S:Slider("Out of range opacity", 0.1, 1, 0.05, Get(udb, "rangeAlpha"), Set(udb, "rangeAlpha", R))
+        S:Slider("Out of range opacity", 0.1, 1, 0.05, Get(udb, "rangeAlpha"), Set(udb, "rangeAlpha", R), nil, W.PCT)
     end
 
     local b = udb.border
     S = L:Section("Border")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(b, "size"), Set(b, "size", R))
+    S:Slider("Border size", 0, 4, 1, Get(b, "size"), Set(b, "size", R), nil, W.PX)
     S:Dropdown("Border color", BORDER_COLORS, Get(b, "color"), Set(b, "color", R))
-    S:Color("Custom border color", CGet(b, "customColor"), CSet(b, "customColor", R))
+    S:DependsOn(S:Color("Custom border color", CGet(b, "customColor"), CSet(b, "customColor", R)),
+        function() return b.color == "custom" end)
     if unit ~= "player" then
         S:Toggle("Color by classification", Get(b, "classification"), Set(b, "classification", R),
             "Elite, rare and boss units get a colored border (colors on the General tab).")
@@ -249,18 +269,24 @@ function B.Frame(L, unit)
     local hv = udb.hover
     S = L:Section("Mouseover")
     S:Toggle("Hover effect", Get(hv, "enabled"), Set(hv, "enabled", R))
-    S:Dropdown("Style", HOVER_STYLES, Get(hv, "style"), Set(hv, "style", R))
-    S:Dropdown("Color", COLOR_MODES, Get(hv, "color"), Set(hv, "color", R))
-    S:Color("Custom color", CGet(hv, "customColor"), CSet(hv, "customColor", R))
-    S:Slider("Highlight strength", 0.02, 0.6, 0.02, Get(hv, "alpha"), Set(hv, "alpha", R))
+    local hvOn = function() return hv.enabled end
+    S:DependAll(hvOn,
+        S:Dropdown("Style", HOVER_STYLES, Get(hv, "style"), Set(hv, "style", R)),
+        S:Dropdown("Color", COLOR_MODES, Get(hv, "color"), Set(hv, "color", R)))
+    S:DependsOn(S:Color("Custom color", CGet(hv, "customColor"), CSet(hv, "customColor", R), false, "Used when Color is set to Custom."),
+        function() return hv.enabled and hv.color == "custom" end)
+    S:DependsOn(S:Slider("Highlight strength", 0.02, 0.6, 0.02, Get(hv, "alpha"), Set(hv, "alpha", R),
+        "Opacity of the highlight (styles with highlight only).", W.PCT),
+        function() return hv.enabled and hv.style ~= "border" end)
 
     local p = udb.power
     S = L:Section("Power Bar")
     S:Toggle("Show power bar", Get(p, "enabled"), Set(p, "enabled", R))
-    S:Dropdown("Position", TOP_BOTTOM, Get(p, "position"), Set(p, "position", R))
-    S:Slider("Height", 1, 40, 1, Get(p, "height"), Set(p, "height", R))
-    S:Slider("Opacity", 0.1, 1, 0.05, Get(p, "opacity"), Set(p, "opacity", R))
-    S:Toggle("Reverse fill", Get(p, "reverse"), Set(p, "reverse", R))
+    S:DependAll(function() return p.enabled end,
+        S:Dropdown("Position", TOP_BOTTOM, Get(p, "position"), Set(p, "position", R)),
+        S:Slider("Height", 1, 40, 1, Get(p, "height"), Set(p, "height", R), nil, W.PX),
+        S:Slider("Opacity", 0.1, 1, 0.05, Get(p, "opacity"), Set(p, "opacity", R), nil, W.PCT),
+        S:Toggle("Reverse fill", Get(p, "reverse"), Set(p, "reverse", R)))
 end
 
 function B.Texts(L, unit)
@@ -279,8 +305,9 @@ function B.Icons(L, unit)
     local pt = udb.portrait
     local S = L:Section("Portrait")
     S:Dropdown("Portrait", PORTRAIT_MODES, Get(pt, "mode"), Set(pt, "mode", R))
-    S:Dropdown("Side", LEFT_RIGHT, Get(pt, "side"), Set(pt, "side", R))
-    S:Slider("Gap to frame", -10, 20, 1, Get(pt, "gap"), Set(pt, "gap", R))
+    S:DependAll(function() return pt.mode ~= "none" end,
+        S:Dropdown("Side", LEFT_RIGHT, Get(pt, "side"), Set(pt, "side", R)),
+        S:Slider("Gap to frame", -10, 20, 1, Get(pt, "gap"), Set(pt, "gap", R), nil, W.PX))
 
     S = L:Section("Raid Marker")
     IndicatorRows(S, udb.raidMarker, R, "Raid marker")
@@ -291,46 +318,67 @@ function B.Icons(L, unit)
     if udb.role and unit ~= "pet" then
         local rc = udb.role
         S = L:Section("Role Icon")
-        IndicatorRows(S, rc, R, "Role icon")
-        S:Dropdown("Style", Items((function()
-            local t = {}
-            for _, e in ipairs(GUI.Colors.ROLE_STYLES) do t[#t + 1] = { e.value, e.text } end
-            return t
-        end)()), Get(rc, "style"), Set(rc, "style", R),
-            "Shown in groups only. \"GravityUI\" icons can be colored; the Blizzard styles keep their own colors.")
-        S:Dropdown("Color", GUI.Colors.ROLE_COLOR_MODES, Get(rc, "color"), Set(rc, "color", R),
-            "\"Role colors\" = Global Settings > Colors > Role colors.")
-        S:Toggle("Show for tanks", Get(rc, "tank"), Set(rc, "tank", R))
-        S:Toggle("Show for healers", Get(rc, "healer"), Set(rc, "healer", R))
-        S:Toggle("Show for damage", Get(rc, "dps"), Set(rc, "dps", R))
-        S:Toggle("Hide in combat", Get(rc, "hideInCombat"), Set(rc, "hideInCombat", R))
-        S:Color("Tank color", CGet(rc, "tankColor"), CSet(rc, "tankColor", R), false, "Used with Color = Custom.")
-        S:Color("Healer color", CGet(rc, "healerColor"), CSet(rc, "healerColor", R), false, "Used with Color = Custom.")
-        S:Color("Damage color", CGet(rc, "dpsColor"), CSet(rc, "dpsColor", R), false, "Used with Color = Custom.")
+        local on = IndicatorRows(S, rc, R, "Role icon")
+        S:DependAll(on,
+            S:Dropdown("Style", Items((function()
+                local t = {}
+                for _, e in ipairs(GUI.Colors.ROLE_STYLES) do t[#t + 1] = { e.value, e.text } end
+                return t
+            end)()), Get(rc, "style"), Set(rc, "style", R),
+                "Shown in groups only. \"GravityUI\" icons can be colored; the Blizzard styles keep their own colors."),
+            S:Dropdown("Color", GUI.Colors.ROLE_COLOR_MODES, Get(rc, "color"), Set(rc, "color", R),
+                "\"Role colors\" = Global Settings > Colors > Role colors."),
+            S:Toggle("Show for tanks", Get(rc, "tank"), Set(rc, "tank", R)),
+            S:Toggle("Show for healers", Get(rc, "healer"), Set(rc, "healer", R)),
+            S:Toggle("Show for damage", Get(rc, "dps"), Set(rc, "dps", R)),
+            S:Toggle("Hide in combat", Get(rc, "hideInCombat"), Set(rc, "hideInCombat", R)))
+        S:DependAll(function() return rc.enabled and rc.color == "custom" end,
+            S:Color("Tank color", CGet(rc, "tankColor"), CSet(rc, "tankColor", R), false, "Used with Color = Custom."),
+            S:Color("Healer color", CGet(rc, "healerColor"), CSet(rc, "healerColor", R), false, "Used with Color = Custom."),
+            S:Color("Damage color", CGet(rc, "dpsColor"), CSet(rc, "dpsColor", R), false, "Used with Color = Custom."))
     end
     if unit == "player" then
         local c = udb.combat
         S = L:Section("Combat Indicator")
-        IndicatorRows(S, c, R, "Combat icon")
-        S:Dropdown("Style", COMBAT_STYLES, Get(c, "style"), Set(c, "style", R))
-        S:Color("Dot color", CGet(c, "color"), CSet(c, "color", R))
+        local cOn = IndicatorRows(S, c, R, "Combat icon")
+        S:DependsOn(S:Dropdown("Style", COMBAT_STYLES, Get(c, "style"), Set(c, "style", R)), cOn)
+        S:DependsOn(S:Color("Dot color", CGet(c, "color"), CSet(c, "color", R), false, "Used with the \"Glowing dot\" style."),
+            function() return c.enabled and c.style == "dot" end)
 
         local r = udb.resting
         S = L:Section("Resting Indicator")
-        IndicatorRows(S, r, R, "Resting icon")
-        S:Dropdown("Style", RESTING_STYLES, Get(r, "style"), Set(r, "style", R))
-        S:Color("Text color", CGet(r, "color"), CSet(r, "color", R))
-        S:Toggle("Pulse animation", Get(r, "pulse"), Set(r, "pulse", R))
+        local rOn = IndicatorRows(S, r, R, "Resting icon")
+        S:DependsOn(S:Dropdown("Style", RESTING_STYLES, Get(r, "style"), Set(r, "style", R)), rOn)
+        S:DependsOn(S:Color("Text color", CGet(r, "color"), CSet(r, "color", R), false, "Used with the \"zzz\" text style."),
+            function() return r.enabled and r.style == "text" end)
+        S:DependsOn(S:Toggle("Pulse animation", Get(r, "pulse"), Set(r, "pulse", R)), rOn)
 
         local cp = udb.classPower
-        S = L:Section("Class Resource (runes, combo points ...)")
-        S:Toggle("Show class resource", Get(cp, "enabled"), Set(cp, "enabled", R))
-        S:Dropdown("Position", TOP_BOTTOM, Get(cp, "position"), Set(cp, "position", R))
-        S:Slider("Height", 2, 30, 1, Get(cp, "height"), Set(cp, "height", R))
-        S:Slider("Spacing", 0, 12, 1, Get(cp, "spacing"), Set(cp, "spacing", R))
-        S:Slider("Gap to frame", -20, 40, 1, Get(cp, "offset"), Set(cp, "offset", R))
-        S:Dropdown("Color", CP_COLORS, Get(cp, "colorMode"), Set(cp, "colorMode", R))
-        S:Color("Custom color", CGet(cp, "customColor"), CSet(cp, "customColor", R))
+        local cpOn = function() return cp.enabled end
+        S = L:Section("Class Resource")
+        S:Toggle("Show class resource", Get(cp, "enabled"), Set(cp, "enabled", R),
+            "Runes, combo points, holy power, chi, soul shards, essence ... attached to the Player frame.")
+        S:DependAll(cpOn,
+            S:Dropdown("Position", TOP_BOTTOM, Get(cp, "position"), Set(cp, "position", R)),
+            S:Slider("Height", 2, 30, 1, Get(cp, "height"), Set(cp, "height", R), nil, W.PX),
+            S:Slider("Spacing", 0, 12, 1, Get(cp, "spacing"), Set(cp, "spacing", R), nil, W.PX),
+            S:Slider("Gap to frame", -20, 40, 1, Get(cp, "offset"), Set(cp, "offset", R), nil, W.PX),
+            S:Dropdown("Color", CP_COLORS, Get(cp, "colorMode"), Set(cp, "colorMode", R)))
+        S:DependsOn(S:Color("Custom color", CGet(cp, "customColor"), CSet(cp, "customColor", R), false, "Used when Color is set to Custom."),
+            function() return cp.enabled and cp.colorMode == "custom" end)
+        -- the Cooldown Manager's resource bars can show the class resource as well
+        S:DependsOn(S:Button(nil, "Turn off Resources class resource", function()
+            local d = CDMClassRes()
+            if not d then return end
+            d.enabled = false
+            local RES = CDMRes()
+            RES:Resolve()
+            RES:QueueRefresh()
+            GUI:NotifySettingsChanged()
+        end, nil, "Turns off the class resource bar of Cooldown Manager > Resources, so it is not shown twice."),
+            function() local d = CDMClassRes() return d and d.enabled end)
+        L:Text("Cooldown Manager > Resources can show the class resource too (next to the cooldown icons). " ..
+            "Use one of the two to avoid seeing it twice.")
     end
 end
 
@@ -347,6 +395,7 @@ function B.Castbar(L, unit)
         return p and p.rel == "mover:" .. frameKey
     end
 
+    local cbOn = function() return cb.enabled end
     local S = L:Section("Castbar")
     S:Toggle("Enable castbar", Get(cb, "enabled"), Set(cb, "enabled", R))
     S:Toggle("Attach below " .. info.label .. " frame", function() return Attached() end,
@@ -362,86 +411,92 @@ function B.Castbar(L, unit)
             p.matchWidth = v and true or nil
             GUI:SetMoverPosition(moverKey, p)
         end, "Only while the castbar is anchored to a frame.")
-    S:Slider("Gap to frame", -20, 40, 1,
+    S:DependsOn(S:Slider("Gap to frame", -20, 40, 1,
         function() local p = Pos() return (p and Attached()) and GUI.Utils.Round(-p.y / GUI:Pixel(UIParent)) or 4 end,
         function(v)
             local p = Pos()
             if not (p and Attached()) then return end
             p.y = -v * GUI:Pixel(UIParent)
             GUI:SetMoverPosition(moverKey, p)
-        end, "Pixels between frame and castbar (only while attached).")
-    local widthSlider = S:Slider("Width", 40, 700, 1, Get(cb, "width"), Set(cb, "width", R),
-        "Locked while \"Same width as frame\" is active.")
-    S:Slider("Height", 6, 80, 1, Get(cb, "height"), Set(cb, "height", R))
-    S:Dropdown("Bar texture", StatusbarItems, Get(cb, "texture"), Set(cb, "texture", R))
-    S:Toggle("Spell icon", Get(cb, "icon"), Set(cb, "icon", R))
-    S:Dropdown("Icon side", LEFT_RIGHT, Get(cb, "iconSide"), Set(cb, "iconSide", R))
-    S:Toggle("Spark", Get(cb, "spark"), Set(cb, "spark", R))
-    S:Toggle("Reverse fill", Get(cb, "reverse"), Set(cb, "reverse", R))
+        end, "Space between frame and castbar (only while attached).", W.PX), Attached)
+    S:DependsOn(S:Slider("Width", 40, 700, 1, Get(cb, "width"), Set(cb, "width", R),
+        "Locked while \"Same width as frame\" is active.", W.PX),
+        function() local p = Pos() return not (p and p.matchWidth and Attached()) end)
+    S:DependAll(cbOn,
+        S:Slider("Height", 6, 80, 1, Get(cb, "height"), Set(cb, "height", R), nil, W.PX),
+        S:Dropdown("Bar texture", StatusbarItems, Get(cb, "texture"), Set(cb, "texture", R)),
+        S:Toggle("Spell icon", Get(cb, "icon"), Set(cb, "icon", R)))
+    S:DependsOn(S:Dropdown("Icon side", LEFT_RIGHT, Get(cb, "iconSide"), Set(cb, "iconSide", R)),
+        function() return cb.enabled and cb.icon end)
+    S:DependAll(cbOn,
+        S:Toggle("Spark", Get(cb, "spark"), Set(cb, "spark", R)),
+        S:Toggle("Reverse fill", Get(cb, "reverse"), Set(cb, "reverse", R)))
 
     S = L:Section("Castbar Colors")
-    S:Dropdown("Fill color", COLOR_MODES, Get(cb, "colorMode"), Set(cb, "colorMode", R))
-    S:Color("Custom fill color", CGet(cb, "color"), CSet(cb, "color", R))
+    S:DependsOn(S:Dropdown("Fill color", COLOR_MODES, Get(cb, "colorMode"), Set(cb, "colorMode", R)), cbOn)
+    S:DependsOn(S:Color("Custom fill color", CGet(cb, "color"), CSet(cb, "color", R), false, "Used when Fill color is set to Custom."),
+        function() return cb.enabled and cb.colorMode == "custom" end)
     if unit ~= "player" then
-        S:Color("Not interruptible", CGet(cb, "lockedColor"), CSet(cb, "lockedColor", R))
+        S:DependsOn(S:Color("Not interruptible", CGet(cb, "lockedColor"), CSet(cb, "lockedColor", R)), cbOn)
     end
-    S:Color("Interrupted / failed", CGet(cb, "failedColor"), CSet(cb, "failedColor", R))
-    S:Slider("Show interrupted / failed for", 0, 2, 0.1, Get(cb, "failHold"), Set(cb, "failHold", R),
-        "Seconds the red \"Interrupted\" / \"Failed\" bar stays visible. 0 = hide immediately.", "%.1f")
-    S:Color("Background", CGet(cb, "bgColor"), CSet(cb, "bgColor", R))
-    S:Slider("Background opacity", 0, 1, 0.05, Get(cb, "bgAlpha"), Set(cb, "bgAlpha", R))
+    S:DependAll(cbOn,
+        S:Color("Interrupted / failed", CGet(cb, "failedColor"), CSet(cb, "failedColor", R)),
+        S:Slider("Hold failed casts", 0, 2, 0.1, Get(cb, "failHold"), Set(cb, "failHold", R),
+            "How long the red \"Interrupted\" / \"Failed\" bar stays visible. 0 = hide immediately.", W.SEC),
+        S:Color("Background", CGet(cb, "bgColor"), CSet(cb, "bgColor", R)),
+        S:Slider("Background opacity", 0, 1, 0.05, Get(cb, "bgAlpha"), Set(cb, "bgAlpha", R), nil, W.PCT))
     if unit == "player" then
-        S:Toggle("Show latency", Get(cb, "latency"), Set(cb, "latency", R),
-            "Marks the end of the cast that equals your latency (ping): from there you can already queue the next spell.")
-        S:Color("Latency color",
+        S:DependsOn(S:Toggle("Show latency", Get(cb, "latency"), Set(cb, "latency", R),
+            "Marks the end of the cast that equals your latency (ping): from there you can already queue the next spell."), cbOn)
+        S:DependsOn(S:Color("Latency color",
             function() local c = cb.latencyColor or { 1, 0.2, 0.2, 0.35 } return c[1], c[2], c[3], c[4] or 0.35 end,
             function(r, g, b, a) cb.latencyColor = { r, g, b, a or 0.35 }; R() end,
-            true)
-        S:Toggle("Channel ticks", function() return cb.ticks ~= false end, Set(cb, "ticks", R),
-            "Thin marks that split channeled spells (Mind Flay, Drain Life, Fists of Fury, ...) into their ticks.")
-        S:Color("Tick color",
-            function() local c = cb.tickColor or { 1, 1, 1, 0.6 } return c[1], c[2], c[3], c[4] or 0.6 end,
-            function(r, g, b, a) cb.tickColor = { r, g, b, a or 0.6 }; R() end,
-            true)
-        S:Slider("Tick width", 1, 4, 1, function() return cb.tickWidth or 1 end, Set(cb, "tickWidth", R),
-            "In physical pixels.", "%d px")
+            true), function() return cb.enabled and cb.latency end)
+        S:DependsOn(S:Toggle("Channel ticks", function() return cb.ticks ~= false end, Set(cb, "ticks", R),
+            "Thin marks that split channeled spells (Mind Flay, Drain Life, Fists of Fury, ...) into their ticks."), cbOn)
+        local ticksOn = function() return cb.enabled and cb.ticks ~= false end
+        S:DependAll(ticksOn,
+            S:Color("Tick color",
+                function() local c = cb.tickColor or { 1, 1, 1, 0.6 } return c[1], c[2], c[3], c[4] or 0.6 end,
+                function(r, g, b, a) cb.tickColor = { r, g, b, a or 0.6 }; R() end,
+                true),
+            S:Slider("Tick width", 1, 4, 1, function() return cb.tickWidth or 1 end, Set(cb, "tickWidth", R),
+                "In physical pixels.", W.PX))
     end
 
     S = L:Section("Castbar Texts")
     local n, t = cb.name, cb.time
-    S:Toggle("Spell name", Get(n, "show"), Set(n, "show", R))
-    S:Toggle("Cast time", Get(t, "show"), Set(t, "show", R))
-    S:Slider("Spell name size", 6, 30, 1, Get(n, "size"), Set(n, "size", R))
-    S:Slider("Cast time size", 6, 30, 1, Get(t, "size"), Set(t, "size", R))
-    S:Color("Spell name color", CGet(n, "color"), CSet(n, "color", R))
-    S:Color("Cast time color", CGet(t, "color"), CSet(t, "color", R))
-    S:Slider("Spell name X", -100, 100, 1, Get(n, "x"), Set(n, "x", R))
-    S:Slider("Cast time X", -100, 100, 1, Get(t, "x"), Set(t, "x", R))
-    S:Slider("Spell name Y", -40, 40, 1, Get(n, "y"), Set(n, "y", R))
-    S:Slider("Cast time Y", -40, 40, 1, Get(t, "y"), Set(t, "y", R))
-    S:Dropdown("Spell name font", FontItems, Get(n, "font"), Set(n, "font", R),
-        "Override the global font for the spell name.")
-    S:Dropdown("Cast time font", FontItems, Get(t, "font"), Set(t, "font", R),
-        "Override the global font for the cast time.")
-    S:Dropdown("Spell name outline", OUTLINES, Get(n, "outline"), Set(n, "outline", R))
-    S:Dropdown("Cast time outline", OUTLINES, Get(t, "outline"), Set(t, "outline", R))
+    local nOn = function() return cb.enabled and n.show end
+    local tOn = function() return cb.enabled and t.show end
+    S:DependsOn(S:Toggle("Spell name", Get(n, "show"), Set(n, "show", R)), cbOn)
+    S:DependsOn(S:Toggle("Cast time", Get(t, "show"), Set(t, "show", R)), cbOn)
+    S:DependsOn(S:Slider("Spell name font size", 6, 30, 1, Get(n, "size"), Set(n, "size", R)), nOn)
+    S:DependsOn(S:Slider("Cast time font size", 6, 30, 1, Get(t, "size"), Set(t, "size", R)), tOn)
+    S:DependsOn(S:Color("Spell name color", CGet(n, "color"), CSet(n, "color", R)), nOn)
+    S:DependsOn(S:Color("Cast time color", CGet(t, "color"), CSet(t, "color", R)), tOn)
+    S:DependsOn(S:Slider("Spell name offset X", -100, 100, 1, Get(n, "x"), Set(n, "x", R)), nOn)
+    S:DependsOn(S:Slider("Cast time offset X", -100, 100, 1, Get(t, "x"), Set(t, "x", R)), tOn)
+    S:DependsOn(S:Slider("Spell name offset Y", -40, 40, 1, Get(n, "y"), Set(n, "y", R)), nOn)
+    S:DependsOn(S:Slider("Cast time offset Y", -40, 40, 1, Get(t, "y"), Set(t, "y", R)), tOn)
+    S:DependsOn(S:Dropdown("Spell name font", FontItems, Get(n, "font"), Set(n, "font", R),
+        "Override the global font for the spell name."), nOn)
+    S:DependsOn(S:Dropdown("Cast time font", FontItems, Get(t, "font"), Set(t, "font", R),
+        "Override the global font for the cast time."), tOn)
+    S:DependsOn(S:Dropdown("Spell name outline", OUTLINES, Get(n, "outline"), Set(n, "outline", R)), nOn)
+    S:DependsOn(S:Dropdown("Cast time outline", OUTLINES, Get(t, "outline"), Set(t, "outline", R)), tOn)
 
     if unit == "focus" then
         local fs = UF.db.focusSound
-        S = L:Section("Cast Sound (kick alert)")
+        S = L:Section("Cast Sound (Kick Alert)")
         S:Toggle("Play sound when focus casts", Get(fs, "enabled"), Set(fs, "enabled"),
             "Works even when the focus castbar is disabled.")
-        S:Toggle("Only interruptible casts", Get(fs, "onlyInterruptible"), Set(fs, "onlyInterruptible"),
-            "Skips casts that cannot be interrupted. In instances Blizzard may hide this information - then every cast plays the sound.")
-        S:Dropdown("Sound", SoundItems, Get(fs, "sound"), function(v) fs.sound = v; UF:PlayFocusSound() end)
-        S:Dropdown("Sound channel", CHANNELS, Get(fs, "channel"), Set(fs, "channel"))
+        S:DependAll(function() return fs.enabled end,
+            S:Toggle("Only interruptible casts", Get(fs, "onlyInterruptible"), Set(fs, "onlyInterruptible"),
+                "Skips casts that cannot be interrupted. In instances Blizzard may hide this information - then every cast plays the sound."),
+            S:Dropdown("Sound", SoundItems, Get(fs, "sound"), function(v) fs.sound = v; UF:PlayFocusSound() end),
+            S:Dropdown("Sound channel", CHANNELS, Get(fs, "channel"), Set(fs, "channel")))
         S:Button(nil, "Test sound", function() UF:PlayFocusSound() end)
     end
-
-    AddRefresh(L, function()
-        local p = Pos()
-        W:SetEnabled(widthSlider, not (p and p.matchWidth and Attached()))
-    end)
 end
 
 function B.Auras(L, unit)
@@ -493,8 +548,8 @@ function B.StanceText(L)
     S:Toggle("Only in combat", Get(st, "onlyCombat"), Set(st, "onlyCombat", R))
     S:Toggle("Hide in normal / caster form", Get(st, "hideNormal"), Set(st, "hideNormal", R),
         "When off, the text below is shown while no stance or form is active.")
-    S:Edit("Normal form text", Get(st, "normalText"), Set(st, "normalText", R), false,
-        "Shown without a stance / form when \"Hide in normal / caster form\" is off.")
+    S:DependsOn(S:Edit("Normal form text", Get(st, "normalText"), Set(st, "normalText", R), false,
+        "Shown without a stance / form when \"Hide in normal / caster form\" is off."), function() return not st.hideNormal end)
     S:Dropdown("Bracket style", UF.STANCE_BRACKETS, Get(st, "bracketStyle"), Set(st, "bracketStyle", R))
     S:Toggle("Uppercase", Get(st, "upper"), Set(st, "upper", R))
     S:Toggle("Short names", Get(st, "shortNames"), Set(st, "shortNames", R),
@@ -502,9 +557,10 @@ function B.StanceText(L)
     S:Toggle("Preview", function() return UF.stancePreview or false end, function(v) UF:SetStancePreview(v) end,
         "Shows a sample text until you turn it off again. Edit Mode always shows the sample.")
 
-    S = L:Section("Stance Text Look")
+    S = L:Section("Stance Text Style")
     S:Dropdown("Color", STANCE_COLORS, Get(st, "colorMode"), Set(st, "colorMode", R))
-    S:Color("Custom color", CGet(st, "customColor"), CSet(st, "customColor", R), false, "Used when Color is set to Custom.")
+    S:DependsOn(S:Color("Custom color", CGet(st, "customColor"), CSet(st, "customColor", R), false, "Used when Color is set to Custom."),
+        function() return st.colorMode == "custom" end)
     S:Slider("Font size", 6, 48, 1, Get(st, "size"), Set(st, "size", R))
     S:Dropdown("Font", FontItems, Get(st, "font"), Set(st, "font", R), "Override the global font for this text only.")
     S:Dropdown("Outline", OUTLINES, Get(st, "outline"), Set(st, "outline", R))
@@ -512,19 +568,15 @@ function B.StanceText(L)
     S = L:Section("Stance Text Position")
     S:Toggle("Detach from frame", Get(st, "detached"), function(v) UF:SetStanceDetached(v) end,
         "Detached, the text gets its own element in Edit Mode (\"Player Stance Text\") and can be placed anywhere.")
-    local strata = S:Dropdown("Frame strata", STRATAS, Get(st, "strata"), Set(st, "strata", R), "Only while detached.")
-    local anchor = S:Dropdown("Anchor", PointItems, Get(st, "point"), Set(st, "point", R), "Point of the text (only while attached).")
-    local relPoint = S:Dropdown("Relative point", PointItems, Get(st, "relPoint"), Set(st, "relPoint", R),
-        "Point of the Player frame the text is attached to.")
-    local ox = S:Slider("Offset X", -300, 300, 1, Get(st, "x"), Set(st, "x", R))
-    local oy = S:Slider("Offset Y", -200, 200, 1, Get(st, "y"), Set(st, "y", R))
+    S:DependsOn(S:Dropdown("Frame strata", STRATAS, Get(st, "strata"), Set(st, "strata", R), W.TIP_STRATA .. " Only while detached."),
+        function() return st.detached end)
+    S:DependAll(function() return not st.detached end,
+        S:Dropdown("Anchor", PointItems, Get(st, "point"), Set(st, "point", R), "Point of the text (only while attached)."),
+        S:Dropdown("Relative point", PointItems, Get(st, "relPoint"), Set(st, "relPoint", R),
+            "Point of the Player frame the text is attached to."),
+        S:Slider("Offset X", -300, 300, 1, Get(st, "x"), Set(st, "x", R)),
+        S:Slider("Offset Y", -200, 200, 1, Get(st, "y"), Set(st, "y", R)))
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end)
-
-    AddRefresh(L, function()
-        local d = st.detached and true or false
-        W:SetEnabled(strata, d)
-        for _, w in ipairs({ anchor, relPoint, ox, oy }) do W:SetEnabled(w, not d) end
-    end)
 end
 
 function B.Aliases(L, unit, content, width)
@@ -615,7 +667,7 @@ GUI.Options:RegisterPage({
     key = "unitframes", label = "Unit Frames", order = 10, group = "Modules",
     module = "UnitFrames",
     desc = "Player, Target, Target of Target and Focus frames with castbars.",
-    keywords = "player target focus castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura",
+    keywords = "player target focus castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura test mode preview class resource vehicle pet battle",
     tabs = {
         { key = "general",      label = "General",          build = BuildGeneral },
         { key = "player",       label = "Player",           subtabs = UnitSubtabs("player") },

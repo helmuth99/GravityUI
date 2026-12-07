@@ -280,14 +280,22 @@ end
 
 -------------------------------------------------------------------------------
 -- Overlap with Buff Reminder: its "Missing pet" icon covers the dead /
--- missing case, so the big pet text stays quiet while that icon is active.
+-- missing case, so the big pet text stays quiet while that icon is active;
+-- kind "passive": its "Passive pet" icon is active (pet set to passive), which
+-- covers the "not attacking" case. Buff Reminder runs on WoW Forever too.
 -------------------------------------------------------------------------------
-function CA:BuffReminderCoversPet()
+function CA:BuffReminderCoversPet(kind)
     local br = GUI:GetModule("BuffReminder")
     if not (br and br:IsEnabled()) then return false end
     local db = GUI.db.profile.buffreminder
     local r, sp = db and db.reminders, db and db.specials
-    if not (r and r.enabled and sp and sp.enabled and sp.enabled.pet) then return false end
+    local key = (kind == "passive") and "pet_passive" or "pet"
+    if not (r and r.enabled and sp and sp.enabled and sp.enabled[key]) then return false end
+    if kind == "passive" then
+        if not br.PetPassive then return false end
+        local ok, passive = pcall(br.PetPassive, br)
+        if not (ok and passive) then return false end
+    end
     if br.pass and br.ShowCategory then
         local ok, show = pcall(br.ShowCategory, br, "pets")
         if ok and show == false then return false end

@@ -29,6 +29,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 if not GUI.isForever then return end
 
@@ -855,7 +856,7 @@ function CF.Options(L, ref, H)
     H.Note(S, "WoW Forever: flat window, slots with overlays, stats pane and tabs. The Mythic+ rating is retail only.")
     H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
     S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
-        "Scale of the character window (applied out of combat).", "%.2f")
+        "Scale of the character window (applied out of combat).", W.PCT)
     if US.NameTitle then US.NameTitle.Options(S, ref, H) end
     S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
         "Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below "
@@ -869,25 +870,30 @@ function CF.Options(L, ref, H)
         "Enchant, or \"No Enchant\" on enchantable slots (at max level).")
     S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"),
         "Socketed gems and empty sockets (when Blizzard's own socket row is not shown).")
-    S:Toggle("Click gems to socket", H.Get(ref, "gemClick"), H.Set(ref, "gemClick"),
-        "Clicking a gem or socket icon opens the socket window (out of combat).")
+    S:DependsOn(S:Toggle("Click gems to socket", H.Get(ref, "gemClick"), H.Set(ref, "gemClick"),
+        "Clicking a gem or socket icon opens the socket window (out of combat)."), function() return ref().showGems end)
     S:Toggle("Durability bars", H.Get(ref, "showDurability"), H.Set(ref, "showDurability"))
     S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"),
         "Soft bar behind the texts in the item quality color.")
-    S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
-    S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
-    S:Slider("Slot text size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"))
+    local bd = function() return ref().showBackdrops end
+    S:DependsOn(S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"),
+        "One color for every backdrop instead of the item quality color."), bd)
+    S:DependsOn(S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true),
+        function() return bd() and ref().backdropFixedColor end)
+    S:Slider("Slot font size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"))
     S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
-        "Width of the texts next to the slot columns (the weapon texts fit into the room they have).")
+        "Width of the texts next to the slot columns (the weapon texts fit into the room they have).", W.PX)
     S:Toggle("Enchant class color", H.Get(ref, "enchantClassColor"), H.Set(ref, "enchantClassColor"))
-    S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor"))
+    S:DependsOn(S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor")),
+        function() return not ref().enchantClassColor end)
     S:Color("No enchant color", H.CGet(ref, "noEnchantTextColor"), H.CSet(ref, "noEnchantTextColor"))
 
     S = L:Section("Stats")
     S:Toggle("Stat tooltips", H.Get(ref, "showTooltips"), H.Set(ref, "showTooltips"), "Tooltips on the stat rows.")
-    S:Slider("Header text size", 6, 24, 1, H.Get(ref, "headerTextSize"), H.Set(ref, "headerTextSize"))
-    S:Slider("Stats text size", 6, 24, 1, H.Get(ref, "statsTextSize"), H.Set(ref, "statsTextSize"))
+    S:Slider("Header font size", 6, 24, 1, H.Get(ref, "headerTextSize"), H.Set(ref, "headerTextSize"))
+    S:Slider("Stats font size", 6, 24, 1, H.Get(ref, "statsTextSize"), H.Set(ref, "statsTextSize"))
     S:Color("Stats text color", H.CGet(ref, "statsTextColor"), H.CSet(ref, "statsTextColor"))
     S:Toggle("Header class color", H.Get(ref, "headerClassColor"), H.Set(ref, "headerClassColor"))
-    S:Color("Header color", H.CGet(ref, "headerColor"), H.CSet(ref, "headerColor"))
+    S:DependsOn(S:Color("Header color", H.CGet(ref, "headerColor"), H.CSet(ref, "headerColor")),
+        function() return not ref().headerClassColor end)
 end

@@ -85,9 +85,6 @@ local function Tab(...)
     local parts = { ... }
     return function(content, width)
         local L = W:Layout(content, width)
-        if not CH:IsEnabledInProfile() then
-            L:Text("|cffff5555The Chat module is disabled.|r Use the power button next to \"Chat\" in the sidebar.")
-        end
         for _, fn in ipairs(parts) do fn(L) end
         return L
     end
@@ -104,14 +101,11 @@ function B.General(L)
     if CH:Blocked() then
         Note(S, "|cffff5555" .. CH.V1_NOTE .. "|r")
     end
-    S:Toggle("Enable GUI chatbox", function() return CH:IsEnabledInProfile() end,
-        function(v) GUI:SetModuleEnabled("Chat", v) end,
-        "Restyles Blizzard's chat windows. Turning it off returns the chat to Blizzard's look (a /reload clears every trace).")
     S:Toggle("Hide chat buttons", Get(Ref("buttons"), "hide"), Set(Ref("buttons"), "hide"),
         "Blizzard's side buttons (chat menu, channels, voice, text to speech, social), the scroll bar and the dock's "
         .. "overflow arrow. They stay where they are, just invisible and click-through.")
-    S:Toggle("Unclamp chat (allow off-screen)", Get(Ref(), "unclamp"), Set(Ref(), "unclamp"),
-        "Chat windows may be moved partly past the screen edges.")
+    S:Toggle("Unclamp chat", Get(Ref(), "unclamp"), Set(Ref(), "unclamp"),
+        "Chat windows may be moved partly past the screen edges (off-screen).")
     Note(S, "Blizzard keeps every chat function (channels, whisper tabs, docking, the tab menus); GravityUI draws the look. "
         .. "Window settings like channels, colors and the font size of a window stay in Blizzard's tab menu.")
 end
@@ -119,14 +113,18 @@ end
 function B.Box(L)
     local ref = Ref("background")
     local S = L:Section("Chat Background")
+    local function on() return ref().show ~= false end
+    local function border() return on() and (ref().border or 0) > 0 end
     S:Toggle("Chat background texture", Get(ref, "show"), Set(ref, "show"), "A flat box behind every chat window.")
-    S:Slider("Background opacity", 0, 1, 0.05, AGet(ref, "color"), ASet(ref, "color"), nil, "%.2f")
-    S:Color("Background color", CGet(ref, "color"), CSet(ref, "color"))
-    S:Toggle("Reach behind the tabs", Get(ref, "behindTabs"), Set(ref, "behindTabs"),
-        "The box starts at the top of the tab row, so tabs sit inside the chat box.")
-    S:Slider("Border", 0, 4, 1, Get(ref, "border"), Set(ref, "border"), "In physical pixels (0 = none).", "%d px")
-    S:Dropdown("Border color", BORDER_MODE, Get(ref, "borderMode"), Set(ref, "borderMode"))
-    S:Color("Custom border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true, "Used with \"Custom color\".")
+    S:DependAll(on,
+        S:Slider("Background opacity", 0, 1, 0.05, AGet(ref, "color"), ASet(ref, "color"), nil, W.PCT),
+        S:Color("Background color", CGet(ref, "color"), CSet(ref, "color")),
+        S:Toggle("Reach behind the tabs", Get(ref, "behindTabs"), Set(ref, "behindTabs"),
+            "The box starts at the top of the tab row, so tabs sit inside the chat box."),
+        S:Slider("Border", 0, 4, 1, Get(ref, "border"), Set(ref, "border"), "In physical pixels (0 = none).", W.PX))
+    S:DependsOn(S:Dropdown("Border color", BORDER_MODE, Get(ref, "borderMode"), Set(ref, "borderMode")), border)
+    S:DependsOn(S:Color("Custom border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true,
+        "Used with \"Custom color\"."), function() return border() and ref().borderMode == "custom" end)
 end
 
 function B.ChatText(L)
@@ -159,40 +157,52 @@ end
 function B.TabStyle(L)
     local ref = Ref("tabs")
     local S = L:Section("Chat Tabs")
+    local function skinned() return (ref().style or "modern") ~= "blizzard" end
     S:Dropdown("Tab style", TAB_STYLE, Get(ref, "style"), Set(ref, "style"),
         "Modern GUI design: flat dark tabs with an accent line over the active tab. Boxed buttons: framed tabs, the "
         .. "active one bordered. Blizzard tabs: no tab skin.")
-    S:Dropdown("Active tab color", COLOR_MODE, Get(ref, "activeColor"), Set(ref, "activeColor"),
-        "Accent line (modern) / border and text (boxed) of the active tab.")
-    S:Color("Custom active color", CGet(ref, "custom"), CSet(ref, "custom"), false, "Used with \"Custom color\".")
-    S:Slider("Active tab opacity", 0, 1, 0.05, Get(ref, "activeAlpha"), Set(ref, "activeAlpha"), nil, "%.2f")
-    S:Slider("Inactive tab opacity", 0, 1, 0.05, Get(ref, "inactiveAlpha"), Set(ref, "inactiveAlpha"), nil, "%.2f")
-    S:Toggle("Disable box base & border", Get(ref, "noBox"), Set(ref, "noBox"),
-        "Boxed buttons: the active tab gets the plain base of the inactive ones, no border.")
-    S:Toggle("Disable background entirely", Get(ref, "noBackground"), Set(ref, "noBackground"),
-        "No tab backgrounds at all, only the tab texts (and the accent line).")
+    S:DependsOn(S:Dropdown("Active tab color", COLOR_MODE, Get(ref, "activeColor"), Set(ref, "activeColor"),
+        "Accent line (modern) / border and text (boxed) of the active tab."), skinned)
+    S:DependsOn(S:Color("Custom active color", CGet(ref, "custom"), CSet(ref, "custom"), false,
+        "Used with \"Custom color\"."), function() return skinned() and ref().activeColor == "custom" end)
+    S:DependAll(skinned,
+        S:Slider("Active tab opacity", 0, 1, 0.05, Get(ref, "activeAlpha"), Set(ref, "activeAlpha"), nil, W.PCT),
+        S:Slider("Inactive tab opacity", 0, 1, 0.05, Get(ref, "inactiveAlpha"), Set(ref, "inactiveAlpha"), nil, W.PCT))
+    S:DependsOn(S:Toggle("Active tab box & border", function() return not ref().noBox end,
+        function(v) ref().noBox = not v; R() end,
+        "Boxed buttons: the active tab gets a filled box with a border. Off: it gets the plain base of the inactive "
+        .. "ones, no border."), function() return ref().style == "button" and not ref().noBackground end)
+    S:DependsOn(S:Toggle("Tab backgrounds", function() return not ref().noBackground end,
+        function(v) ref().noBackground = not v; R() end,
+        "Off: no tab backgrounds at all, only the tab texts (and the accent line)."), skinned)
 end
 
 function B.TabLook(L)
     local ref, lref = Ref("tabs"), Ref("tabs", "line")
     local S = L:Section("Modern Design")
-    S:Color("Tab background", CGet(ref, "bg"), CSet(ref, "bg"))
-    S:Toggle("Accent line", Get(lref, "show"), Set(lref, "show"))
-    S:Slider("Line thickness", 1, 5, 1, Get(lref, "size"), Set(lref, "size"), "In physical pixels.", "%d px")
-    S:Dropdown("Line position", LINE_POS, Get(lref, "position"), Set(lref, "position"))
-    S:Dropdown("Active tab text", ACTIVE_TEXT, Get(ref, "activeText"), Set(ref, "activeText"),
-        "Automatic: white in the modern design, the active color on boxed buttons.")
-    S:Color("Inactive tab text", CGet(ref, "inactiveText"), CSet(ref, "inactiveText"))
+    local function modern() return (ref().style or "modern") == "modern" end
+    local function line() return modern() and lref().show ~= false end
+    S:DependsOn(S:Color("Tab background", CGet(ref, "bg"), CSet(ref, "bg")),
+        function() return modern() and not ref().noBackground end)
+    S:DependsOn(S:Toggle("Accent line", Get(lref, "show"), Set(lref, "show")), modern)
+    S:DependAll(line,
+        S:Slider("Line thickness", 1, 5, 1, Get(lref, "size"), Set(lref, "size"), "In physical pixels.", W.PX),
+        S:Dropdown("Line position", LINE_POS, Get(lref, "position"), Set(lref, "position")))
+    S:DependsOn(S:Dropdown("Active tab text", ACTIVE_TEXT, Get(ref, "activeText"), Set(ref, "activeText"),
+        "Automatic: white in the modern design, the active color on boxed buttons."),
+        function() return (ref().style or "modern") ~= "blizzard" end)
+    S:DependsOn(S:Color("Inactive tab text", CGet(ref, "inactiveText"), CSet(ref, "inactiveText")), modern)
 end
 
 function B.TabBehaviour(L)
     local ref = Ref("tabs")
-    local S = L:Section("Behaviour")
+    local S = L:Section("Behavior")
     S:Toggle("Auto hide chat tabs", Get(ref, "autoHide"), Set(ref, "autoHide"),
         "Tabs fade out and show again while the mouse is over the chat.")
-    S:Toggle("Disable tab blink on new message", Get(ref, "noFlash"), Set(ref, "noFlash"),
-        "No unread marker on tabs with new messages (Blizzard's own blinking is never shown on docked tabs).")
-    S:Slider("Tab spacing", 0, 6, 1, Get(ref, "gap"), Set(ref, "gap"), "Space between the docked tabs.", "%d")
+    S:Toggle("Blink tabs on new message", function() return not ref().noFlash end,
+        function(v) ref().noFlash = not v; R() end,
+        "Unread marker on tabs with new messages (Blizzard's own blinking is never shown on docked tabs).")
+    S:Slider("Tab spacing", 0, 6, 1, Get(ref, "gap"), Set(ref, "gap"), "Space between the docked tabs.", W.PX)
     Note(S, "Docked tabs sit compact and left aligned on the chat box. Click, drag, right-click and docking stay "
         .. "Blizzard's: GravityUI only places Blizzard's (invisible) tabs under its own tab faces. Floating windows keep "
         .. "their own tab, drawn the same way.")
@@ -210,9 +220,10 @@ function B.Timestamps(L)
     local S = L:Section("Timestamps")
     S:Toggle("Show timestamps", Get(ref, "enabled"), Set(ref, "enabled"),
         "Uses Blizzard's timestamp setting with a colored format. Off returns Blizzard's own setting.")
-    S:Dropdown("Format", CH.TIME_FORMATS, Get(ref, "format"), Set(ref, "format"))
-    S:Dropdown("Style", CH.TIME_STYLES, Get(ref, "style"), Set(ref, "style"))
-    S:Color("Timestamp color", CGet(ref, "color"), CSet(ref, "color"))
+    S:DependAll(Get(ref, "enabled"),
+        S:Dropdown("Format", CH.TIME_FORMATS, Get(ref, "format"), Set(ref, "format")),
+        S:Dropdown("Style", CH.TIME_STYLES, Get(ref, "style"), Set(ref, "style")),
+        S:Color("Timestamp color", CGet(ref, "color"), CSet(ref, "color")))
     Note(S, "Blizzard adds the timestamp itself, so it also shows on lines hidden from addons during encounters. "
         .. "Picking a timestamp option in Blizzard's settings replaces the GravityUI format until the next change here.")
 end
@@ -222,7 +233,7 @@ function B.Links(L)
     local S = L:Section("URL Detection")
     S:Toggle("Make URLs clickable", Get(ref, "enabled"), Set(ref, "enabled"),
         "Web addresses (https://..., www....) become links; click one to copy it.")
-    S:Color("Link color", CGet(ref, "color"), CSet(ref, "color"))
+    S:DependsOn(S:Color("Link color", CGet(ref, "color"), CSet(ref, "color")), Get(ref, "enabled"))
     S:Toggle("Link tooltips on mouseover", Get(Ref(), "linkTooltips"), Set(Ref(), "linkTooltips"),
         "Item, spell, achievement, quest and currency links show their tooltip while the mouse is over them.")
 end
@@ -248,11 +259,13 @@ function B.Flow(L)
     local S = L:Section("Message Fade")
     S:Toggle("Fade messages after inactivity", Get(fref, "enabled"), Set(fref, "enabled"),
         "Off: messages stay visible.")
-    S:Slider("Fade delay (seconds)", 5, 300, 5, Get(fref, "delay"), Set(fref, "delay"), nil, "%d s")
+    S:DependsOn(S:Slider("Fade delay", 5, 300, 5, Get(fref, "delay"), Set(fref, "delay"), nil, W.SECS),
+        Get(fref, "enabled"))
     S = L:Section("Auto Jump Down")
     S:Toggle("Jump to bottom after inactivity", Get(jref, "enabled"), Set(jref, "enabled"),
         "A scrolled-up window jumps back to the newest message (not while the mouse is over it).")
-    S:Slider("Delay (seconds)", 3, 60, 1, Get(jref, "delay"), Set(jref, "delay"), nil, "%d s")
+    S:DependsOn(S:Slider("Delay", 3, 60, 1, Get(jref, "delay"), Set(jref, "delay"), nil, W.SECS),
+        Get(jref, "enabled"))
 end
 
 -------------------------------------------------------------------------------
@@ -261,20 +274,23 @@ end
 function B.EditBox(L)
     local ref = Ref("editBox")
     local S = L:Section("Input Box")
+    local function on() return ref().skin ~= false end
+    local function border() return on() and (ref().border or 0) > 0 end
     S:Toggle("Input box background texture", Get(ref, "skin"), Set(ref, "skin"),
         "Flat box instead of Blizzard's input box art.")
-    S:Slider("Background opacity", 0, 1, 0.05, AGet(ref, "color"), ASet(ref, "color"), nil, "%.2f")
-    S:Color("Background color", CGet(ref, "color"), CSet(ref, "color"))
-    S:Slider("Border", 0, 4, 1, Get(ref, "border"), Set(ref, "border"), "In physical pixels (0 = none).", "%d px")
-    S:Dropdown("Border color", BORDER_MODE, Get(ref, "borderMode"), Set(ref, "borderMode"))
-    S:Color("Custom border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true, "Used with \"Custom color\".")
-    S = L:Section("Position")
+    S:DependAll(on,
+        S:Slider("Background opacity", 0, 1, 0.05, AGet(ref, "color"), ASet(ref, "color"), nil, W.PCT),
+        S:Color("Background color", CGet(ref, "color"), CSet(ref, "color")),
+        S:Slider("Border", 0, 4, 1, Get(ref, "border"), Set(ref, "border"), "In physical pixels (0 = none).", W.PX))
+    S:DependsOn(S:Dropdown("Border color", BORDER_MODE, Get(ref, "borderMode"), Set(ref, "borderMode")), border)
+    S:DependsOn(S:Color("Custom border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true,
+        "Used with \"Custom color\"."), function() return border() and ref().borderMode == "custom" end)
+    S = L:Section("Position & Typing")
     S:Toggle("Position input box at top", Get(ref, "top"), Set(ref, "top"), "Above the chat window instead of below.")
-    S:Slider("Width (0 = auto)", 0, 1000, 5, Get(ref, "width"), Set(ref, "width"), "0 = as wide as the chat box.", "%d")
-    S:Slider("Height", 10, 60, 1, Get(ref, "height"), Set(ref, "height"), nil, "%d")
-    S:Slider("X offset", -100, 100, 1, Get(ref, "x"), Set(ref, "x"), nil, "%d")
-    S:Slider("Y offset", -100, 100, 1, Get(ref, "y"), Set(ref, "y"), nil, "%d")
-    S = L:Section("Typing")
+    S:Slider("Width", 0, 1000, 5, Get(ref, "width"), Set(ref, "width"), "0 = automatic: as wide as the chat box.", W.PX)
+    S:Slider("Height", 10, 60, 1, Get(ref, "height"), Set(ref, "height"), nil, W.PX)
+    S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x"), nil, W.PX)
+    S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y"), nil, W.PX)
     S:Toggle("Arrow keys browse sent lines", Get(ref, "arrows"), Set(ref, "arrows"),
         "Up / Down recall what you sent (Blizzard's own list, secure commands included); off = Alt+Up / Down like Blizzard.")
 end
@@ -300,14 +316,15 @@ function B.Bar(L)
     local S = L:Section("Quick Button Bar")
     S:Toggle("Show quick button bar", Get(ref, "enabled"), Set(ref, "enabled"),
         "A small button column next to the main chat window.")
-    S:Dropdown("Side", SIDE, Get(ref, "side"), Set(ref, "side"))
-    S:Toggle("Only on mouseover", Get(ref, "mouseover"), Set(ref, "mouseover"))
-    S:Toggle("Online counts", Get(ref, "counts"), Set(ref, "counts"), "Online friends / guild members on the buttons.")
-    S:Toggle("Friends", Get(ref, "friends"), Set(ref, "friends"))
-    S:Toggle("Guild & Communities", Get(ref, "guild"), Set(ref, "guild"))
-    S:Toggle("Chat channels", Get(ref, "channels"), Set(ref, "channels"))
-    S:Toggle("Copy chat", Get(ref, "copy"), Set(ref, "copy"))
-    S:Toggle("GravityUI settings", Get(ref, "settings"), Set(ref, "settings"))
+    S:DependAll(Get(ref, "enabled"),
+        S:Dropdown("Side", SIDE, Get(ref, "side"), Set(ref, "side")),
+        S:Toggle("Only on mouseover", Get(ref, "mouseover"), Set(ref, "mouseover")),
+        S:Toggle("Online counts", Get(ref, "counts"), Set(ref, "counts"), "Online friends / guild members on the buttons."),
+        S:Toggle("Friends", Get(ref, "friends"), Set(ref, "friends")),
+        S:Toggle("Guild & Communities", Get(ref, "guild"), Set(ref, "guild")),
+        S:Toggle("Chat channels", Get(ref, "channels"), Set(ref, "channels")),
+        S:Toggle("Copy chat", Get(ref, "copy"), Set(ref, "copy")),
+        S:Toggle("GravityUI settings", Get(ref, "settings"), Set(ref, "settings")))
 end
 
 function B.Idle(L)
@@ -315,18 +332,22 @@ function B.Idle(L)
     local S = L:Section("Idle Fade")
     S:Toggle("Fade the chat when idle", Get(ref, "enabled"), Set(ref, "enabled"),
         "The whole chat (box, tabs, text) fades after a while without chat; new chat, the mouse or typing bring it back.")
-    S:Slider("Fade delay (seconds)", 3, 120, 1, Get(ref, "delay"), Set(ref, "delay"), nil, "%d s")
-    S:Slider("Fade strength", 0, 100, 5, Get(ref, "strength"), Set(ref, "strength"), "100 = fully hidden.", "%d %%")
+    S:DependAll(Get(ref, "enabled"),
+        S:Slider("Fade delay", 3, 120, 1, Get(ref, "delay"), Set(ref, "delay"), nil, W.SECS),
+        S:Slider("Fade strength", 0, 100, 5, Get(ref, "strength"), Set(ref, "strength"), "100% = fully hidden.", "%d%%"))
 end
 
 function B.Whisper(L)
     local ref = Ref("whisper")
     local S = L:Section("Whisper Sound")
     S:Dropdown("Whisper sound", SoundItems, Get(ref, "sound"), Set(ref, "sound"),
-        "Played on the Master channel for incoming whispers (at most every 5 seconds).")
-    S:Button(nil, "Test", function() CH:PlayWhisperSound(true) end)
-    S:Toggle("Replace Blizzard's sound", Get(ref, "replace"), Set(ref, "replace"),
-        "Mutes Blizzard's whisper sound while an own sound is chosen.")
+        "Played on the Master channel for incoming whispers (at most every 5 seconds). Skipped while the AFK Screen "
+        .. "is shown (it announces whispers itself).")
+    local function own() return ref().sound and ref().sound ~= "None" end
+    S:DependAll(own,
+        S:Button(nil, "Test", function() CH:PlayWhisperSound(true) end),
+        S:Toggle("Replace Blizzard's sound", Get(ref, "replace"), Set(ref, "replace"),
+            "Mutes Blizzard's whisper sound while an own sound is chosen."))
 end
 
 function B.History(L)
@@ -334,7 +355,8 @@ function B.History(L)
     local S = L:Section("Chat History")
     S:Toggle("Remember the last chat lines", Get(ref, "enabled"), Set(ref, "enabled"),
         "On logout / reload the visible lines of your chat windows are kept (per character) and shown again on the next login.")
-    S:Slider("Lines per window", 20, 300, 10, Get(ref, "lines"), Set(ref, "lines"), nil, "%d")
+    S:DependsOn(S:Slider("Lines per window", 20, 300, 10, Get(ref, "lines"), Set(ref, "lines"), nil, "%d"),
+        Get(ref, "enabled"))
     Note(S, "Only lines readable by addons are kept: lines hidden by Blizzard's chat restrictions and Battle.net "
         .. "names (valid for one session only) are left out.")
 end

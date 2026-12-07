@@ -16,6 +16,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local T = GUI.Theme
@@ -485,8 +486,8 @@ Options = function(L, ref, H, inEditMode)
     end
     S:Dropdown("Bar order", H.Items(ORDER_ITEMS), H.Get(ref, "barOrder"), H.Set(ref, "barOrder"),
         "Top to bottom. Hidden bars leave no gap.")
-    S:Slider("Width", 100, 1600, 1, H.Get(ref, "width"), H.Set(ref, "width"))
-    S:Slider("Height", 4, 40, 1, H.Get(ref, "height"), H.Set(ref, "height"), "Height of each bar.")
+    S:Slider("Width", 100, 1600, 1, H.Get(ref, "width"), H.Set(ref, "width"), nil, W.PX)
+    S:Slider("Height", 4, 40, 1, H.Get(ref, "height"), H.Set(ref, "height"), "Height of each bar.", W.PX)
     S:Dropdown("Texture", function()
         local out = { { value = "", text = "Global bar style" } }
         for _, it in ipairs(GUI.Widgets:MediaItems("statusbar")) do out[#out + 1] = it end
@@ -497,21 +498,23 @@ Options = function(L, ref, H, inEditMode)
         H.Get(ref, "visibility"), H.Set(ref, "visibility"))
     S:Dropdown("Frame strata", H.Items({ { "BACKGROUND", "Background" }, { "LOW", "Low" }, { "MEDIUM", "Medium" },
                                          { "HIGH", "High" } }),
-        H.Get(ref, "strata"), H.Set(ref, "strata"))
+        H.Get(ref, "strata"), H.Set(ref, "strata"), W.TIP_STRATA)
     S:Toggle("Tooltip", H.Get(ref, "tooltip"), H.Set(ref, "tooltip"), "Details on mouse over.")
 
     S = L:Section("Text")
-    S:Dropdown("Text", H.Items({ { "hover", "On mouse over" }, { "always", "Always" }, { "none", "Never" } }),
-        H.Get(ref, "textMode"), H.Set(ref, "textMode"))
-    S:Slider("Font size", 6, 24, 1, H.Get(ref, "fontSize"), H.Set(ref, "fontSize"))
-    S:Dropdown("Outline", H.Items({ { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } }),
-        H.Get(ref, "fontOutline"), H.Set(ref, "fontOutline"))
+    local hasText = function() return ref().textMode ~= "none" end
+    S:Dropdown("Show text", H.Items({ { "hover", "On mouse over" }, { "always", "Always" }, { "none", "Never" } }),
+        H.Get(ref, "textMode"), H.Set(ref, "textMode"), "When the value text on the bars is shown.")
+    S:DependsOn(S:Slider("Font size", 6, 24, 1, H.Get(ref, "fontSize"), H.Set(ref, "fontSize")), hasText)
+    S:DependsOn(S:Dropdown("Outline", H.Items({ { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } }),
+        H.Get(ref, "fontOutline"), H.Set(ref, "fontOutline")), hasText)
 
     S = L:Section("Colors")
     S:Color("Experience", H.CGet(ref, "xpColor"), H.CSet(ref, "xpColor"), true)
     S:Color("Rested experience", H.CGet(ref, "restedColor"), H.CSet(ref, "restedColor"), true,
         "Bar color while rested experience is left.")
-    S:Color("Reputation", H.CGet(ref, "repColor"), H.CSet(ref, "repColor"), true)
+    S:DependsOn(S:Color("Reputation", H.CGet(ref, "repColor"), H.CSet(ref, "repColor"), true),
+        function() return not ref().repByStanding end)
     S:Toggle("Reputation by standing", H.Get(ref, "repByStanding"), H.Set(ref, "repByStanding"),
         "Blizzard's standing colors (renown: blue) instead of the color above.")
     if HonorAPI() then
@@ -519,8 +522,11 @@ Options = function(L, ref, H, inEditMode)
     end
 
     S = L:Section("Blizzard Bars")
-    S:Toggle("Hide Blizzard's XP / reputation bars", H.Get(ref, "hideBlizzard"), H.Set(ref, "hideBlizzard"),
-        "Makes Blizzard's status tracking bars invisible (alpha only). They still react to the mouse.")
+    local setHide = H.Set(ref, "hideBlizzard")
+    S:Toggle("Show Blizzard's XP / rep bars", function() return not ref().hideBlizzard end,
+        function(v) setHide(not v) end,
+        "Off: Blizzard's status tracking bars (experience / reputation) are made invisible (alpha only); "
+        .. "they still react to the mouse.")
     if not inEditMode then
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
     end

@@ -36,14 +36,7 @@ local function CVarToggle(S, name, entry, enabledFn)
             if entry.invert then v = not v end
             CV:Set(name, v)
         end, entry.tip)
-    if enabledFn then
-        local base = t.Refresh
-        function t:Refresh()
-            base(self)
-            W:SetEnabled(self, enabledFn())
-        end
-        t:Refresh()
-    end
+    if enabledFn then S:DependsOn(t, enabledFn) end
     return t
 end
 
@@ -71,7 +64,7 @@ local function BuildCombat(content, width)
             S:Slider("Combat text size", 0.5, 2.5, 0.1,
                 function() return CV:GetNumber(scaleName, 1) end,
                 function(v) CV:Set(scaleName, v) end,
-                "Size of the floating combat text in the 3D world.", "%.1f")
+                "Size of the floating combat text in the 3D world (100% = Blizzard's default size).", W.PCT)
         end
     end
 
@@ -81,17 +74,12 @@ local function BuildCombat(content, width)
         S:Toggle("Automatic (spec & latency)", function() return C:IsAuto() end,
             function(v) C:SetAuto(v) end,
             "Calculates the window from your latency and your specialization's playstyle. Recalculated at login, after loading screens and when you change spec. Saved per character.")
-        local slider = S:Slider("Spell queue window", 0, 400, 10,
+        local manual = function() return not C:IsAuto() end
+        S:DependsOn(S:Slider("Spell queue window", 0, 400, 10,
             function() return C:GetSQW() end,
             function(v) C:SetSQW(v) end,
             "How early (in ms) the next ability can be queued while a cast or the global cooldown is running. Rule of thumb: your ping + 100 ms.",
-            "%d ms")
-        local base = slider.Refresh
-        function slider:Refresh()
-            base(self)
-            W:SetEnabled(self, not C:IsAuto())
-        end
-        slider:Refresh()
+            "%d ms"), manual)
 
         local lineW = S:FullControlWidth(150)
         S:Custom("Latency", InfoLine(S, lineW, function()
@@ -100,19 +88,15 @@ local function BuildCombat(content, width)
                 PingColor(ms), ms, C:SpecName(), C:ProfileName(), C:OptimalSQW())
         end), true, "Suggested = what Automatic would use right now.")
 
-        local setBtn = S:Button(nil, "Set ping + 100 ms", function()
+        S:DependsOn(S:Button(nil, "Set ping + 100 ms", function()
             local v = C:PingPlus100()
             C:SetSQW(v)
             GUI:Printf("Spell queue window set to %d ms (ping %d ms + 100 ms).", v, C:Ping())
-        end, nil, "Sets the window once to your current ping + 100 ms.")
-        function setBtn:Refresh() W:SetEnabled(self, not C:IsAuto()) end
-        setBtn:Refresh()
-        local defBtn = S:Button(nil, "Blizzard default", function()
+        end, nil, "Sets the window once to your current ping + 100 ms."), manual)
+        S:DependsOn(S:Button(nil, "Blizzard default", function()
             local def = CV:Default(C.SQW)
             if def then C:SetSQW(tonumber(def)) end
-        end, nil, "Back to Blizzard's default (400 ms).")
-        function defBtn:Refresh() W:SetEnabled(self, not C:IsAuto()) end
-        defBtn:Refresh()
+        end, nil, "Back to Blizzard's default (400 ms)."), manual)
     end
 
     -- Helpers -----------------------------------------------------------------

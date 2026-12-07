@@ -568,7 +568,7 @@ function A:Sections(L, O, edit, D)
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
     O.Note(S, "Only in a party or raid. Not Blizzard's /rw raid warnings - those are untouched.")
 
-    S = L:Section("Where")
+    S = L:Section("Group Types")
     S:Toggle("In a party", O.Get(r, "inParty"), O.Set(self, r, "inParty"))
     S:Toggle("In a raid", O.Get(r, "inRaid"), O.Set(self, r, "inRaid"))
 
@@ -609,7 +609,7 @@ function A:Sections(L, O, edit, D)
     S:Slider("Message spacing", 0, 20, 1, O.Get(r, "spacing"), O.Set(self, r, "spacing"))
     S:Dropdown("Stacking", { { value = "DOWN", text = "Newest on top" }, { value = "UP", text = "Newest at the bottom" } },
         O.Get(r, "grow"), O.Set(self, r, "grow"))
-    S:Dropdown("Frame strata", CA.STRATA, O.Get(r, "strata"), O.Set(self, r, "strata"))
+    O.Strata(S, self, r)
 
     S = L:Section("Sound")
     O.Sound(S, self, r, "sound", "Sound", "Plays with every message.")

@@ -234,7 +234,7 @@ local DEFAULTS = {
         clampTarget   = true,
         showAll       = true,
         enemyVisibility    = "always",         -- always | combat
-        friendlyVisibility = "always",         -- always | ooc
+        friendlyVisibility = "always",         -- always | ooc | hidden
         friendlyNPCs  = "keep",                -- keep | show | hide
         enemyMinions  = "keep",
         personal      = "keep",
@@ -739,7 +739,7 @@ function NP:ApplyCVars()
     self:ApplyCombatVisibility()
 end
 
--- "only in combat" / "hide in combat" toggles nameplate visibility CVars.
+-- "only in combat" / "hide in combat" / "hidden" toggles nameplate visibility CVars.
 -- PLAYER_REGEN_DISABLED still runs before the lockdown starts.
 function NP:ApplyCombatVisibility(inCombat)
     local c = self.db.cvars
@@ -769,6 +769,10 @@ function NP:ApplyCombatVisibility(inCombat)
     if fname then
         if c.friendlyVisibility == "ooc" then
             CV:Set(fname, inCombat and 0 or 1)
+            self.hidFriends = true
+        elseif c.friendlyVisibility == "hidden" then
+            -- always off while managed (also after combat)
+            CV:Set(fname, 0)
             self.hidFriends = true
         elseif self.hidFriends then
             self.hidFriends = nil

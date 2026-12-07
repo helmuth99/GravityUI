@@ -23,6 +23,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -311,7 +312,8 @@ US:RegisterSkin({
             .. "instead of its Edit Mode position.")
         S:Toggle("Transmog markers", H.Get(ref, "transmogMarkers"), H.Set(ref, "transmogMarkers"),
             "Marks weapons and armor whose appearance this character can still collect.")
-        S:Color("Marker color", H.CGet(ref, "markerColor"), H.CSet(ref, "markerColor"))
+        S:DependsOn(S:Color("Marker color", H.CGet(ref, "markerColor"), H.CSet(ref, "markerColor")),
+            function() return ref().transmogMarkers end)
         H.Note(S, "The position of the loot window is set in Blizzard's Edit Mode (Loot Window).")
     end,
     note = "Position: Blizzard Edit Mode or \"Open at mouse\". Fast loot is a Quality of Life feature.",
@@ -553,22 +555,23 @@ US:RegisterSkin({
     restore = RestoreRolls,
     options = function(L, ref, H)
         local S = L:Section("Roll Frames")
-        S:Slider("Width", 240, 420, 1, H.Get(ref, "width"), H.Set(ref, "width"), "Blizzard: 277.")
-        S:Slider("Icon size", 20, 44, 1, H.Get(ref, "iconSize"), H.Set(ref, "iconSize"), "Blizzard: 34.")
-        S:Slider("Timer height", 2, 14, 1, H.Get(ref, "timerHeight"), H.Set(ref, "timerHeight"))
+        S:Slider("Width", 240, 420, 1, H.Get(ref, "width"), H.Set(ref, "width"), "Blizzard: 277.", W.PX)
+        S:Slider("Icon size", 20, 44, 1, H.Get(ref, "iconSize"), H.Set(ref, "iconSize"), "Blizzard: 34.", W.PX)
+        S:Slider("Timer height", 2, 14, 1, H.Get(ref, "timerHeight"), H.Set(ref, "timerHeight"), nil, W.PX)
         S:Dropdown("Timer texture", TimerTextures, H.Get(ref, "timerTexture"), H.Set(ref, "timerTexture"),
-            "Global bar style = UI Styling > Global Settings > Bar style.")
+            "Global bar style = UI Styling > Window Skins > Bars > Bar style.")
         S:Dropdown("Timer color", H.Items({ { "quality", "Item quality" }, { "bar", "Global bar color" } }),
             H.Get(ref, "timerColor"), H.Set(ref, "timerColor"))
         S:Dropdown("Name font", function() return T:FontOverrideItems() end, H.Get(ref, "nameFont"), H.Set(ref, "nameFont"))
-        S:Slider("Name size", 8, 24, 1, H.Get(ref, "nameFontSize"), H.Set(ref, "nameFontSize"))
+        S:Slider("Name font size", 8, 24, 1, H.Get(ref, "nameFontSize"), H.Set(ref, "nameFontSize"))
         S:Dropdown("Name outline", T.OUTLINE_OVERRIDE_ITEMS, H.Get(ref, "nameOutline"), H.Set(ref, "nameOutline"))
         S = L:Section("Position")
         S:Toggle("Own position", H.Get(ref, "ownPosition"), H.Set(ref, "ownPosition"),
             "Places the roll frames at the Edit Mode element \"Loot Rolls\" instead of Blizzard's stack.")
-        S:Dropdown("Growth", H.Items({ { "UP", "Up" }, { "DOWN", "Down" } }), H.Get(ref, "growth"), H.Set(ref, "growth"))
-        S:Slider("Spacing", 0, 30, 1, H.Get(ref, "spacing"), H.Set(ref, "spacing"))
-        H.Note(S, "The bonus roll window keeps its own position (Frame Mover > Loot > Bonus Roll).")
+        local own = function() return ref().ownPosition end
+        S:DependsOn(S:Dropdown("Growth", H.Items({ { "UP", "Up" }, { "DOWN", "Down" } }), H.Get(ref, "growth"), H.Set(ref, "growth")), own)
+        S:DependsOn(S:Slider("Spacing", 0, 30, 1, H.Get(ref, "spacing"), H.Set(ref, "spacing"), "Gap between two roll frames.", W.PX), own)
+        H.Note(S, "The bonus roll window keeps its own position (Frame Mover > Windows > Loot > Bonus Roll).")
     end,
     note = "Restyles Blizzard's four roll frames: their height, button layout and number are fixed by Blizzard. "
         .. "Item names keep their quality color unless \"Own text color\" is on.",
@@ -659,7 +662,8 @@ US:RegisterSkin({
     restore = function()
         if historyFill then RestoreHistoryFill() end
     end,
-    note = "Size and position stay with Blizzard (the window can be dragged and resized in height).",
+    note = "Size and position stay with Blizzard (the window can be dragged and resized in height). "
+        .. "Hide: Quality of Life > Autohide (\"Loot roll results window\").",
 })
 
 -- Edit Mode "Elements" list: loot rolls "Own position" can be switched there

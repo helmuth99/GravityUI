@@ -26,7 +26,7 @@ local TEXT_COLORS = Items({ { "custom", "Custom" }, { "accent", "Accent color" }
 local ZONE_COLORS = Items({ { "accent", "Accent color" }, { "class", "Class color" }, { "pvp", "PvP zone colors" }, { "custom", "Custom" } })
 local DIFF_COLORS = Items({ { "difficulty", "By difficulty" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
 local CLOCK_SOURCE = Items({ { "local", "Local time" }, { "realm", "Realm time" } })
-local CLOCK_FORMAT = Items({ { "auto", "Blizzard setting" }, { "24h", "24 hours" }, { "12h", "12 hours" } })
+local CLOCK_FORMAT = Items({ { "auto", "Game setting" }, { "24h", "24 hours" }, { "12h", "12 hours" } })
 local STYLE_ITEMS = Items({ { "BUTTON", "Button" }, { "BAR", "Bar" } })
 local OPEN_ITEMS = Items({ { "click", "Click" }, { "hover", "Mouseover" } })
 local GROW_ITEMS = Items({ { "AUTO", "Automatic (away from the edge)" }, { "DOWN", "Down" }, { "UP", "Up" }, { "LEFT", "Left" }, { "RIGHT", "Right" } })
@@ -60,14 +60,6 @@ local function Set(ref, k, after) return function(v) ref()[k] = v; if after then
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
 
-local function AddRefresh(L, fn)
-    local base = L.Refresh
-    function L:Refresh()
-        base(self)
-        fn()
-    end
-end
-
 local function RMap() MM:RefreshMap() end
 local function RLayout() if MM.isSetup then MM:LayoutMap() end end
 local function RCatcher() MM:RefreshCatcher() end
@@ -79,28 +71,24 @@ local function RDrawer() if MM.isSetup then MM:RefreshDrawer() end end
 local B = {}
 MM.OptionBuilders = B
 
-function B.Disabled(L)
-    if not MM:IsEnabled() then
-        L:Text("|cffff5555The Minimap module is disabled.|r Use the power button next to \"Minimap\" in the sidebar (reload).")
-    end
-end
-
 function B.Map(L)
     local ref = DBRef()
     local S = L:Section("Map")
-    S:Slider("Size", 100, 500, 1, Get(ref, "size"), Set(ref, "size", RMap))
-    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", RMap))
+    S:Slider("Size", 100, 500, 1, Get(ref, "size"), Set(ref, "size", RMap), nil, W.PX)
+    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", RMap), nil, W.PCT)
     S:Dropdown("Shape", SHAPE_ITEMS, Get(ref, "shape"), Set(ref, "shape", RMap),
         "Square or round. Addon buttons that stay on the map follow the shape.")
-    S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RMap))
+    S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RMap), W.TIP_STRATA)
 end
 
 function B.Border(L)
     local ref = DBRef("border")
     local S = L:Section("Border")
-    S:Slider("Border size (pixels)", 0, 6, 1, Get(ref, "size"), Set(ref, "size", RMap))
-    S:Dropdown("Border color", BORDER_COLORS, Get(ref, "colorMode"), Set(ref, "colorMode", RLayout))
-    S:Color("Custom border color", CGet(ref, "color"), CSet(ref, "color", RLayout), true)
+    S:Slider("Border size", 0, 6, 1, Get(ref, "size"), Set(ref, "size", RMap), "0 = no border.", W.PX)
+    S:DependsOn(S:Dropdown("Border color", BORDER_COLORS, Get(ref, "colorMode"), Set(ref, "colorMode", RLayout)),
+        function() return (ref().size or 0) > 0 end)
+    S:DependsOn(S:Color("Custom border color", CGet(ref, "color"), CSet(ref, "color", RLayout), true),
+        function() return (ref().size or 0) > 0 and ref().colorMode == "custom" end)
     S:Toggle("Hide compass ring", Get(DBRef(), "hideBlizzardArt"), Set(DBRef(), "hideBlizzardArt", RMap),
         "Fades out Blizzard's compass ring and north tag (other addons can still read the rotation).")
 end
@@ -114,8 +102,8 @@ function B.Behavior(L)
     end, "Blizzard setting. Raid tools may still rotate the map during encounters.")
     S:Toggle("Zoom with the mouse wheel", Get(ref, "wheelZoom"), Set(ref, "wheelZoom", function() if MM.isSetup then MM:SetupZoom() end end),
         "Works on the whole square, corners included.")
-    S:Slider("Zoom out after (seconds)", 0, 60, 1, Get(ref, "autoZoom"), Set(ref, "autoZoom", function() if MM.isSetup then MM:RestartAutoZoom() end end),
-        "The map zooms back out after this time. 0 = never.")
+    S:Slider("Zoom out after", 0, 60, 1, Get(ref, "autoZoom"), Set(ref, "autoZoom", function() if MM.isSetup then MM:RestartAutoZoom() end end),
+        "The map zooms back out after this time. 0 = never.", W.SECS)
     S:Toggle("Hide quest area rings", Get(ref, "hideQuestBlobs"), Set(ref, "hideQuestBlobs", RMap),
         "Hides the outlines of quest and dig site areas.")
     S:Dropdown("Middle click", CLICK_ITEMS, Get(ref, "middleClick"), Set(ref, "middleClick"))
@@ -135,22 +123,18 @@ function B.Visibility(L)
         if MM.isSetup then MM:UpdateHousing() end
     end), "Inside houses Blizzard replaces the map with a round illustration. On: a plain dark square instead.")
     end
-    local rows = {
+    S:DependAll(function() return ref().visibility == "mouseover" end,
         S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "fadeAlpha"), Set(ref, "fadeAlpha", R),
-            "0 hides the map completely (map icons cannot be faded partially)."),
-        S:Slider("Fade in (seconds)", 0, 2, 0.05, Get(ref, "fadeIn"), Set(ref, "fadeIn", R)),
-        S:Slider("Fade out (seconds)", 0, 2, 0.05, Get(ref, "fadeOut"), Set(ref, "fadeOut", R)),
-        S:Slider("Fade out delay (seconds)", 0, 5, 0.1, Get(ref, "fadeDelay"), Set(ref, "fadeDelay", R)),
-    }
-    AddRefresh(L, function()
-        for _, r in ipairs(rows) do W:SetEnabled(r, ref().visibility == "mouseover") end
-    end)
+            "0% hides the map completely (map icons cannot be faded partially).", W.PCT),
+        S:Slider("Fade in", 0, 2, 0.05, Get(ref, "fadeIn"), Set(ref, "fadeIn", R), nil, "%.2f s"),
+        S:Slider("Fade out", 0, 2, 0.05, Get(ref, "fadeOut"), Set(ref, "fadeOut", R), nil, "%.2f s"),
+        S:Slider("Fade out delay", 0, 5, 0.1, Get(ref, "fadeDelay"), Set(ref, "fadeDelay", R), nil, W.SEC))
 end
 
 function B.Tools(L)
     local S = L:Section("Tools")
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary")
-    S:Button(nil, "Reset position", function() GUI:ResetMover(MM.MOVER) end, "danger")
+    S:Button(nil, "Reset position", function() GUI:ResetMover(MM.MOVER) end)
 end
 
 function B.Arrange(L)
@@ -173,10 +157,12 @@ local function ElementSection(L, def)
         tip = "Only visible while Blizzard shows it (e.g. new mail, a pending order, inside an instance)."
     end
     S:Toggle("Show on the minimap", Get(ref, "show"), Set(ref, "show", R), tip)
-    S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", R))
-    S:Slider("Offset X", -300, 300, 0.5, Get(ref, "x"), Set(ref, "x", R))
-    S:Slider("Offset Y", -300, 300, 0.5, Get(ref, "y"), Set(ref, "y", R))
-    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R))
+    local function shown() return ref().show end
+    S:DependAll(shown,
+        S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", R)),
+        S:Slider("Offset X", -300, 300, 0.5, Get(ref, "x"), Set(ref, "x", R)),
+        S:Slider("Offset Y", -300, 300, 0.5, Get(ref, "y"), Set(ref, "y", R)),
+        S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R), nil, W.PCT))
     if def.catchable then
         S:Toggle("Put into the Icon Catcher drawer", Get(ref, "catch"), Set(ref, "catch", function()
             if MM.isSetup then MM:PlaceElement(def.key); MM:ApplyCatches() end
@@ -206,41 +192,54 @@ function B.Text(L, key)
     local ref = DBRef("texts", key)
     local function R() if MM.isSetup then MM:LayoutText(key); MM:UpdatePlaceholders() end end
     local S = L:Section(TEXT_LABELS[key] or key)
+    local function shown() return ref().show end
     S:Toggle("Show", Get(ref, "show"), Set(ref, "show", R))
-    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", R))
     local colors = (key == "zone" and ZONE_COLORS) or (key == "difficulty" and DIFF_COLORS) or TEXT_COLORS
-    S:Dropdown("Color", colors, Get(ref, "colorMode"), Set(ref, "colorMode", R))
-    S:Color("Custom color", CGet(ref, "color"), CSet(ref, "color", R))
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", R),
-        "Global font = the minimap text font above (which follows the theme font).")
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", R),
-        "Global outline = the minimap text outline above.")
-    S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", R))
+    S:DependAll(shown,
+        S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", R)),
+        S:Dropdown("Color", colors, Get(ref, "colorMode"), Set(ref, "colorMode", R)))
+    S:DependsOn(S:Color("Custom color", CGet(ref, "color"), CSet(ref, "color", R)),
+        function() return shown() and ref().colorMode == "custom" end)
+    S:DependAll(shown,
+        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", R),
+            "Global font = the minimap text font above (which follows the theme font)."),
+        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", R),
+            "Global outline = the minimap text outline above."),
+        S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", R)))
     S:Skip()
-    S:Slider("Offset X", -300, 300, 0.5, Get(ref, "x"), Set(ref, "x", R))
-    S:Slider("Offset Y", -300, 300, 0.5, Get(ref, "y"), Set(ref, "y", R))
+    S:DependAll(shown,
+        S:Slider("Offset X", -300, 300, 0.5, Get(ref, "x"), Set(ref, "x", R)),
+        S:Slider("Offset Y", -300, 300, 0.5, Get(ref, "y"), Set(ref, "y", R)))
     if key == "zone" then
-        S:Toggle("All caps", Get(ref, "allCaps"), Set(ref, "allCaps", R))
+        S:DependsOn(S:Toggle("All caps", Get(ref, "allCaps"), Set(ref, "allCaps", R)), shown)
         S:Skip()
         local pvp = DBRef("texts", "zone", "pvp")
-        S:Color("Sanctuary", CGet(pvp, "sanctuary"), CSet(pvp, "sanctuary", R))
-        S:Color("Friendly", CGet(pvp, "friendly"), CSet(pvp, "friendly", R))
-        S:Color("Contested", CGet(pvp, "contested"), CSet(pvp, "contested", R))
-        S:Color("Hostile", CGet(pvp, "hostile"), CSet(pvp, "hostile", R))
-        S:Color("Arena", CGet(pvp, "arena"), CSet(pvp, "arena", R))
+        local tip = "Used with the color \"PvP zone colors\"."
+        S:DependAll(function() return shown() and ref().colorMode == "pvp" end,
+            S:Color("Sanctuary", CGet(pvp, "sanctuary"), CSet(pvp, "sanctuary", R), nil, tip),
+            S:Color("Friendly", CGet(pvp, "friendly"), CSet(pvp, "friendly", R), nil, tip),
+            S:Color("Contested", CGet(pvp, "contested"), CSet(pvp, "contested", R), nil, tip),
+            S:Color("Hostile", CGet(pvp, "hostile"), CSet(pvp, "hostile", R), nil, tip),
+            S:Color("Arena", CGet(pvp, "arena"), CSet(pvp, "arena", R), nil, tip))
     elseif key == "clock" then
-        S:Dropdown("Time", CLOCK_SOURCE, Get(ref, "source"), Set(ref, "source", R))
-        S:Dropdown("Format", CLOCK_FORMAT, Get(ref, "format"), Set(ref, "format", R))
-        S:Toggle("AM / PM suffix", Get(ref, "ampm"), Set(ref, "ampm", R), "12 hour format only.")
+        S:DependAll(shown,
+            S:Dropdown("Time", CLOCK_SOURCE, Get(ref, "source"), Set(ref, "source", R)),
+            S:Dropdown("Format", CLOCK_FORMAT, Get(ref, "format"), Set(ref, "format", R),
+                "Game setting: follows Blizzard's 24-hour clock option (Clock / stopwatch menu, CVar "
+                .. "timeMgrUseMilitaryTime)."))
+        S:DependsOn(S:Toggle("AM / PM suffix", Get(ref, "ampm"), Set(ref, "ampm", R), "12 hour format only."),
+            function() return shown() and ref().format ~= "24h" end)
         L:Text(GUI:HasFeature("vault")
             and "Clock: left-click opens the calendar, right-click the clock / stopwatch, Shift-click the Great Vault. The tooltip shows realm time, resets, saved instances and Great Vault progress."
             or "Clock: left-click opens the calendar, right-click the clock / stopwatch. The tooltip shows realm time, resets and saved instances.")
     elseif key == "coords" then
-        S:Slider("Decimals", 0, 2, 1, Get(ref, "precision"), Set(ref, "precision", R))
+        S:DependsOn(S:Slider("Coordinate decimals", 0, 2, 1, Get(ref, "precision"), Set(ref, "precision", R),
+            "Decimal places of the coordinates (0: 45 / 62, 1: 45.3 / 62.1, 2: 45.27 / 62.08)."), shown)
     elseif key == "fps" then
-        S:Toggle("Frame rate", Get(ref, "showFPS"), Set(ref, "showFPS", R))
-        S:Toggle("Latency", Get(ref, "showLatency"), Set(ref, "showLatency", R))
-        S:Toggle("Color by value", Get(ref, "colorize"), Set(ref, "colorize", R), "Green / yellow / red.")
+        S:DependAll(shown,
+            S:Toggle("Frame rate", Get(ref, "showFPS"), Set(ref, "showFPS", R)),
+            S:Toggle("Latency", Get(ref, "showLatency"), Set(ref, "showLatency", R)),
+            S:Toggle("Color by value", Get(ref, "colorize"), Set(ref, "colorize", R), "Green / yellow / red."))
     elseif key == "difficulty" then
         L:Text("Short text like \"25H\", \"M+12\" or \"D8\" instead of (or next to) Blizzard's difficulty flag. Turn the flag off on the Buttons tab if you only want the text.")
     end
@@ -256,51 +255,55 @@ end
 function B.Drawer(L)
     local ref = DBRef("catcher")
     local S = L:Section("Icon Catcher")
+    local function on() return ref().enabled end
+    local function bar() return on() and ref().style == "BAR" end
+    local function button() return on() and ref().style ~= "BAR" end
     S:Toggle("Enable Icon Catcher", Get(ref, "enabled"), Set(ref, "enabled", RCatcher),
         "Collects addon minimap buttons into a drawer. Off: every button goes back to the minimap.")
-    S:Dropdown("Style", STYLE_ITEMS, Get(ref, "style"), Set(ref, "style", RDrawer))
+    S:DependsOn(S:Dropdown("Style", STYLE_ITEMS, Get(ref, "style"), Set(ref, "style", RDrawer),
+        "How the drawer toggle looks: a button with an icon or a thin bar."), on)
 
     S = L:Section("Toggle Button")
-    local buttonRows = {
-        S:Slider("Button size", 12, 64, 1, Get(ref, "buttonSize"), Set(ref, "buttonSize", RDrawer)),
+    S:DependAll(button,
+        S:Slider("Button size", 12, 64, 1, Get(ref, "buttonSize"), Set(ref, "buttonSize", RDrawer), nil, W.PX),
         S:Dropdown("Icon", ICON_ITEMS, Get(ref, "icon"), Set(ref, "icon", RDrawer)),
-        S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColorMode"), Set(ref, "iconColorMode", RDrawer)),
-        S:Color("Custom icon color", CGet(ref, "iconColor"), CSet(ref, "iconColor", RDrawer)),
-        S:Toggle("Background", Get(ref, "showBackground"), Set(ref, "showBackground", RDrawer)),
-    }
+        S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColorMode"), Set(ref, "iconColorMode", RDrawer)))
+    S:DependsOn(S:Color("Custom icon color", CGet(ref, "iconColor"), CSet(ref, "iconColor", RDrawer)),
+        function() return button() and ref().iconColorMode == "custom" end)
+    S:DependsOn(S:Toggle("Background", Get(ref, "showBackground"), Set(ref, "showBackground", RDrawer)), button)
     S = L:Section("Toggle Bar")
-    local barRows = {
-        S:Slider("Length", 10, 400, 1, Get(ref, "barLength"), Set(ref, "barLength", RDrawer)),
-        S:Slider("Thickness", 2, 40, 1, Get(ref, "barThickness"), Set(ref, "barThickness", RDrawer)),
-        S:Toggle("Vertical", Get(ref, "barVertical"), Set(ref, "barVertical", RDrawer)),
-        S:Dropdown("Bar color", BAR_COLORS, Get(ref, "barColorMode"), Set(ref, "barColorMode", RDrawer)),
-        S:Color("Custom bar color", CGet(ref, "barColor"), CSet(ref, "barColor", RDrawer)),
-    }
+    S:DependAll(bar,
+        S:Slider("Bar length", 10, 400, 1, Get(ref, "barLength"), Set(ref, "barLength", RDrawer),
+            "Long side of the toggle bar.", W.PX),
+        S:Slider("Bar thickness", 2, 40, 1, Get(ref, "barThickness"), Set(ref, "barThickness", RDrawer),
+            "Short side of the toggle bar.", W.PX),
+        S:Toggle("Vertical bar", Get(ref, "barVertical"), Set(ref, "barVertical", RDrawer),
+            "On: the bar stands upright. Off: it lies horizontally."),
+        S:Dropdown("Bar color", BAR_COLORS, Get(ref, "barColorMode"), Set(ref, "barColorMode", RDrawer)))
+    S:DependsOn(S:Color("Custom bar color", CGet(ref, "barColor"), CSet(ref, "barColor", RDrawer)),
+        function() return bar() and ref().barColorMode == "custom" end)
 
     S = L:Section("Behavior")
-    S:Dropdown("Open on", OPEN_ITEMS, Get(ref, "openOn"), Set(ref, "openOn", RDrawer))
-    S:Slider("Close after (seconds)", 0, 5, 0.1, Get(ref, "closeDelay"), Set(ref, "closeDelay"),
-        "Closes once the mouse has been away this long. 0 = only on click (or a click elsewhere).")
-    S:Toggle("Fade out while unused", Get(ref, "fade"), Set(ref, "fade", RDrawer))
-    S:Slider("Fade after (seconds)", 1, 60, 1, Get(ref, "fadeDelay"), Set(ref, "fadeDelay"))
-    S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "fadeAlpha"), Set(ref, "fadeAlpha"))
+    S:DependAll(on,
+        S:Dropdown("Open on", OPEN_ITEMS, Get(ref, "openOn"), Set(ref, "openOn", RDrawer)),
+        S:Slider("Close after", 0, 5, 0.1, Get(ref, "closeDelay"), Set(ref, "closeDelay"),
+            "Closes once the mouse has been away this long. 0 = only on click (or a click elsewhere).", W.SEC),
+        S:Toggle("Fade out while unused", Get(ref, "fade"), Set(ref, "fade", RDrawer)))
+    S:DependAll(function() return on() and ref().fade end,
+        S:Slider("Fade after", 1, 60, 1, Get(ref, "fadeDelay"), Set(ref, "fadeDelay"), nil, W.SECS),
+        S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "fadeAlpha"), Set(ref, "fadeAlpha"), nil, W.PCT))
 
     S = L:Section("Flyout")
-    S:Slider("Buttons per row", 1, 12, 1, Get(ref, "perRow"), Set(ref, "perRow", RDrawer))
-    S:Slider("Button size", 14, 48, 1, Get(ref, "iconSize"), Set(ref, "iconSize", RDrawer))
-    S:Slider("Spacing", 0, 12, 1, Get(ref, "spacing"), Set(ref, "spacing", RDrawer))
-    S:Slider("Padding", 0, 12, 1, Get(ref, "padding"), Set(ref, "padding", RDrawer))
-    S:Dropdown("Open towards", GROW_ITEMS, Get(ref, "grow"), Set(ref, "grow", RDrawer))
-    S:Toggle("List with names", Get(ref, "showNames"), Set(ref, "showNames", RDrawer), "One column, addon name next to every button.")
-    S:Toggle("Square skin", Get(ref, "skin"), Set(ref, "skin", RDrawer),
-        "Removes the round ring and background of the buttons and gives them a flat square frame.")
-    S:Toggle("Masque", Get(ref, "masque"), Set(ref, "masque", RDrawer), "Skins the buttons with Masque (group \"GravityUI - Icon Catcher\") when Masque is installed.")
-
-    AddRefresh(L, function()
-        local bar = ref().style == "BAR"
-        for _, r in ipairs(buttonRows) do W:SetEnabled(r, not bar) end
-        for _, r in ipairs(barRows) do W:SetEnabled(r, bar) end
-    end)
+    S:DependAll(on,
+        S:Slider("Buttons per row", 1, 12, 1, Get(ref, "perRow"), Set(ref, "perRow", RDrawer)),
+        S:Slider("Button size", 14, 48, 1, Get(ref, "iconSize"), Set(ref, "iconSize", RDrawer), nil, W.PX),
+        S:Slider("Spacing", 0, 12, 1, Get(ref, "spacing"), Set(ref, "spacing", RDrawer), nil, W.PX),
+        S:Slider("Padding", 0, 12, 1, Get(ref, "padding"), Set(ref, "padding", RDrawer), nil, W.PX),
+        S:Dropdown("Open towards", GROW_ITEMS, Get(ref, "grow"), Set(ref, "grow", RDrawer)),
+        S:Toggle("List with names", Get(ref, "showNames"), Set(ref, "showNames", RDrawer), "One column, addon name next to every button."),
+        S:Toggle("Square skin", Get(ref, "skin"), Set(ref, "skin", RDrawer),
+            "Removes the round ring and background of the buttons and gives them a flat square frame."),
+        S:Toggle("Masque", Get(ref, "masque"), Set(ref, "masque", RDrawer), "Skins the buttons with Masque (group \"GravityUI - Icon Catcher\") when Masque is installed."))
 end
 
 -- Detected buttons: catch / pin per button (dynamic list in a fixed-height box)
@@ -420,16 +423,17 @@ end
 function B.Detection(L)
     local ref = DBRef("catcher")
     local S = L:Section("Detection")
-    S:Toggle("Catch other minimap buttons", Get(ref, "scanChildren"), Set(ref, "scanChildren", RCatcher),
-        "Besides LibDBIcon buttons, also buttons that addons put on the minimap themselves.")
-    S:Toggle("Show buttons their addon hid", Get(ref, "showHidden"), Set(ref, "showHidden", RDrawer),
-        "LibDBIcon buttons you hid in their addon are shown in the open drawer too.")
-    S:Toggle("Addon Compartment entries", Get(ref, "compartment"), Set(ref, "compartment", RCatcher),
-        "Adds a button for every Addon Compartment entry of an addon without a minimap button.")
-    S:Toggle("GravityUI button", Get(ref, "ownButton"), Set(ref, "ownButton", RCatcher),
-        "Left-click: options, right-click: Edit Mode.")
-    S:Edit("Include frames", Get(ref, "include"), Set(ref, "include", RCatcher), true,
-        "Global frame names of buttons the automatic detection misses, comma separated (e.g. \"BtWQuestsMinimapButton, WIM3MinimapButton\"). Case does not matter; frames created later are picked up too.")
+    S:DependAll(Get(ref, "enabled"),
+        S:Toggle("Catch other minimap buttons", Get(ref, "scanChildren"), Set(ref, "scanChildren", RCatcher),
+            "Besides LibDBIcon buttons, also buttons that addons put on the minimap themselves."),
+        S:Toggle("Show buttons their addon hid", Get(ref, "showHidden"), Set(ref, "showHidden", RDrawer),
+            "LibDBIcon buttons you hid in their addon are shown in the open drawer too."),
+        S:Toggle("Addon Compartment entries", Get(ref, "compartment"), Set(ref, "compartment", RCatcher),
+            "Adds a button for every Addon Compartment entry of an addon without a minimap button."),
+        S:Toggle("GravityUI button in drawer", Get(ref, "ownButton"), Set(ref, "ownButton", RCatcher),
+            "A GravityUI button inside the Icon Catcher drawer. Left-click: options, right-click: Edit Mode."),
+        S:Edit("Include frames", Get(ref, "include"), Set(ref, "include", RCatcher), true,
+            "Global frame names of buttons the automatic detection misses, comma separated (e.g. \"BtWQuestsMinimapButton, WIM3MinimapButton\"). Case does not matter; frames created later are picked up too."))
 end
 
 -------------------------------------------------------------------------------
@@ -473,7 +477,7 @@ GUI.Options:RegisterPage({
     desc = "Square or round minimap, Blizzard minimap buttons, info texts and the Icon Catcher for addon buttons.",
     keywords = "minimap map zoom clock coordinates zone calendar mail tracking difficulty queue eye expansion compartment icon catcher addon buttons libdbicon drawer fps latency housing",
     tabs = {
-        { key = "general", label = "General", build = Tab(B.Disabled, B.Tools, B.Map, B.Border, B.Behavior, B.Visibility) },
+        { key = "general", label = "General", build = Tab(B.Tools, B.Map, B.Border, B.Behavior, B.Visibility) },
         { key = "buttons", label = "Buttons", build = Tab(B.Arrange, B.Elements) },
         { key = "texts", label = "Info & Texts", subtabs = {
             { key = "font",       label = "Font",        build = Tab(B.Arrange, B.TextFont) },

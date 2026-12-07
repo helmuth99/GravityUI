@@ -11,9 +11,6 @@ local function Apply() PM:ApplySettings(); PM:Refresh() end
 
 local function Build(content, width)
     local L = W:Layout(content, width)
-    if not PM:IsEnabled() then
-        L:Text("|cffff5555The Performance Monitor is turned off.|r Use the power button next to \"Performance Monitor\" in the sidebar.")
-    end
 
     local S = L:Section("Performance Monitor")
     S:Button(nil, "Open monitor", function() PM:Show() end, "primary", "Also: " .. GUI.slash .. " perf (window), " .. GUI.slash .. " perf start | stop (macros).")
@@ -25,8 +22,8 @@ local function Build(content, width)
 
     S = L:Section("Window")
     S:Slider("Rows", 5, 40, 1, function() return G().rows end, function(v) G().rows = v; Apply() end)
-    S:Slider("Scale", 0.5, 2, 0.05, function() return G().scale end, function(v) G().scale = v; Apply() end)
-    S:Slider("Opacity", 0.2, 1, 0.05, function() return G().alpha end, function(v) G().alpha = v; Apply() end)
+    S:Slider("Scale", 0.5, 2, 0.05, function() return G().scale end, function(v) G().scale = v; Apply() end, nil, W.PCT)
+    S:Slider("Opacity", 0.2, 1, 0.05, function() return G().alpha end, function(v) G().alpha = v; Apply() end, nil, W.PCT)
 
     local r, a = PM.ROW_LIMITS, PM.ALL_LIMITS
     L:Text(("Traffic lights: a row is |cff4dd966green|r below %s ms per measured second and a slowest call below %s ms, "

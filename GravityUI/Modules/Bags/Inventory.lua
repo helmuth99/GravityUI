@@ -233,16 +233,36 @@ local function FreeTip(_, tt)
 end
 
 -------------------------------------------------------------------------------
--- Junk selling (manual button at a merchant; marked + grey items)
+-- Junk selling (marked + grey items, never set / refundable items)
+--   B:SellJunk()        footer button: "No junk to sell." when nothing to do
+--   B:SellJunk(true)    automatic (Quality of Life "Sell junk" on
+--                       MERCHANT_SHOW): silent when nothing to do; waits up
+--                       to half a second for Blizzard's merchant window. Works
+--                       without the bag window ever being opened (the bags
+--                       are scanned fresh).
 -------------------------------------------------------------------------------
 local selling
-function B:SellJunk()
+local MERCHANT_WAIT = 10        -- retries (0.05 s apart) of an automatic call waiting for the merchant window
+
+-- other modules: sell through the Bags junk marks only while the module runs
+function B:HandlesJunk()
+    return self:IsEnabled() and not self.conflict and true or false
+end
+
+function B:SellJunk(silent, tries)
     if selling or InCombatLockdown() then return end
     local mf = rawget(_G, "MerchantFrame")
-    if not (mf and mf:IsShown()) then return end
+    if not (mf and mf:IsShown()) then
+        -- MERCHANT_SHOW may reach the caller before Blizzard shows its window
+        tries = tries or 0
+        if silent and mf and tries < MERCHANT_WAIT then
+            C_Timer.After(0.05, function() B:SellJunk(true, tries + 1) end)
+        end
+        return
+    end
     local list = D:JunkSlots()
     if #list == 0 then
-        self:Print("No junk to sell.")
+        if not silent then self:Print("No junk to sell.") end
         return
     end
     selling = { i = 0, n = 0, money = 0, list = list }

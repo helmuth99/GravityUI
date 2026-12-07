@@ -87,9 +87,6 @@ local function Tab(...)
     local parts = { ... }
     return function(content, width)
         local L = W:Layout(content, width)
-        if not QT:IsEnabledInProfile() then
-            L:Text("|cffff5555The Quest Tracker module is disabled.|r Use the power button next to \"Quest Tracker\" in the sidebar.")
-        end
         for _, fn in ipairs(parts) do fn(L) end
         return L
     end
@@ -104,9 +101,6 @@ O.builders = B
 function B.General(L)
     local ref = Ref()
     local S = L:Section("Quest Tracker")
-    S:Toggle("Enable", function() return QT:IsEnabledInProfile() end,
-        function(v) GUI:SetModuleEnabled("QuestTracker", v) end,
-        "Restyles and positions Blizzard's objective tracker. Turning it off restores Blizzard's look (a /reload clears every trace).")
     S:Toggle("Restyle the tracker", Get(ref, "skin"), Set(ref, "skin"),
         "Fonts, colors, divider lines, flat bars and item buttons. Off = Blizzard's look; position, visibility and extras keep working.")
     S:Toggle("Hide \"All Objectives\" header", Get(ref, "hideMainHeader"), Set(ref, "hideMainHeader"),
@@ -125,7 +119,7 @@ function B.Size(L)
         .. "Off: Blizzard's Edit Mode positions it.")
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
         "GravityUI's Edit Mode. The Quest Tracker element appears while \"Move with GravityUI Edit Mode\" is on.")
-    S:Slider("Scale", 0.5, 1.5, 0.05, Get(ref, "scale"), Set(ref, "scale"), "Size of the whole tracker.", "%.2f")
+    S:Slider("Scale", 0.5, 1.5, 0.05, Get(ref, "scale"), Set(ref, "scale"), "Size of the whole tracker.", W.PCT)
     S:Custom("Status", Info(S, function()
         if not QT.Frame() then return "Blizzard's tracker is not loaded yet." end
         if QT:IsManaged() then
@@ -149,18 +143,22 @@ function B.Headers(L)
     local ref, dref = Ref("headers"), Ref("divider")
     local S = L:Section("Section Headers")
     S:Dropdown("Header color", COLOR_MODE, Get(ref, "color"), Set(ref, "color"))
-    S:Color("Custom header color", CGet(ref, "custom"), CSet(ref, "custom"), false, "Used with \"Custom color\".")
+    S:DependsOn(S:Color("Custom header color", CGet(ref, "custom"), CSet(ref, "custom"), false, "Used with \"Custom color\"."),
+        function() return ref().color == "custom" end)
     S:Toggle("Tint collapse buttons", Get(ref, "tintButtons"), Set(ref, "tintButtons"),
         "The small collapse / expand buttons take the header color.")
     S:Toggle("Click anywhere on a header", Get(ref, "clickAnywhere"), Set(ref, "clickAnywhere"),
         "The whole header row collapses / expands its section (Blizzard's own button, just a larger click area).")
     S = L:Section("Divider Lines")
+    local function lines() return dref().show end
     S:Toggle("Show divider lines", Get(dref, "show"), Set(dref, "show"), "A line under every section header.")
-    S:Slider("Thickness", 1, 5, 1, Get(dref, "size"), Set(dref, "size"), "In physical pixels.", "%d px")
-    S:Slider("Offset", -10, 10, 1, Get(dref, "offset"), Set(dref, "offset"), "Distance below the header, in physical pixels.", "%d px")
-    S:Slider("Opacity", 0, 1, 0.05, Get(dref, "alpha"), Set(dref, "alpha"), nil, "%.2f")
-    S:Dropdown("Line color", COLOR_MODE, Get(dref, "color"), Set(dref, "color"))
-    S:Color("Custom line color", CGet(dref, "custom"), CSet(dref, "custom"), false, "Used with \"Custom color\".")
+    S:DependAll(lines,
+        S:Slider("Thickness", 1, 5, 1, Get(dref, "size"), Set(dref, "size"), "In physical pixels.", W.PX),
+        S:Slider("Offset", -10, 10, 1, Get(dref, "offset"), Set(dref, "offset"), "Distance below the header, in physical pixels.", W.PX),
+        S:Slider("Opacity", 0, 1, 0.05, Get(dref, "alpha"), Set(dref, "alpha"), nil, W.PCT),
+        S:Dropdown("Line color", COLOR_MODE, Get(dref, "color"), Set(dref, "color")))
+    S:DependsOn(S:Color("Custom line color", CGet(dref, "custom"), CSet(dref, "custom"), false, "Used with \"Custom color\"."),
+        function() return lines() and dref().color == "custom" end)
 end
 
 function B.Quests(L)
@@ -179,21 +177,27 @@ function B.Quests(L)
     S = L:Section("Quest Icons")
     S:Toggle("Show quest buttons", Get(pref, "show"), Set(pref, "show"),
         "Blizzard's round quest buttons left of the titles (click to focus, shows completion).")
-    S:Slider("Quest button scale", 0.5, 1.2, 0.05, Get(pref, "scale"), Set(pref, "scale"), nil, "%.2f")
-    S:Toggle("Quest type icons", Get(ref, "typeIcons"), Set(ref, "typeIcons"),
-        "While the quest buttons are hidden: campaign, important, legendary, recurring and meta quests get a small icon.")
+    S:DependsOn(S:Slider("Quest button scale", 0.5, 1.2, 0.05, Get(pref, "scale"), Set(pref, "scale"), nil, W.PCT),
+        function() return pref().show end)
+    S:DependsOn(S:Toggle("Quest type icons", Get(ref, "typeIcons"), Set(ref, "typeIcons"),
+        "While the quest buttons are hidden: campaign, important, legendary, recurring and meta quests get a small icon."),
+        function() return not pref().show end)
 end
 
 function B.Bars(L)
     local bref, iref = Ref("bars"), Ref("itemButtons")
     local S = L:Section("Progress & Timer Bars")
     S:Toggle("Restyle bars", Get(bref, "style"), Set(bref, "style"), "Flat bars with a pixel border. Off = Blizzard's bars.")
-    S:Dropdown("Texture", StatusbarItems, Get(bref, "texture"), Set(bref, "texture"))
-    S:Dropdown("Progress color", COLOR_MODE, Get(bref, "color"), Set(bref, "color"))
-    S:Color("Custom progress color", CGet(bref, "custom"), CSet(bref, "custom"), false, "Used with \"Custom color\".")
-    S:Color("Timer color", CGet(bref, "timer"), CSet(bref, "timer"))
-    S:Color("Background", CGet(bref, "bg"), CSet(bref, "bg"), true)
-    S:Slider("Border", 0, 3, 1, Get(bref, "border"), Set(bref, "border"), "In physical pixels (0 = none).", "%d px")
+    local function styled() return bref().style end
+    S:DependAll(styled,
+        S:Dropdown("Texture", StatusbarItems, Get(bref, "texture"), Set(bref, "texture")),
+        S:Dropdown("Progress color", COLOR_MODE, Get(bref, "color"), Set(bref, "color")))
+    S:DependsOn(S:Color("Custom progress color", CGet(bref, "custom"), CSet(bref, "custom"), false, "Used with \"Custom color\"."),
+        function() return styled() and bref().color == "custom" end)
+    S:DependAll(styled,
+        S:Color("Timer color", CGet(bref, "timer"), CSet(bref, "timer")),
+        S:Color("Background", CGet(bref, "bg"), CSet(bref, "bg"), true),
+        S:Slider("Border", 0, 3, 1, Get(bref, "border"), Set(bref, "border"), "In physical pixels (0 = none).", W.PX))
     S = L:Section("Quest Item Buttons")
     S:Toggle("Restyle item buttons", Get(iref, "style"), Set(iref, "style"),
         "Cropped icon with a pixel border instead of Blizzard's round frame.")
@@ -204,10 +208,13 @@ function B.Background(L)
     local S = L:Section("Background")
     S:Toggle("Show background", Get(ref, "show"), Set(ref, "show"),
         "A flat panel behind the tracker (replaces Blizzard's Edit Mode opacity background while on).")
-    S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true)
-    S:Slider("Border", 0, 3, 1, Get(ref, "border"), Set(ref, "border"), "In physical pixels (0 = none).", "%d px")
-    S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true)
-    S:Toggle("Accent line on top", Get(ref, "accentLine"), Set(ref, "accentLine"))
+    local function shown() return ref().show end
+    S:DependAll(shown,
+        S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true),
+        S:Slider("Border", 0, 3, 1, Get(ref, "border"), Set(ref, "border"), "In physical pixels (0 = none).", W.PX))
+    S:DependsOn(S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor"), true),
+        function() return shown() and (ref().border or 0) > 0 end)
+    S:DependsOn(S:Toggle("Accent line on top", Get(ref, "accentLine"), Set(ref, "accentLine")), shown)
 end
 
 -------------------------------------------------------------------------------
@@ -259,12 +266,16 @@ function B.Visibility(L)
     if Q and Q.AH and Q.Set then
         S = L:Section("Hide in Instances")
         local function TRef() return Q:AH().tracker end
-        S:Toggle("Always hidden", function() return TRef().always end,
-            function(v) Q:Set(TRef(), "always", v and true or false, "tracker") end)
+        local function active() return Q:IsEnabled() end
+        local function rule() return active() and not TRef().always end
+        S:DependsOn(S:Toggle("Always hidden", function() return TRef().always end,
+            function(v) Q:Set(TRef(), "always", v and true or false, "tracker") end,
+            "Hides the tracker everywhere, not only in the instances below."), active)
         for _, r in ipairs(TRACKER_RULES) do
             local key = r[1]
             if not r[3] or GUI:HasFeature(r[3]) then
                 if key == "mythicPlus" and hasMP then
+                    -- no dependency: the Mythic+ timer's fade works without Quality of Life
                     S:Toggle(r[2], function() return TRef().mythicPlus or MP:DB().hideTracker end,
                         function(v)
                             v = v and true or false
@@ -274,8 +285,8 @@ function B.Visibility(L)
                         end,
                         "Hidden in Mythic+ dungeons and while a key runs (this is also the Mythic+ timer's tracker fade).")
                 else
-                    S:Toggle(r[2], function() return TRef()[key] end,
-                        function(v) Q:Set(TRef(), key, v and true or false, "tracker") end)
+                    S:DependsOn(S:Toggle(r[2], function() return TRef()[key] end,
+                        function(v) Q:Set(TRef(), key, v and true or false, "tracker") end), rule)
                 end
             end
         end
@@ -338,22 +349,25 @@ end
 function B.Extras(L)
     local sref, lref, kref = Ref("sounds"), Ref("links"), Ref("itemKey")
     local S = L:Section("Sounds")
+    local function Sound(k) return function() local v = sref()[k] return v and v ~= "None" end end
     S:Dropdown("Objective finished", SoundItems, Get(sref, "objective"), Set(sref, "objective"))
-    S:Button(nil, "Test", function() QT:TestSound("objective") end)
+    S:DependsOn(S:Button(nil, "Test", function() QT:TestSound("objective") end), Sound("objective"))
     S:Dropdown("Quest ready to turn in", SoundItems, Get(sref, "quest"), Set(sref, "quest"))
-    S:Button(nil, "Test", function() QT:TestSound("quest") end)
+    S:DependsOn(S:Button(nil, "Test", function() QT:TestSound("quest") end), Sound("quest"))
     Note(S, "Played on the Master channel when one of your quests finishes an objective or becomes ready to turn in.")
 
     S = L:Section("Wowhead Links")
     S:Toggle("Wowhead link in quest menu", Get(lref, "enabled"), Set(lref, "enabled"),
         "Right-click a quest title in the tracker: \"Wowhead link\" opens the quest URL in a copy box.")
-    S:Toggle("Use your game language", Get(lref, "locale"), Set(lref, "locale"), "e.g. wowhead.com/de/quest=...")
-    S:Toggle("Jump to comments", Get(lref, "comments"), Set(lref, "comments"))
+    S:DependAll(Get(lref, "enabled"),
+        S:Toggle("Use your game language", Get(lref, "locale"), Set(lref, "locale"), "e.g. wowhead.com/de/quest=..."),
+        S:Toggle("Jump to comments", Get(lref, "comments"), Set(lref, "comments")))
 
     S = L:Section("Quest Item Key")
     S:Toggle("Enable quest item key", Get(kref, "enabled"), Set(kref, "enabled"),
         "One key that uses the quest item of your focused quest, otherwise of the nearest tracked quest.")
-    S:Custom("Key", KeyButton(S, kref), false, "Click, then press a key (with Shift / Ctrl / Alt if wanted). Esc cancels, right-click clears.")
+    S:DependsOn(S:Custom("Key", KeyButton(S, kref), false, "Click, then press a key (with Shift / Ctrl / Alt if wanted). Esc cancels, right-click clears."),
+        Get(kref, "enabled"))
     Note(S, "The key is only bound while you have a usable quest item and is changed out of combat; it overrides "
         .. "a normal binding on the same key while active.")
 end

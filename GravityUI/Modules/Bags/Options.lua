@@ -45,16 +45,6 @@ local function CSet(ref, k, kind)
     return function(r, g, b, a) ref()[k] = { r, g, b, a }; B:Refresh(kind or "style", 0) end
 end
 
-local function Dep(ctrl, fn)
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 local function Note(S, text)
     S:Custom(nil, W:Label(S, text, 11, "textDim", S:GetWidth() - 28), true)
 end
@@ -64,13 +54,11 @@ local function FontRows(S, ref, k, kind)
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(f, "font"), Set(f, "font", kind or "style"),
         "\"Global font\" uses the GravityUI theme font.")
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(f, "outline"), Set(f, "outline", kind or "style"))
-    S:Slider("Size", 7, 20, 1, Get(f, "size"), Set(f, "size", kind or "style"))
+    S:Slider("Font size", 7, 20, 1, Get(f, "size"), Set(f, "size", kind or "style"))
 end
 
 local function Header(L)
-    if not B:IsEnabled() then
-        L:Text("|cffff5555The Bags module is disabled.|r Use the power button next to \"Bags\" in the sidebar.")
-    elseif B.conflict then
+    if B.conflict then
         L:Text(("|cffffaa00%s is loaded:|r it handles the bags, so this module stays inactive."):format(B.conflict))
     elseif B.padStandDown then
         L:Text("|cffffaa00Gamepad interface style:|r Blizzard's bags and bank stay in use (D-pad navigation). "
@@ -104,9 +92,10 @@ function O.General(L)
     S:Toggle("Show gold", Get(DB, "showMoney"), Set(DB, "showMoney", "layout"),
         GUI.isForever and "Hover the gold for every character's gold (class colors, sorted) and the total."
         or "Hover the gold for every character's gold (class colors, sorted), the Warband bank and the total.")
-    S:Dropdown("Gold symbol", B.MONEY_SYMBOLS, Get(DB, "moneySymbol"), Set(DB, "moneySymbol", "layout"))
-    S:Toggle("Silver and copper", Get(DB, "moneyCoins"), Set(DB, "moneyCoins", "layout"),
-        "Footer: silver and copper after the gold. The tooltip always shows whole gold.")
+    local money = Get(DB, "showMoney")
+    S:DependsOn(S:Dropdown("Gold symbol", B.MONEY_SYMBOLS, Get(DB, "moneySymbol"), Set(DB, "moneySymbol", "layout")), money)
+    S:DependsOn(S:Toggle("Silver and copper", Get(DB, "moneyCoins"), Set(DB, "moneyCoins", "layout"),
+        "Footer: silver and copper after the gold. The tooltip always shows whole gold."), money)
     S:Toggle("Show tracked currencies", Get(DB, "showCurrencies"), Set(DB, "showCurrencies", "layout"),
         "The currencies you track in Blizzard's currency tab (\"Show on backpack\").")
     S:Toggle("Show bag bar", Get(DB, "showBagBar"), Set(DB, "showBagBar", "layout"),
@@ -146,19 +135,18 @@ function O.General(L)
     Note(S, "The bag key (B), the bag buttons of the menu bar and Blizzard's open / close calls all toggle this window.")
 
     S = L:Section("Junk")
-    local q = GUI.db.profile.qol
-    local qolSells = GUI:GetModule("QualityOfLife") and GUI:GetModule("QualityOfLife"):IsEnabled() and type(q) == "table" and q.sellJunk
     Note(S, "Grey items count as junk. Use the coin button in the window to mark more items as junk or to unmark grey ones "
         .. "(account-wide). At a merchant the \"Sell junk\" button sells all of them, never items of equipment sets or "
-        .. "refundable items." .. (qolSells and "\n|cffffd100Quality of Life sells grey items automatically|r at every "
-        .. "merchant; the button here sells what is left, including your marked items." or ""))
+        .. "refundable items. While this module is on, the automatic \"Sell junk\" of Quality of Life (General tab) "
+        .. "sells the same list: your marked items too, unmarked grey items are kept.")
     S:Toggle("Coin icon on junk", Get(DB, "junkCoin"), Set(DB, "junkCoin", "items"))
     S:Toggle("Grey out junk", Get(DB, "junkDesaturate"), Set(DB, "junkDesaturate", "items"))
-    S:Button(nil, "Clear junk marks", function()
+    S:DangerButton(nil, "Clear junk marks", function()
         wipe(B.G().junk)
         wipe(B.G().notJunk)
         B:Refresh("items", 0)
-    end, "danger", "Forgets every item you marked or unmarked as junk.")
+    end, "Forget every item you marked or unmarked as junk (account-wide)?",
+        "Forgets every item you marked or unmarked as junk.")
 end
 
 -------------------------------------------------------------------------------
@@ -181,14 +169,14 @@ function O.Free(L)
     end
     S:Dropdown("Free slots color", FREE_COLOR, Get(DB, "freeColorMode"), Set(DB, "freeColorMode", "items"),
         "Color of the free bag slots (tile and footer). Reagent slots stay dim.")
-    Dep(S:Color("Own color", CGet(DB, "freeColor"), CSet(DB, "freeColor", "items")),
+    S:DependsOn(S:Color("Own color", CGet(DB, "freeColor"), CSet(DB, "freeColor", "items")),
         function() return DB().freeColorMode == "custom" end)
     S:Toggle("Warning colors", Get(DB, "freeWarn"), Set(DB, "freeWarn", "items"),
         "Yellow / red when only a few bag slots are free.")
     local warn = Get(DB, "freeWarn")
-    Dep(S:Slider("Yellow below", 1, 40, 1, Get(DB, "freeWarnYellow"), Set(DB, "freeWarnYellow", "items"),
+    S:DependsOn(S:Slider("Yellow below", 1, 40, 1, Get(DB, "freeWarnYellow"), Set(DB, "freeWarnYellow", "items"),
         "Free bag slots below this number turn yellow."), warn)
-    Dep(S:Slider("Red below", 1, 40, 1, Get(DB, "freeWarnRed"), Set(DB, "freeWarnRed", "items"),
+    S:DependsOn(S:Slider("Red below", 1, 40, 1, Get(DB, "freeWarnRed"), Set(DB, "freeWarnRed", "items"),
         "Free bag slots below this number turn red."), warn)
 end
 
@@ -198,12 +186,12 @@ end
 function O.Layout(L)
     local S = L:Section("Size")
     S:Slider("Columns", 6, 30, 1, Get(DB, "columns"), Set(DB, "columns", "layout"))
-    S:Slider("Icon size", 24, 56, 1, Get(DB, "iconSize"), Set(DB, "iconSize", "layout"))
-    S:Slider("Spacing", 0, 12, 1, Get(DB, "spacing"), Set(DB, "spacing", "layout"))
-    S:Slider("Padding", 4, 20, 1, Get(DB, "padding"), Set(DB, "padding", "layout"))
-    S:Slider("Scale", 0.5, 1.5, 0.05, Get(DB, "scale"), Set(DB, "scale", "layout"), nil, "%.2f")
-    S:Slider("Max. height (% of screen)", 40, 100, 5, Get(DB, "maxHeight"), Set(DB, "maxHeight", "layout"),
-        "Taller content scrolls.", "%d%%")
+    S:Slider("Icon size", 24, 56, 1, Get(DB, "iconSize"), Set(DB, "iconSize", "layout"), nil, W.PX)
+    S:Slider("Spacing", 0, 12, 1, Get(DB, "spacing"), Set(DB, "spacing", "layout"), nil, W.PX)
+    S:Slider("Padding", 4, 20, 1, Get(DB, "padding"), Set(DB, "padding", "layout"), nil, W.PX)
+    S:Slider("Scale", 0.5, 1.5, 0.05, Get(DB, "scale"), Set(DB, "scale", "layout"), nil, W.PCT)
+    S:Slider("Max. height", 40, 100, 5, Get(DB, "maxHeight"), Set(DB, "maxHeight", "layout"),
+        "In percent of the screen height. Taller content scrolls.", "%d%%")
     S:Toggle("Small categories side by side", Get(DB, "flow"), Set(DB, "flow", "layout"),
         "Categories with few items share a row. Off: every category starts in a new row.")
 end
@@ -213,8 +201,8 @@ function O.Look(L)
     S:Toggle("Theme colors", Get(DB, "useThemeColors"), Set(DB, "useThemeColors", "style"),
         "Background and border follow Global Settings > Theme. Off: your own colors below.")
     local custom = function() return not DB().useThemeColors end
-    Dep(S:Color("Background", CGet(DB, "bgColor"), CSet(DB, "bgColor"), true), custom)
-    Dep(S:Color("Border", CGet(DB, "borderColor"), CSet(DB, "borderColor"), true), custom)
+    S:DependsOn(S:Color("Background", CGet(DB, "bgColor"), CSet(DB, "bgColor"), true), custom)
+    S:DependsOn(S:Color("Border", CGet(DB, "borderColor"), CSet(DB, "borderColor"), true), custom)
     S:Color("Empty slot", CGet(DB, "slotColor"), CSet(DB, "slotColor"), true)
     S:Toggle("Category titles in accent color", Get(DB, "titleAccent"), Set(DB, "titleAccent", "style"))
 
@@ -229,10 +217,10 @@ function O.Items(L)
     local S = L:Section("Item Level & Text")
     S:Toggle("Item level on gear", Get(DB, "showItemLevel"), Set(DB, "showItemLevel", "items"))
     local il = Get(DB, "showItemLevel")
-    Dep(S:Dropdown("Item level color", ILVL_COLOR, Get(DB, "ilvlColor"), Set(DB, "ilvlColor", "items")), il)
-    Dep(S:Color("Custom color", CGet(DB, "ilvlCustom"), CSet(DB, "ilvlCustom", "items")),
+    S:DependsOn(S:Dropdown("Item level color", ILVL_COLOR, Get(DB, "ilvlColor"), Set(DB, "ilvlColor", "items")), il)
+    S:DependsOn(S:Color("Custom color", CGet(DB, "ilvlCustom"), CSet(DB, "ilvlCustom", "items")),
         function() return DB().showItemLevel and DB().ilvlColor == "custom" end)
-    Dep(S:Dropdown("Item level position", ILVL_POS, Get(DB, "ilvlPos"), Set(DB, "ilvlPos", "style")), il)
+    S:DependsOn(S:Dropdown("Item level position", ILVL_POS, Get(DB, "ilvlPos"), Set(DB, "ilvlPos", "style")), il)
     S:Toggle("BoE / WuE on unbound gear", Get(DB, "showBindText"), Set(DB, "showBindText", "items"),
         "BoE = bind on equip, WuE = Warbound until equipped, BoU = bind on use.")
     if not GUI.isForever then   -- (WoW Forever: no keystones)
@@ -241,13 +229,14 @@ function O.Items(L)
 
     S = L:Section("Markers")
     S:Toggle("Quality border", Get(DB, "qualityBorder"), Set(DB, "qualityBorder", "items"))
-    Dep(S:Dropdown("Border for", QUALITY_ITEMS, Get(DB, "borderMinQuality"), Set(DB, "borderMinQuality", "items")),
-        Get(DB, "qualityBorder"))
+    S:DependsOn(S:Dropdown("Border for", QUALITY_ITEMS, Get(DB, "borderMinQuality"), Set(DB, "borderMinQuality", "items"),
+        "Lowest item quality that gets a quality border."), Get(DB, "qualityBorder"))
     S:Toggle("New item glow", Get(DB, "newGlow"), Set(DB, "newGlow", "items"), "Blizzard's glow on items you just got.")
     S:Toggle("Upgrade arrow", Get(DB, "upgradeArrow"), Set(DB, "upgradeArrow", "items"),
         "Pawn decides when Pawn is loaded. Otherwise: higher item level than the equipped item of that slot "
         .. "(armor of your armor type only, weapons only against the same weapon type).")
-    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(DB, "iconZoom"), Set(DB, "iconZoom", "style"), nil, "%.2f")
+    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(DB, "iconZoom"), Set(DB, "iconZoom", "style"),
+        "Crops the icon edges.", W.PCT)
 
     S = L:Section("Stack Count Text")
     FontRows(S, DB, "countFont", "style")
@@ -301,15 +290,11 @@ local function CustomBlock(L, cat, D)
         B:Refresh("items", 0)
     end, false, "Item IDs and / or parts of item names, separated by commas, e.g. \"flask, phial, 6948\". "
         .. "Custom categories are checked before the built-in ones.")
-    S:Button(nil, "Remove category", function()
-        StaticPopup_Show("GRAVITYUI_CONFIRM", ("Remove the category \"%s\"?"):format(cat.name or ""), nil, {
-            fn = function()
-                C:RemoveCustom(cat.key)
-                B:Refresh("items", 0)
-                D:Later()
-            end,
-        })
-    end, "danger")
+    S:DangerButton(nil, "Remove category", function()
+        C:RemoveCustom(cat.key)
+        B:Refresh("items", 0)
+        D:Later()
+    end, ("Remove the category \"%s\"?"):format(cat.name or ""))
 end
 
 local function BuildCategories(L, D)
@@ -383,7 +368,7 @@ function O.Bank(L)
     if GUI.isForever then
         Note(S, "Warband bank: " .. GUI.UNSUPPORTED_TEXT .. ".")
     else
-        S:Toggle("Right-click deposits into the Warband bank", Get(BankDB, "routeRightClick"), Set(BankDB, "routeRightClick"),
+        S:Toggle("Right-click deposits to Warband bank", Get(BankDB, "routeRightClick"), Set(BankDB, "routeRightClick"),
             "Blizzard puts right-clicked bag items into the character bank. While the Warband bank is shown (or the character "
             .. "bank is not available here) they go into a free Warband slot instead - the selected tab first.")
     end
@@ -391,11 +376,11 @@ function O.Bank(L)
 
     S = L:Section("Size")
     S:Slider("Columns", 6, 30, 1, Get(BankDB, "columns"), Set(BankDB, "columns", "layout"))
-    S:Slider("Icon size", 24, 56, 1, Get(BankDB, "iconSize"), Set(BankDB, "iconSize", "layout"))
-    S:Slider("Spacing", 0, 12, 1, Get(BankDB, "spacing"), Set(BankDB, "spacing", "layout"))
-    S:Slider("Scale", 0.5, 1.5, 0.05, Get(BankDB, "scale"), Set(BankDB, "scale", "layout"), nil, "%.2f")
-    S:Slider("Max. height (% of screen)", 40, 100, 5, Get(BankDB, "maxHeight"), Set(BankDB, "maxHeight", "layout"),
-        "Taller content scrolls.", "%d%%")
+    S:Slider("Icon size", 24, 56, 1, Get(BankDB, "iconSize"), Set(BankDB, "iconSize", "layout"), nil, W.PX)
+    S:Slider("Spacing", 0, 12, 1, Get(BankDB, "spacing"), Set(BankDB, "spacing", "layout"), nil, W.PX)
+    S:Slider("Scale", 0.5, 1.5, 0.05, Get(BankDB, "scale"), Set(BankDB, "scale", "layout"), nil, W.PCT)
+    S:Slider("Max. height", 40, 100, 5, Get(BankDB, "maxHeight"), Set(BankDB, "maxHeight", "layout"),
+        "In percent of the screen height. Taller content scrolls.", "%d%%")
     S:Toggle("Small blocks side by side", Get(BankDB, "flow"), Set(BankDB, "flow", "layout"))
     if GUI.isForever then
         Note(S, "Tabs: the base bank and every bank bag (\"All\" shows them all). Drop a bag on an empty bag slot "
@@ -416,7 +401,7 @@ function B.EditTabs(key)
     end
     return {
         { key = "layout", label = "Layout", build = Tab(O.Layout) },
-        { key = "look", label = "Look", build = Tab(O.Look) },
+        { key = "look", label = "Style", build = Tab(O.Look) },
         { key = "free", label = "Free Slots", build = Tab(O.Free) },
     }
 end

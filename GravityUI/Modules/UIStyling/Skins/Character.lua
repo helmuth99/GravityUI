@@ -24,6 +24,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -887,7 +888,7 @@ end
 function NT.Options(S, ref, H)
     S:Toggle("Name in class color", H.Get(ref, "titleClassColor"), H.Set(ref, "titleClassColor"),
         "Name in the title in the class color (custom class colors included), the realm dimmed.")
-    S:Slider("Title size", 8, 24, 1, H.Get(ref, "titleSize"), H.Set(ref, "titleSize"),
+    S:Slider("Title font size", 8, 24, 1, H.Get(ref, "titleSize"), H.Set(ref, "titleSize"),
         "Font size of the name in the title.")
 end
 
@@ -1621,17 +1622,18 @@ SKIN = US:RegisterSkin({
         local S = L:Section("Character Sheet")
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
-            "Scale of the character window (applied out of combat).", "%.2f")
+            "Scale of the character window (applied out of combat).", W.PCT)
         NT.Options(S, ref, H)
+        local wide = function() return ref().wideLayout end
         S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
             "Room for the slot texts next to the slots, the model in its own lane and an own stats column. "
             .. "Off: Blizzard's compact layout.")
-        S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
-            "Width of the text lane next to each slot column (wide layout).")
-        S:Toggle("Item level in the header", H.Get(ref, "showItemLevelHeader"), H.Set(ref, "showItemLevelHeader"),
-            "Equipped (and overall) average item level above the slots (wide layout).")
-        S:Toggle("Mythic+ rating", H.Get(ref, "showMythicPlus"), H.Set(ref, "showMythicPlus"),
-            "Mythic+ rating in the header; hover for the best run per dungeon (wide layout).")
+        S:DependsOn(S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+            "Width of the text lane next to each slot column (wide layout).", W.PX), wide)
+        S:DependsOn(S:Toggle("Item level in the header", H.Get(ref, "showItemLevelHeader"), H.Set(ref, "showItemLevelHeader"),
+            "Equipped (and overall) average item level above the slots (wide layout)."), wide)
+        S:DependsOn(S:Toggle("Mythic+ rating", H.Get(ref, "showMythicPlus"), H.Set(ref, "showMythicPlus"),
+            "Mythic+ rating in the header; hover for the best run per dungeon (wide layout)."), wide)
 
         S = L:Section("Slot Overlays")
         S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")
@@ -1639,35 +1641,40 @@ SKIN = US:RegisterSkin({
         S:Toggle("Enchant status", H.Get(ref, "showEnchants"), H.Set(ref, "showEnchants"),
             "Enchant name, or \"No Enchant\" on enchantable slots (at max level).")
         S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"), "Socketed gems and empty sockets.")
-        S:Toggle("Click gems to socket", H.Get(ref, "gemClick"), H.Set(ref, "gemClick"),
-            "Clicking a gem or socket icon opens the socket window (out of combat).")
+        S:DependsOn(S:Toggle("Click gems to socket", H.Get(ref, "gemClick"), H.Set(ref, "gemClick"),
+            "Clicking a gem or socket icon opens the socket window (out of combat)."), function() return ref().showGems end)
         S:Toggle("Right click to socket", H.Get(ref, "rightClickSockets"), H.Set(ref, "rightClickSockets"),
             "Right clicking a socketed item without an on-use effect opens the socket window (out of combat).")
         S:Toggle("Durability bars", H.Get(ref, "showDurability"), H.Set(ref, "showDurability"))
         S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"),
             "Soft bar behind the texts in the item quality color.")
-        S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
-        S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
-        S:Slider("Slot text size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"),
+        local bd = function() return ref().showBackdrops end
+        S:DependsOn(S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"),
+            "One color for every backdrop instead of the item quality color."), bd)
+        S:DependsOn(S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true),
+            function() return bd() and ref().backdropFixedColor end)
+        S:Slider("Slot font size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"),
             "Up to 13 in the wide layout (three lines per slot).")
 
         S = L:Section("Stats")
         S:Toggle("Stat tooltips", H.Get(ref, "showTooltips"), H.Set(ref, "showTooltips"), "Tooltips on the stat rows.")
-        S:Toggle("Stat bars", H.Get(ref, "statBars"), H.Set(ref, "statBars"),
-            "Colored bars under the secondary and tertiary stats (wide layout).")
+        S:DependsOn(S:Toggle("Stat bars", H.Get(ref, "statBars"), H.Set(ref, "statBars"),
+            "Colored bars under the secondary and tertiary stats (wide layout)."), wide)
         S:Dropdown("Secondary stat format", H.Items({ { "both", "Both (1,234 (19.5%))" }, { "percent", "Percentage (19.50%)" },
             { "rating", "Rating (1,234)" }, { "blizzard", "Blizzard (20%)" } }),
             H.Get(ref, "secondaryStatFormat"), H.Set(ref, "secondaryStatFormat"),
             "Critical strike, haste, mastery, versatility, speed, leech, avoidance.")
-        S:Slider("Header text size", 6, 24, 1, H.Get(ref, "headerTextSize"), H.Set(ref, "headerTextSize"))
-        S:Slider("Stats text size", 6, 24, 1, H.Get(ref, "statsTextSize"), H.Set(ref, "statsTextSize"))
+        S:Slider("Header font size", 6, 24, 1, H.Get(ref, "headerTextSize"), H.Set(ref, "headerTextSize"))
+        S:Slider("Stats font size", 6, 24, 1, H.Get(ref, "statsTextSize"), H.Set(ref, "statsTextSize"))
         S:Color("Stats text color", H.CGet(ref, "statsTextColor"), H.CSet(ref, "statsTextColor"))
         S:Toggle("Header class color", H.Get(ref, "headerClassColor"), H.Set(ref, "headerClassColor"))
-        S:Color("Header color", H.CGet(ref, "headerColor"), H.CSet(ref, "headerColor"))
+        S:DependsOn(S:Color("Header color", H.CGet(ref, "headerColor"), H.CSet(ref, "headerColor")),
+            function() return not ref().headerClassColor end)
 
         S = L:Section("Text Colors")
         S:Toggle("Enchant class color", H.Get(ref, "enchantClassColor"), H.Set(ref, "enchantClassColor"))
-        S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor"))
+        S:DependsOn(S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor")),
+            function() return not ref().enchantClassColor end)
         S:Color("No enchant color", H.CGet(ref, "noEnchantTextColor"), H.CSet(ref, "noEnchantTextColor"))
         S:Color("Upgrade track color", H.CGet(ref, "upgradeTrackColor"), H.CSet(ref, "upgradeTrackColor"))
     end,

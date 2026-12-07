@@ -86,6 +86,12 @@ A.TICK = "afkscreen:clock"
 
 function A:DB() return GUI.db.profile.afkscreen end
 
+-- true while the AFK screen (or its preview) is on screen. Read by other
+-- modules (Chat skips its whisper sound: the AFK screen plays its own).
+function A:IsShown()
+    return self.state.active and true or false
+end
+
 A.state = {
     active = false,     -- screen shown
     preview = false,    -- shown from the options, not because of the AFK flag
@@ -157,8 +163,24 @@ end
 -------------------------------------------------------------------------------
 -- Clock / timer
 -------------------------------------------------------------------------------
+-- "GAME": follows Blizzard's clock setting (CVar timeMgrUseMilitaryTime)
+local function GameUses24h()
+    if not GetCVarBool then return true end
+    local v = SafeCall(GetCVarBool, "timeMgrUseMilitaryTime")
+    if v == nil or issecretvalue(v) then return true end
+    return v and true or false
+end
+
+-- the format actually used ("GAME" resolved to "24H" / "12H")
+function A:TimeFormat()
+    local f = self:DB().time.format
+    if f == "GAME" then return GameUses24h() and "24H" or "12H" end
+    return f
+end
+
 function A:ClockText()
     local t = self:DB().time
+    local fmt = self:TimeFormat()
     local h, m
     if t.localTime then
         local d = date("*t")
@@ -167,12 +189,12 @@ function A:ClockText()
         h, m = GetGameTime()
     end
     h, m = h or 0, m or 0
-    if t.format == "12H" or t.format == "12H_SHORT" then
+    if fmt == "12H" or fmt == "12H_SHORT" then
         local suffix = ""
         if t.ampm then suffix = (h >= 12) and " PM" or " AM" end
         h = h % 12
         if h == 0 then h = 12 end
-        if t.format == "12H_SHORT" then return ("%d:%02d%s"):format(h, m, suffix) end
+        if fmt == "12H_SHORT" then return ("%d:%02d%s"):format(h, m, suffix) end
         return ("%02d:%02d%s"):format(h, m, suffix)
     end
     return ("%02d:%02d"):format(h, m)

@@ -246,14 +246,10 @@ local function OpenMenu(items)
     menu:Show()
 end
 
+-- shared Yes / No dialog (Widgets/Base.lua)
 local function Confirm(text, fn)
-    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_CONFIRM then
-        StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-    else
-        fn()
-    end
+    GUI.Widgets:Confirm(text, fn)
 end
-Win.Confirm = Confirm
 
 function Win:CharMenu(c)
     if not c then return end

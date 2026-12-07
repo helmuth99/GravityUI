@@ -1,7 +1,7 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Damage Meter options
--- Tabs: General (Behavior | Visibility) | Windows | Look (Window | Header) |
---       Bars (Bars | Text) | Breakdown | Combat Timer | Spell History (Icons | Bars)
+-- Tabs: General (Behavior | Visibility) | Windows | Style (Window | Header) |
+--       Bars (Bars | Texts) | Breakdown | Combat Timer | Spell History (Icons | Bars)
 -- Edit Mode: every meter window, the combat timer and both spell history
 -- displays get tabs built from the same section builders.
 -- Getters resolve the profile lazily (cached pages survive profile switches).
@@ -72,6 +72,12 @@ local function BgTextureItems()
     return out
 end
 
+-- "Fade out after": 0 = never
+local function FadeFmt(v)
+    if v <= 0 then return "Never" end
+    return ("%d s"):format(v)
+end
+
 -------------------------------------------------------------------------------
 -- Lazy refs / getters / setters
 -------------------------------------------------------------------------------
@@ -86,6 +92,9 @@ end
 local function WinRef(i) return function() return DM:WinDB(type(i) == "function" and i() or i) end end
 local function Get(ref, k) return function() return ref()[k] end end
 local function Set(ref, k, after) return function(v) ref()[k] = v; if after then after(v) end end end
+-- inverted toggles: positive label for a stored "hide" flag
+local function NotGet(ref, k) return function() return not ref()[k] end end
+local function NotSet(ref, k, after) return function(v) ref()[k] = not v; if after then after(not v) end end end
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
 
@@ -95,8 +104,32 @@ local function RF() DM:RefreshAll() end
 local function RT() DM:RefreshTimerFrame() end
 local function RS() DM:RefreshSpellHistory() end
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
+-- Greying out (S:DependsOn): Need() gives one row its own condition (which
+-- already includes the feature switch), Sweep() gives every other row of a
+-- section the condition of its feature switch.
+local function All(...)
+    local fns = { ... }
+    return function()
+        for _, f in ipairs(fns) do if not f() then return false end end
+        return true
+    end
+end
+local function Not(f) return function() return not f() end end
+local function Is(ref, k, v) return function() return ref()[k] == v end end
+local function IsNot(ref, k, v) return function() return ref()[k] ~= v end end
+local function Gt0(ref, k) return function() return (tonumber(ref()[k]) or 0) > 0 end end
+local function Need(S, ctrl, fn)
+    ctrl.gDep = true
+    return S:DependsOn(ctrl, fn)
+end
+local function Sweep(S, fn, from)
+    for i = from or 1, #S.widgets do
+        local c = S.widgets[i]
+        if not c.gDep then
+            c.gDep = true
+            S:DependsOn(c, fn)
+        end
+    end
 end
 
 local function Win(i)
@@ -120,9 +153,6 @@ local function Tab(...)
     local parts = { ... }
     return function(content, width)
         local L = W:Layout(content, width)
-        if not DM:IsEnabled() then
-            L:Text("|cffff5555The Damage Meter module is disabled.|r Use the power button next to \"Damage Meter\" in the sidebar.")
-        end
         for _, fn in ipairs(parts) do fn(L) end
         local base = L.Refresh
         function L:Refresh()
@@ -160,19 +190,20 @@ local function DynamicTab(build)
     end
 end
 
--- text section: font / outline / size / color / offsets
+-- text section: font / outline / size / color / offsets. Returns the section
+-- and its color swatch (callers grey it out while another option overrides it).
 local function TextSection(L, title, ref, after, extra)
     local S = L:Section(title)
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", after),
-        "\"Global font\" uses the damage meter font (Look > Window).")
+        "\"Global font\" uses the damage meter font (Style > Window).")
     S:Dropdown("Outline", OUTLINE_ITEMS, Get(ref, "outline"), Set(ref, "outline", after),
-        "\"Theme outline\" follows the damage meter outline (Look > Window).")
+        "\"Theme outline\" follows the damage meter outline (Style > Window).")
     S:Slider("Font size", 7, 24, 1, Get(ref, "size"), Set(ref, "size", after))
     if extra then extra(S) end
-    S:Color("Color", CGet(ref, "color"), CSet(ref, "color", after))
+    local color = S:Color("Color", CGet(ref, "color"), CSet(ref, "color", after))
     S:Slider("Offset X", -20, 20, 1, Get(ref, "x"), Set(ref, "x", after))
     S:Slider("Offset Y", -20, 20, 1, Get(ref, "y"), Set(ref, "y", after))
-    return S
+    return S, color
 end
 
 -------------------------------------------------------------------------------
@@ -182,24 +213,23 @@ local B = {}
 
 function B.Tools(L)
     local S = L:Section("Tools")
-    S:Button(nil, "Test bars", function() DM:SetPreview(not DM.preview) end, "primary",
-        "Sample rows in every window until combat starts or you click again.")
-    S:Button(nil, "Reset all data", function() DM:ResetData() end, "danger", "Clears every combat segment (Blizzard data).")
+    S:Toggle("Preview", function() return DM.preview end, function(v) DM:SetPreview(v) end,
+        "Sample rows in every window until combat starts or you turn it off.")
+    S:DangerButton(nil, "Reset all data", function() DM:ResetData() end,
+        "Clear every damage meter combat segment?", "Clears every combat segment (Blizzard data).")
     S:Button(nil, "Edit Mode", function() GUI:ToggleUnlocked() end, nil, "Move and resize the meter windows.")
-    S:Button(nil, "Reset damage meter settings", function()
-        Confirm("Reset every damage meter setting of this profile (windows included)?", function() GUI:ResetSection(DM.key) end)
-    end, "danger")
 end
 
 function B.Data(L)
     local db = DBRef()
     local S = L:Section("Data")
-    S:Slider("Refresh rate in combat (seconds)", 0.2, 2, 0.05, Get(db, "refreshRate"), function(v)
+    S:Slider("Combat refresh rate", 0.2, 2, 0.05, Get(db, "refreshRate"), function(v)
         local d = DM:DB()
         if not d.unsafeRefresh then v = math.max(0.5, v) end
         d.refreshRate = v
         DM:RestartTicker()
-    end, "Each update reads a full session per window. Below 0.5 s needs the unsafe option.", "%.2f")
+    end, "Time between updates in combat. Each update reads a full session per window. Below 0.5 s needs \"Allow rates below 0.5 s\".",
+        "%.2f s")
     S:Toggle("Allow rates below 0.5 s", Get(db, "unsafeRefresh"), Set(db, "unsafeRefresh", function(v)
         local d = DM:DB()
         if not v and d.refreshRate < 0.5 then d.refreshRate = 0.5 end
@@ -215,7 +245,8 @@ function B.Data(L)
     S = L:Section("Numbers & Names")
     S:Dropdown("Number format", NUMBER_FORMAT, Get(db, "numberFormat"), Set(db, "numberFormat", RF),
         "Interrupts and dispels always show a count, deaths the time of death.")
-    S:Dropdown("Precision", PRECISION, Get(db, "precision"), Set(db, "precision", function() DM:ClearFormatCache(); RF() end))
+    S:Dropdown("Decimals", PRECISION, Get(db, "precision"), Set(db, "precision", function() DM:ClearFormatCache(); RF() end),
+        "How many decimals shortened numbers (K / M / B) show.")
     S:Toggle("English units (K / M / B)", Get(db, "forceEnglish"), Set(db, "forceEnglish", function() DM:ClearFormatCache(); RF() end),
         "Only matters in Chinese and Korean clients.")
     S:Dropdown("Names", NAME_FORMAT, Get(db, "nameFormat"), Set(db, "nameFormat", RF),
@@ -225,7 +256,8 @@ function B.Data(L)
     S:Toggle("Always show your own row", Get(db, "pinSelf"), Set(db, "pinSelf", RF),
         "Pins your bar to the top or bottom while it is scrolled out of view.")
     S:Toggle("Mark your own bar", Get(db, "playerMarker"), Set(db, "playerMarker", RF))
-    S:Toggle("Hide the reset button", Get(db, "hideReset"), Set(db, "hideReset", R))
+    S:Toggle("Reset button in the header", NotGet(db, "hideReset"), NotSet(db, "hideReset", R),
+        "The window header button that clears all damage meter data.")
 end
 
 function B.Visibility(L)
@@ -237,11 +269,13 @@ function B.Visibility(L)
     S:Toggle("Hide while mounted", Get(db, "visHideMounted"), Set(db, "visHideMounted", V))
     S:Toggle("Hide while resting", Get(db, "visHideResting"), Set(db, "visHideResting", V))
     L:Text("Per window rules (dungeons, raids, delves, PvP, outside instances) are on the Windows tab and in each window's gear menu. "
-        .. "Edit Mode, this options page and the test bars always show every window.")
+        .. "Edit Mode, this options page and the preview always show every window.")
 
     S = L:Section("Key Bindings")
-    S:Toggle("Show / hide key also hides the combat timer", Get(db, "toggleTimer"), Set(db, "toggleTimer", V))
-    S:Toggle("Show / hide key also hides the spell history", Get(db, "toggleSpellHistory"), Set(db, "toggleSpellHistory", V))
+    S:Toggle("Toggle key includes combat timer", Get(db, "toggleTimer"), Set(db, "toggleTimer", V),
+        "The \"Show / hide damage meter\" key also shows / hides the combat timer.")
+    S:Toggle("Toggle key includes spell history", Get(db, "toggleSpellHistory"), Set(db, "toggleSpellHistory", V),
+        "The \"Show / hide damage meter\" key also shows / hides the spell history.")
     L:Text("Set the keys in the game menu: Key Bindings > AddOns > GravityUI - Damage Meter (\"Show / hide damage meter\", \"Reset damage meter data\").")
 end
 
@@ -270,16 +304,19 @@ function B.Window(L, idx)
         if w then w:SetLocked(v) else ref().locked = v end
     end, "No dragging, resizing or closing.")
     S:Toggle("Snap to other windows", Get(ref, "snap"), Set(ref, "snap"))
-    S:Toggle("Hide the fight timer", Get(ref, "hideTimer"), Set(ref, "hideTimer", function()
+    S:Toggle("Combat timer in the header", NotGet(ref, "hideTimer"), NotSet(ref, "hideTimer", function()
         local w = Win(idx)
         if w then w.lastTimer = nil; w:UpdateTimer() end
-    end))
+    end), "Fight duration next to the window title. The separate combat timer frame is on the Combat Timer tab.")
 
     S = L:Section("Behavior")
     S:Toggle("Back to Current on combat start", Get(ref, "autoCurrent"), Set(ref, "autoCurrent"),
         "A window showing a past fight switches back when combat starts.")
     local mplus = GUI:HasFeature("mplus")   -- WoW Forever: no Mythic+
-    if mplus then S:Toggle("Mythic+: Current at start, Overall at end", Get(ref, "autoSwapMythic"), Set(ref, "autoSwapMythic")) end
+    if mplus then
+        S:Toggle("Mythic+ segment switch", Get(ref, "autoSwapMythic"), Set(ref, "autoSwapMythic"),
+            "Shows Current when a key starts and Overall when it ends.")
+    end
     S:Toggle("Sync segment selection", Get(ref, "syncSegments"), Set(ref, "syncSegments"),
         "Picking a segment switches every window with this option.")
     if mplus then
@@ -288,11 +325,11 @@ function B.Window(L, idx)
     end
 
     S = L:Section("Hide This Window")
-    S:Toggle("In dungeons", Get(ref, "hideInDungeon"), Set(ref, "hideInDungeon", V))
-    S:Toggle("In raids", Get(ref, "hideInRaid"), Set(ref, "hideInRaid", V))
-    if GUI:HasFeature("delves") then S:Toggle("In delves", Get(ref, "hideInDelve"), Set(ref, "hideInDelve", V)) end   -- WoW Forever: no delves
-    S:Toggle("In PvP", Get(ref, "hideInPvP"), Set(ref, "hideInPvP", V))
-    S:Toggle("Outside instances", Get(ref, "hideOutside"), Set(ref, "hideOutside", V))
+    S:Toggle("Hide in dungeons", Get(ref, "hideInDungeon"), Set(ref, "hideInDungeon", V))
+    S:Toggle("Hide in raids", Get(ref, "hideInRaid"), Set(ref, "hideInRaid", V))
+    if GUI:HasFeature("delves") then S:Toggle("Hide in delves", Get(ref, "hideInDelve"), Set(ref, "hideInDelve", V)) end   -- WoW Forever: no delves
+    S:Toggle("Hide in PvP", Get(ref, "hideInPvP"), Set(ref, "hideInPvP", V))
+    S:Toggle("Hide outside instances", Get(ref, "hideOutside"), Set(ref, "hideOutside", V))
 end
 
 local selected = 1
@@ -309,14 +346,12 @@ local function BuildWindows(L, D)
         D:Rebuild()
     end, "primary", ("Up to %d windows. Stack them by dragging one next to another (they snap)."):format(DM.MAX_WINDOWS))
     if selected > 1 then
-        S:Button(nil, "Remove this window", function()
-            Confirm(("Remove damage meter window %d?"):format(selected), function()
-                DM:WinDB(selected).locked = false
-                DM:RemoveWindow(selected)
-                selected = math.max(1, selected - 1)
-                D:Rebuild()
-            end)
-        end, "danger")
+        S:DangerButton(nil, "Remove this window", function()
+            DM:WinDB(selected).locked = false
+            DM:RemoveWindow(selected)
+            selected = math.max(1, selected - 1)
+            D:Rebuild()
+        end, ("Remove damage meter window %d?"):format(selected))
     end
     B.Window(L, function() return selected end)
 end
@@ -331,18 +366,20 @@ function B.LookWindow(L)
 
     S = L:Section("Background")
     S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", R))
-    S:Slider("Background opacity", 0, 1, 0.01, Get(bg, "alpha"), Set(bg, "alpha", R))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(bg, "alpha"), Set(bg, "alpha", R), nil, W.PCT)
     S:Dropdown("Background texture", BgTextureItems, Get(bg, "texture"), Set(bg, "texture", R))
 
     S = L:Section("Window Border")
-    S:Slider("Border size (pixels)", 0, 6, 1, Get(bd, "size"), Set(bd, "size", R))
-    S:Dropdown("Border color", COLOR_MODE, Get(bd, "colorMode"), Set(bd, "colorMode", R))
-    S:Color("Custom border color", CGet(bd, "color"), CSet(bd, "color", R), true, "The opacity is used by every color mode.")
-    S:Toggle("Include the header", Get(bd, "includeHeader"), Set(bd, "includeHeader", R))
-    S:Toggle("Gradient", Get(bd, "gradient"), Set(bd, "gradient", R))
-    S:Dropdown("Gradient end color", COLOR_MODE, Get(bd, "gradientEnd"), Set(bd, "gradientEnd", R))
-    S:Color("Custom end color", CGet(bd, "gradientColor"), CSet(bd, "gradientColor", R))
-    S:Dropdown("Gradient direction", GRADIENT_DIR, Get(bd, "gradientDir"), Set(bd, "gradientDir", R))
+    local border = Gt0(bd, "size")
+    local grad = All(border, Get(bd, "gradient"))
+    S:Slider("Border size", 0, 6, 1, Get(bd, "size"), Set(bd, "size", R), "0 = no border.", W.PX)
+    S:DependsOn(S:Dropdown("Border color", COLOR_MODE, Get(bd, "colorMode"), Set(bd, "colorMode", R)), border)
+    S:DependsOn(S:Color("Custom border color", CGet(bd, "color"), CSet(bd, "color", R), true, "The opacity is used by every color mode."), border)
+    S:DependsOn(S:Toggle("Include the header", Get(bd, "includeHeader"), Set(bd, "includeHeader", R)), border)
+    S:DependsOn(S:Toggle("Gradient", Get(bd, "gradient"), Set(bd, "gradient", R)), border)
+    S:DependsOn(S:Dropdown("Gradient end color", COLOR_MODE, Get(bd, "gradientEnd"), Set(bd, "gradientEnd", R)), grad)
+    S:DependsOn(S:Color("Custom end color", CGet(bd, "gradientColor"), CSet(bd, "gradientColor", R)), All(grad, Is(bd, "gradientEnd", "custom")))
+    S:DependsOn(S:Dropdown("Gradient direction", GRADIENT_DIR, Get(bd, "gradientDir"), Set(bd, "gradientDir", R)), grad)
 end
 
 function B.LookHeader(L)
@@ -350,22 +387,24 @@ function B.LookHeader(L)
     local S = L:Section("Header")
     S:Slider("Header height", 14, 40, 1, Get(h, "height"), Set(h, "height", R))
     S:Color("Header color", CGet(h, "color"), CSet(h, "color", R))
-    S:Slider("Header opacity", 0, 1, 0.01, Get(h, "alpha"), Set(h, "alpha", R))
-    S:Slider("Bottom line (pixels)", 0, 4, 1, Get(h, "lineSize"), Set(h, "lineSize", R))
-    S:Color("Bottom line color", CGet(h, "lineColor"), CSet(h, "lineColor", R), true)
+    S:Slider("Header opacity", 0, 1, 0.05, Get(h, "alpha"), Set(h, "alpha", R), nil, W.PCT)
+    S:Slider("Bottom line", 0, 4, 1, Get(h, "lineSize"), Set(h, "lineSize", R), "Line below the header. 0 = none.", W.PX)
+    S:DependsOn(S:Color("Bottom line color", CGet(h, "lineColor"), CSet(h, "lineColor", R), true), Gt0(h, "lineSize"))
 
     S = L:Section("Header Buttons")
     S:Slider("Button size", 14, 32, 1, Get(h, "buttonSize"), Set(h, "buttonSize", R), "Never taller than the header + 6 pixels.")
-    S:Slider("Button spacing", -4, 12, 1, Get(h, "buttonSpacing"), Set(h, "buttonSpacing", R), "Gap between the header buttons in pixels.")
+    S:Slider("Button spacing", -4, 12, 1, Get(h, "buttonSpacing"), Set(h, "buttonSpacing", R), "Gap between the header buttons.", W.PX)
     S:Toggle("Show only on mouseover", Get(h, "mouseoverIcons"), Set(h, "mouseoverIcons", R),
         "The title uses the full width while the buttons are hidden.")
     S:Dropdown("Icon color", ICON_COLOR, Get(h, "iconColorMode"), Set(h, "iconColorMode", R))
-    S:Color("Custom icon color", CGet(h, "iconColor"), CSet(h, "iconColor", R))
-    S:Slider("Icon opacity", 0.2, 1, 0.05, Get(h, "iconAlpha"), Set(h, "iconAlpha", R), "Hovered buttons are always fully visible.")
+    S:DependsOn(S:Color("Custom icon color", CGet(h, "iconColor"), CSet(h, "iconColor", R)), Is(h, "iconColorMode", "custom"))
+    S:Slider("Icon opacity", 0.2, 1, 0.05, Get(h, "iconAlpha"), Set(h, "iconAlpha", R), "Hovered buttons are always fully visible.", W.PCT)
 
-    TextSection(L, "Title & Timer", DBRef("header", "title"), R, function(S2)
-        S2:Toggle("Accent colored title", Get(DBRef("header", "title"), "accent"), Set(DBRef("header", "title"), "accent", R))
+    local tt = DBRef("header", "title")
+    local S2, color = TextSection(L, "Title & Timer", tt, R, function(S3)
+        S3:Toggle("Accent colored title", Get(tt, "accent"), Set(tt, "accent", R))
     end)
+    S2:DependsOn(color, Not(Get(tt, "accent")))
 end
 
 function B.Home(L)
@@ -376,9 +415,10 @@ function B.Home(L)
         "Your current amount next to each meter type (deaths: number of deaths, enemy damage taken: the top enemy).")
     S:Dropdown("Icon colors", HOME_COLORS, Get(hm, "iconColors"), Set(hm, "iconColors", RH))
     S = L:Section("Category Colors")
+    local category = Is(hm, "iconColors", "category")
     for _, t in ipairs(DM.TYPE_ORDER) do
         local key = DM.TYPE_INFO[t].key
-        S:Color(DM:TypeLabel(t), CGet(cols, key), CSet(cols, key, RH))
+        S:DependsOn(S:Color(DM:TypeLabel(t), CGet(cols, key), CSet(cols, key, RH)), category)
     end
     L:Text("Right click a window (or use the meter button in its header) to open the home screen. \"Customize\" at the bottom of the list "
         .. "chooses which meter types are listed and their order.")
@@ -390,51 +430,58 @@ function B.Bars(L)
     S:Dropdown("Bar texture", function() return StatusbarItems() end, Get(b, "texture"), Set(b, "texture", R))
     S:Slider("Bar height", 8, 40, 1, Get(b, "height"), Set(b, "height", R))
     S:Slider("Spacing", -1, 10, 1, Get(b, "spacing"), Set(b, "spacing", R))
-    S:Slider("Bar opacity", 0.05, 1, 0.05, Get(b, "alpha"), Set(b, "alpha", R))
+    S:Slider("Bar opacity", 0.05, 1, 0.05, Get(b, "alpha"), Set(b, "alpha", R), nil, W.PCT)
     S:Toggle("Class colored bars", Get(b, "classColor"), Set(b, "classColor", RF), "Enemies without a class are red, other units grey.")
-    S:Toggle("Accent color otherwise", Get(b, "useAccent"), Set(b, "useAccent", RF))
-    S:Color("Custom bar color", CGet(b, "color"), CSet(b, "color", RF))
+    S:Toggle("Accent color otherwise", Get(b, "useAccent"), Set(b, "useAccent", RF),
+        "Bars without a class color use the accent color instead of the custom bar color.")
+    S:DependsOn(S:Color("Custom bar color", CGet(b, "color"), CSet(b, "color", RF)), Not(Get(b, "useAccent")))
 
     S = L:Section("Icons")
+    local icons = IsNot(b, "iconStyle", "none")
     S:Dropdown("Icon", ICON_STYLE, Get(b, "iconStyle"), Set(b, "iconStyle", R),
         "Specialization icons fall back to class icons when the specialization is unknown.")
-    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(b, "iconZoom"), Set(b, "iconZoom", RF))
-    S:Toggle("Line between icon and bar", Get(b, "iconSeparator"), Set(b, "iconSeparator", R))
-    S:Slider("Icon border (pixels)", 0, 4, 1, Get(ib, "size"), Set(ib, "size", R))
-    S:Color("Icon border color", CGet(ib, "color"), CSet(ib, "color", R), true)
+    S:DependsOn(S:Slider("Icon zoom", 0, 0.2, 0.01, Get(b, "iconZoom"), Set(b, "iconZoom", RF), "Crops the icon edges.", W.PCT), icons)
+    S:DependsOn(S:Toggle("Line between icon and bar", Get(b, "iconSeparator"), Set(b, "iconSeparator", R)), icons)
+    S:DependsOn(S:Slider("Icon border", 0, 4, 1, Get(ib, "size"), Set(ib, "size", R), "0 = no border.", W.PX), icons)
+    S:DependsOn(S:Color("Icon border color", CGet(ib, "color"), CSet(ib, "color", R), true), All(icons, Gt0(ib, "size")))
 
     S = L:Section("Bar Background")
-    S:Slider("Opacity", 0, 1, 0.01, Get(tr, "alpha"), Set(tr, "alpha", R))
-    S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RF))
-    S:Toggle("Class colored background", Get(tr, "classColor"), Set(tr, "classColor", RF))
+    local track = Gt0(tr, "alpha")
+    S:Slider("Opacity", 0, 1, 0.05, Get(tr, "alpha"), Set(tr, "alpha", R), "0% = no bar background.", W.PCT)
+    S:DependsOn(S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RF)), track)
+    S:DependsOn(S:Toggle("Class colored background", Get(tr, "classColor"), Set(tr, "classColor", RF)), track)
 
     S = L:Section("Bar Border")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", R))
-    S:Color("Border color", CGet(br, "color"), CSet(br, "color", R), true)
-    S:Toggle("Border follows the bar fill", Get(br, "followFill"), Set(br, "followFill", R))
-    S:Toggle("Include the icon", Get(br, "includeIcon"), Set(br, "includeIcon", R), "With \"Border follows the bar fill\".")
-    S:Toggle("Separator lines instead of boxes", Get(br, "separators"), Set(br, "separators", R))
+    local border = Gt0(br, "size")
+    S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", R), "0 = no border.", W.PX)
+    S:DependsOn(S:Color("Border color", CGet(br, "color"), CSet(br, "color", R), true), border)
+    S:DependsOn(S:Toggle("Border follows the bar fill", Get(br, "followFill"), Set(br, "followFill", R)), border)
+    S:DependsOn(S:Toggle("Include the icon", Get(br, "includeIcon"), Set(br, "includeIcon", R), "With \"Border follows the bar fill\"."),
+        All(border, Get(br, "followFill")))
+    S:DependsOn(S:Toggle("Separator lines instead of boxes", Get(br, "separators"), Set(br, "separators", R),
+        "Not with \"Border follows the bar fill\"."), All(border, Not(Get(br, "followFill"))))
 end
 
 function B.Text(L)
-    local t = DBRef("text")
-    local S = L:Section("Rows")
-    S:Toggle("Rank numbers (1. 2. 3.)", Get(t, "ranks"), Set(t, "ranks", R))
-    TextSection(L, "Left Text (rank + name)", DBRef("text", "left"), R, function(S2)
-        S2:Toggle("Class colored", Get(DBRef("text", "left"), "classColor"), Set(DBRef("text", "left"), "classColor", RF))
+    local t, left, right = DBRef("text"), DBRef("text", "left"), DBRef("text", "right")
+    TextSection(L, "Left Text (rank + name)", left, R, function(S2)
+        S2:Toggle("Rank numbers (1. 2. 3.)", Get(t, "ranks"), Set(t, "ranks", R))
+        S2:Toggle("Class colored", Get(left, "classColor"), Set(left, "classColor", RF))
     end)
-    TextSection(L, "Right Text (value)", DBRef("text", "right"), R, function(S2)
-        S2:Dropdown("Color mode", RIGHT_MODE, Get(DBRef("text", "right"), "mode"), Set(DBRef("text", "right"), "mode", RF))
+    local S, color = TextSection(L, "Right Text (value)", right, R, function(S2)
+        S2:Dropdown("Color mode", RIGHT_MODE, Get(right, "mode"), Set(right, "mode", RF))
     end)
+    S:DependsOn(color, IsNot(right, "mode", "gradient"))
 end
 
 function B.Breakdown(L)
     local b = DBRef("breakdown")
     local S = L:Section("Hover Breakdown")
+    local hover = Get(b, "hover")
     S:Toggle("Show breakdown on hover", Get(b, "hover"), Set(b, "hover"))
-    S:Toggle("More entries (15 instead of 8)", Get(b, "moreSpells"), Set(b, "moreSpells"))
-    S:Slider("Scale", 0.8, 1.5, 0.01, Get(b, "scale"), Set(b, "scale"))
-    S:Dropdown("Position", ANCHORS, Get(b, "anchor"), Set(b, "anchor"))
+    S:DependsOn(S:Toggle("More entries (15 instead of 8)", Get(b, "moreSpells"), Set(b, "moreSpells")), hover)
+    S:DependsOn(S:Slider("Scale", 0.8, 1.5, 0.05, Get(b, "scale"), Set(b, "scale"), nil, W.PCT), hover)
+    S:DependsOn(S:Dropdown("Position", ANCHORS, Get(b, "anchor"), Set(b, "anchor")), hover)
     S = L:Section("Drill-down")
     S:Dropdown("Click on a player", CLICK_ACTION, Get(DBRef(), "clickAction"), Set(DBRef(), "clickAction"),
         "Deaths (death recap) and enemies always use the drill-down inside the meter.")
@@ -454,73 +501,85 @@ end
 
 function B.Timer(L)
     local t = DBRef("timer")
+    local on = Get(t, "enabled")
     local S = L:Section("Combat Timer")
-    S:Toggle("Show a combat timer", Get(t, "enabled"), Set(t, "enabled", RT))
+    S:Toggle("Show combat timer", Get(t, "enabled"), Set(t, "enabled", RT),
+        "A separate frame with the fight duration (free in Edit Mode or attached to the windows). "
+        .. "The Data Panels text \"Combat\" can show it too.")
     S:Toggle("Show out of combat", Get(t, "showOOC"), Set(t, "showOOC", RT))
-    S:Toggle("Grey out of combat", Get(t, "desatOOC"), Set(t, "desatOOC", RT))
+    Need(S, S:Toggle("Grey out of combat", Get(t, "desatOOC"), Set(t, "desatOOC", RT)), All(on, Get(t, "showOOC")))
     S:Toggle("Tenths of a second", Get(t, "decimal"), Set(t, "decimal", RT))
     S:Dropdown("Position", TIMER_ANCHOR, Get(t, "anchor"), Set(t, "anchor", RT))
-    S:Dropdown("Frame strata", STRATA, Get(t, "strata"), Set(t, "strata", RT))
+    S:Dropdown("Frame strata", STRATA, Get(t, "strata"), Set(t, "strata", RT), W.TIP_STRATA)
+    Sweep(S, on, 2)
     S = L:Section("Text")
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(t, "font"), Set(t, "font", RT))
     S:Dropdown("Outline", OUTLINE_ITEMS, Get(t, "outline"), Set(t, "outline", RT))
     S:Slider("Font size", 10, 40, 1, Get(t, "size"), Set(t, "size", RT))
     S:Dropdown("Alignment", ALIGN, Get(t, "align"), Set(t, "align", RT))
     S:Toggle("Accent color", Get(t, "accent"), Set(t, "accent", RT))
-    S:Color("Text color", CGet(t, "color"), CSet(t, "color", RT))
+    Need(S, S:Color("Text color", CGet(t, "color"), CSet(t, "color", RT)), All(on, Not(Get(t, "accent"))))
+    Sweep(S, on)
     S = L:Section("Frame")
     S:Slider("Width", 40, 200, 1, Get(t, "width"), Set(t, "width", RT))
     S:Slider("Height", 20, 80, 1, Get(t, "height"), Set(t, "height", RT))
     S:Color("Background", CGet(t, "bgColor"), CSet(t, "bgColor", RT), true)
     S:Color("Border color", CGet(t, "borderColor"), CSet(t, "borderColor", RT), true)
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(t, "borderSize"), Set(t, "borderSize", RT))
+    S:Slider("Border size", 0, 4, 1, Get(t, "borderSize"), Set(t, "borderSize", RT), "0 = no border.", W.PX)
+    Sweep(S, on)
 end
 
 function B.SpellIcons(L)
     local s = DBRef("spellHistory")
+    local on = Get(s, "iconEnabled")
     local S = L:Section("Icon History")
     S:Toggle("Show your last casts as icons", Get(s, "iconEnabled"), Set(s, "iconEnabled", RS))
     S:Dropdown("Grow direction", GROW, Get(s, "growDirection"), Set(s, "growDirection", RS))
     S:Slider("Icon size", 16, 64, 1, Get(s, "iconSize"), Set(s, "iconSize", RS))
-    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(s, "iconZoom"), Set(s, "iconZoom", RS))
-    S:Slider("Icons", 1, 10, 1, Get(s, "iconCount"), Set(s, "iconCount", RS))
+    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(s, "iconZoom"), Set(s, "iconZoom", RS), "Crops the icon edges.", W.PCT)
+    S:Slider("Icons shown", 1, 10, 1, Get(s, "iconCount"), Set(s, "iconCount", RS), "How many of your last casts are shown.")
     S:Slider("Spacing", 0, 10, 1, Get(s, "iconSpacing"), Set(s, "iconSpacing", RS))
-    S:Slider("Opacity", 0.1, 1, 0.05, Get(s, "iconOpacity"), Set(s, "iconOpacity", RS))
+    S:Slider("Opacity", 0.1, 1, 0.05, Get(s, "iconOpacity"), Set(s, "iconOpacity", RS), nil, W.PCT)
     S:Dropdown("Animation", ANIM, Get(s, "iconAnimation"), Set(s, "iconAnimation", RS))
-    S:Slider("Fade out after (seconds, 0 = never)", 0, 60, 1, Get(s, "iconFadeTime"), Set(s, "iconFadeTime", RS),
-        "Paused in combat.")
+    S:Slider("Fade out after", 0, 60, 1, Get(s, "iconFadeTime"), Set(s, "iconFadeTime", RS),
+        "Icons fade out this long after the cast (0 = never). Paused in combat.", FadeFmt)
+    Sweep(S, on, 2)
     S = L:Section("Hide the Icons")
-    S:Toggle("In dungeons", Get(s, "iconHideInDungeon"), Set(s, "iconHideInDungeon", RS))
-    S:Toggle("In raids", Get(s, "iconHideInRaid"), Set(s, "iconHideInRaid", RS))
-    if GUI:HasFeature("delves") then S:Toggle("In delves", Get(s, "iconHideInDelve"), Set(s, "iconHideInDelve", RS)) end   -- WoW Forever: no delves
-    S:Toggle("In PvP", Get(s, "iconHideInPvP"), Set(s, "iconHideInPvP", RS))
-    S:Toggle("Outside instances", Get(s, "iconHideOutside"), Set(s, "iconHideOutside", RS))
+    S:Toggle("Hide in dungeons", Get(s, "iconHideInDungeon"), Set(s, "iconHideInDungeon", RS))
+    S:Toggle("Hide in raids", Get(s, "iconHideInRaid"), Set(s, "iconHideInRaid", RS))
+    if GUI:HasFeature("delves") then S:Toggle("Hide in delves", Get(s, "iconHideInDelve"), Set(s, "iconHideInDelve", RS)) end   -- WoW Forever: no delves
+    S:Toggle("Hide in PvP", Get(s, "iconHideInPvP"), Set(s, "iconHideInPvP", RS))
+    S:Toggle("Hide outside instances", Get(s, "iconHideOutside"), Set(s, "iconHideOutside", RS))
+    Sweep(S, on)
 end
 
 function B.SpellBars(L)
     local s = DBRef("spellHistory")
+    local on = Get(s, "barEnabled")
     local S = L:Section("Bar History")
     S:Toggle("Show your last casts as bars", Get(s, "barEnabled"), Set(s, "barEnabled", RS))
-    S:Toggle("Hide the title bar", Get(s, "hideTopBar"), Set(s, "hideTopBar", RS))
+    S:Toggle("Show the title bar", NotGet(s, "hideTopBar"), NotSet(s, "hideTopBar", RS))
     S:Toggle("Locked", Get(s, "barLocked"), Set(s, "barLocked", RS))
     S:Slider("Width", 120, 600, 1, Get(s, "barWidth"), Set(s, "barWidth", RS))
     S:Slider("Bar height", 12, 32, 1, Get(s, "barHeight"), Set(s, "barHeight", RS))
-    S:Slider("Bars", 1, 10, 1, Get(s, "maxBars"), Set(s, "maxBars", RS))
+    S:Slider("Max bars", 1, 10, 1, Get(s, "maxBars"), Set(s, "maxBars", RS), "How many of your last casts are listed.")
     S:Dropdown("Bar texture", function() return StatusbarItems({ value = "match", text = "Same as the meter" }) end, Get(s, "barTexture"), Set(s, "barTexture", RS))
     S:Dropdown("Bar color", SH_COLOR, Get(s, "barColorMode"), Set(s, "barColorMode", RS))
-    S:Color("Custom bar color", CGet(s, "barColor"), CSet(s, "barColor", RS))
-    S:Slider("Bar opacity", 0.1, 1, 0.05, Get(s, "barOpacity"), Set(s, "barOpacity", RS))
-    S:Slider("Text size", 8, 16, 1, Get(s, "textSize"), Set(s, "textSize", RS))
+    Need(S, S:Color("Custom bar color", CGet(s, "barColor"), CSet(s, "barColor", RS)), All(on, Is(s, "barColorMode", "custom")))
+    S:Slider("Bar opacity", 0.1, 1, 0.05, Get(s, "barOpacity"), Set(s, "barOpacity", RS), nil, W.PCT)
+    S:Slider("Font size", 8, 16, 1, Get(s, "textSize"), Set(s, "textSize", RS))
     S:Toggle("Accent colored text", Get(s, "textAccent"), Set(s, "textAccent", RS))
-    S:Color("Text color", CGet(s, "textColor"), CSet(s, "textColor", RS))
+    Need(S, S:Color("Text color", CGet(s, "textColor"), CSet(s, "textColor", RS)), All(on, Not(Get(s, "textAccent"))))
     S:Color("Background", CGet(s, "bgColor"), CSet(s, "bgColor", RS))
-    S:Slider("Background opacity", 0, 1, 0.01, Get(s, "bgAlpha"), Set(s, "bgAlpha", RS))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(s, "bgAlpha"), Set(s, "bgAlpha", RS), nil, W.PCT)
+    Sweep(S, on, 2)
     S = L:Section("Hide the Bars")
-    S:Toggle("In dungeons", Get(s, "barHideInDungeon"), Set(s, "barHideInDungeon", RS))
-    S:Toggle("In raids", Get(s, "barHideInRaid"), Set(s, "barHideInRaid", RS))
-    if GUI:HasFeature("delves") then S:Toggle("In delves", Get(s, "barHideInDelve"), Set(s, "barHideInDelve", RS)) end   -- WoW Forever: no delves
-    S:Toggle("In PvP", Get(s, "barHideInPvP"), Set(s, "barHideInPvP", RS))
-    S:Toggle("Outside instances", Get(s, "barHideOutside"), Set(s, "barHideOutside", RS))
+    S:Toggle("Hide in dungeons", Get(s, "barHideInDungeon"), Set(s, "barHideInDungeon", RS))
+    S:Toggle("Hide in raids", Get(s, "barHideInRaid"), Set(s, "barHideInRaid", RS))
+    if GUI:HasFeature("delves") then S:Toggle("Hide in delves", Get(s, "barHideInDelve"), Set(s, "barHideInDelve", RS)) end   -- WoW Forever: no delves
+    S:Toggle("Hide in PvP", Get(s, "barHideInPvP"), Set(s, "barHideInPvP", RS))
+    S:Toggle("Hide outside instances", Get(s, "barHideOutside"), Set(s, "barHideOutside", RS))
+    Sweep(S, on)
     L:Text("Spell history lists your own casts (cast time, target, failed / interrupted). It does not use damage meter data.")
 end
 
@@ -531,8 +590,8 @@ function DM:EditTabs(i)
     return {
         { key = "window", label = "Window", build = Tab(function(L) B.Window(L, i) end) },
         { key = "bars",   label = "Bars",   build = Tab(B.Bars) },
-        { key = "text",   label = "Text",   build = Tab(B.Text) },
-        { key = "look",   label = "Look",   build = Tab(B.LookWindow, B.LookHeader, B.Home) },
+        { key = "text",   label = "Texts",  build = Tab(B.Text) },
+        { key = "look",   label = "Style",  build = Tab(B.LookWindow, B.LookHeader, B.Home) },
     }
 end
 
@@ -555,21 +614,21 @@ GUI.Options:RegisterPage({
     key = "damagemeter", label = "Damage Meter", order = 36, group = "Modules",
     module = "DamageMeter",
     desc = "Damage, healing, interrupts, dispels and deaths from Blizzard's damage meter data - in up to five windows.",
-    keywords = "damage meter dps hps healing absorbs interrupts dispels deaths death recap taken avoidable enemy segment overall current breakdown spells targets combat timer spell history report",
+    keywords = "damage meter dps hps healing absorbs interrupts dispels deaths death recap taken avoidable enemy segment overall current breakdown spells targets combat timer spell history report test preview precision",
     tabs = {
         { key = "general", label = "General", subtabs = {
             { key = "behavior", label = "Behavior", build = Tab(B.Tools, B.Data) },
             { key = "visibility", label = "Visibility", build = Tab(B.Visibility) },
         } },
         { key = "windows", label = "Windows", build = DynamicTab(BuildWindows) },
-        { key = "look", label = "Look", subtabs = {
+        { key = "look", label = "Style", subtabs = {
             { key = "window", label = "Window", build = Tab(B.LookWindow) },
             { key = "header", label = "Header", build = Tab(B.LookHeader) },
             { key = "home", label = "Home Screen", build = Tab(B.Home) },
         } },
         { key = "bars", label = "Bars", subtabs = {
             { key = "bars", label = "Bars", build = Tab(B.Bars) },
-            { key = "text", label = "Text", build = Tab(B.Text) },
+            { key = "text", label = "Texts", build = Tab(B.Text) },
         } },
         { key = "breakdown", label = "Breakdown", build = Tab(B.Breakdown) },
         { key = "timer", label = "Combat Timer", build = Tab(B.Timer) },

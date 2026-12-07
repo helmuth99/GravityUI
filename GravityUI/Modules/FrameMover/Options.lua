@@ -42,7 +42,8 @@ local function BuildGeneral(content, width)
         "Blizzard panels that are not in the window list become movable the first time they open.")
     Toggle(S, "Title bar hint", "hint",
         "Shows the mouse controls in a tooltip while hovering a title bar.")
-    S:Button("Reset all windows", "Reset all", function() FM:ResetAll() end, "danger",
+    S:DangerButton("Reset all windows", "Reset all", function() FM:ResetAll() end,
+        "Reset every window to Blizzard's position and scale?",
         "Every window goes back to Blizzard's position and scale.")
 
     Note(L, "How to use",

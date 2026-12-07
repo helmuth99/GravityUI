@@ -403,9 +403,19 @@ local function RequestLockouts()
     end
 end
 
+-- 24 hours: own choice, or Blizzard's clock option ("Game setting")
+local function Use24h(st)
+    if st.gameClock then
+        local CV = GUI.CVars
+        if CV then return CV:GetBool("timeMgrUseMilitaryTime") and true or false end
+        return GetCVarBool and GetCVarBool("timeMgrUseMilitaryTime") and true or false
+    end
+    return st.twentyFour and true or false
+end
+
 local function ClockText(h, m, s, st)
     local text
-    if st.twentyFour then
+    if Use24h(st) then
         text = format("%02d:%02d", h, m)
         if st.seconds and s then text = text .. format(":%02d", s) end
     else
@@ -434,7 +444,7 @@ DP:RegisterText("time", {
     desc = "Local or realm time. Tooltip: resets, saved raids / dungeons and world bosses.",
     interval = 1,
     events = { "UPDATE_INSTANCE_INFO" },
-    defaults = { realm = false, twentyFour = true, seconds = false },
+    defaults = { realm = false, twentyFour = true, seconds = false, gameClock = false },
     onEvent = function() ReadLockouts() end,
     value = function(st)
         return st.realm and RealmClock(st) or LocalClock(st)
@@ -474,7 +484,22 @@ DP:RegisterText("time", {
     },
     settings = function(S, ref, set)
         S:Toggle("Realm time", function() return ref().realm end, set("realm"), "Off: local time of your computer.")
-        S:Toggle("24-hour clock", function() return ref().twentyFour end, set("twentyFour"))
+        S:Dropdown("Time format", { { value = "game", text = "Game setting" }, { value = "24h", text = "24 hours" },
+                { value = "12h", text = "12 hours" } },
+            function()
+                local st = ref()
+                if st.gameClock then return "game" end
+                return st.twentyFour and "24h" or "12h"
+            end,
+            function(v)
+                if v == "game" then
+                    set("gameClock")(true)
+                else
+                    ref().gameClock = false
+                    set("twentyFour")(v == "24h")
+                end
+            end,
+            "Game setting: follows Blizzard's 24-hour clock option (Clock / stopwatch menu, CVar timeMgrUseMilitaryTime).")
         S:Toggle("Show seconds", function() return ref().seconds end, set("seconds"))
     end,
 })
@@ -756,7 +781,8 @@ end
 
 DP:RegisterText("durability", {
     label = "Durability", short = "Dur", category = "Character",
-    desc = "Durability of your equipment (lowest item or average).",
+    desc = "Durability of your equipment (lowest item or average). Quality of Life > General > Low "
+        .. "durability warning adds an on-screen alert.",
     events = { "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED", "MERCHANT_CLOSED", "PLAYER_ENTERING_WORLD" },
     defaults = { mode = "lowest", warn = 50, critical = 25 },
     value = function(st)
@@ -788,8 +814,11 @@ DP:RegisterText("durability", {
         S:Dropdown("Show", { { value = "lowest", text = "Lowest item" }, { value = "average", text = "Average" } },
             function() return ref().mode end, set("mode"))
         S:Skip()
-        S:Slider("Warning below (%)", 10, 90, 5, function() return ref().warn end, set("warn"))
-        S:Slider("Critical below (%)", 5, 50, 5, function() return ref().critical end, set("critical"))
+        S:Slider("Warning below", 10, 90, 5, function() return ref().warn end, set("warn"),
+            "Yellow value (needs \"Warning colors\" above). For an on-screen alert see Quality of Life > General > Low "
+            .. "durability warning.", "%d%%")
+        S:Slider("Critical below", 5, 50, 5, function() return ref().critical end, set("critical"),
+            "Red value (needs \"Warning colors\" above).", "%d%%")
     end,
 })
 

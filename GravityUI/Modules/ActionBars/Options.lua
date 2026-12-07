@@ -78,12 +78,17 @@ local function Set(ref, k, after) return function(v) ref()[k] = v; if after then
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
 
-local function AddRefresh(L, fn)
-    local base = L.Refresh
-    function L:Refresh()
-        base(self)
-        fn()
-    end
+-- the shared mouseover fade rows (bars, micro menu / bags, totem bar); greyed
+-- out unless the visibility mode is "mouseover"
+local function FadeSection(L, mo, R, ref)
+    local S = L:Section("Mouseover Fade")
+    S:DependAll(function() return ref().visibility == "mouseover" end,
+        S:Slider("Faded opacity", 0, 1, 0.05, Get(mo, "fadeAlpha"), Set(mo, "fadeAlpha", R), nil, W.PCT),
+        S:Slider("Fade in", 0, 2, 0.05, Get(mo, "fadeIn"), Set(mo, "fadeIn", R), nil, "%.2f s"),
+        S:Slider("Fade out", 0, 2, 0.05, Get(mo, "fadeOut"), Set(mo, "fadeOut", R), nil, "%.2f s"),
+        S:Slider("Fade out delay", 0, 3, 0.1, Get(mo, "delay"), Set(mo, "delay", R), nil, W.SEC),
+        S:Toggle("Fully visible in combat", Get(mo, "showInCombat"), Set(mo, "showInCombat", R)))
+    return S
 end
 
 -------------------------------------------------------------------------------
@@ -99,12 +104,8 @@ function B.Layout(L, key)
 
     local S = L:Section("Bar")
     S:Toggle("Enable " .. info.label, Get(ref, "enabled"), function(v) AB:SetBarEnabled(key, v) end,
-        "Disabled bars release their key bindings and are hidden.")
-    if info.isStance then
-        S:Skip()
-        L:Text("The stance bar only shows as many buttons as your character has stances / forms.")
-        S = L:Section("Buttons")
-    end
+        "Disabled bars release their key bindings and are hidden."
+        .. (info.isStance and " The stance bar only shows as many buttons as your character has stances / forms." or ""))
     S:Slider("Buttons", 1, info.count, 1, Get(ref, "buttons"), Set(ref, "buttons", R))
     S:Slider("Buttons per row", 1, info.count, 1, Get(ref, "perRow"), Set(ref, "perRow", R),
         "With vertical orientation: buttons per column.")
@@ -132,7 +133,7 @@ function B.Visibility(L, key)
     local S = L:Section("Visibility")
     S:Dropdown("Show bar", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", R),
         info.isPetBar and "The pet bar is only shown while you have a pet." or nil)
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R), "Opacity while the bar is shown.")
+    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R), "Opacity while the bar is shown.", W.PCT)
     local custom = S:Edit("Custom condition", Get(ref, "visibilityCustom"), Set(ref, "visibilityCustom", R), true,
         "Macro conditions, e.g. \"[petbattle] hide; [combat] show; [mod:shift] show; hide\". Used with \"Custom macro condition\".")
     local rows = {}
@@ -146,14 +147,12 @@ function B.Visibility(L, key)
     S:Toggle("Show while dragging", Get(ref, "dragShow"), Set(ref, "dragShow", R),
         "Shows the bar (and empty slots) while a spell, item or macro is on the cursor.")
 
-    S = L:Section("Mouseover Fade")
-    local fadeRows = {
-        S:Slider("Faded opacity", 0, 1, 0.05, Get(mo, "fadeAlpha"), Set(mo, "fadeAlpha", R)),
-        S:Slider("Fade in (seconds)", 0, 2, 0.05, Get(mo, "fadeIn"), Set(mo, "fadeIn", R)),
-        S:Slider("Fade out (seconds)", 0, 2, 0.05, Get(mo, "fadeOut"), Set(mo, "fadeOut", R)),
-        S:Slider("Fade out delay (seconds)", 0, 3, 0.1, Get(mo, "delay"), Set(mo, "delay", R)),
-        S:Toggle("Fully visible in combat", Get(mo, "showInCombat"), Set(mo, "showInCombat", R)),
-    }
+    S:DependsOn(custom, function() return ref().visibility == "custom" end)
+    for _, r in ipairs(rows) do
+        S:DependsOn(r, function() local v = ref().visibility return v ~= "custom" and v ~= "hidden" end)
+    end
+
+    FadeSection(L, mo, R, ref)
 
     S = L:Section("Interaction")
     if not info.isPetBar and not info.isStance then
@@ -163,13 +162,6 @@ function B.Visibility(L, key)
     S:Toggle("Click-through", Get(ref, "clickThrough"), Set(ref, "clickThrough", R),
         "Buttons ignore the mouse (key bindings still work).")
     S:Dropdown("Tooltips", TOOLTIP_ITEMS, Get(ref, "tooltip"), Set(ref, "tooltip"))
-
-    AddRefresh(L, function()
-        local d = ref()
-        W:SetEnabled(custom, d.visibility == "custom")
-        for _, r in ipairs(rows) do W:SetEnabled(r, d.visibility ~= "custom" and d.visibility ~= "hidden") end
-        for _, r in ipairs(fadeRows) do W:SetEnabled(r, d.visibility == "mouseover") end
-    end)
 end
 
 function B.Style(L, key)
@@ -178,37 +170,46 @@ function B.Style(L, key)
     local bd, br, bg, cd = BarRef(key, "backdrop"), BarRef(key, "border"), BarRef(key, "barBg"), BarRef(key, "cooldown")
 
     local S = L:Section("Buttons")
-    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "iconZoom"), Set(ref, "iconZoom", RS), "Crops the icon edges.")
+    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "iconZoom"), Set(ref, "iconZoom", RS), "Crops the icon edges.", W.PCT)
     S:Toggle("Slot background", Get(bd, "show"), Set(bd, "show", RS))
-    S:Dropdown("Background color", BG_COLORS, Get(bd, "colorMode"), Set(bd, "colorMode", RS))
-    S:Color("Custom background", CGet(bd, "color"), CSet(bd, "color", RS))
-    S:Slider("Background opacity", 0, 1, 0.05, Get(bd, "alpha"), Set(bd, "alpha", RS))
+    local function slotBg() return bd().show end
+    S:DependsOn(S:Dropdown("Background color", BG_COLORS, Get(bd, "colorMode"), Set(bd, "colorMode", RS)), slotBg)
+    S:DependsOn(S:Color("Custom background", CGet(bd, "color"), CSet(bd, "color", RS), nil,
+        "Used with background color \"Custom\"."), function() return bd().show and bd().colorMode == "custom" end)
+    S:DependsOn(S:Slider("Background opacity", 0, 1, 0.05, Get(bd, "alpha"), Set(bd, "alpha", RS), nil, W.PCT), slotBg)
 
     S = L:Section("Border")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", RS))
-    S:Dropdown("Border color", BORDER_COLORS, Get(br, "color"), Set(br, "color", RS))
-    S:Color("Custom border color", CGet(br, "customColor"), CSet(br, "customColor", RS))
+    S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", RS), "0 = no border.", W.PX)
+    S:DependsOn(S:Dropdown("Border color", BORDER_COLORS, Get(br, "color"), Set(br, "color", RS)),
+        function() return (br().size or 1) > 0 end)
+    S:DependsOn(S:Color("Custom border color", CGet(br, "customColor"), CSet(br, "customColor", RS), nil,
+        "Used with border color \"Custom\"."), function() return (br().size or 1) > 0 and br().color == "custom" end)
 
     S = L:Section("Bar Background")
     S:Toggle("Show bar background", Get(bg, "show"), Set(bg, "show", RS))
-    S:Toggle("Bar border", Get(bg, "border"), Set(bg, "border", RS))
-    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", RS))
-    S:Slider("Background opacity", 0, 1, 0.05, Get(bg, "alpha"), Set(bg, "alpha", RS))
-    S:Slider("Padding", 0, 20, 1, Get(bg, "padding"), Set(bg, "padding", RS))
+    S:DependAll(function() return bg().show end,
+        S:Toggle("Bar border", Get(bg, "border"), Set(bg, "border", RS)),
+        S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", RS)),
+        S:Slider("Background opacity", 0, 1, 0.05, Get(bg, "alpha"), Set(bg, "alpha", RS), nil, W.PCT),
+        S:Slider("Padding", 0, 20, 1, Get(bg, "padding"), Set(bg, "padding", RS), nil, W.PX))
 
     S = L:Section("Cooldown")
     S:Toggle("Cooldown numbers", Get(cd, "text"), Set(cd, "text", RS))
-    S:Toggle("Scale with button size", Get(cd, "fit"), Set(cd, "fit", RS),
-        "Number size follows the button size (see \"Size relative to button\"). Off = fixed \"Number size\".")
-    S:Slider("Size relative to button", 0.2, 0.6, 0.01, Get(cd, "fitScale"), Set(cd, "fitScale", RS),
-        "Used while \"Scale with button size\" is on. 0.34 = about a third of the button height.")
-    S:Slider("Number size", 6, 32, 1, Get(cd, "size"), Set(cd, "size", RS), "Used while \"Scale with button size\" is off.")
-    S:Toggle("Short format above 1 minute", Get(cd, "abbrev"), Set(cd, "abbrev", RS),
-        "Shows \"2m\" instead of \"1:44\" while more than a minute is left.")
-    S:Color("Number color", CGet(cd, "color"), CSet(cd, "color", RS))
-    S:Slider("Number offset X", -20, 20, 1, Get(cd, "x"), Set(cd, "x", RS))
-    S:Slider("Number offset Y", -20, 20, 1, Get(cd, "y"), Set(cd, "y", RS))
-    S:Slider("Swipe opacity", 0, 1, 0.05, Get(cd, "swipeAlpha"), Set(cd, "swipeAlpha", RS))
+    local function numbers() return cd().text end
+    S:DependsOn(S:Toggle("Scale with button size", Get(cd, "fit"), Set(cd, "fit", RS),
+        "Number size follows the button size (see \"Size relative to button\"). Off = fixed \"Font size\"."), numbers)
+    S:DependsOn(S:Slider("Size relative to button", 0.2, 0.6, 0.01, Get(cd, "fitScale"), Set(cd, "fitScale", RS),
+        "Used while \"Scale with button size\" is on. 34% = about a third of the button height.", W.PCT),
+        function() return cd().text and cd().fit end)
+    S:DependsOn(S:Slider("Font size", 6, 32, 1, Get(cd, "size"), Set(cd, "size", RS),
+        "Used while \"Scale with button size\" is off."), function() return cd().text and not cd().fit end)
+    S:DependAll(numbers,
+        S:Toggle("Short format above 1 minute", Get(cd, "abbrev"), Set(cd, "abbrev", RS),
+            "Shows \"2m\" instead of \"1:44\" while more than a minute is left."),
+        S:Color("Number color", CGet(cd, "color"), CSet(cd, "color", RS)),
+        S:Slider("Offset X", -20, 20, 1, Get(cd, "x"), Set(cd, "x", RS), "Moves the cooldown numbers."),
+        S:Slider("Offset Y", -20, 20, 1, Get(cd, "y"), Set(cd, "y", RS), "Moves the cooldown numbers."))
+    S:Slider("Swipe opacity", 0, 1, 0.05, Get(cd, "swipeAlpha"), Set(cd, "swipeAlpha", RS), nil, W.PCT)
     S:Toggle("Swipe edge", Get(cd, "edge"), Set(cd, "edge", RS), "The bright line along the cooldown swipe.")
 end
 
@@ -271,15 +272,17 @@ function B.Paging(L, key)
             S:Dropdown(st.label, PageItems(def and ("Default (page " .. def .. ")") or "Off"), PGet(st.id), PSet(st.id))
         end
     end
-    S:Toggle("Disable form paging", Get(ref, "disableFormPaging"), Set(ref, "disableFormPaging", R),
-        "Bar 1 stays on its page in druid forms / stealth etc.")
+    S:Toggle("Form paging", function() return not ref().disableFormPaging end,
+        function(v) ref().disableFormPaging = not v; R() end,
+        "Bar 1 switches pages in druid forms / stealth etc. Off: Bar 1 stays on its page.")
     if GUI.isForever then
         -- no skyriding there; every stance / form pages like Blizzard's bar
         S:Skip()
         L:Text("WoW Forever: without an own choice Bar 1 follows every stance / form like Blizzard's bar (stance / form 1-4 -> page 7-10).")
     else
-        S:Toggle("Disable skyriding paging", Get(ref, "disableSkyridingPaging"), Set(ref, "disableSkyridingPaging", R),
-            "Bar 1 does not switch to the skyriding abilities while mounted.")
+        S:Toggle("Skyriding paging", function() return not ref().disableSkyridingPaging end,
+            function(v) ref().disableSkyridingPaging = not v; R() end,
+            "Bar 1 switches to the skyriding abilities while mounted.")
     end
 
     S = L:Section("Target Paging")
@@ -290,14 +293,14 @@ function B.Paging(L, key)
     S = L:Section("Custom Paging")
     S:Edit("Custom paging condition", Get(ref, "pagingCustom"), Set(ref, "pagingCustom", R), true,
         "Replaces the automatic page condition, e.g. \"[mod:alt] 2; [bonusbar:5] 11; 1\". Vehicle, override and possess pages are always handled first.")
-    S:Button(nil, "Reset paging", function()
+    S:DangerButton(nil, "Reset paging", function()
         local d = ref()
         wipe(d.paging)
         d.pagingCustom = ""
         d.disableFormPaging, d.disableSkyridingPaging = false, false
         R()
         GUI:NotifySettingsChanged()
-    end, "danger")
+    end, "Reset all paging settings of Bar 1?")
 end
 
 function B.Copy(L, key)
@@ -315,12 +318,11 @@ function B.Copy(L, key)
         "Copies layout, visibility, style, texts and cooldown settings. Enable state, paging and position stay as they are.")
     S:Button(nil, "Copy to " .. info.short, function()
         local src = copyFrom
-        StaticPopup_Show("GRAVITYUI_CONFIRM",
-            ("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(AB:Info(src).label, info.label),
-            nil, { fn = function()
+        W:Confirm(("Copy all settings from |cff30d1ff%s|r to |cff30d1ff%s|r?"):format(AB:Info(src).label, info.label),
+            function()
                 AB:CopyBarSettings(src, key)
                 GUI:NotifySettingsChanged()
-            end })
+            end)
     end, "primary")
 end
 
@@ -341,16 +343,22 @@ function B.Extra(L)
     local S = L:Section("Extra Action Button")
     S:Toggle("Manage extra abilities", Get(ref, "enabled"), Set(ref, "enabled", Reload),
         "Positions and styles Blizzard's extra action button and zone ability. Off: Blizzard handles them (reload).")
-    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R))
-    S:Toggle("Hide artwork", Get(ref, "hideArtwork"), Set(ref, "hideArtwork", R))
-    S:Toggle("Skin button", Get(ref, "skin"), Set(ref, "skin", R), "Flat border and background like the action bars.")
-    S:Toggle("Keybind text", Get(ref, "hotkey"), Set(ref, "hotkey", R))
-    S:Slider("Keybind text size", 6, 24, 1, Get(ref, "hotkeySize"), Set(ref, "hotkeySize", R))
+    local function managed() return ref().enabled end
+    S:DependAll(managed,
+        S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R), nil, W.PCT),
+        S:Toggle("Show artwork", function() return not ref().hideArtwork end, function(v) ref().hideArtwork = not v; R() end,
+            "Blizzard's decorative frame around the button."),
+        S:Toggle("Skin button", Get(ref, "skin"), Set(ref, "skin", R), "Flat border and background like the action bars."),
+        S:Toggle("Keybind text", Get(ref, "hotkey"), Set(ref, "hotkey", R)))
+    S:DependsOn(S:Slider("Keybind font size", 6, 24, 1, Get(ref, "hotkeySize"), Set(ref, "hotkeySize", R)),
+        function() return ref().enabled and ref().hotkey end)
 
     S = L:Section("Zone Ability")
-    S:Toggle("Hide artwork", Get(ref, "zoneHideArtwork"), Set(ref, "zoneHideArtwork", R))
-    S:Toggle("Use the extra action keybind", Get(ref, "mirrorKeybind"), Set(ref, "mirrorKeybind", R),
-        "Your extra action button key also casts the zone ability (while no extra action button is shown).")
+    S:DependAll(managed,
+        S:Toggle("Show artwork", function() return not ref().zoneHideArtwork end, function(v) ref().zoneHideArtwork = not v; R() end,
+            "Blizzard's decorative frame around the zone ability."),
+        S:Toggle("Use the extra action keybind", Get(ref, "mirrorKeybind"), Set(ref, "mirrorKeybind", R),
+            "Your extra action button key also casts the zone ability (while no extra action button is shown)."))
     L:Text("Extra action button and zone ability live in the same Blizzard container and move together.")
 end
 
@@ -359,7 +367,8 @@ function B.Vehicle(L)
     local function R() AB:RefreshSpecial("vehicle") end
     local S = L:Section("Vehicle Leave Button")
     S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", R), "Shown while you can leave a vehicle, taxi or possess.")
-    S:Slider("Size", 16, 64, 1, Get(ref, "size"), Set(ref, "size", R))
+    S:DependsOn(S:Slider("Size", 16, 64, 1, Get(ref, "size"), Set(ref, "size", R), nil, W.PX),
+        function() return ref().enabled end)
 end
 
 function B.BlizzBar(L, key)
@@ -370,20 +379,10 @@ function B.BlizzBar(L, key)
     S:Toggle("Manage position", Get(ref, "enabled"), Set(ref, "enabled", Reload),
         "Off: Blizzard's Edit Mode positions it again (reload).")
     S:Dropdown("Show", BLIZZ_VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", R))
-    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R))
+    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R), nil, W.PCT)
+    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R), nil, W.PCT)
 
-    S = L:Section("Mouseover Fade")
-    local fadeRows = {
-        S:Slider("Faded opacity", 0, 1, 0.05, Get(mo, "fadeAlpha"), Set(mo, "fadeAlpha", R)),
-        S:Slider("Fade in (seconds)", 0, 2, 0.05, Get(mo, "fadeIn"), Set(mo, "fadeIn", R)),
-        S:Slider("Fade out (seconds)", 0, 2, 0.05, Get(mo, "fadeOut"), Set(mo, "fadeOut", R)),
-        S:Slider("Fade out delay (seconds)", 0, 3, 0.1, Get(mo, "delay"), Set(mo, "delay", R)),
-        S:Toggle("Fully visible in combat", Get(mo, "showInCombat"), Set(mo, "showInCombat", R)),
-    }
-    AddRefresh(L, function()
-        for _, r in ipairs(fadeRows) do W:SetEnabled(r, ref().visibility == "mouseover") end
-    end)
+    FadeSection(L, mo, R, ref)
 end
 
 -------------------------------------------------------------------------------
@@ -394,7 +393,7 @@ function B.Totem(L)
     local ref = DBRef("totem")
     local mo = function() return AB.db.totem.mouseover end
     local function R() AB:RefreshSpecial("totem") end
-    local S = L:Section("Totem Bar")
+    local S = L:Section("Call Totem Bar")
     local _, class = UnitClass("player")
     if not AB.db.totem or class ~= "SHAMAN" then
         S:Skip()
@@ -405,31 +404,25 @@ function B.Totem(L)
         "Places and styles Blizzard's totem bar (Call of the Elements, element slots with their totem lists, Totemic Recall). Off: Blizzard's bar is left untouched (reload).")
     S:Dropdown("Show", BLIZZ_VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", R),
         "Hidden: the bar is invisible, its key bindings keep working.")
-    S:Slider("Button size", 16, 64, 1, Get(ref, "size"), Set(ref, "size", R))
-    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", R))
+    S:Slider("Button size", 16, 64, 1, Get(ref, "size"), Set(ref, "size", R), nil, W.PX)
+    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", R), nil, W.PX)
     S:Dropdown("Orientation", ORIENT_ITEMS, Get(ref, "orientation"), Set(ref, "orientation", R))
-    S:Dropdown("Totem lists (vertical bar)", Items({ { "RIGHT", "Open to the right" }, { "LEFT", "Open to the left" } }),
-        Get(ref, "flyoutSide"), Set(ref, "flyoutSide", R))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R))
+    S:DependsOn(S:Dropdown("Totem lists", Items({ { "RIGHT", "Open to the right" }, { "LEFT", "Open to the left" } }),
+        Get(ref, "flyoutSide"), Set(ref, "flyoutSide", R), "Side the totem lists open to (vertical bar only)."),
+        function() return ref().orientation == "VERTICAL" end)
+    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", R), nil, W.PCT)
 
-    S = L:Section("Look")
+    S = L:Section("Style")
     S:Toggle("Skin buttons", Get(ref, "skin"), Set(ref, "skin", R), "Flat border and cropped icons like the action bars.")
+    S:Skip()
     S:Toggle("Keybind text", Get(ref, "hotkey"), Set(ref, "hotkey", R))
-    S:Slider("Keybind text size", 6, 24, 1, Get(ref, "hotkeySize"), Set(ref, "hotkeySize", R))
+    S:DependsOn(S:Slider("Keybind font size", 6, 24, 1, Get(ref, "hotkeySize"), Set(ref, "hotkeySize", R)),
+        function() return ref().hotkey end)
     S:Toggle("Cooldown numbers", Get(ref, "timer"), Set(ref, "timer", R))
-    S:Slider("Cooldown number size", 6, 24, 1, Get(ref, "timerSize"), Set(ref, "timerSize", R))
+    S:DependsOn(S:Slider("Cooldown font size", 6, 24, 1, Get(ref, "timerSize"), Set(ref, "timerSize", R)),
+        function() return ref().timer end)
 
-    S = L:Section("Mouseover Fade")
-    local fadeRows = {
-        S:Slider("Faded opacity", 0, 1, 0.05, Get(mo, "fadeAlpha"), Set(mo, "fadeAlpha", R)),
-        S:Slider("Fade in (seconds)", 0, 2, 0.05, Get(mo, "fadeIn"), Set(mo, "fadeIn", R)),
-        S:Slider("Fade out (seconds)", 0, 2, 0.05, Get(mo, "fadeOut"), Set(mo, "fadeOut", R)),
-        S:Slider("Fade out delay (seconds)", 0, 3, 0.1, Get(mo, "delay"), Set(mo, "delay", R)),
-        S:Toggle("Fully visible in combat", Get(mo, "showInCombat"), Set(mo, "showInCombat", R)),
-    }
-    AddRefresh(L, function()
-        for _, r in ipairs(fadeRows) do W:SetEnabled(r, ref().visibility == "mouseover") end
-    end)
+    FadeSection(L, mo, R, ref)
     L:Text("Changes to position, size and layout apply out of combat.")
 end
 
@@ -441,10 +434,6 @@ local function BuildGeneral(content, width)
     local g = GlobalRef()
     local function RG() AB:RefreshGlobal() end
 
-    if not AB:IsEnabled() then
-        L:Text("|cffff5555The Action Bars module is disabled.|r Use the power button next to \"Action Bars\" in the sidebar (reload).")
-    end
-
     local S = L:Section("Tools")
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary")
     S:Button(nil, "Quick Keybind Mode", function() AB:ToggleQuickKeybind() end, nil,
@@ -453,12 +442,13 @@ local function BuildGeneral(content, width)
     S = L:Section("Behavior")
     S:Dropdown("Action button lock", LOCK_ITEMS, function() return AB:GetLockMode() end, function(v) AB:SetLockMode(v) end,
         "Locked buttons can only be dragged off the bar while the modifier is held.")
-    S:Toggle("Cast on key down", function() return AB:GetCastOnKeyDown() end, function(v) AB:SetCastOnKeyDown(v) end,
-        "Blizzard setting: abilities fire when the key is pressed instead of released.")
+    -- the Blizzard setting itself lives in Global Settings > Combat (one place, queued in combat)
+    S:Button("Cast on key down", "Open Combat settings", function() GUI.Options:Open("general", "combat") end, nil,
+        "Abilities fire when the key is pressed instead of released. This Blizzard setting applies to every bar and is set in Global Settings > Combat > Combat Helpers.")
     S:Toggle("Link mouseover bars", Get(g, "linkMouseover"), Set(g, "linkMouseover", RG),
         "Hovering one faded bar shows every faded bar.")
-    S:Toggle("Hide cast animations", Get(g, "hideCastAnim"), Set(g, "hideCastAnim", RG),
-        "Hides Blizzard's cast / interrupt animations on the buttons.")
+    S:Toggle("Cast animations", function() return not g().hideCastAnim end, function(v) g().hideCastAnim = not v; RG() end,
+        "Blizzard's cast / interrupt animations on the buttons.")
 
     S = L:Section("Text")
     S:Dropdown("Font", FontItems, Get(g, "font"), Set(g, "font", RG))
@@ -468,11 +458,13 @@ local function BuildGeneral(content, width)
 
     S = L:Section("Button States")
     S:Toggle("Out of range coloring", Get(g, "rangeColoring"), Set(g, "rangeColoring", RG))
-    S:Color("Out of range", CGet(g, "rangeColor"), CSet(g, "rangeColor", RG))
+    S:DependsOn(S:Color("Out of range color", CGet(g, "rangeColor"), CSet(g, "rangeColor", RG)),
+        function() return g().rangeColoring end)
     S:Toggle("Usability coloring", Get(g, "usableColoring"), Set(g, "usableColoring", RG))
-    S:Color("Not enough power", CGet(g, "manaColor"), CSet(g, "manaColor", RG))
-    S:Color("Not usable", CGet(g, "unusableColor"), CSet(g, "unusableColor", RG))
-    S:Color("Not learned", CGet(g, "notLearnedColor"), CSet(g, "notLearnedColor", RG))
+    S:DependAll(function() return g().usableColoring end,
+        S:Color("Not enough power", CGet(g, "manaColor"), CSet(g, "manaColor", RG)),
+        S:Color("Not usable", CGet(g, "unusableColor"), CSet(g, "unusableColor", RG)),
+        S:Color("Not learned", CGet(g, "notLearnedColor"), CSet(g, "notLearnedColor", RG)))
     S:Toggle("Desaturate unusable", Get(g, "desaturateUnusable"), Set(g, "desaturateUnusable", RG))
     S:Skip()
     S:Toggle("Desaturate on cooldown", Get(g, "cooldownDesaturate"), Set(g, "cooldownDesaturate", RG),
@@ -482,8 +474,9 @@ local function BuildGeneral(content, width)
         local ref = GlobalRef(sub)
         local s = L:Section(title)
         s:Dropdown("Color", FEEDBACK_COLORS, Get(ref, "mode"), Set(ref, "mode", RG))
-        s:Color("Custom color", CGet(ref, "color"), CSet(ref, "color", RG))
-        s:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", RG))
+        s:DependsOn(s:Color("Custom color", CGet(ref, "color"), CSet(ref, "color", RG), nil, "Used with color \"Custom\"."),
+            function() return ref().mode == "custom" end)
+        s:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", RG), nil, W.PCT)
     end
     Feedback("Pressed Highlight", "pushed")
     Feedback("Mouseover Highlight", "highlight")
@@ -492,9 +485,11 @@ local function BuildGeneral(content, width)
     local glow = GlobalRef("glow")
     S = L:Section("Proc Glow")
     S:Toggle("Show proc glow", Get(glow, "enabled"), Set(glow, "enabled", RG), "Glow on buttons whose spell procced.")
-    S:Dropdown("Glow style", GLOW_STYLES, Get(glow, "style"), Set(glow, "style", RG))
-    S:Dropdown("Glow color", GLOW_COLORS, Get(glow, "colorMode"), Set(glow, "colorMode", RG))
-    S:Color("Custom glow color", CGet(glow, "color"), CSet(glow, "color", RG))
+    S:DependAll(function() return glow().enabled end,
+        S:Dropdown("Glow style", GLOW_STYLES, Get(glow, "style"), Set(glow, "style", RG)),
+        S:Dropdown("Glow color", GLOW_COLORS, Get(glow, "colorMode"), Set(glow, "colorMode", RG)))
+    S:DependsOn(S:Color("Custom glow color", CGet(glow, "color"), CSet(glow, "color", RG)),
+        function() return glow().enabled and glow().colorMode == "custom" end)
     return L
 end
 
@@ -528,13 +523,13 @@ end
 -- Edit Mode panel tabs (registered by the module when the movers exist)
 function AB:EditTabs(key)
     if key == "extra" then
-        return { { key = "settings", label = "Settings", build = Tab(key, B.Extra) } }
+        return { { key = "settings", label = "General", build = Tab(key, B.Extra) } }
     elseif key == "vehicle" then
-        return { { key = "settings", label = "Settings", build = Tab(key, B.Vehicle) } }
+        return { { key = "settings", label = "General", build = Tab(key, B.Vehicle) } }
     elseif key == "micro" or key == "bags" then
-        return { { key = "settings", label = "Settings", build = Tab(key, B.BlizzBar) } }
+        return { { key = "settings", label = "General", build = Tab(key, B.BlizzBar) } }
     elseif key == "totem" then
-        return { { key = "settings", label = "Settings", build = Tab(key, B.Totem) } }
+        return { { key = "settings", label = "General", build = Tab(key, B.Totem) } }
     end
     local tabs = {
         { key = "layout",     label = "Layout",     build = Tab(key, B.Layout) },
@@ -557,7 +552,7 @@ local SPECIAL_TABS = {
 }
 -- WoW Forever: shaman totem bar
 if AB.SPECIAL.totem then
-    SPECIAL_TABS[#SPECIAL_TABS + 1] = { key = "totem", label = "Totem Bar", build = Tab("totem", B.Totem) }
+    SPECIAL_TABS[#SPECIAL_TABS + 1] = { key = "totem", label = "Call Totem Bar", build = Tab("totem", B.Totem) }
 end
 
 GUI.Options:RegisterPage({

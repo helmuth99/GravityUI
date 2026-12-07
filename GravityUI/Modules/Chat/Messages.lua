@@ -483,9 +483,17 @@ local function ApplyWhisperMute()
     end
 end
 
+-- the AFK screen announces whispers itself while it is shown (own
+-- notification and sound): skip ours then, so a whisper never sounds twice
+local function AFKScreenShown()
+    local afk = GUI:GetModule("AFKScreen")
+    return afk and afk.IsShown and afk:IsEnabled() and afk:IsShown() and true or false
+end
+
 function CH:PlayWhisperSound(force)
     local d = DB().whisper
     if not d.sound or d.sound == "None" then return end
+    if not force and AFKScreenShown() then return end
     local now = GetTime()
     if not force and now - lastWhisper < 5 then return end
     lastWhisper = now

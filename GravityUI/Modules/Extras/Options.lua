@@ -41,18 +41,6 @@ function O.Note(S, text)
     S:Custom(nil, W:Label(S, text, 11, "textDim", S:GetWidth() - 28), true)
 end
 
--- dims a control while fn() is false (re-checked on every settings refresh)
-function O.EnabledIf(ctrl, fn)
-    if not ctrl then return end
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 -- page only: exact offsets of the element (the Edit Mode panel has its own)
 function O.Position(L, extra)
     local key = extra.mover.key
@@ -69,8 +57,8 @@ function O.Position(L, extra)
     end
     local gx, sx = Axis("x")
     local gy, sy = Axis("y")
-    S:Slider("X offset", -1000, 1000, 1, gx, sx, "Offset from the anchor point (Edit Mode: drag or arrow keys).")
-    S:Slider("Y offset", -1000, 1000, 1, gy, sy)
+    S:Slider("Offset X", -1000, 1000, 1, gx, sx, "Offset from the anchor point (Edit Mode: drag or arrow keys).")
+    S:Slider("Offset Y", -1000, 1000, 1, gy, sy)
     S:Button(nil, "Reset position", function() if Pos() then GUI:ResetMover(key) end end)
 end
 
@@ -83,9 +71,6 @@ local function Tab(extra, edit)
         if not extra:IsSupported() then
             L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r")
             return L
-        end
-        if not EX:IsEnabled() then
-            L:Text("|cffff5555The Extras module is disabled.|r Use the power button next to \"Extras\" in the sidebar.")
         end
         if extra.Sections then extra:Sections(L, O, edit) end
         if not edit and extra.mover then O.Position(L, extra) end

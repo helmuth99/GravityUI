@@ -21,6 +21,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -263,7 +264,7 @@ local function TextScaleOption(S, H)
             UpdateTextScale()
         end,
         "Size of quest and gossip texts (Blizzard's quest fonts: also quest details in the world map and book pages). "
-            .. "Open dialogs pick up new row heights the next time they open.", "%.2f")
+            .. "Open dialogs pick up new row heights the next time they open.", W.PCT)
     if H and H.Note then H.Note(S, "Shared by the Gossip and Quest windows.") end
 end
 

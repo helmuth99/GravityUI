@@ -26,6 +26,7 @@ local CA = GUI:GetModule("CombatAlerts")
 if not CA then return end
 
 local T = GUI.Theme
+local W = GUI.Widgets
 local Plain, Bool, Call, Known = CA.Plain, CA.Bool, CA.Call, CA.Known
 local GetTime = GetTime
 
@@ -43,7 +44,7 @@ local A = CA:RegisterAlert({
         otherTarget = false,          -- also warn when the pet attacks another target
         classes = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true, MAGE = true },
         hideResting = false,
-        avoidDuplicate = true,        -- quiet while Buff Reminder shows its pet icon
+        avoidDuplicate = true,        -- quiet while Buff Reminder shows its pet icons (missing / passive)
         font = "", outline = "global", size = 28,
         useAccent = true,
         color = { 1, 1, 1, 1 },       -- dead / missing
@@ -151,7 +152,11 @@ function A:Evaluate()
         if db.avoidDuplicate and CA:BuffReminderCoversPet() then return nil end
         return "dead"
     end
-    if idle and now - self.idleSince >= (db.attackDelay or 0) then return "attack" end
+    if idle and now - self.idleSince >= (db.attackDelay or 0) then
+        -- a passive pet is already shown by Buff Reminder's "Passive pet" icon
+        if db.avoidDuplicate and CA:BuffReminderCoversPet("passive") then return nil end
+        return "attack"
+    end
     return nil
 end
 
@@ -385,8 +390,8 @@ function A:Sections(L, O, edit)
     local S = L:Section("Pet Warnings")
     S:Toggle("Enable pet warnings", O.Get(r, "enabled"), O.Set(self, r, "enabled"),
         "Big center text when your pet is dead, missing or not attacking.")
-    S:Button(nil, "Preview: Dead / Missing", function() self:RunTest("dead") end)
-    S:Button(nil, "Preview: Not Attacking", function() self:RunTest("attack") end)
+    S:Button(nil, "Test: Dead / Missing", function() self:RunTest("dead") end)
+    S:Button(nil, "Test: Not Attacking", function() self:RunTest("attack") end)
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
     O.Note(S, "Hunter (Marksmanship only with Unbreakable Bond), Warlock (not while Grimoire of Sacrifice is active), "
         .. "Unholy Death Knight and Frost Mage with Water Elemental. Quiet while mounted, flying, in a vehicle, on a taxi, "
@@ -396,15 +401,19 @@ function A:Sections(L, O, edit)
     S:Toggle("Pet dead / missing", O.Get(r, "dead"), O.Set(self, r, "dead"))
     S:Toggle("Pet not attacking", O.Get(r, "attack"), O.Set(self, r, "attack"),
         "In combat with an attackable target while your pet has not started attacking.")
-    S:Slider("Not attacking delay", 0, 5, 0.5, O.Get(r, "attackDelay"), O.Set(self, r, "attackDelay"),
-        "Seconds the pet may stand idle before the warning shows (pulls, pet travel time).", "%.1f s")
-    S:Toggle("Pet attacks another target", O.Get(r, "otherTarget"), O.Set(self, r, "otherTarget"),
+    S:DependsOn(S:Slider("Not attacking delay", 0, 5, 0.5, O.Get(r, "attackDelay"), O.Set(self, r, "attackDelay"),
+        "Seconds the pet may stand idle before the warning shows (pulls, pet travel time).", W.SEC),
+        function() return r().attack end)
+    S:DependsOn(S:Toggle("Pet attacks another target", O.Get(r, "otherTarget"), O.Set(self, r, "otherTarget"),
         "Also warn when the pet fights something else than your target. Only works while the game reveals "
-        .. "the pet's target; in restricted combat situations this check is skipped.")
+        .. "the pet's target; in restricted combat situations this check is skipped."),
+        function() return r().attack end)
 
     S = L:Section("Custom Warning Text")
-    S:Edit("Dead / missing text", O.Get(r, "deadText"), O.Set(self, r, "deadText"), true)
-    S:Edit("Not attacking text", O.Get(r, "attackText"), O.Set(self, r, "attackText"), true)
+    S:DependsOn(S:Edit("Dead / missing text", O.Get(r, "deadText"), O.Set(self, r, "deadText"), true),
+        function() return r().dead end)
+    S:DependsOn(S:Edit("Not attacking text", O.Get(r, "attackText"), O.Set(self, r, "attackText"), true),
+        function() return r().attack end)
 
     if not edit then
         local cr = O.Ref(self, "classes")
@@ -418,11 +427,11 @@ function A:Sections(L, O, edit)
 
         S = L:Section("Conditions")
         S:Toggle("Hide in rest areas", O.Get(r, "hideResting"), O.Set(self, r, "hideResting"), "Cities and inns.")
-        -- Forever: Buff Reminder does not run there (nothing to de-duplicate)
-        if not GUI.isForever then
+        -- Buff Reminder runs on WoW Forever too (same pet icons there)
         S:Toggle("Avoid duplicates with Buff Reminder", O.Get(r, "avoidDuplicate"), O.Set(self, r, "avoidDuplicate"),
-            "Buff Reminder has its own \"Missing pet\" icon. While that icon is active, the dead / missing text stays "
-            .. "quiet (the not attacking warning still shows).")
+            "Buff Reminder has its own \"Missing pet\" and \"Passive pet\" icons. While the missing pet icon is "
+            .. "active, the dead / missing text stays quiet; while the passive pet icon is active, the not attacking "
+            .. "warning stays quiet (a pet that is not passive still triggers it).")
         S:Custom(nil, O.Status(S, function()
             if not CA:BuffReminderCoversPet() then
                 return "Buff Reminder's pet icon is off: the dead / missing text is used."
@@ -440,17 +449,17 @@ function A:Sections(L, O, edit)
                 if br and br:IsEnabled() and br.RequestRefresh then br:RequestRefresh(0) end
             end
             self:Refresh()
-        end, nil, "Turns off Buff Reminder's \"Missing pet\" icon (Buff Reminder > Reminders).")
-        end
+        end, nil, "Turns off Buff Reminder's \"Missing pet\" icon (Buff Reminder > Class Extras).")
     end
 
     S = L:Section("Appearance")
     O.Font(S, self, r, 10, 60)
     S:Toggle("Use theme color", O.Get(r, "useAccent"), O.Set(self, r, "useAccent"), "Both warnings use the accent color.")
-    S:Color("Dead / missing color", O.CGet(r, "color"), O.CSet(self, r, "color"), true)
-    S:Color("Not attacking color", O.CGet(r, "attackColor"), O.CSet(self, r, "attackColor"), true)
+    S:DependAll(function() return not r().useAccent end,
+        S:Color("Dead / missing color", O.CGet(r, "color"), O.CSet(self, r, "color"), true),
+        S:Color("Not attacking color", O.CGet(r, "attackColor"), O.CSet(self, r, "attackColor"), true))
     S:Toggle("Pulse", O.Get(r, "pulse"), O.Set(self, r, "pulse"), "The text softly blinks while it is shown.")
-    S:Dropdown("Frame strata", CA.STRATA, O.Get(r, "strata"), O.Set(self, r, "strata"))
+    O.Strata(S, self, r)
 
     S = L:Section("Sound")
     O.Sound(S, self, r, "sound", "Sound when it appears", "Plays once when a warning appears.")

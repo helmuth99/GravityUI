@@ -381,6 +381,11 @@ local function PetPassive()
     return false
 end
 
+-- pet set to passive (Combat Alerts reads it to avoid a second warning)
+function BR:PetPassive()
+    return PetPassive()
+end
+
 -- is the current demon one of the allowed ones? (nil = cannot tell)
 local function DemonAllowed()
     local family = Plain(Call(UnitCreatureFamily, "pet"))

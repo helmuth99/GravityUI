@@ -121,21 +121,14 @@ local function RA() PR:QueueAuraRebuild(); PR:Refresh() end    -- structural (co
 local function RP() PR:Refresh() end                            -- offsets / private auras
 local function RM() if PR.UpdateMissingBuffs then PR:UpdateMissingBuffs() else PR:Refresh() end end
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
+-- "is on" check of a lazy ref (default key: enabled)
+local function On(ref, k)
+    return function() local t = ref() return t and t[k or "enabled"] end
 end
-
-local function AddRefresh(L, fn)
-    local base = L.Refresh
-    function L:Refresh()
-        base(self)
-        fn()
-    end
-    fn()
-end
+local function Both(a, b) return function() return a() and b() end end
 
 -- builders fn(L, kind) -> tab build; uses the shared tab wrapper of
--- Options.lua (disabled-module header) when it exists
+-- Options.lua when it exists
 local function Tab(kind, ...)
     local parts = { ... }
     return function(content, width)
@@ -150,24 +143,26 @@ end
 -------------------------------------------------------------------------------
 -- Shared sections
 -------------------------------------------------------------------------------
-local function LayoutRows(S, ref, maxIcons)
-    S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RA),
-        "The first icon sits on this point of the health bar.")
-    S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RA))
-    S:Slider("Icon size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
-    S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
-    S:Slider("Max icons", 1, maxIcons or 10, 1, Get(ref, "max"), Set(ref, "max", RA))
-    S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line.")
-    S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP))
-    S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP))
+local function LayoutRows(S, ref, maxIcons, on)
+    S:DependAll(on,
+        S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RA),
+            "The first icon sits on this point of the health bar."),
+        S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RA)),
+        S:Slider("Icon size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", RA), nil, W.PX),
+        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA), nil, W.PX),
+        S:Slider("Max icons", 1, maxIcons or 10, 1, Get(ref, "max"), Set(ref, "max", RA)),
+        S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line."),
+        S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP)),
+        S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP)))
 end
 
-local function TextRows(S, ref)
-    S:Slider("Font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size", RA))
+local function TextRows(S, ref, on)
+    S:DependsOn(S:Slider("Font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size", RA)), on)
     S:Skip()
-    S:Dropdown("Font", FontItems, Get(ref, "font"), Set(ref, "font", RA),
-        "\"Global font\" uses the Party & Raid font from General > Look & Colors (or the theme font).")
-    S:Dropdown("Outline", OUTLINES, Get(ref, "outline"), Set(ref, "outline", RA))
+    S:DependAll(on,
+        S:Dropdown("Font", FontItems, Get(ref, "font"), Set(ref, "font", RA),
+            "\"Global font\" uses the Party & Raid font from General > Style & Colors (or the theme font)."),
+        S:Dropdown("Outline", OUTLINES, Get(ref, "outline"), Set(ref, "outline", RA)))
 end
 
 -- border / tooltip / time / stacks of an icon row (ref = row table)
@@ -176,27 +171,31 @@ local function LookSections(L, kind, key, title, dispel)
     local br = ARef(kind, key, "border")
     local du = ARef(kind, key, "duration")
     local st = ARef(kind, key, "stacks")
+    local on = On(ref)
 
-    local S = L:Section(title .. " Look")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", RA))
-    S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
+    local S = L:Section(title .. " Style")
+    S:DependAll(on,
+        S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", RA), nil, W.PX),
+        S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA)))
     if dispel then
-        S:Toggle("Border in the debuff type color", Get(ref, "dispelBorder"), Set(ref, "dispelBorder", RA),
-            "Magic, curse, disease, poison and bleed get their color (General > Look & Colors).")
+        S:DependsOn(S:Toggle("Border in the debuff type color", Get(ref, "dispelBorder"), Set(ref, "dispelBorder", RA),
+            "Magic, curse, disease, poison and bleed get their color (General > Style & Colors)."), on)
     end
-    S:Dropdown("Tooltip", TOOLTIPS, Get(ref, "tooltip"), Set(ref, "tooltip", RA),
-        "Clicks always go through the icons to the frame (click casting keeps working).")
+    S:DependsOn(S:Dropdown("Tooltip", TOOLTIPS, Get(ref, "tooltip"), Set(ref, "tooltip", RA),
+        "Clicks always go through the icons to the frame (click casting keeps working)."), on)
 
     S = L:Section(title .. " Remaining Time")
-    S:Toggle("Cooldown swipe", Get(du, "swipe"), Set(du, "swipe", RA))
-    S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA))
-    S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
-        "Number only: 9 under a minute and a half, then 2m / 2h.")
-    TextRows(S, du)
+    S:DependAll(on,
+        S:Toggle("Cooldown swipe", Get(du, "swipe"), Set(du, "swipe", RA)),
+        S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA)))
+    local timeOn = Both(on, On(du, "text"))
+    S:DependsOn(S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
+        "Number only: 9 under a minute and a half, then 2m / 2h."), timeOn)
+    TextRows(S, du, timeOn)
 
     S = L:Section(title .. " Stacks")
-    S:Toggle("Show stacks", Get(st, "show"), Set(st, "show", RA))
-    TextRows(S, st)
+    S:DependsOn(S:Toggle("Show stacks", Get(st, "show"), Set(st, "show", RA)), on)
+    TextRows(S, st, Both(on, On(st, "show")))
 end
 
 -------------------------------------------------------------------------------
@@ -206,7 +205,7 @@ local B = {}
 
 function B.Preview(L, kind)
     local S = L:Section("Preview")
-    S:Toggle("Show " .. (PR.KIND_LABEL[kind] or kind):lower() .. " preview",
+    S:Toggle((PR.KIND_LABEL[kind] or kind) .. " preview",
         function() return PR.IsPreviewShown and PR:IsPreviewShown(kind) or false end,
         function(v) if PR.TogglePreview then PR:TogglePreview(kind, v and true or false) end end,
         "Fake members with sample auras. Hidden when combat starts.")
@@ -218,64 +217,65 @@ function B.Debuffs(L, kind)
     local cat = ARef(kind, "debuffs", "categories")
 
     local S = L:Section("Debuffs")
+    local on = On(ref)
+    local function Custom() local t = ref() return t and t.mode == "custom" end
     S:Toggle("Show debuffs", Get(ref, "enabled"), Set(ref, "enabled", RA))
-    S:Dropdown("Show", DEBUFF_MODES, Get(ref, "mode"), Set(ref, "mode", RA),
-        "\"Raid relevant\" uses the game's raid frame selection (in and out of combat).")
-    local ccFirst = S:Toggle("Crowd control first", Get(ref, "ccFirst"), Set(ref, "ccFirst", RA),
-        "Crowd control effects lead the row (in every mode).")
-    S:Toggle("Hide Sated / Exhaustion", Get(ref, "hideLust"), Set(ref, "hideLust", RA),
-        "Hides the debuffs left by Bloodlust, Heroism, Time Warp and similar effects.")
-    S:Toggle("Only debuffs with a duration", Get(ref, "onlyDuration"), Set(ref, "onlyDuration", RA),
-        "Hides permanent debuffs. Crowd control always shows.")
-    S:Slider("Max duration (seconds)", 0, 600, 5, Get(ref, "maxDuration"), Set(ref, "maxDuration", RA),
-        "Longer debuffs are hidden. 0 = no limit.")
+    S:DependsOn(S:Dropdown("Show", DEBUFF_MODES, Get(ref, "mode"), Set(ref, "mode", RA),
+        "\"Raid relevant\" uses the game's raid frame selection (in and out of combat)."), on)
+    S:DependsOn(S:Toggle("Crowd control first", Get(ref, "ccFirst"), Set(ref, "ccFirst", RA),
+        "Crowd control effects lead the row (in every mode except \"Custom categories\")."),
+        function() return on() and not Custom() end)
+    S:DependAll(on,
+        S:Toggle("Hide Sated / Exhaustion", Get(ref, "hideLust"), Set(ref, "hideLust", RA),
+            "Hides the debuffs left by Bloodlust, Heroism, Time Warp and similar effects."),
+        S:Toggle("Only debuffs with a duration", Get(ref, "onlyDuration"), Set(ref, "onlyDuration", RA),
+            "Hides permanent debuffs. Crowd control always shows."),
+        S:Slider("Max duration", 0, 600, 5, Get(ref, "maxDuration"), Set(ref, "maxDuration", RA),
+            "Longer debuffs are hidden. 0 = no limit.", W.SECS))
 
     S = L:Section("Debuff Categories")
-    local catWidgets = {}
     for _, e in ipairs(DEBUFF_CATS) do
-        catWidgets[#catWidgets + 1] = S:Toggle(e[2], Get(cat, e[1]), Set(cat, e[1], RA), e[3])
+        S:DependsOn(S:Toggle(e[2], Get(cat, e[1]), Set(cat, e[1], RA), e[3]), Both(on, Custom))
     end
     L:Text("Used by \"Custom categories\". Every debuff shows once, even when it fits several categories. " ..
         "Categories the big debuffs take are left out of this row.")
-    AddRefresh(L, function()
-        local t = ref()
-        local custom = t and t.mode == "custom"
-        for _, w in ipairs(catWidgets) do W:SetEnabled(w, custom and true or false) end
-        W:SetEnabled(ccFirst, not custom)
-    end)
 
     S = L:Section("Debuff Layout")
-    LayoutRows(S, ref, 12)
+    LayoutRows(S, ref, 12, on)
     LookSections(L, kind, "debuffs", "Debuff", true)
 end
 
 function B.BigDebuffs(L, kind)
     local ref = ARef(kind, "bigDebuffs")
     local cat = ARef(kind, "bigDebuffs", "categories")
+    local on = On(ref)
     local S = L:Section("Big Debuffs")
     S:Toggle("Show big debuffs", Get(ref, "enabled"), Set(ref, "enabled", RA),
         "Boss and important debuffs as larger icons, e.g. in the middle of the frame.")
-    S:Toggle("Remove them from the debuff row", Get(ref, "exclusive"), Set(ref, "exclusive", RA))
-    S:Toggle("Boss debuffs", Get(cat, "boss"), Set(cat, "boss", RA))
-    S:Toggle("Important debuffs", Get(cat, "important"), Set(cat, "important", RA))
-    S:Toggle("Crowd control", Get(cat, "cc"), Set(cat, "cc", RA))
+    S:DependAll(on,
+        S:Toggle("Remove them from the debuff row", Get(ref, "exclusive"), Set(ref, "exclusive", RA)),
+        S:Toggle("Boss debuffs", Get(cat, "boss"), Set(cat, "boss", RA)),
+        S:Toggle("Important debuffs", Get(cat, "important"), Set(cat, "important", RA)),
+        S:Toggle("Crowd control", Get(cat, "cc"), Set(cat, "cc", RA)))
 
     S = L:Section("Big Debuff Layout")
-    LayoutRows(S, ref, 6)
+    LayoutRows(S, ref, 6, on)
     LookSections(L, kind, "bigDebuffs", "Big Debuff", true)
 end
 
 function B.Buffs(L, kind)
     local ref = ARef(kind, "buffs")
+    local on = On(ref)
     local S = L:Section("Buffs")
     S:Toggle("Show buffs", Get(ref, "enabled"), Set(ref, "enabled", RA),
         "A simple buff row. Buff indicators (own tab) show chosen spells at chosen places.")
-    S:Dropdown("Show", BUFF_FILTERS, Get(ref, "filter"), Set(ref, "filter", RA))
-    S:Toggle("Leave out buff indicator spells", Get(ref, "hideIndicatorSpells"), Set(ref, "hideIndicatorSpells", RA),
-        "Spells a buff indicator already shows don't show here as well.")
+    S:DependAll(on,
+        S:Dropdown("Show", BUFF_FILTERS, Get(ref, "filter"), Set(ref, "filter", RA)),
+        S:Toggle("Leave out buff indicator spells", Get(ref, "hideIndicatorSpells"), Set(ref, "hideIndicatorSpells", RA),
+            "Spells a buff indicator already shows don't show here as well."))
 
     S = L:Section("Buff Layout")
-    LayoutRows(S, ref, 12)
+    LayoutRows(S, ref, 12, on)
     LookSections(L, kind, "buffs", "Buff", false)
 end
 
@@ -283,15 +283,16 @@ function B.Private(L, kind)
     local ref = ARef(kind, "private")
     local S = L:Section("Private Auras")
     S:Toggle("Show private auras", Get(ref, "enabled"), Set(ref, "enabled", RP))
-    S:Slider("Number of icons", 1, 6, 1, Get(ref, "num"), Set(ref, "num", RP))
-    S:Toggle("Cooldown swipe", Get(ref, "cooldown"), Set(ref, "cooldown", RP))
-    S:Toggle("Countdown numbers", Get(ref, "countdown"), Set(ref, "countdown", RP))
-    S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RP))
-    S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RP))
-    S:Slider("Icon size", 8, 48, 1, Get(ref, "size"), Set(ref, "size", RP))
-    S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RP))
-    S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP))
-    S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP))
+    S:DependAll(On(ref),
+        S:Slider("Number of icons", 1, 6, 1, Get(ref, "num"), Set(ref, "num", RP)),
+        S:Toggle("Cooldown swipe", Get(ref, "cooldown"), Set(ref, "cooldown", RP)),
+        S:Toggle("Countdown numbers", Get(ref, "countdown"), Set(ref, "countdown", RP)),
+        S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RP)),
+        S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RP)),
+        S:Slider("Icon size", 8, 48, 1, Get(ref, "size"), Set(ref, "size", RP), nil, W.PX),
+        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RP), nil, W.PX),
+        S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP)),
+        S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP)))
     L:Text("Private auras are encounter debuffs the game keeps hidden from addons and draws itself. " ..
         "Only their number, size and position can be changed.")
 end
@@ -392,10 +393,6 @@ local function DynamicTab(build)
             page:SetPoint("TOPLEFT")
             page:SetWidth(width + 16)
             local L = W:Layout(page, width)
-            if not PR:IsEnabled() then
-                L:Text("|cffff5555The Party & Raid module is disabled.|r " ..
-                    "Use the power button next to \"Party & Raid\" in the sidebar (reload).")
-            end
             build(L, self)
             L:CloseSection()
             content:SetHeight(page:GetHeight())
@@ -415,8 +412,8 @@ local function LookRowsOf(L, ref, title, dispel)
     local br = function() local t = ref() return t and t.border end
     local du = function() local t = ref() return t and t.duration end
     local st = function() local t = ref() return t and t.stacks end
-    local S = L:Section(title .. " Look")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", RA))
+    local S = L:Section(title .. " Style")
+    S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", RA), nil, W.PX)
     S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
     if dispel then
         S:Toggle("Border in the debuff type color", Get(ref, "dispelBorder"), Set(ref, "dispelBorder", RA))
@@ -425,12 +422,13 @@ local function LookRowsOf(L, ref, title, dispel)
     S = L:Section(title .. " Remaining Time")
     S:Toggle("Cooldown swipe", Get(du, "swipe"), Set(du, "swipe", RA))
     S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA))
-    S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
-        "Number only: 9 under a minute and a half, then 2m / 2h.")
-    TextRows(S, du)
+    local timeOn = On(du, "text")
+    S:DependsOn(S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
+        "Number only: 9 under a minute and a half, then 2m / 2h."), timeOn)
+    TextRows(S, du, timeOn)
     S = L:Section(title .. " Stacks")
     S:Toggle("Show stacks", Get(st, "show"), Set(st, "show", RA))
-    TextRows(S, st)
+    TextRows(S, st, On(st, "show"))
 end
 
 -------------------------------------------------------------------------------
@@ -455,16 +453,14 @@ local function IndicatorPage(L, D)
     end, "primary", "An indicator shows the buffs of its spell list and filters at its own spot of every frame.")
     S:Dropdown("Edit indicator", IndicatorItems, function() return sel or 0 end,
         function(v) if v ~= 0 then sel = v; Re() end end)
-    S:Button(nil, "Restore starter indicators", function()
-        Confirm("Replace every buff indicator with the starter set (HoTs for healers + defensives)?", function()
-            t.list = {}
-            t.seeded = false
-            sel = nil
-            PR:AuraIndicators()
-            RA()
-            Re()
-        end)
-    end, "danger")
+    S:DangerButton(nil, "Restore starter indicators", function()
+        t.list = {}
+        t.seeded = false
+        sel = nil
+        PR:AuraIndicators()
+        RA()
+        Re()
+    end, "Replace every buff indicator with the starter set (HoTs for healers + defensives)?")
     L:Text("The game matches the spell IDs itself, so indicators keep working in dungeons and raids where " ..
         "aura data is hidden from addons. Spells come from the indicator's own list and from buff filters " ..
         "(tab Buff Filters).")
@@ -487,14 +483,12 @@ local function IndicatorPage(L, D)
     S:Skip()
     S:Button(nil, "Move up", function() PR:MoveIndicator(id, -1); RA(); Re() end)
     S:Button(nil, "Move down", function() PR:MoveIndicator(id, 1); RA(); Re() end)
-    S:Button(nil, "Delete indicator", function()
-        Confirm(("Delete the indicator |cff30d1ff%s|r?"):format(ind.name), function()
-            PR:RemoveIndicator(id)
-            sel = nil
-            RA()
-            Re()
-        end)
-    end, "danger")
+    S:DangerButton(nil, "Delete indicator", function()
+        PR:RemoveIndicator(id)
+        sel = nil
+        RA()
+        Re()
+    end, ("Delete the indicator |cff30d1ff%s|r?"):format(ind.name))
 
     -- where it shows: roles and specializations
     local specs = function() return ref().specs end
@@ -602,25 +596,25 @@ local function IndicatorPage(L, D)
         S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true, "Tints the current health while a listed buff is on the member.")
     elseif typ == "border" then
         S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true)
-        S:Slider("Border size (pixels)", 1, 6, 1, Get(ref, "borderSize"), Set(ref, "borderSize", RA))
+        S:Slider("Border size", 1, 6, 1, Get(ref, "borderSize"), Set(ref, "borderSize", RA), nil, W.PX)
     else
         S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RA),
             "The first icon sits on this point of the health bar.")
         S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RA))
         if typ == "bar" then
-            S:Slider("Bar length", 4, 120, 1, Get(ref, "barWidth"), Set(ref, "barWidth", RA))
-            S:Slider("Bar thickness", 2, 30, 1, Get(ref, "barHeight"), Set(ref, "barHeight", RA))
+            S:Slider("Bar length", 4, 120, 1, Get(ref, "barWidth"), Set(ref, "barWidth", RA), nil, W.PX)
+            S:Slider("Bar thickness", 2, 30, 1, Get(ref, "barHeight"), Set(ref, "barHeight", RA), nil, W.PX)
             S:Dropdown("Orientation", ORIENTATION, Get(ref, "orientation"), Set(ref, "orientation", RA))
             S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true)
         else
-            S:Slider("Size", 4, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
+            S:Slider("Size", 4, 48, 1, Get(ref, "size"), Set(ref, "size", RA), nil, W.PX)
             if typ == "icon" then
                 S:Slider("Max icons", 1, 10, 1, Get(ref, "max"), Set(ref, "max", RA))
             else
                 S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true)
             end
         end
-        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
+        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA), nil, W.PX)
         S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line.")
         S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP))
         S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP))
@@ -632,33 +626,36 @@ local function IndicatorPage(L, D)
     -- look
     if typ == "icon" or typ == "square" then
         local ib = function() return ref().iconBorder end
-        S = L:Section("Look")
+        S = L:Section("Style")
         S:Toggle("Cooldown swipe", Get(ref, "swipe"), Set(ref, "swipe", RA))
         S:Skip()
-        S:Slider("Border size (pixels)", 0, 4, 1, Get(ib, "size"), Set(ib, "size", RA))
+        S:Slider("Border size", 0, 4, 1, Get(ib, "size"), Set(ib, "size", RA), nil, W.PX)
         S:Color("Border color", CGet(ib, "color"), CSet(ib, "color", RA))
         if typ == "icon" then
             local du = function() return ref().duration end
             local st = function() return ref().stacks end
             local th = function() return ref().threshold end
             local pa = function() return ref().pandemic end
+            local timeOn = On(du, "text")
             S = L:Section("Remaining Time")
             S:Toggle("Time text", Get(du, "text"), Set(du, "text", RA))
-            S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
-                "Number only: 9 under a minute and a half, then 2m / 2h.")
-            TextRows(S, du)
-            S:Toggle("Low time color", Get(th, "enabled"), Set(th, "enabled", RA),
-                "The time text changes color below the threshold (needs \"Time text\").")
-            S:Slider("Threshold (seconds)", 1, 30, 1, Get(th, "seconds"), Set(th, "seconds", RA))
-            S:Color("Low time color", CGet(th, "color"), CSet(th, "color", RA))
+            S:DependsOn(S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(du, "format"), Set(du, "format", RA),
+                "Number only: 9 under a minute and a half, then 2m / 2h."), timeOn)
+            TextRows(S, du, timeOn)
+            S:DependsOn(S:Toggle("Recolor low time", Get(th, "enabled"), Set(th, "enabled", RA),
+                "The time text changes color below the threshold (needs \"Time text\")."), timeOn)
+            S:DependAll(Both(timeOn, On(th)),
+                S:Slider("Low time threshold", 1, 30, 1, Get(th, "seconds"), Set(th, "seconds", RA), nil, W.SECS),
+                S:Color("Low time color", CGet(th, "color"), CSet(th, "color", RA)))
             S = L:Section("Pandemic")
             S:Toggle("Pandemic border", Get(pa, "enabled"), Set(pa, "enabled", RA),
                 "A border while refreshing the buff loses nothing (the last 30% of its duration), when the game supports it.")
-            S:Slider("Border size (pixels)", 1, 4, 1, Get(pa, "size"), Set(pa, "size", RA))
-            S:Color("Border color", CGet(pa, "color"), CSet(pa, "color", RA))
+            S:DependAll(On(pa),
+                S:Slider("Border size", 1, 4, 1, Get(pa, "size"), Set(pa, "size", RA), nil, W.PX),
+                S:Color("Border color", CGet(pa, "color"), CSet(pa, "color", RA)))
             S = L:Section("Stacks")
             S:Toggle("Show stacks", Get(st, "show"), Set(st, "show", RA))
-            TextRows(S, st)
+            TextRows(S, st, On(st, "show"))
         end
     end
 end
@@ -709,14 +706,12 @@ local function FilterPage(L, D)
         v = v and v:gsub("^%s+", ""):gsub("%s+$", "") or ""
         if v ~= "" then ref().name = v; RA(); Re() end
     end)
-    S:Button(nil, "Delete filter", function()
-        Confirm(("Delete the filter |cff30d1ff%s|r? Indicators using it lose its spells."):format(f.name), function()
-            PR:RemoveFilter(fid)
-            fsel = nil
-            RA()
-            Re()
-        end)
-    end, "danger")
+    S:DangerButton(nil, "Delete filter", function()
+        PR:RemoveFilter(fid)
+        fsel = nil
+        RA()
+        Re()
+    end, ("Delete the filter |cff30d1ff%s|r? Indicators using it lose its spells."):format(f.name))
     if f.preset then
         S:Button(nil, "Restore curated spells", function()
             PR:RestoreFilterPreset(fid)
@@ -804,23 +799,25 @@ local function EffectsSection(L, kind, Re)
         e.enabled = v and true or false
         RA()
         Re()
-    end)
+    end, "Gives debuffs of the chosen category their own border, icon size and glow in the debuff row.")
     local eff = PR:DebuffEffect(kind, cat)
     if eff then
         local ref = function() return PR:DebuffEffect(kind, cat) or DUMMY_EFF end
-        S:Slider("Border size (pixels)", 0, 4, 1, Get(ref, "borderSize"), Set(ref, "borderSize", RA), "0 = the row's border.")
-        S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor", RA))
-        S:Slider("Icon size", 0, 48, 1, Get(ref, "size"), Set(ref, "size", RA), "0 = the row's icon size.")
+        local on = On(ref)
+        S:DependAll(on,
+            S:Slider("Border size", 0, 4, 1, Get(ref, "borderSize"), Set(ref, "borderSize", RA), "0 = the row's border.", W.PX),
+            S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor", RA)),
+            S:Slider("Icon size", 0, 48, 1, Get(ref, "size"), Set(ref, "size", RA), "0 = the row's icon size.", W.PX))
         S:Skip()
-        S:Toggle("Glow", Get(ref, "glow"), Set(ref, "glow", RA),
-            "A pulsing outer border. The game plays it only while the icon shows a debuff (on clients that support it).")
-        S:Color("Glow color", CGet(ref, "glowColor"), CSet(ref, "glowColor", RA))
-        S:Button(nil, "Remove effect", function()
+        S:DependsOn(S:Toggle("Glow", Get(ref, "glow"), Set(ref, "glow", RA),
+            "A pulsing outer border. The game plays it only while the icon shows a debuff (on clients that support it)."), on)
+        S:DependsOn(S:Color("Glow color", CGet(ref, "glowColor"), CSet(ref, "glowColor", RA)), Both(on, On(ref, "glow")))
+        S:DangerButton(nil, "Remove effect", function()
             local d = PR:L(kind).auras.debuffs
             if type(d.effects) == "table" then d.effects[cat] = nil end
             RA()
             Re()
-        end, "danger")
+        end, ("Remove the icon effect of |cff30d1ff%s|r?"):format(CAT_LABEL[cat] or cat))
     end
     L:Text("Debuffs with an effect lead the debuff row (after crowd control). Effects only apply to debuffs the row shows.")
 end
@@ -863,14 +860,12 @@ local function TilesPage(kind)
         S:Skip()
         S:Button(nil, "Move up", function() PR:MoveTile(kind, id, -1); RA(); Re() end)
         S:Button(nil, "Move down", function() PR:MoveTile(kind, id, 1); RA(); Re() end)
-        S:Button(nil, "Delete tile", function()
-            Confirm(("Delete the tile |cff30d1ff%s|r?"):format(tile.name), function()
-                PR:RemoveTile(kind, id)
-                tileSel[kind] = nil
-                RA()
-                Re()
-            end)
-        end, "danger")
+        S:DangerButton(nil, "Delete tile", function()
+            PR:RemoveTile(kind, id)
+            tileSel[kind] = nil
+            RA()
+            Re()
+        end, ("Delete the tile |cff30d1ff%s|r?"):format(tile.name))
 
         S = L:Section("Claimed Categories")
         for _, e in ipairs(DEBUFF_CATS) do
@@ -887,18 +882,18 @@ local function TilesPage(kind)
             S:Dropdown("Growth", GROWTH, Get(ref, "growth"), Set(ref, "growth", RA))
         end
         if typ == "bar" then
-            S:Slider("Bar length", 4, 120, 1, Get(ref, "barWidth"), Set(ref, "barWidth", RA))
-            S:Slider("Bar thickness", 2, 30, 1, Get(ref, "barHeight"), Set(ref, "barHeight", RA))
+            S:Slider("Bar length", 4, 120, 1, Get(ref, "barWidth"), Set(ref, "barWidth", RA), nil, W.PX)
+            S:Slider("Bar thickness", 2, 30, 1, Get(ref, "barHeight"), Set(ref, "barHeight", RA), nil, W.PX)
             S:Dropdown("Orientation", ORIENTATION, Get(ref, "orientation"), Set(ref, "orientation", RA))
         elseif placed then
-            S:Slider("Icon size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
+            S:Slider("Icon size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", RA), nil, W.PX)
             S:Slider("Max icons", 1, 10, 1, Get(ref, "max"), Set(ref, "max", RA), "Per category.")
         end
         if typ ~= "icons" then
             S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA), true)
         end
         if placed then
-            S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
+            S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA), nil, W.PX)
             S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line.")
             S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP))
             S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP))
@@ -909,10 +904,10 @@ local function TilesPage(kind)
         elseif typ == "square" then
             local du = function() return ref().duration end
             local br = function() return ref().border end
-            S = L:Section("Tile Look")
+            S = L:Section("Tile Style")
             S:Toggle("Cooldown swipe", Get(du, "swipe"), Set(du, "swipe", RA))
             S:Skip()
-            S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", RA))
+            S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", RA), nil, W.PX)
             S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
         end
     end
@@ -927,14 +922,16 @@ function B.Missing(L)
     S:Toggle("Show missing raid buffs", Get(ref, "enabled"), Set(ref, "enabled", RM),
         "A small icon on members who lack a raid buff (Fortitude, Arcane Intellect, Mark of the Wild, " ..
         "Battle Shout, Skyfury, Blessing of the Bronze).")
-    S:Toggle("Only buffs I can cast", Get(ref, "onlyMine"), Set(ref, "onlyMine", RM),
-        "Off: every raid buff a class in the group provides.")
-    S:Toggle("Only out of combat", Get(ref, "outOfCombatOnly"), Set(ref, "outOfCombatOnly", RM))
-    S:Slider("Icon size", 8, 32, 1, Get(ref, "size"), Set(ref, "size", RM))
-    S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RM))
+    S:DependAll(On(ref),
+        S:Toggle("Only buffs I can cast", Get(ref, "onlyMine"), Set(ref, "onlyMine", RM),
+            "Off: every raid buff a class in the group provides."),
+        S:Toggle("Only out of combat", Get(ref, "outOfCombatOnly"), Set(ref, "outOfCombatOnly", RM)),
+        S:Slider("Icon size", 8, 32, 1, Get(ref, "size"), Set(ref, "size", RM), nil, W.PX),
+        S:Dropdown("Position", PointItems, Get(ref, "point"), Set(ref, "point", RM)))
     S:Skip()
-    S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RM))
-    S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RM))
+    S:DependAll(On(ref),
+        S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RM)),
+        S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RM)))
     L:Text("Addons can only read buffs while the game allows it (not in combat in dungeons and raids), " ..
         "so this check pauses there and hides its icons rather than showing wrong ones.")
 end

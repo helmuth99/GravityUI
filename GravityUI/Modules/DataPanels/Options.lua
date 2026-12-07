@@ -95,16 +95,8 @@ local function Set(ref, k, after) return function(v) ref()[k] = v; if after then
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
 
-local function AddRefresh(L, fn)
-    local base = L.Refresh
-    function L:Refresh()
-        base(self)
-        fn()
-    end
-end
-
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
+local function DeletePanel(id)
+    W:Confirm(("Delete the panel |cff30d1ff%s|r?"):format(DP:PanelLabel(id)), function() DP:DeletePanel(id) end)
 end
 
 local function R(id) return function() DP:RefreshPanel(id) end end
@@ -141,23 +133,24 @@ function B.Panel(L, id, inHeader)
     else
         S:Skip()
     end
-    local width = S:Slider("Width", 20, 2000, 1, Get(ref, "width"), Set(ref, "width", R(id)),
-        "Disabled while the panel follows the screen width or the width of its anchor (Edit Mode: \"Match anchor width\").")
-    S:Slider("Height", 8, 120, 1, Get(ref, "height"), Set(ref, "height", R(id)))
+    S:DependsOn(S:Slider("Width", 20, 2000, 1, Get(ref, "width"), Set(ref, "width", R(id)),
+        "Disabled while the panel follows the screen width or the width of its anchor (Edit Mode: \"Match anchor width\").", W.PX),
+        function() return not ref().fullWidth and not Matched(id) end)
+    S:Slider("Height", 8, 120, 1, Get(ref, "height"), Set(ref, "height", R(id)), nil, W.PX)
     S:Toggle("Full screen width", Get(ref, "fullWidth"), Set(ref, "fullWidth", R(id)),
         "The panel spans the whole screen; place it with Edit Mode (e.g. Center X, top or bottom edge).")
     S:Dropdown("Orientation", ORIENT_ITEMS, Get(ref, "orientation"), Set(ref, "orientation", R(id)),
         "Vertical stacks the slots from top to bottom.")
     S:Dropdown("Slot sizing", SIZING_ITEMS, Get(ref, "sizing"), Set(ref, "sizing", R(id)),
         "Even split: every slot gets the same width. Auto sized: each slot takes the width of its text plus the gap, the rest is shared.")
-    local gap = S:Slider("Gap (auto sizing)", 0, 40, 1, Get(ref, "gap"), Set(ref, "gap", R(id)))
+    S:DependsOn(S:Slider("Gap", 0, 40, 1, Get(ref, "gap"), Set(ref, "gap", R(id)),
+        "Space after each text with auto sized slots (horizontal panels only).", W.PX),
+        function() local p = ref() return p.sizing == "auto" and p.orientation ~= "VERTICAL" end)
     if custom then
         S:Button(nil, "Move earlier", function() DP:MovePanel(id, -1) end, nil, "Order of the panel cards.")
         S:Button(nil, "Duplicate panel", function() DP:DuplicatePanel(id) end)
         if not inHeader then
-            S:Button(nil, "Delete panel", function()
-                Confirm(("Delete the panel |cff30d1ff%s|r?"):format(DP:PanelLabel(id)), function() DP:DeletePanel(id) end)
-            end, "danger")
+            S:Button(nil, "Delete panel", function() DeletePanel(id) end, "danger")
         end
     else
         S:Button(nil, "Attach to minimap", function()
@@ -165,11 +158,6 @@ function B.Panel(L, id, inHeader)
         end, nil, "Puts the panel right under the minimap and lets it follow the minimap width.")
         L:Text("This panel sits under the minimap and follows its width. Edit Mode > Position > \"Anchor to\" attaches it to any other element.")
     end
-    AddRefresh(L, function()
-        local p = ref()
-        W:SetEnabled(width, not p.fullWidth and not Matched(id))
-        W:SetEnabled(gap, p.sizing == "auto" and p.orientation ~= "VERTICAL")
-    end)
 end
 
 function B.Slots(L, id)
@@ -181,48 +169,47 @@ function B.Slots(L, id)
     S:Dropdown("Labels", LABEL_ITEMS, Get(ref, "labels"), Set(ref, "labels", R(id)),
         "\"Gold: 1,234g\", \"G: 1,234g\" or just \"1,234g\". Each slot can override it.")
     S:Dropdown("Text alignment", JUSTIFY_ITEMS, Get(ref, "justify"), Set(ref, "justify", R(id)))
-    local rows = {}
+    local function Used(i) return function() return i <= (ref().numSlots or 1) end end
     for i = 1, DP.MAX_SLOTS do
         local sref = SlotRef(id, i)
-        rows[i] = {
+        S:DependAll(Used(i),
             S:Dropdown(("Slot %d"):format(i), TextItems, Get(sref, "text"), Set(sref, "text", R(id))),
-            S:Dropdown(("Slot %d label"):format(i), SLOT_LABEL_ITEMS, Get(sref, "label"), Set(sref, "label", R(id))),
-        }
+            S:Dropdown(("Slot %d label"):format(i), SLOT_LABEL_ITEMS, Get(sref, "label"), Set(sref, "label", R(id))))
     end
     S = L:Section("Slot Alignment & Offsets")
     for i = 1, DP.MAX_SLOTS do
         local sref = SlotRef(id, i)
-        local r = rows[i]
-        r[3] = S:Dropdown(("Slot %d alignment"):format(i), SLOT_JUSTIFY_ITEMS, Get(sref, "align"), Set(sref, "align", S_(id)))
-        r[4] = S:Slider(("Slot %d offset X"):format(i), -60, 60, 1, Get(sref, "x"), Set(sref, "x", S_(id)))
-        r[5] = S:Slider(("Slot %d offset Y"):format(i), -30, 30, 1, Get(sref, "y"), Set(sref, "y", S_(id)))
+        S:DependAll(Used(i),
+            S:Dropdown(("Slot %d alignment"):format(i), SLOT_JUSTIFY_ITEMS, Get(sref, "align"), Set(sref, "align", S_(id))),
+            S:Slider(("Slot %d offset X"):format(i), -60, 60, 1, Get(sref, "x"), Set(sref, "x", S_(id)), nil, W.PX),
+            S:Slider(("Slot %d offset Y"):format(i), -30, 30, 1, Get(sref, "y"), Set(sref, "y", S_(id)), nil, W.PX))
         S:Skip()
     end
     L:Text("Hover a slot in game for its tooltip; click hints are listed at the bottom of each tooltip.")
-    AddRefresh(L, function()
-        local n = ref().numSlots or 1
-        for i, r in ipairs(rows) do
-            for _, w in pairs(r) do W:SetEnabled(w, i <= n) end
-        end
-    end)
 end
 
 function B.Style(L, id)
     local ref = PanelRef(id)
     local bg, br = PanelRef(id, "background"), PanelRef(id, "border")
     local RS = function() DP:Style(id) end
+    local function shown() return bg().show end
+    local function gradient() return shown() and bg().gradient end
+    local function border() return (br().size or 0) > 0 end
     local S = L:Section("Background")
     S:Toggle("Show background", Get(bg, "show"), Set(bg, "show", RS))
-    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", RS), true)
-    S:Dropdown("Texture", StatusbarItems, Get(bg, "texture"), Set(bg, "texture", RS))
-    S:Toggle("Gradient", Get(bg, "gradient"), Set(bg, "gradient", RS), "Fades from the background color to the second color.")
-    local c2 = S:Color("Second color", CGet(bg, "color2"), CSet(bg, "color2", RS), true)
-    local dir = S:Dropdown("Gradient direction", GRADIENT_ITEMS, Get(bg, "gradientDir"), Set(bg, "gradientDir", RS))
+    S:DependAll(shown,
+        S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", RS), true),
+        S:Dropdown("Texture", StatusbarItems, Get(bg, "texture"), Set(bg, "texture", RS)),
+        S:Toggle("Gradient", Get(bg, "gradient"), Set(bg, "gradient", RS), "Fades from the background color to the second color."))
+    S:DependAll(gradient,
+        S:Color("Second color", CGet(bg, "color2"), CSet(bg, "color2", RS), true),
+        S:Dropdown("Gradient direction", GRADIENT_ITEMS, Get(bg, "gradientDir"), Set(bg, "gradientDir", RS)))
 
     S = L:Section("Border")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", R(id)))
-    S:Dropdown("Border color", BORDER_COLORS, Get(br, "colorMode"), Set(br, "colorMode", RS))
-    local custom = S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", RS))
+    S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", R(id)), "0 = no border.", W.PX)
+    S:DependsOn(S:Dropdown("Border color", BORDER_COLORS, Get(br, "colorMode"), Set(br, "colorMode", RS)), border)
+    S:DependsOn(S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", RS)),
+        function() return border() and br().colorMode == "custom" end)
     S:Toggle("Dividers between slots", Get(ref, "dividers"), Set(ref, "dividers", R(id)), "Thin lines in the border color.")
 
     S = L:Section("Text")
@@ -230,33 +217,31 @@ function B.Style(L, id)
         "\"Global font\" uses the Data Panels font (Style tab).")
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", R(id)),
         "\"Global outline\" uses the Data Panels outline (Style tab).")
-    S:Slider("Font size (0 = Data Panels size)", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", R(id)))
+    S:Slider("Font size", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", R(id)),
+        "0 = the Data Panels font size (Style tab).")
     S:Toggle("Highlight on hover", Get(ref, "hoverHighlight"), Set(ref, "hoverHighlight"))
-    S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RS))
-    AddRefresh(L, function()
-        local b = bg()
-        W:SetEnabled(c2, b.gradient and true or false)
-        W:SetEnabled(dir, b.gradient and true or false)
-        W:SetEnabled(custom, br().colorMode == "custom")
-    end)
+    S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RS), W.TIP_STRATA)
 end
 
 function B.Visibility(L, id)
     local ref = PanelRef(id)
     local function V() DP:UpdateVisibility(id) end
+    local function visible() return ref().visibility ~= "hidden" end
     local S = L:Section("Visibility")
     S:Dropdown("Show panel", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", function()
         V()
         DP:QueueSubscriptions()   -- "hidden" panels drop their text events
     end))
-    S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", V))
-    S:Toggle("Fade until hovered", Get(ref, "mouseover"), Set(ref, "mouseover", V),
-        "The panel stays faded out until the mouse is over it.")
-    local mo = S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "mouseoverAlpha"), Set(ref, "mouseoverAlpha", V))
-    S:Toggle("Hide in pet battles", Get(ref, "hidePetBattle"), Set(ref, "hidePetBattle", V))
-    S:Toggle("Hide in vehicles", Get(ref, "hideVehicle"), Set(ref, "hideVehicle", V))
-    S:Toggle("Hide while mounted", Get(ref, "hideMounted"), Set(ref, "hideMounted", V))
-    AddRefresh(L, function() W:SetEnabled(mo, ref().mouseover and true or false) end)
+    S:DependAll(visible,
+        S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", V), nil, W.PCT),
+        S:Toggle("Fade until hovered", Get(ref, "mouseover"), Set(ref, "mouseover", V),
+            "The panel stays faded out until the mouse is over it."))
+    S:DependsOn(S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "mouseoverAlpha"), Set(ref, "mouseoverAlpha", V), nil, W.PCT),
+        function() return visible() and ref().mouseover end)
+    S:DependAll(visible,
+        S:Toggle("Hide in pet battles", Get(ref, "hidePetBattle"), Set(ref, "hidePetBattle", V)),
+        S:Toggle("Hide in vehicles", Get(ref, "hideVehicle"), Set(ref, "hideVehicle", V)),
+        S:Toggle("Hide while mounted", Get(ref, "hideMounted"), Set(ref, "hideMounted", V)))
 end
 
 -------------------------------------------------------------------------------
@@ -362,9 +347,7 @@ local function PanelHeader(parent, width, id, D)
         local right = h
         local point = "RIGHT"
         if not DP:IsBuiltin(id) then
-            local del = W:Button(h, "Delete panel", 110, 26, function()
-                Confirm(("Delete the panel |cff30d1ff%s|r?"):format(DP:PanelLabel(id)), function() DP:DeletePanel(id) end)
-            end, "danger")
+            local del = W:Button(h, "Delete panel", 110, 26, function() DeletePanel(id) end, "danger")
             del:SetPoint("RIGHT")
             right, point = del, "LEFT"
         end
@@ -397,9 +380,6 @@ local function BuildPanelsTab(content, width)
     -- overview
     local ov = Page("__overview")
     local L = W:Layout(ov, width)
-    if not DP:IsEnabled() then
-        L:Text("|cffff5555The Data Panels module is disabled.|r Use the power button next to \"Data Panels\" in the sidebar.")
-    end
     L:Text("Each panel shows data texts in its slots. Click a panel to edit it; move them in Edit Mode (every panel has the same settings there).")
     local ids = DP:PanelIds()
     local cardW = math.floor((L.width - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS)
@@ -558,25 +538,21 @@ local function BuildTextsTab(content, width)
         "Low durability, high latency, low FPS, full bags ... turn yellow / red.")
     S:Toggle("Click hints in tooltips", Get(g, "tooltipHints"), Set(g, "tooltipHints"))
     S:Toggle("Tooltips in combat", Get(g, "tooltipCombat"), Set(g, "tooltipCombat"), "Off: hovering a slot shows nothing while you are in combat.")
-    S:Slider("Guild / friends list rows (0 = fit screen)", 0, 60, 1, Get(g, "popupMaxRows"), Set(g, "popupMaxRows"),
-        "More members scroll with the mouse wheel.")
 
     S = L:Section("Guild / Friends List")
+    S:Slider("Max rows", 0, 60, 1, Get(g, "popupMaxRows"), Set(g, "popupMaxRows"),
+        "Rows of the guild / friends list popup. 0 = fit the screen. More members scroll with the mouse wheel.")
+    S:Skip()
     S:Dropdown("Background", { { value = "theme", text = "Theme" }, { value = "custom", text = "Custom color" } },
         Get(g, "popupBg"), Set(g, "popupBg", function() DP.Popup:ApplyLook() end))
-    local bgc = S:Color("Background color", CGet(g, "popupBgColor"), CSet(g, "popupBgColor", function() DP.Popup:ApplyLook() end), true,
-        "Used by \"Custom color\" (with opacity).")
+    S:DependsOn(S:Color("Background color", CGet(g, "popupBgColor"), CSet(g, "popupBgColor", function() DP.Popup:ApplyLook() end), true,
+        "Used by \"Custom color\" (with opacity)."), function() return DP:DB().popupBg == "custom" end)
     S:Dropdown("Border", { { value = "theme", text = "Theme border" }, { value = "accent", text = "Accent color" },
         { value = "class", text = "Class color" }, { value = "custom", text = "Custom" }, { value = "none", text = "None" } },
         Get(g, "popupBorder"), Set(g, "popupBorder", function() DP.Popup:ApplyLook() end))
-    local brc = S:Color("Border color", CGet(g, "popupBorderColor"), CSet(g, "popupBorderColor", function() DP.Popup:ApplyLook() end), true,
-        "Used by \"Custom\".")
-    S:Slider("Scale", 0.6, 1.6, 0.05, Get(g, "popupScale"), Set(g, "popupScale", function() DP.Popup:ApplyLook() end))
-    AddRefresh(L, function()
-        local db = DP:DB()
-        W:SetEnabled(bgc, db.popupBg == "custom")
-        W:SetEnabled(brc, db.popupBorder == "custom")
-    end)
+    S:DependsOn(S:Color("Border color", CGet(g, "popupBorderColor"), CSet(g, "popupBorderColor", function() DP.Popup:ApplyLook() end), true,
+        "Used by \"Custom\"."), function() return DP:DB().popupBorder == "custom" end)
+    S:Slider("Scale", 0.6, 1.6, 0.05, Get(g, "popupScale"), Set(g, "popupScale", function() DP.Popup:ApplyLook() end), nil, W.PCT)
 
     -- per text settings, grouped by category
     local keys = {}
@@ -630,8 +606,8 @@ local function BuildStyleTab(content, width)
     S = L:Section("Colors")
     S:Color("Label color", CGet(g, "labelColor"), CSet(g, "labelColor", function() DP:RenderAll() end))
     S:Dropdown("Value color", VALUE_COLORS, Get(g, "valueColorMode"), Set(g, "valueColorMode", function() DP:RenderAll() end))
-    local custom = S:Color("Custom value color", CGet(g, "valueColor"), CSet(g, "valueColor", function() DP:RenderAll() end))
-    AddRefresh(L, function() W:SetEnabled(custom, DP:DB().valueColorMode == "custom") end)
+    S:DependsOn(S:Color("Custom value color", CGet(g, "valueColor"), CSet(g, "valueColor", function() DP:RenderAll() end)),
+        function() return DP:DB().valueColorMode == "custom" end)
     L:Text("Labels (\"Gold:\") use the label color, values the value color; warning colors override values while active.")
     return L
 end

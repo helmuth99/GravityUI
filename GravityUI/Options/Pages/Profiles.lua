@@ -16,21 +16,6 @@ local P = GUI.Profiles
 local FULL = "__profile"
 local ACCENT = "|cff30d1ff"
 
-StaticPopupDialogs["GRAVITYUI_CONFIRM"] = {
-    text = "%s",
-    button1 = YES,
-    button2 = NO,
-    OnAccept = function(self, data) if data and data.fn then data.fn() end end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    preferredIndex = 3,
-}
-
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-end
-
 local function ProfileItems(exceptCurrent)
     local out = {}
     for _, name in ipairs(GUI:GetProfiles()) do
@@ -109,16 +94,6 @@ local function InfoRow(S, lines, getText)
     return f
 end
 
-local function EnabledWhen(widget, cond)
-    local base = widget.Refresh
-    function widget:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, cond() and true or false)
-    end
-    widget:Refresh()
-    return widget
-end
-
 -------------------------------------------------------------------------------
 -- Profiles tab
 -------------------------------------------------------------------------------
@@ -185,7 +160,7 @@ local function BuildSpecs(L)
         local dd = S:Dropdown(SpecLabel(s, specID == active), function() return ProfileItems() end,
             function() return P:GetSpecProfile(specID) or "" end,
             function(v) P:SetSpecProfile(specID, v) end)
-        EnabledWhen(dd, function() return P:IsSpecEnabled() end)
+        S:DependsOn(dd, function() return P:IsSpecEnabled() end)
     end
 end
 
@@ -350,7 +325,7 @@ local function CharRow(parent, width, e, relayout)
     local rightX = -10
     if not isSelf then
         local x = W:CloseButton(row, function()
-            Confirm(("Remove %s from this list?\nIts profile is kept. The character shows up again after its next login.")
+            W:Confirm(("Remove %s from this list?\nIts profile is kept. The character shows up again after its next login.")
                 :format(P:CharLabel(key, true)), function() P:ForgetCharacter(key) end)
         end)
         x:SetSize(22, 22)
@@ -524,25 +499,25 @@ local function BuildManage(L)
     local S = L:Section("Copy / Delete / Reset")
     S:Dropdown("Copy settings from", function() return ProfileItems(true) end,
         function() return state.copyFrom end, function(v) state.copyFrom = v end)
-    S:Button(nil, "Copy into current", function()
+    S:DependsOn(S:Button(nil, "Copy into current", function()
         if not state.copyFrom then return end
-        Confirm(("Overwrite the current profile with |cff30d1ff%s|r?"):format(state.copyFrom), function()
+        W:Confirm(("Overwrite the current profile with |cff30d1ff%s|r?"):format(state.copyFrom), function()
             P:Backup(GUI:GetProfileName(), "copy")
             GUI:CopyProfile(state.copyFrom)
         end)
-    end)
+    end), function() return state.copyFrom ~= nil end)
     S:Dropdown("Delete profile", function() return ProfileItems(true) end,
         function() return state.delete end, function(v) state.delete = v end,
         "Characters and specializations that use it switch to Default.")
-    S:Button(nil, "Delete", function()
+    S:DependsOn(S:Button(nil, "Delete", function()
         if not state.delete then return end
-        Confirm(("Delete profile |cffff5555%s|r?"):format(state.delete), function()
+        W:Confirm(("Delete profile |cffff5555%s|r?"):format(state.delete), function()
             P:Backup(state.delete, "delete")
             GUI:DeleteProfile(state.delete)
             state.delete = nil
             L:Refresh()
         end)
-    end, "danger")
+    end, "danger"), function() return state.delete ~= nil end)
     S:Dropdown("Restore backup", BackupItems,
         function()
             for _, e in ipairs(P:GetBackups() or {}) do
@@ -557,19 +532,17 @@ local function BuildManage(L)
             if entry == b then index = i end
         end
         if not index then return end
-        Confirm(("Restore the backup of |cff30d1ff%s|r?%s"):format(b.name,
+        W:Confirm(("Restore the backup of |cff30d1ff%s|r?%s"):format(b.name,
             GUI:ProfileExists(b.name) and "\nThe current version is backed up first." or ""), function()
             local ok, res = P:RestoreBackup(index)
             state.backup = nil
             if ok then GUI:Print("Backup restored:", res) else GUI:Print("|cffff5555Restore failed:|r", res) end
         end)
     end)
-    S:Button("Current profile", "Reset to defaults", function()
-        Confirm("Reset the current profile to defaults?", function()
-            P:Backup(GUI:GetProfileName(), "reset")
-            GUI:ResetProfile()
-        end)
-    end, "danger")
+    S:DangerButton("Current profile", "Reset to defaults", function()
+        P:Backup(GUI:GetProfileName(), "reset")
+        GUI:ResetProfile()
+    end, "Reset the current profile to defaults?", "Every module of the current profile goes back to the defaults (a backup is made first).")
 end
 
 local function BuildProfiles(content, width)
@@ -615,14 +588,14 @@ local function BuildSharing(content, width)
             if n == "" then n = "Imported" end
             local what = ("the profile |cff30d1ff%s|r%s"):format(n,
                 GUI:ProfileExists(n) and " (|cffff5555overwrites existing|r, a backup is kept)" or "")
-            Confirm("Import " .. what .. "?", function()
+            W:Confirm("Import " .. what .. "?", function()
                 local ok, e = P:ImportProfileString(n, text, { overwrite = true })
                 if ok then GUI:Print("Imported profile:", e) else GUI:Print("|cffff5555Import failed:|r", e) end
             end)
         else
             local mod = GUI:GetModuleByKey(payload.key)
             local what = ("module settings |cff30d1ff%s|r into the current profile"):format(mod and mod.info.label or tostring(payload.key))
-            Confirm("Import " .. what .. "?", function()
+            W:Confirm("Import " .. what .. "?", function()
                 local ok, e = GUI:ImportPayload(payload)
                 if ok then GUI:Print(e == "queued" and "Will be imported after combat:" or "Imported", what) else GUI:Print("|cffff5555Import failed:|r", e) end
             end)

@@ -20,6 +20,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -323,8 +324,8 @@ US:RegisterSkin({
         showLogo       = true,       -- GravityUI logo on the button
     },
     v1 = "styling.gamemenu.enabled", v1Default = true,
-    note = "Button font size needs the theme font (Global Settings). The GravityUI button continues the button "
-        .. "column inside the box; Blizzard's own button layout stays untouched.",
+    note = "Button font size needs the theme font (Window Skins > Fonts > Theme font). The GravityUI button continues "
+        .. "the button column inside the box; Blizzard's own button layout stays untouched.",
 
     setup = function(skin)
         local menu = Menu()
@@ -366,14 +367,15 @@ US:RegisterSkin({
 
     options = function(L, ref, H)
         local S = L:Section("Game Menu")
-        S:Slider("Button font size", 8, 24, 1, H.Get(ref, "buttonFontSize"), H.Set(ref, "buttonFontSize"),
-            "Font size of the menu buttons (needs the theme font).")
+        S:DependsOn(S:Slider("Button font size", 8, 24, 1, H.Get(ref, "buttonFontSize"), H.Set(ref, "buttonFontSize"),
+            "Font size of the menu buttons (needs \"Theme font\" in Window Skins > Fonts)."),
+            function() return US:DB().fonts.enabled end)
         S:Toggle("Show title", H.Get(ref, "showTitle"), H.Set(ref, "showTitle"),
             "Title strip above the buttons.")
         S:Slider("Menu scale", 0.5, 1.5, 0.05, H.Get(ref, "menuScale"), H.Set(ref, "menuScale"),
-            "Scale of the whole menu. Applied out of combat.", "%.2f")
+            "Scale of the whole menu. Applied out of combat.", W.PCT)
         S = L:Section("GravityUI Button")
-        S:Dropdown("GravityUI button", H.Items({ { "top", "Above the buttons" }, { "bottom", "Below the buttons" },
+        S:Dropdown("GravityUI button in game menu", H.Items({ { "top", "Above the buttons" }, { "bottom", "Below the buttons" },
                                                   { "off", "Off" } }),
             function() local d = ref() return d.showButton == false and "off" or (d.buttonPosition or "top") end,
             function(v)
@@ -384,6 +386,7 @@ US:RegisterSkin({
                 H.Refresh()
             end,
             "Opens the GravityUI options and closes the menu (in combat the options open after combat).")
-        S:Toggle("Show logo", H.Get(ref, "showLogo"), H.Set(ref, "showLogo"), "GravityUI logo next to the button text.")
+        S:DependsOn(S:Toggle("Show logo", H.Get(ref, "showLogo"), H.Set(ref, "showLogo"), "GravityUI logo next to the button text."),
+            function() local d = ref() return d.showButton ~= false and d.buttonPosition ~= "off" end)
     end,
 })

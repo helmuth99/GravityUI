@@ -190,7 +190,7 @@ function A:Sections(L, O, edit)
     local S = L:Section("Gateway Usable")
     S:Toggle("Enable gateway alert", O.Get(r, "enabled"), O.Set(self, r, "enabled"),
         "Shows a text while a Demonic Gateway is in reach.")
-    S:Button(nil, "Preview", function() self:RunTest() end)
+    S:Button(nil, "Test", function() self:RunTest() end)
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
     S:Toggle("Only in a group", O.Get(r, "onlyGroup"), O.Set(self, r, "onlyGroup"))
     S:Custom(nil, O.Status(S, function()
@@ -205,7 +205,7 @@ function A:Sections(L, O, edit)
     S:Color("Text color", O.CGet(r, "color"), O.CSet(self, r, "color"), true)
     S:Toggle("Pulse", O.Get(r, "pulse"), O.Set(self, r, "pulse"))
     O.Font(S, self, r, 12, 64)
-    S:Dropdown("Frame strata", CA.STRATA, O.Get(r, "strata"), O.Set(self, r, "strata"))
+    O.Strata(S, self, r)
 
     S = L:Section("Sound")
     O.Sound(S, self, r, "sound", "Sound", "Plays when a gateway comes into reach.")

@@ -41,27 +41,12 @@ local function SetOn(ref, k, after)
     end
 end
 
--- enable state follows fn() (dependent rows)
-local function Dep(ctrl, fn)
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 local function Note(S_, text)
     S_:Custom(nil, W:Label(S_, text, 11, "textDim", S_:GetWidth() - 28), true)
 end
 
 local function IconText(icon, text)
     return ("|T%s:14:14:0:0:64:64:5:59:5:59|t %s"):format(tostring(icon or 134400), text or "")
-end
-
-local function Confirm(text, fn)
-    if AM.Window and AM.Window.Confirm then AM.Window.Confirm(text, fn) else fn() end
 end
 
 -------------------------------------------------------------------------------
@@ -103,7 +88,7 @@ local function BuildGeneral(content, width)
         "Posts every character's keystone to guild chat.")
 
     S_ = L:Section("Behavior")
-    S_:Toggle("Right-click on the GravityUI minimap button", Get(P, "openOnRightClick"), Set(P, "openOnRightClick"),
+    S_:Toggle("Open with right-click on minimap button", Get(P, "openOnRightClick"), Set(P, "openOnRightClick"),
         "A right-click on GravityUI's own minimap / Icon Catcher button opens the Alt Manager (instead of its default right-click action).")
     S_:Toggle("Announce new keystone in group", Get(P, "announceKeystone"), Set(P, "announceKeystone"),
         "When your own keystone changes (new key, upgrade after a run) the link is posted to party / raid / instance chat. Waits while chat is locked down.")
@@ -112,22 +97,21 @@ local function BuildGeneral(content, width)
     S_:Dropdown("Layout", LAYOUT, Get(P, "layout"), Set(P, "layout"),
         "Characters as columns: characters side by side at the top, the data as rows below (v1 style; drag a character to reorder).\nCharacters as rows: one row per character, the data as sortable columns.")
     S_:Dropdown("Row density", DENSITY, Get(P, "density"), Set(P, "density"))
-    S_:Slider("Scale", 0.6, 1.5, 0.05, Get(P, "scale"), Set(P, "scale", WindowChanged), nil, "%.2f")
+    S_:Slider("Scale", 0.6, 1.5, 0.05, Get(P, "scale"), Set(P, "scale", WindowChanged), nil, W.PCT)
     S_:Toggle("Logged-in character on top", Get(P, "pinCurrent"), Set(P, "pinCurrent"))
     S_:Toggle("Striped rows", Get(P, "zebra"), Set(P, "zebra"))
     S_:Toggle("Category captions", Get(P, "groupBand"), Set(P, "groupBand"),
         "Shows the category (Great Vault, Mythic+, Raids ...) above the column headers.")
     S_:Button("Position & size", "Reset window", function() if AM.Window then AM.Window:ResetPosition() end end)
 
-    TextSection(L, "Header text", "header")
-    TextSection(L, "Name text", "name")
-    TextSection(L, "Cell text", "cell")
+    TextSection(L, "Header Text", "header")
+    TextSection(L, "Name Text", "name")
+    TextSection(L, "Cell Text", "cell")
 
     S_ = L:Section("Data")
-    S_:Button("All characters", "Reset all data", function()
-        Confirm("Delete the Alt Manager data of ALL characters?\nEvery character is recorded again when you log in on it.",
-            function() AM:ResetAllData() end)
-    end, "danger", "Deletes every stored character. The logged-in character is recorded again right away.")
+    S_:DangerButton("All characters", "Reset all data", function() AM:ResetAllData() end,
+        "Delete the Alt Manager data of ALL characters?\nEvery character is recorded again when you log in on it.",
+        "Deletes every stored character. The logged-in character is recorded again right away.")
     return L
 end
 
@@ -159,12 +143,12 @@ local function BuildColumns(content, width)
         local any = false
         for _, t in ipairs(Cols.TOGGLES) do if t.group == g.key then any = true break end end
         if any then
-            local sec = L:Section(g.label .. " data")
+            local sec = L:Section(g.label .. " Data")
             for _, t in ipairs(Cols.TOGGLES) do
                 if t.group == g.key then
                     local tog = sec:Toggle(t.label, GetOn(columns, t.key), SetOn(columns, t.key))
                     if g.key ~= "character" then
-                        Dep(tog, function() return groups()[g.key] ~= false end)
+                        sec:DependsOn(tog, function() return groups()[g.key] ~= false end)
                     end
                 end
             end
@@ -269,7 +253,7 @@ local function BuildCurrencies(content, width)
 
     local tracked = S:Tracked()
     local ids, source = S:Crests()
-    S_ = L:Section("Season crests")
+    S_ = L:Section("Season Crests")
     local family = S:CrestFamilyName() or "?"
     Note(S_, ("Detected crests: %s (IDs %s) - %s. The newest crest family of the client that is in use is picked automatically, so the next season's crests appear without an update.")
         :format(family, table.concat(ids, ", "), source == "detected" and "found in the currency table" or "built-in fallback"))
@@ -280,7 +264,7 @@ local function BuildCurrencies(content, width)
         end
     end
 
-    S_ = L:Section("Other currencies")
+    S_ = L:Section("Other Currencies")
     local anyExtra = false
     for _, t in ipairs(tracked) do
         if t.kind ~= "crest" and t.kind ~= "custom" then
@@ -290,7 +274,7 @@ local function BuildCurrencies(content, width)
     end
     if not anyExtra then Note(S_, "None of the built-in season currencies exists in this client.") end
 
-    S_ = L:Section("Custom currencies")
+    S_ = L:Section("Custom Currencies")
     S_:Edit("Add currency by ID", function() return "" end, function(text)
         local id = tonumber(tostring(text or ""):match("%d+") or "")
         if not id then return end
@@ -350,7 +334,7 @@ local function CharacterList(parent, width, onResize)
         r.info:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, -2)
         r.remove = W:Button(r, "Remove", 74, 22, function()
             local c = AM:Characters()[r.key]
-            Confirm(("Remove all Alt Manager data of %s?"):format(c and c.name or r.key), function()
+            W:Confirm(("Remove all Alt Manager data of %s?"):format(c and c.name or r.key), function()
                 AM:RemoveCharacter(r.key)
                 f:Refresh()
             end)

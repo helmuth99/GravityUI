@@ -24,6 +24,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -371,7 +372,8 @@ US:RegisterSkin({
         toastYOffset   = 0,
     },
     v1 = "styling.alerts.enabled", v1Default = true,
-    note = "Glow and shine flashes stay Blizzard's. \"Test\" shows preview toasts in the current style and position.",
+    note = "Glow and shine flashes stay Blizzard's. \"Test\" shows preview toasts in the current style and position. "
+        .. "Hiding loot or achievement toasts: Quality of Life > Autohide (\"Loot toasts\", \"Achievement toasts\").",
 
     setup = function(skin)
         local af = _G.AlertFrame
@@ -403,22 +405,25 @@ US:RegisterSkin({
     options = function(L, ref, H, skin)
         local GROW = H.Items({ { "UP", "Up" }, { "DOWN", "Down" } })
         local S = L:Section("Alerts")
-        S:Slider("Scale", 0.5, 1.5, 0.05, H.Get(ref, "scale"), H.Set(ref, "scale"), "Size of the alert toasts.", "%.2f")
+        S:Slider("Scale", 0.5, 1.5, 0.05, H.Get(ref, "scale"), H.Set(ref, "scale"), "Size of the alert toasts.", W.PCT)
         S:Toggle("Quality stripe", H.Get(ref, "qualityStripe"), H.Set(ref, "qualityStripe"),
             "Loot alerts: a stripe in the item quality color on the left edge.")
         S:Button(nil, "Test", function() if skin:IsActive() then ShowPreview(skin) end end)
 
         S = L:Section("Positions")
+        local custom = function() return ref().customPosition end
         S:Toggle("Custom position", H.Get(ref, "customPosition"), H.Set(ref, "customPosition"),
             "Own Edit Mode elements \"Alerts\" and \"Toasts\". Off: Blizzard's positions.")
-        S:Dropdown("Alert growth", GROW, H.Get(ref, "alertGrowth"), H.Set(ref, "alertGrowth"))
-        S:Slider("Alert offset", -100, 100, 1, H.Get(ref, "alertYOffset"), H.Set(ref, "alertYOffset"),
-            "Distance of the first alert to its element.")
-        S:Slider("Alert spacing", 0, 30, 1, H.Get(ref, "alertSpacing"), H.Set(ref, "alertSpacing"))
-        S:Dropdown("Toast growth", GROW, H.Get(ref, "toastGrowth"), H.Set(ref, "toastGrowth"),
-            "Event toasts (level up, new zone, scenario stages).")
-        S:Slider("Toast offset", -100, 100, 1, H.Get(ref, "toastYOffset"), H.Set(ref, "toastYOffset"))
-        S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
+        S:DependsOn(S:Dropdown("Alert growth", GROW, H.Get(ref, "alertGrowth"), H.Set(ref, "alertGrowth")), custom)
+        S:DependsOn(S:Slider("Alert offset Y", -100, 100, 1, H.Get(ref, "alertYOffset"), H.Set(ref, "alertYOffset"),
+            "Distance of the first alert to its element.", W.PX), custom)
+        S:DependsOn(S:Slider("Alert spacing", 0, 30, 1, H.Get(ref, "alertSpacing"), H.Set(ref, "alertSpacing"),
+            "Gap between two alerts.", W.PX), custom)
+        S:DependsOn(S:Dropdown("Toast growth", GROW, H.Get(ref, "toastGrowth"), H.Set(ref, "toastGrowth"),
+            "Event toasts (level up, new zone, scenario stages)."), custom)
+        S:DependsOn(S:Slider("Toast offset Y", -100, 100, 1, H.Get(ref, "toastYOffset"), H.Set(ref, "toastYOffset"),
+            "Distance of the event toasts to their element.", W.PX), custom)
+        S:DependsOn(S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end), custom)
     end,
 })
 

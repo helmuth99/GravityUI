@@ -4,8 +4,9 @@
 -- full alpha for the display duration, then fades out. Driven by
 -- PLAYER_REGEN_DISABLED / ENABLED (plain events, nothing secret involved).
 --
--- Overlaps: the Damage Meter's combat timer (Edit Mode "Combat Timer") is a
--- running fight clock, Global Settings > Combat only edits game CVars. The
+-- Overlaps: the Damage Meter's combat timer (Edit Mode "Combat Timer") and
+-- the Data Panels "Combat" text are running fight clocks, Global Settings >
+-- Combat only edits game CVars. The
 -- one real duplicate is Blizzard's own floating combat text "combat state"
 -- ("+Combat" / "-Combat" above the character): its CVar can be switched off
 -- right on this tab.
@@ -162,10 +163,11 @@ function A:Sections(L, O, edit)
     local S = L:Section("Combat Status")
     S:Toggle("Enable combat status text", O.Get(r, "enabled"), O.Set(self, r, "enabled"),
         "A short text when combat starts and ends.")
-    S:Button(nil, "Preview +Combat", function() self:RunTest("enter") end)
-    S:Button(nil, "Preview -Combat", function() self:RunTest("leave") end)
+    S:Button(nil, "Test +Combat", function() self:RunTest("enter") end)
+    S:Button(nil, "Test -Combat", function() self:RunTest("leave") end)
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
-    O.Note(S, "Not the same as the Damage Meter's combat timer (a running fight clock).")
+    O.Note(S, "Not the same as the Damage Meter's combat timer or the Data Panels \"Combat\" text "
+        .. "(both are running fight clocks).")
 
     S = L:Section("Texts")
     S:Edit("Enter combat text", O.Get(r, "enterText"), O.Set(self, r, "enterText"), true)
@@ -177,9 +179,10 @@ function A:Sections(L, O, edit)
         "Seconds at full alpha before the fade starts.", "%.1f s")
     S:Slider("Fade duration", 0.1, 2, 0.1, O.Get(r, "fade"), O.Set(self, r, "fade"), nil, "%.1f s")
     S:Toggle("+Combat in theme color", O.Get(r, "enterAccent"), O.Set(self, r, "enterAccent"))
-    S:Color("Enter combat color", O.CGet(r, "enterColor"), O.CSet(self, r, "enterColor"), true)
+    S:DependsOn(S:Color("Enter combat color", O.CGet(r, "enterColor"), O.CSet(self, r, "enterColor"), true),
+        function() return not r().enterAccent end)
     S:Color("Leave combat color", O.CGet(r, "leaveColor"), O.CSet(self, r, "leaveColor"), true)
-    S:Dropdown("Frame strata", CA.STRATA, O.Get(r, "strata"), O.Set(self, r, "strata"))
+    O.Strata(S, self, r)
 
     S = L:Section("Sound")
     O.Sound(S, self, r, "enterSound", "Enter combat sound")

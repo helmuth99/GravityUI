@@ -13,6 +13,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -324,16 +325,17 @@ SKIN = US:RegisterSkin({
         local S = L:Section("Inspect")
         H.Note(S, "Background color and opacity: \"Own background color\" above (otherwise the global background).")
         S:Slider("Panel scale", 0.5, 1.5, 0.05, H.Get(ref, "panelScale"), H.Set(ref, "panelScale"),
-            "Scale of the inspect window (applied out of combat).", "%.2f")
+            "Scale of the inspect window (applied out of combat).", W.PCT)
         if US.NameTitle then US.NameTitle.Options(S, ref, H) end
+        local wide = function() return ref().wideLayout end
         S:Toggle("Wide layout", H.Get(ref, "wideLayout"), H.Set(ref, "wideLayout"),
             "Room for the slot texts next to the slots and the model in its own lane. Off: Blizzard's compact layout.")
-        S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
-            "Width of the text lane next to each slot column (wide layout).")
+        S:DependsOn(S:Slider("Slot text width", 90, 200, 5, H.Get(ref, "slotTextWidth"), H.Set(ref, "slotTextWidth"),
+            "Width of the text lane next to each slot column (wide layout).", W.PX), wide)
         S:Toggle("Average item level", H.Get(ref, "showAvgItemLevel"), H.Set(ref, "showAvgItemLevel"),
             "Average item level of the inspected player (header in the wide layout).")
-        S:Toggle("Mythic+ rating", H.Get(ref, "showMythicPlus"), H.Set(ref, "showMythicPlus"),
-            "Mythic+ rating of the inspected player; hover for the best run per dungeon (wide layout).")
+        S:DependsOn(S:Toggle("Mythic+ rating", H.Get(ref, "showMythicPlus"), H.Set(ref, "showMythicPlus"),
+            "Mythic+ rating of the inspected player; hover for the best run per dungeon (wide layout)."), wide)
 
         S = L:Section("Slot Overlays")
         S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"))
@@ -341,16 +343,21 @@ SKIN = US:RegisterSkin({
         S:Toggle("Enchant status", H.Get(ref, "showEnchants"), H.Set(ref, "showEnchants"),
             "Enchant name, or \"No Enchant\" on enchantable slots (at max level).")
         S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"))
-        S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"))
-        S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"))
-        S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true)
-        S:Slider("Slot text size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"),
+        S:Toggle("Item color backdrop", H.Get(ref, "showBackdrops"), H.Set(ref, "showBackdrops"),
+            "Soft bar behind the texts in the item quality color.")
+        local bd = function() return ref().showBackdrops end
+        S:DependsOn(S:Toggle("Fixed backdrop color", H.Get(ref, "backdropFixedColor"), H.Set(ref, "backdropFixedColor"),
+            "One color for every backdrop instead of the item quality color."), bd)
+        S:DependsOn(S:Color("Backdrop color", H.CGet(ref, "backdropColor"), H.CSet(ref, "backdropColor"), true),
+            function() return bd() and ref().backdropFixedColor end)
+        S:Slider("Slot font size", 6, 14, 1, H.Get(ref, "slotTextSize"), H.Set(ref, "slotTextSize"),
             "Up to 13 in the wide layout (three lines per slot).")
 
         S = L:Section("Text Colors")
         S:Toggle("Enchant class color", H.Get(ref, "enchantClassColor"), H.Set(ref, "enchantClassColor"),
             "Class color of the inspected player.")
-        S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor"))
+        S:DependsOn(S:Color("Enchant color", H.CGet(ref, "enchantTextColor"), H.CSet(ref, "enchantTextColor")),
+            function() return not ref().enchantClassColor end)
         S:Color("No enchant color", H.CGet(ref, "noEnchantTextColor"), H.CSet(ref, "noEnchantTextColor"))
         S:Color("Upgrade track color", H.CGet(ref, "upgradeTrackColor"), H.CSet(ref, "upgradeTrackColor"))
     end,

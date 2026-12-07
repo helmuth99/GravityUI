@@ -59,7 +59,7 @@ local function Build(content, width)
         Content(S, "pvp")
     end
 
-    S = L:Section("Behaviour")
+    S = L:Section("Behavior")
     S:Toggle("Turn on Advanced Combat Logging", function() return DB().advanced end,
         function(v) DB().advanced = v and true or false end,
         "Switches Advanced Combat Logging on whenever a log starts (needed by Warcraft Logs).")
@@ -76,7 +76,7 @@ local function Build(content, width)
         "Skips solo runs (e.g. farming old raids).")
     S:Slider("Keep logging after leaving", 0, 120, 5, function() return DB().stopDelay end,
         function(v) DB().stopDelay = v end,
-        "Seconds the log keeps running after you leave (e.g. for recording tools). 0 = stop at once.", "%d s")
+        "Seconds the log keeps running after you leave (e.g. for recording tools). 0 = stop at once.", W.SECS)
 
     S = L:Section("Status")
     local lineW = S:FullControlWidth(120)

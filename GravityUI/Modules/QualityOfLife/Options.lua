@@ -11,17 +11,6 @@ local function A() return DB().autohide end
 local function TR() return DB().autohide.tracker end
 local function TC() return DB().transformCats end
 
--- enable state follows fn() (dependent rows)
-local function Dep(ctrl, fn)
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 -- toggle bound to tbl()[key]; re-applies the given feature(s) after a change
 -- (WoW Forever: rows of features without content there are left out)
 local function Toggle(S, label, tbl, key, feature, tip, dep)
@@ -30,7 +19,7 @@ local function Toggle(S, label, tbl, key, feature, tip, dep)
         function() return tbl()[key] end,
         function(v) Q:Set(tbl(), key, v and true or false, feature) end,
         tip)
-    if dep then Dep(t, dep) end
+    if dep then S:DependsOn(t, dep) end
     return t
 end
 
@@ -39,7 +28,7 @@ local function Dropdown(S, label, items, tbl, key, feature, tip, dep)
         function() return tbl()[key] end,
         function(v) Q:Set(tbl(), key, v, feature) end,
         tip)
-    if dep then Dep(d, dep) end
+    if dep then S:DependsOn(d, dep) end
     return d
 end
 
@@ -51,7 +40,7 @@ local function Slider(S, label, minV, maxV, step, tbl, key, feature, tip, fmt, d
             if after then after() end
         end,
         tip, fmt)
-    if dep then Dep(s, dep) end
+    if dep then S:DependsOn(s, dep) end
     return s
 end
 
@@ -60,7 +49,7 @@ local function Edit(S, label, tbl, key, feature, tip, dep)
         function() return tbl()[key] or "" end,
         function(v) Q:Set(tbl(), key, GUI.Utils.Trim(v or ""), feature) end,
         false, tip)
-    if dep then Dep(e, dep) end
+    if dep then S:DependsOn(e, dep) end
     return e
 end
 
@@ -91,20 +80,20 @@ local function PreySet(k) return function(v) PS()[k] = v; Q:RefreshPreyBar() end
 
 local function PreySection(L)
     local S = L:Section("Prey Hunt Bar")
-    Dep(S:Dropdown("Position", PREY_POSITIONS, PreyGet("position"), PreySet("position"),
+    S:DependsOn(S:Dropdown("Position", PREY_POSITIONS, PreyGet("position"), PreySet("position"),
         "Below the widget: follows Blizzard's prey widget and only shows together with it. Own position: placed in Edit Mode (\"Prey Hunt Bar\") and shown whenever a hunt is active."), PreyOn)
-    Dep(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
+    S:DependsOn(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
         "Shows a preview of the bar, also without an active hunt."), PreyOn)
-    Dep(S:Slider("Width", 60, 400, 1, PreyGet("width"), PreySet("width")), PreyOn)
-    Dep(S:Slider("Height", 6, 40, 1, PreyGet("height"), PreySet("height")), PreyOn)
-    Dep(S:Toggle("Show title", function() return PS().title ~= false end,
+    S:DependsOn(S:Slider("Width", 60, 400, 1, PreyGet("width"), PreySet("width"), nil, W.PX), PreyOn)
+    S:DependsOn(S:Slider("Height", 6, 40, 1, PreyGet("height"), PreySet("height"), nil, W.PX), PreyOn)
+    S:DependsOn(S:Toggle("Show title", function() return PS().title ~= false end,
         function(v) PS().title = v and true or false; Q:RefreshPreyBar() end, "The name of the hunt above the bar."), PreyOn)
-    Dep(S:Slider("Text size", 6, 24, 1, PreyGet("size"), PreySet("size"), "Percent text; the title is one point larger."), PreyOn)
-    Dep(S:Dropdown("Font", function() return GUI.Theme:FontOverrideItems() end, PreyGet("font"), PreySet("font"),
+    S:DependsOn(S:Slider("Font size", 6, 24, 1, PreyGet("size"), PreySet("size"), "Size of the percent text; the title is one point larger."), PreyOn)
+    S:DependsOn(S:Dropdown("Font", function() return GUI.Theme:FontOverrideItems() end, PreyGet("font"), PreySet("font"),
         "Global font = the theme font."), PreyOn)
-    Dep(S:Dropdown("Outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS, PreyGet("outline"), PreySet("outline")), PreyOn)
-    Dep(S:Dropdown("Bar color", PREY_COLORS, PreyGet("color"), PreySet("color")), PreyOn)
-    Dep(S:Color("Custom color", function()
+    S:DependsOn(S:Dropdown("Outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS, PreyGet("outline"), PreySet("outline")), PreyOn)
+    S:DependsOn(S:Dropdown("Bar color", PREY_COLORS, PreyGet("color"), PreySet("color")), PreyOn)
+    S:DependsOn(S:Color("Custom color", function()
         local c = PS().customColor or { 0.85, 0.15, 0.15, 1 }
         return c[1], c[2], c[3], c[4] or 1
     end, function(r, g, b, a) PS().customColor = { r, g, b, a or 1 }; Q:RefreshPreyBar() end, true,
@@ -159,19 +148,21 @@ local function BuildGeneral(content, width)
     local function FMod() return GUI:GetModule("FrameMover") end
     local function FMOn() local m = FMod() return m and m:IsEnabled() end
     S:Skip()
-    Dep(S:Toggle("Allow moving the bonus roll window",
+    S:DependsOn(S:Toggle("Allow moving the bonus roll window",
         function() local m = FMod() return m and m:IsWindowEnabled("BonusRollFrame") end,
         function(v) local m = FMod() if m then m:SetWindowEnabled("BonusRollFrame", v and true or false) end end,
         "Drag the bonus roll window by its background (Roll, Pass and the confirmation stay clickable). "
-        .. "The position is saved. Needs the Frame Mover module (Modules > Frame Mover)."), FMOn)
+        .. "The position is saved. Needs the Frame Mover module (Interface > Frame Mover)."), FMOn)
     S:Skip()
-    Dep(S:Button("Bonus roll position", "Reset position",
+    S:DependsOn(S:Button("Bonus roll position", "Reset position",
         function() local m = FMod() if m then m:ResetWindow("BonusRollFrame", true) end end, nil,
         "Puts the bonus roll window back into Blizzard's loot roll stack. Needs the Frame Mover module."),
         function() local m = FMod() return m and m:IsEnabled() and m:HasData("BonusRollFrame") end)
 
     S = L:Section("Merchants & Auction House")
-    Toggle(S, "Sell junk", P, "sellJunk", "merchant", "Sells all gray items when a merchant opens.")
+    Toggle(S, "Sell junk", P, "sellJunk", "merchant",
+        "Sells junk when a merchant opens. Without the Bags module: all gray items. While the Bags module is enabled "
+        .. "its junk list is used instead (Bags > Junk): items you marked as junk are sold too, gray items you unmarked are kept.")
     Dropdown(S, "Auto repair", REPAIR_ITEMS, P, "autoRepair", "merchant",
         "Repairs at repair merchants. Guild bank first falls back to your own gold.")
     Toggle(S, "Auction house: current expansion", P, "ahCurrentExpansion", "ahCurrentExpansion",
@@ -208,7 +199,7 @@ local function BuildGeneral(content, width)
         "Release Spirit only works after holding Alt or the mouse button for a moment.")
     Toggle(S, "Accept resurrections", P, "autoRes", "autoRes", "Accepts resurrection offers automatically.")
     Slider(S, "Hold time", 0.5, 3, 0.1, P, "releaseHold", "releaseProtect",
-        "How long Alt / the mouse button must be held.", "%.1f s", Is(P, "releaseProtect"))
+        "How long Alt / the mouse button must be held.", W.SEC, Is(P, "releaseProtect"))
     Toggle(S, "Also in combat", P, "autoResCombat", "autoRes",
         "Also accepts a resurrection from someone in combat (battle res).", Is(P, "autoRes"))
 
@@ -279,25 +270,27 @@ local function BuildGeneral(content, width)
     Toggle(S, "World map coordinates", P, "mapCoords", "mapCoords",
         "Shows player and cursor coordinates at the bottom of the world map.")
     Toggle(S, "Low durability warning", P, "durability", "durability",
-        "Shows a warning when your gear needs repairs. Movable in Edit Mode (\"Low Durability Warning\").")
+        "Shows a warning when your gear needs repairs. Movable in Edit Mode (\"Low Durability Warning\"). "
+        .. "For a permanent durability display use the \"Durability\" text of the Data Panels module.")
     Slider(S, "Warning threshold", 5, 75, 5, P, "durabilityThreshold", "durability",
         "Warn at or below this durability.", "%d%%", Is(P, "durability"), function() Q:RefreshDurability() end)
     Toggle(S, "Durability warning in combat", P, "durabilityCombat", "durability",
         "Off: the warning waits until combat ends.", Is(P, "durability"))
     local function DT() return DB().durabilityText end
     local function DurSet(k) return function(v) DT()[k] = v; Q:RefreshDurability() end end
-    Dep(S:Dropdown("Durability font", function() return GUI.Theme:FontOverrideItems() end,
+    S:DependsOn(S:Dropdown("Durability font", function() return GUI.Theme:FontOverrideItems() end,
         function() return DT().font end, DurSet("font"), "Global font = the theme font."), Is(P, "durability"))
-    Dep(S:Dropdown("Durability outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS,
+    S:DependsOn(S:Dropdown("Durability outline", GUI.Theme.OUTLINE_OVERRIDE_ITEMS,
         function() return DT().outline end, DurSet("outline")), Is(P, "durability"))
-    Dep(S:Slider("Durability font size", 10, 48, 1, function() return DT().size end, DurSet("size")), Is(P, "durability"))
-    Dep(S:Color("Durability label color", function()
+    S:DependsOn(S:Slider("Durability font size", 10, 48, 1, function() return DT().size end, DurSet("size")), Is(P, "durability"))
+    S:DependsOn(S:Color("Durability label color", function()
         local c = DT().color or { 1, 0.31, 0.31, 1 }
         return c[1], c[2], c[3], c[4] or 1
     end, function(r, g, b, a) DT().color = { r, g, b, a or 1 }; Q:RefreshDurability() end, true,
         "Color of \"Low durability:\"; the alpha applies to the whole text."), Is(P, "durability"))
-    Dep(S:Button(nil, "Preview durability warning", function() Q:PreviewDurability() end), Is(P, "durability"))
-    Dep(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end), Is(P, "durability"))
+    S:DependsOn(S:Button(nil, "Test warning", function() Q:PreviewDurability() end, nil,
+        "Shows the durability warning for 5 seconds."), Is(P, "durability"))
+    S:DependsOn(S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end), Is(P, "durability"))
 
     if not GUI.isForever then PreySection(L) end
 
@@ -308,10 +301,10 @@ end
 -- Autohide
 -------------------------------------------------------------------------------
 local TRACKER_ROWS = {
-    { "mythicPlus", "In Mythic+" }, { "mythicDungeon", "In Mythic dungeons" },
-    { "heroicDungeon", "In Heroic dungeons" }, { "normalDungeon", "In Normal dungeons" },
-    { "followerDungeon", "In Follower dungeons" }, { "delve", "In Delves" },
-    { "raid", "In raids" }, { "pvp", "In battlegrounds" }, { "arena", "In arenas" },
+    { "mythicPlus", "Hide in Mythic+" }, { "mythicDungeon", "Hide in Mythic dungeons" },
+    { "heroicDungeon", "Hide in Heroic dungeons" }, { "normalDungeon", "Hide in Normal dungeons" },
+    { "followerDungeon", "Hide in Follower dungeons" }, { "delve", "Hide in Delves" },
+    { "raid", "Hide in raids" }, { "pvp", "Hide in battlegrounds" }, { "arena", "Hide in arenas" },
 }
 local HISTORY_MODES = {
     { value = "hide",  text = "Hide completely" },
@@ -348,18 +341,16 @@ local function BuildAutohide(content, width)
             .. "Quest Tracker > Visibility while the Quest Tracker module is enabled.", 11, "textDim", S:GetWidth() - 28), true)
         S:Button(nil, "Open Quest Tracker > Visibility", function() GUI.Options:Open("questtracker", "visibility") end)
     else
-        Toggle(S, "Always", TR, "always", "tracker", "Hides the quest tracker everywhere.")
+        Toggle(S, "Always hide", TR, "always", "tracker", "Hides the quest tracker everywhere.")
         local notAlways = function() return not TR().always end
         for _, r in ipairs(TRACKER_ROWS) do
             Toggle(S, r[2], TR, r[1], "tracker", "Hides the quest tracker in this content.", notAlways)
         end
     end
 
-    S = L:Section("Minigames & Pet Battles")
+    S = L:Section("Frames & Buttons")
     Toggle(S, "Hide UI in minigames", A, "minigame", "minigame",
         "Fades the quest tracker and unit frames during vehicle minigames and pet battles (not in dungeons or raids).")
-
-    S = L:Section("Frames & Buttons")
     Toggle(S, "Raid frame manager", A, "raidManager", "raidManager",
         "Hides Blizzard's party / raid sidebar on the left screen edge.")
     Toggle(S, "Buff collapse button", A, "buffCollapse", "buffCollapse",
@@ -374,16 +365,16 @@ local function BuildAutohide(content, width)
         "Covers the guild chat in the communities window until you click it (for streaming).")
 
     S = L:Section("Loot & Toasts")
-    Toggle(S, "Group loot rolls window", A, "lootHistory", "lootHistory",
-        "Hides the list of who rolled what (not the roll popups).")
+    Toggle(S, "Loot roll results window", A, "lootHistory", "lootHistory",
+        "Hides Blizzard's loot roll results (the list of who rolled what), not the Need / Greed roll popups.")
     Toggle(S, "Loot toasts", A, "lootToasts", "toasts",
         "Hides the loot / money / upgrade alert toasts.")
-    Dropdown(S, "Loot rolls window", HISTORY_MODES, A, "lootHistoryMode", "lootHistory",
-        "Hide it completely or let it close by itself.", Is(A, "lootHistory"))
+    Dropdown(S, "Results window mode", HISTORY_MODES, A, "lootHistoryMode", "lootHistory",
+        "Hide the loot roll results window completely or let it close by itself.", Is(A, "lootHistory"))
     Toggle(S, "Achievement toasts", A, "achievementToasts", "toasts",
         "Hides the achievement and criteria alert toasts.")
     Slider(S, "Close after", 1, 30, 1, A, "lootHistoryDelay", "lootHistory",
-        "Seconds until the window closes.", "%d s",
+        "Time until the loot roll results window closes.", W.SECS,
         function() return A().lootHistory and A().lootHistoryMode == "close" end)
 
     S = L:Section("Messages & Tips")
@@ -395,14 +386,25 @@ local function BuildAutohide(content, width)
         "Turns off Blizzard's tutorials and closes help tips as they appear.")
     Toggle(S, "Screenshot message", A, "screenshot", "screenshot",
         "Hides the \"Screen captured\" message.")
-    CVarToggle(S, "Lua error popups", { "scriptErrors" }, true,
-        "Game setting: hides Lua error popups (same as Blizzard's option).")
+    CVarToggle(S, "Addon error popups", { "scriptErrors" }, true,
+        "Hides the popup the game shows when an addon or macro causes a Lua error. Game setting (CVar scriptErrors), "
+        .. "same as Blizzard's \"Display Lua Errors\" option. Turn this off while you look for addon errors.")
 
     S = L:Section("Nameplates")
-    CVarToggle(S, "Friendly player nameplates", { "nameplateShowFriendlyPlayers", "nameplateShowFriends" }, true,
-        "Game setting: hides nameplates of friendly players. The Nameplates module can manage this too.")
-    CVarToggle(S, "Friendly NPC nameplates", { "nameplateShowFriendlyNPCs", "nameplateShowFriendlyNpcs" }, true,
-        "Game setting: hides nameplates of friendly NPCs. The Nameplates module can manage this too.")
+    -- one place for the friendly plate CVars: while the Nameplates module
+    -- manages the game settings, it rewrites them (Nameplates > Advanced)
+    local NP = GUI:GetModule("Nameplates")
+    local npc = NP and NP:IsEnabled() and NP.db and NP.db.cvars
+    if npc and npc.manage then
+        S:Custom(nil, W:Label(S, "Friendly nameplates are shown or hidden on Nameplates > Advanced while the Nameplates "
+            .. "module manages the game's nameplate settings (it would undo changes made here).", 11, "textDim", S:GetWidth() - 28), true)
+        S:Button(nil, "Open Nameplates > Advanced", function() GUI.Options:Open("nameplates", "advanced") end)
+    else
+        CVarToggle(S, "Friendly player nameplates", { "nameplateShowFriendlyPlayers", "nameplateShowFriends" }, true,
+            "Game setting: hides nameplates of friendly players. The Nameplates module can manage this too.")
+        CVarToggle(S, "Friendly NPC nameplates", { "nameplateShowFriendlyNPCs", "nameplateShowFriendlyNpcs" }, true,
+            "Game setting: hides nameplates of friendly NPCs. The Nameplates module can manage this too.")
+    end
 
     Note(L, "Blizzard frames are hidden with transparency, so nothing is blocked in combat and Blizzard's Edit Mode keeps "
         .. "working; while Edit Mode is open every hidden frame shows. A hidden quest tracker keeps its place on screen.")
@@ -415,7 +417,8 @@ GUI.Options:RegisterPage({
     desc = "Automation and convenience for the default interface, plus hiding Blizzard elements.",
     keywords = "qol automation loot containers repair junk vendor quest gossip cinematic movie skip delete release "
         .. "resurrection invite whisper keystone group finder lfg reset auction trainer transform bonus roll prey "
-        .. "coordinates durability repair warning edit mode autohide quest tracker objective tracker talking head error tutorial privacy toast",
+        .. "coordinates durability repair warning edit mode autohide quest tracker objective tracker talking head error tutorial privacy toast "
+        .. "lua script errors addon errors friendly nameplates loot roll results history minigame pet battle",
     tabs = {
         { key = "general",  label = "General",  build = BuildGeneral },
         { key = "autohide", label = "Autohide", build = BuildAutohide },

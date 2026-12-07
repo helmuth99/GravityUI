@@ -29,6 +29,11 @@ C.TEXT = {
     { key = "self",     names = { "enableFloatingCombatText" },
       label = "Scrolling combat text (self)",
       tip = "Incoming damage, heals and events scroll above your own character." },
+    -- same CVar as Combat Alerts > Combat Status > "Blizzard's +Combat / -Combat"
+    { key = "combatState", names = { "floatingCombatTextCombatState_v2", "floatingCombatTextCombatState" },
+      label = "+Combat / -Combat", parent = "self",
+      tip = "Shows \"+Combat\" / \"-Combat\" above your character when you enter or leave combat. "
+          .. "Needs Scrolling combat text (self). Combat Alerts > Combat Status has an own combat alert." },
     { key = "damage",   names = { "floatingCombatTextCombatDamage_v2", "floatingCombatTextCombatDamage" },
       label = "Damage numbers",
       tip = "Your damage above the target." },

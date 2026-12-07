@@ -2,8 +2,8 @@
 -- GravityUI - UI Styling options
 -- Tabs: Window Skins | Popups | Chat Bubbles
 --
--- Window Skins: one style for all windows (+ Apply to all, Disable), the
--- global look (border, background, bars, accent line, font) and
+-- Window Skins: one style for all windows (+ Apply to all, master switch),
+-- the global look (border & background, bars, accent bar, fonts) and
 -- one expandable row per window (style dropdown; expanded: per-window
 -- overrides + the window's own options).
 -- Skins add rows to their expanded panel with
@@ -73,12 +73,6 @@ local function Textures()
     return out
 end
 
-local function DisabledBanner(L)
-    if not US:IsEnabled() then
-        L:Text("|cffff5555The UI Styling module is disabled.|r Use the power button next to \"UI Styling\" in the sidebar.")
-    end
-end
-
 -------------------------------------------------------------------------------
 -- Expandable window rows
 -------------------------------------------------------------------------------
@@ -97,7 +91,7 @@ local function BuildBody(row, skin, width)
         -- UpdateSkin re-applies a wanted skin and keeps combat skins out of combat
         US:UpdateSkin(skin)
     end
-    local S = L:Section("Look")
+    local S = L:Section("Style")
     if skin.note then Note(S, skin.note) end
     if skin.v1 then
         Note(S, "Stays with GravityUI v1 while v1 is loaded and styles this window there.")
@@ -105,11 +99,14 @@ local function BuildBody(row, skin, width)
     local o = function() return skin:DB().override end
     if not skin.noOverride then
         S:Toggle("Own background color", Get(o, "bg"), Set(o, "bg", RS), "Instead of the global background.")
-        S:Color("Background color", CGet(o, "bgColor"), CSet(o, "bgColor", RS), true)
+        S:DependsOn(S:Color("Background color", CGet(o, "bgColor"), CSet(o, "bgColor", RS), true),
+            function() return o().bg end)
         S:Dropdown("Border", WIN_BORDER, Get(o, "border"), Set(o, "border", RS))
-        S:Color("Border color", CGet(o, "borderColor"), CSet(o, "borderColor", RS), true)
+        S:DependsOn(S:Color("Border color", CGet(o, "borderColor"), CSet(o, "borderColor", RS), true,
+            "Border \"Custom color\"."), function() return o().border == "custom" end)
         S:Toggle("Own text color", Get(o, "text"), Set(o, "text", RS), "Titles and buttons of this window.")
-        S:Color("Text color", CGet(o, "textColor"), CSet(o, "textColor", RS))
+        S:DependsOn(S:Color("Text color", CGet(o, "textColor"), CSet(o, "textColor", RS)),
+            function() return o().text end)
     end
     if type(skin.options) == "function" then
         local H = { Get = Get, Set = function(r, k, after) return Set(r, k, after or RS) end,
@@ -254,7 +251,6 @@ end
 -------------------------------------------------------------------------------
 local function BuildWindows(content, width)
     local L = W:Layout(content, width)
-    DisabledBanner(L)
     local r = Ref()
     local S = L:Section("Window Skins")
     Note(S, "Reskins Blizzard windows in the GravityUI look. Pick one style for every window, or set each window "
@@ -271,39 +267,55 @@ local function BuildWindows(content, width)
         US:Refresh()
         GUI:NotifySettingsChanged()
     end, "primary")
-    S:Toggle("Disable window skins", Get(r, "disabled"), Set(r, "disabled"),
-        "Turns every window skin off at once; the choices per window are kept. Popups, menus and chat bubbles "
-        .. "have their own switches.")
+    S:Toggle("Window skins", function() return not r().disabled end, function(v) r().disabled = not v; R() end,
+        "Master switch for every window skin; turning it off keeps the choices per window. Popups, menus and chat "
+        .. "bubbles have their own switches.")
 
-    S = L:Section("Global Settings")
+    S = L:Section("Border & Background")
     local b = Ref("border")
+    local hasBorder = function() return b().style ~= "none" end
     S:Dropdown("Border style", BORDER_STYLE, Get(b, "style"), Set(b, "style"))
-    S:Slider("Border size", 0, 4, 1, Get(b, "size"), Set(b, "size"), "Physical pixels.")
-    S:Dropdown("Border color", COLOR4, Get(b, "color"), Set(b, "color"))
-    S:Color("Custom border color", CGet(b, "custom"), CSet(b, "custom"), true)
+    S:DependsOn(S:Slider("Border size", 0, 4, 1, Get(b, "size"), Set(b, "size"), "Physical pixels (0 = no border).", W.PX), hasBorder)
+    S:DependsOn(S:Dropdown("Border color", COLOR4, Get(b, "color"), Set(b, "color")), hasBorder)
+    S:DependsOn(S:Color("Custom border color", CGet(b, "custom"), CSet(b, "custom"), true, "Border color \"Custom color\"."),
+        function() return hasBorder() and b().color == "custom" end)
     local bg = Ref("background")
     S:Dropdown("Background style", BG_STYLE, Get(bg, "style"), Set(bg, "style"),
         "Theme window color = Global Settings > Theme.")
-    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color"), false, "Background style \"Custom color\".")
-    S:Slider("Background opacity", 0, 1, 0.01, Get(bg, "alpha"), Set(bg, "alpha"), nil, "%.2f")
-    S:Toggle("Title bar", Get(r, "titleBar"), Set(r, "titleBar"), "Darker strip behind the window title.")
-    S:Toggle("Shadow", Get(r, "shadow"), Set(r, "shadow"), "Soft shadow around the windows (also needs theme shadows).")
-    local bar = Ref("bar")
-    S:Dropdown("Bar style", BAR_STYLE, Get(bar, "style"), Set(bar, "style"),
-        "Status bars inside windows (reputation, progress, ...).")
-    S:Dropdown("Bar texture", Textures, Get(bar, "texture"), Set(bar, "texture"), "Bar style \"Texture\".")
-    S:Dropdown("Bar color", BAR_COLOR, Get(bar, "color"), Set(bar, "color"))
-    S:Color("Custom bar color", CGet(bar, "custom"), CSet(bar, "custom"))
-    S:Slider("Bar opacity", 0.1, 1, 0.05, Get(bar, "alpha"), Set(bar, "alpha"), nil, "%.2f")
-    local ab = Ref("accentBar")
-    S:Toggle("Accent bar", Get(ab, "enabled"), Set(ab, "enabled"), "Accent line on top of every window.")
-    S:Dropdown("Accent bar color", COLOR3, Get(ab, "color"), Set(ab, "color"))
-    S:Color("Custom accent color", CGet(ab, "custom"), CSet(ab, "custom"))
-    S:Slider("Accent bar size", 1, 4, 1, Get(ab, "size"), Set(ab, "size"), "Physical pixels.")
-    S:Toggle("Underline active tab", Get(ab, "tabs"), Set(ab, "tabs"), "The selected tab of a window gets the accent line.")
+    S:DependsOn(S:Color("Background color", CGet(bg, "color"), CSet(bg, "color"), false, "Background style \"Custom color\"."),
+        function() return bg().style == "custom" end)
+    S:Slider("Background opacity", 0, 1, 0.05, Get(bg, "alpha"), Set(bg, "alpha"), nil, W.PCT)
     S:Slider("Corner radius", 0, 16, 2, Get(r, "radius"), Set(r, "radius"),
         "Rounded window corners (0 = square). Rounds the GravityUI background and border of windows, popups and "
-        .. "menus; Blizzard's own art inside stays square.")
+        .. "menus; Blizzard's own art inside stays square.", W.PX)
+    S:Toggle("Title bar", Get(r, "titleBar"), Set(r, "titleBar"), "Darker strip behind the window title.")
+    S:Toggle("Shadow", Get(r, "shadow"), Set(r, "shadow"), "Soft shadow around the windows (also needs theme shadows).")
+
+    S = L:Section("Bars")
+    local bar = Ref("bar")
+    local ownBars = function() return bar().style ~= "keep" end
+    S:Dropdown("Bar style", BAR_STYLE, Get(bar, "style"), Set(bar, "style"),
+        "Status bars inside windows (reputation, progress, ...).")
+    S:DependsOn(S:Dropdown("Bar texture", Textures, Get(bar, "texture"), Set(bar, "texture"), "Bar style \"Texture\"."),
+        function() return bar().style == "custom" end)
+    S:DependsOn(S:Dropdown("Bar color", BAR_COLOR, Get(bar, "color"), Set(bar, "color")), ownBars)
+    S:DependsOn(S:Color("Custom bar color", CGet(bar, "custom"), CSet(bar, "custom"), nil, "Bar color \"Custom color\"."),
+        function() return ownBars() and bar().color == "custom" end)
+    S:DependsOn(S:Slider("Bar opacity", 0.1, 1, 0.05, Get(bar, "alpha"), Set(bar, "alpha"), nil, W.PCT),
+        function() return ownBars() and bar().color ~= "keep" end)
+
+    S = L:Section("Accent Bar")
+    local ab = Ref("accentBar")
+    local abOn = function() return ab().enabled end
+    S:Toggle("Accent bar", Get(ab, "enabled"), Set(ab, "enabled"), "Accent line on top of every window.")
+    S:DependsOn(S:Dropdown("Accent bar color", COLOR3, Get(ab, "color"), Set(ab, "color")), abOn)
+    S:DependsOn(S:Color("Custom accent color", CGet(ab, "custom"), CSet(ab, "custom"), nil, "Accent bar color \"Custom color\"."),
+        function() return abOn() and ab().color == "custom" end)
+    S:DependsOn(S:Slider("Accent bar size", 1, 4, 1, Get(ab, "size"), Set(ab, "size"), "Physical pixels.", W.PX), abOn)
+    S:DependsOn(S:Toggle("Underline active tab", Get(ab, "tabs"), Set(ab, "tabs"),
+        "The selected tab of a window gets the accent line."), abOn)
+
+    S = L:Section("Fonts")
     local f = Ref("fonts")
     S:Toggle("Theme font", Get(f, "enabled"), Set(f, "enabled"), "Titles, buttons and tabs of styled windows use the theme font.")
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(f, "font"), Set(f, "font"),
@@ -326,7 +338,6 @@ end
 -------------------------------------------------------------------------------
 local function BuildMenus(content, width)
     local L = W:Layout(content, width)
-    DisabledBanner(L)
     L:Text("Click a row for its options.", 11)
     local list = WindowList(L, "menus")
     local base = L.Refresh
@@ -342,7 +353,6 @@ end
 -------------------------------------------------------------------------------
 local function BuildBubbles(content, width)
     local L = W:Layout(content, width)
-    DisabledBanner(L)
     local ref = Ref("bubbles")
     local B = US.Bubbles
     local function BA() if B and US:IsEnabled() then B:Apply() end end
@@ -350,21 +360,28 @@ local function BuildBubbles(content, width)
     Note(S, "Inside dungeons, raids and other instances the bubbles are protected by Blizzard: only the font applies "
         .. "there (it is the shared bubble font), the bubble frames themselves cannot be changed by addons.")
     S:Toggle("Bubble font", Get(ref, "enabled"), Set(ref, "enabled", BA), "Font, outline and size of the speech bubbles.")
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", BA),
-        "Global font = the theme font (Global Settings > Theme).")
-    S:Dropdown("Outline", OUTLINE, Get(ref, "outline"), Set(ref, "outline", BA))
-    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", BA))
+    local fontOn = function() return ref().enabled end
+    S:DependsOn(S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", BA),
+        "Global font = the theme font (Global Settings > Theme)."), fontOn)
+    S:DependsOn(S:Dropdown("Outline", OUTLINE, Get(ref, "outline"), Set(ref, "outline", BA)), fontOn)
+    S:DependsOn(S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", BA)), fontOn)
 
     S = L:Section("Bubble Skin")
     Note(S, "Flat background and pixel border instead of Blizzard's speech bubble (outside instances only).")
+    local skinOn = function() return ref().skin end
     S:Toggle("Skin bubbles", Get(ref, "skin"), Set(ref, "skin", BA))
-    S:Color("Background", CGet(ref, "bgColor"), CSet(ref, "bgColor", BA), true)
-    S:Dropdown("Border", Items({ { "accent", "Theme accent" }, { "class", "Class color" }, { "custom", "Custom color" },
-                                 { "none", "No border" } }), Get(ref, "border"), Set(ref, "border", BA))
-    S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor", BA), true)
-    S:Toggle("Hide the tail", Get(ref, "hideTail"), Set(ref, "hideTail", BA), "The little arrow below the bubble.")
-    S:Toggle("Compact box", Get(ref, "compact"), Set(ref, "compact", BA), "The box hugs the text instead of Blizzard's roomy bubble size.")
-    S:Slider("Padding", 0, 20, 1, Get(ref, "padding"), Set(ref, "padding", BA), "Space between the text and the box edge (Compact box).")
+    S:DependsOn(S:Color("Background", CGet(ref, "bgColor"), CSet(ref, "bgColor", BA), true), skinOn)
+    S:DependsOn(S:Dropdown("Border", Items({ { "accent", "Theme accent" }, { "class", "Class color" }, { "custom", "Custom color" },
+                                 { "none", "No border" } }), Get(ref, "border"), Set(ref, "border", BA)), skinOn)
+    S:DependsOn(S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor", BA), true, "Border \"Custom color\"."),
+        function() return skinOn() and ref().border == "custom" end)
+    S:DependsOn(S:Toggle("Show tail", function() return not ref().hideTail end,
+        function(v) ref().hideTail = not v; BA() end, "The little arrow below the bubble."), skinOn)
+    S:DependsOn(S:Toggle("Compact box", Get(ref, "compact"), Set(ref, "compact", BA),
+        "The box hugs the text instead of Blizzard's roomy bubble size."), skinOn)
+    S:DependsOn(S:Slider("Padding", 0, 20, 1, Get(ref, "padding"), Set(ref, "padding", BA),
+        "Space between the text and the box edge (Compact box).", W.PX),
+        function() return skinOn() and ref().compact ~= false end)
 
     S = L:Section("Blizzard Settings")
     Note(S, "Account-wide game settings, not part of the profile.")

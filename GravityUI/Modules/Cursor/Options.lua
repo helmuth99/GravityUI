@@ -19,23 +19,12 @@ local function CH() return DB().crosshair end
 local function Range() return DB().crosshair.range end
 local function Dist() return DB().crosshair.distance end
 
--- enable state follows fn() (dependent rows)
-local function Dep(ctrl, fn)
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 local function Toggle(S, label, tbl, key, part, tip, dep)
     local t = S:Toggle(label,
         function() return tbl()[key] end,
         function(v) C:Set(tbl(), key, v and true or false, part) end,
         tip)
-    if dep then Dep(t, dep) end
+    if dep then S:DependsOn(t, dep) end
     return t
 end
 
@@ -44,7 +33,7 @@ local function Dropdown(S, label, items, tbl, key, part, tip, dep)
         function() return tbl()[key] end,
         function(v) C:Set(tbl(), key, v, part) end,
         tip)
-    if dep then Dep(d, dep) end
+    if dep then S:DependsOn(d, dep) end
     return d
 end
 
@@ -53,7 +42,7 @@ local function Slider(S, label, minV, maxV, step, tbl, key, part, tip, fmt, dep)
         function() return tbl()[key] end,
         function(v) C:Set(tbl(), key, v, part) end,
         tip, fmt)
-    if dep then Dep(s, dep) end
+    if dep then S:DependsOn(s, dep) end
     return s
 end
 
@@ -69,13 +58,13 @@ local function Color(S, label, tbl, key, part, hasAlpha, tip, dep)
             C:Set(tbl(), key, v, part)
         end,
         hasAlpha, tip)
-    if dep then Dep(c, dep) end
+    if dep then S:DependsOn(c, dep) end
     return c
 end
 
 local function Button(S, label, text, fn, tip, dep)
     local b = S:Button(label, text, fn, nil, tip)
-    if dep then Dep(b, dep) end
+    if dep then S:DependsOn(b, dep) end
     return b
 end
 
@@ -188,23 +177,23 @@ local function BuildCursor(content, width)
     Dropdown(S, "While mouselooking", MOUSELOOK, Root, "mouselook", "ring",
         "While you hold a mouse button to turn the camera the cursor is hidden. Hide = hidden while you turn the camera; "
         .. "Show only then marks where the hidden cursor sits.")
-    Slider(S, "Opacity in combat", 0, 1, 0.05, Root, "alphaCombat", "ring", nil, "%.2f")
-    Slider(S, "Opacity out of combat", 0, 1, 0.05, Root, "alphaIdle", "ring", nil, "%.2f")
+    Slider(S, "Opacity in combat", 0, 1, 0.05, Root, "alphaCombat", "ring", nil, W.PCT)
+    Slider(S, "Opacity out of combat", 0, 1, 0.05, Root, "alphaIdle", "ring", nil, W.PCT)
     Toggle(S, "Hide while mounted", Root, "hideMounted", "ring")
     S:Skip()
-    Slider(S, "X offset", -50, 50, 1, Root, "offsetX", "ring", "Shifts everything on the cursor.")
-    Slider(S, "Y offset", -50, 50, 1, Root, "offsetY", "ring", "Shifts everything on the cursor.")
+    Slider(S, "Offset X", -50, 50, 1, Root, "offsetX", "ring", "Shifts everything on the cursor.")
+    Slider(S, "Offset Y", -50, 50, 1, Root, "offsetY", "ring", "Shifts everything on the cursor.")
 
     local ringOn = Is(Ring, "enabled")
     S = L:Section("Cursor Ring")
     Toggle(S, "Enable cursor ring", Ring, "enabled", "ring", "A ring around the mouse cursor.")
     Dropdown(S, "Ring style", RING_STYLES, Ring, "style", "ring", nil, ringOn)
-    Slider(S, "Ring size", 10, 120, 1, Ring, "size", "ring", "Diameter. The GCD swipe uses the same size.", nil, ringOn)
-    Dropdown(S, "Color", COLORS, Ring, "colorMode", "ring", nil, ringOn)
+    Slider(S, "Ring size", 10, 120, 1, Ring, "size", "ring", "Diameter. The GCD swipe uses the same size.", W.PX, ringOn)
+    Dropdown(S, "Color mode", COLORS, Ring, "colorMode", "ring", nil, ringOn)
     Color(S, "Custom color", Ring, "color", "ring", false, nil, All(ringOn, Custom(Ring)))
     S:Skip()
     Dropdown(S, "Reticle", RETICLES, Ring, "reticle", "ring", "Small mark in the ring's center (ring color).", ringOn)
-    Slider(S, "Reticle size", 2, 40, 1, Ring, "reticleSize", "ring", nil, nil,
+    Slider(S, "Reticle size", 2, 40, 1, Ring, "reticleSize", "ring", nil, W.PX,
         function() return Ring().enabled and Ring().reticle ~= "none" end)
 
     local gcdOn = Is(GCD, "enabled")
@@ -213,8 +202,8 @@ local function BuildCursor(content, width)
         "A swipe in the ring's shape runs with the global cooldown. Works in combat (drawn by the game from the cooldown data).")
     Toggle(S, "Reverse direction", GCD, "reverse", "ring", nil, gcdOn)
     Slider(S, "Dim ring during GCD", 0, 1, 0.05, GCD, "fadeRing", "ring",
-        "The ring gets this much more transparent while the GCD runs.", "%.2f", gcdOn)
-    Slider(S, "Swipe opacity", 0.1, 1, 0.05, GCD, "alpha", "ring", nil, "%.2f", gcdOn)
+        "The ring gets this much more transparent while the GCD runs.", W.PCT, gcdOn)
+    Slider(S, "Swipe opacity", 0.1, 1, 0.05, GCD, "alpha", "ring", nil, W.PCT, gcdOn)
     Dropdown(S, "Swipe color", GCD_COLORS, GCD, "colorMode", "ring", nil, gcdOn)
     Color(S, "Custom color", GCD, "color", "ring", false, nil, All(gcdOn, Custom(GCD)))
 
@@ -224,25 +213,25 @@ local function BuildCursor(content, width)
         "A second ring around the cursor fills while you cast and drains while you channel.")
     Toggle(S, "Include channels", Cast, "channels", "ring", "Also channeled and empowered spells.", castOn)
     Dropdown(S, "Ring style", RING_STYLES, Cast, "style", "ring", nil, castOn)
-    Slider(S, "Ring size", 16, 160, 1, Cast, "size", "ring", "Diameter. Larger than the cursor ring sits around it.", nil, castOn)
-    Dropdown(S, "Color", COLORS, Cast, "colorMode", "ring", nil, castOn)
+    Slider(S, "Ring size", 16, 160, 1, Cast, "size", "ring", "Diameter. Larger than the cursor ring sits around it.", W.PX, castOn)
+    Dropdown(S, "Color mode", COLORS, Cast, "colorMode", "ring", nil, castOn)
     Color(S, "Custom color", Cast, "color", "ring", false, nil, All(castOn, Custom(Cast)))
-    Slider(S, "Opacity", 0.1, 1, 0.05, Cast, "alpha", "ring", nil, "%.2f", castOn)
+    Slider(S, "Opacity", 0.1, 1, 0.05, Cast, "alpha", "ring", nil, W.PCT, castOn)
     Slider(S, "Background ring", 0, 1, 0.05, Cast, "track", "ring",
-        "Opacity of the faint full ring behind the progress (0 = off).", "%.2f", castOn)
+        "Opacity of the faint full ring behind the progress (0% = off).", W.PCT, castOn)
     Toggle(S, "Reverse direction", Cast, "reverse", "ring", "Casts drain and channels fill.", castOn)
-    Button(S, "Preview", "Play", function() C:PreviewCast() end, "Shows a 2.5 second test cast.", castOn)
+    Button(S, nil, "Test cast", function() C:PreviewCast() end, "Shows a 2.5 second test cast.", castOn)
 
     local function TextSection(title, tbl, kind, enableLabel, enableTip)
         local on = Is(tbl, "enabled")
         S = L:Section(title)
         Toggle(S, enableLabel, tbl, "enabled", "ring", enableTip)
         Slider(S, "Font size", 10, 32, 1, tbl, "size", "ring", nil, nil, on)
-        Slider(S, "X offset", -60, 60, 1, tbl, "x", "ring", nil, nil, on)
-        Slider(S, "Y offset", -60, 60, 1, tbl, "y", "ring", nil, nil, on)
-        Dropdown(S, "Color", COLORS, tbl, "colorMode", "ring", nil, on)
+        Slider(S, "Offset X", -60, 60, 1, tbl, "x", "ring", nil, nil, on)
+        Slider(S, "Offset Y", -60, 60, 1, tbl, "y", "ring", nil, nil, on)
+        Dropdown(S, "Color mode", COLORS, tbl, "colorMode", "ring", nil, on)
         Color(S, "Custom color", tbl, "color", "ring", false, nil, All(on, Custom(tbl)))
-        Button(S, "Preview", "Play", function() C:PreviewText(kind) end, "Shows an 8 second test countdown.", on)
+        Button(S, nil, "Test countdown", function() C:PreviewText(kind) end, "Shows an 8 second test countdown.", on)
     end
     TextSection("Taunt Cooldown", Taunt, "taunt", "Show taunt cooldown",
         "Countdown of your taunt next to the cursor. Tank specializations only.")
@@ -269,27 +258,25 @@ local function BuildTrail(content, width)
         "No trail while you turn the camera with the mouse.", on)
     Dropdown(S, "Style", TRAIL_STYLES, Trail, "style", "trail", nil, on)
     Slider(S, "Segments", 8, 40, 1, Trail, "segments", "trail", "Number of pieces the trail is made of.", nil, on)
-    Slider(S, "Length", 30, 400, 5, Trail, "length", "trail", "Longest trail along the cursor path.", nil, on)
+    Slider(S, "Length", 30, 400, 5, Trail, "length", "trail", "Longest trail along the cursor path.", W.PX, on)
     Slider(S, "Fade time", 0.1, 1.5, 0.05, Trail, "duration", "trail",
         "Seconds until a point of the trail has faded out.", "%.2f s", on)
     Toggle(S, "Additive blending", Trail, "additive", "trail", "Glowing look: overlapping parts add up.", on)
-    Slider(S, "Start size", 1, 48, 1, Trail, "sizeStart", "trail", "Size at the cursor.", nil, on)
-    Slider(S, "End size", 0, 48, 1, Trail, "sizeEnd", "trail", "Size at the end of the trail.", nil, on)
-    Slider(S, "Start opacity", 0, 1, 0.05, Trail, "alphaStart", "trail", nil, "%.2f", on)
-    Slider(S, "End opacity", 0, 1, 0.05, Trail, "alphaEnd", "trail", nil, "%.2f", on)
+    Slider(S, "Start size", 1, 48, 1, Trail, "sizeStart", "trail", "Size at the cursor.", W.PX, on)
+    Slider(S, "End size", 0, 48, 1, Trail, "sizeEnd", "trail", "Size at the end of the trail.", W.PX, on)
+    Slider(S, "Start opacity", 0, 1, 0.05, Trail, "alphaStart", "trail", nil, W.PCT, on)
+    Slider(S, "End opacity", 0, 1, 0.05, Trail, "alphaEnd", "trail", nil, W.PCT, on)
+    Dropdown(S, "Update rate", FPS, Trail, "maxFps", "trail",
+        "How often the trail is re-laid while it moves. Lower = cheaper.", on)
 
     S = L:Section("Color")
-    Dropdown(S, "Color", TRAIL_COLORS, Trail, "colorMode", "trail", nil, on)
+    Dropdown(S, "Color mode", TRAIL_COLORS, Trail, "colorMode", "trail", nil, on)
     Slider(S, "Rainbow speed", 0, 3, 0.1, Trail, "rainbowSpeed", "trail", "Color cycles per second.", "%.1f",
         function() return Trail().enabled and Trail().colorMode == "rainbow" end)
-    Color(S, "Color", Trail, "color", "trail", false, "Custom color, or the start of the gradient.",
+    Color(S, "Custom color", Trail, "color", "trail", false, "Custom color, or the start of the gradient.",
         function() return Trail().enabled and (Trail().colorMode == "custom" or Trail().colorMode == "gradient") end)
     Color(S, "Gradient end", Trail, "color2", "trail", false, nil,
         function() return Trail().enabled and Trail().colorMode == "gradient" end)
-
-    S = L:Section("Performance")
-    Dropdown(S, "Update rate", FPS, Trail, "maxFps", "trail",
-        "How often the trail is re-laid while it moves. Lower = cheaper.", on)
 
     Note(L, "The trail costs nothing while the cursor rests: once it has faded out the update stops until the mouse moves "
         .. "again. Pieces are pooled and reused, nothing is created while it runs.")
@@ -312,9 +299,9 @@ local function BuildCrosshair(content, width)
     Dropdown(S, "Style", CROSS_STYLES, CH, "style", "crosshair", nil, on)
     Toggle(S, "Center dot", CH, "centerDot", "crosshair", "Small square in the middle.",
         function() return CH().enabled and CH().style ~= "dot" end)
-    Dropdown(S, "Frame strata", STRATA, CH, "strata", "crosshair", nil, on)
-    Slider(S, "X offset", -400, 400, 1, CH, "offsetX", "crosshair", nil, nil, on)
-    Slider(S, "Y offset", -400, 400, 1, CH, "offsetY", "crosshair", nil, nil, on)
+    Dropdown(S, "Frame strata", STRATA, CH, "strata", "crosshair", W.TIP_STRATA, on)
+    Slider(S, "Offset X", -400, 400, 1, CH, "offsetX", "crosshair", nil, nil, on)
+    Slider(S, "Offset Y", -400, 400, 1, CH, "offsetY", "crosshair", nil, nil, on)
 
     S = L:Section("Size")
     Slider(S, "Size", 2, 60, 1, CH, "size", "crosshair", "Arm length (radius for dot and circle) in screen pixels.", "%d px", on)
@@ -325,7 +312,7 @@ local function BuildCrosshair(content, width)
     Color(S, "Border color", CH, "borderColor", "crosshair", true, nil, function() return CH().enabled and CH().border > 0 end)
 
     S = L:Section("Color")
-    Dropdown(S, "Color", COLORS, CH, "colorMode", "crosshair", nil, on)
+    Dropdown(S, "Color mode", COLORS, CH, "colorMode", "crosshair", nil, on)
     Color(S, "Custom color", CH, "color", "crosshair", true, "The alpha also applies to accent and class color.", on)
 
     local rangeOn = function() return CH().enabled and Range().enabled end
@@ -346,7 +333,7 @@ local function BuildCrosshair(content, width)
     Toggle(S, "Show distance to target", Dist, "enabled", "crosshair",
         "Estimated distance range to your attackable target under the crosshair (for example 8-10 yd).", on)
     Slider(S, "Font size", 8, 24, 1, Dist, "size", "crosshair", nil, nil, distOn)
-    Slider(S, "Y offset", -80, 80, 1, Dist, "offsetY", "crosshair", nil, nil, distOn)
+    Slider(S, "Offset Y", -80, 80, 1, Dist, "offsetY", "crosshair", nil, nil, distOn)
 
     Note(L, "Range is checked with your own attack spells (talent range changes included) and a few fixed-range items. "
         .. "When the game does not answer (hidden values), the last known state is kept. Sizes are real screen pixels, "

@@ -157,10 +157,10 @@ local function GroupSection(L, title, groupKeys, resetLabel)
         local group = Colors.byKey[key]
         S:Custom(group.label, ColorGrid(S, group, title), true, group.tip)
     end
-    S:Button(resetLabel, "Reset", function()
+    S:DangerButton(resetLabel, "Reset", function()
         for _, key in ipairs(groupKeys) do Colors:Reset(key) end
         L:Refresh()
-    end, "danger", "Restore the default colors of this section.")
+    end, "Restore the default colors of \"" .. title .. "\"?", "Restore the default colors of this section.")
     return S
 end
 
@@ -176,26 +176,20 @@ local function PickerSection(L)
         "Every GravityUI color option opens the GravityUI picker: saturation / brightness field, hue and "
         .. "opacity bars, R / G / B (0-255), hex code (Ctrl+V to paste, click + Ctrl+C to copy), theme, "
         .. "class, saved and recent colors, live preview. Off: Blizzard's color picker.")
-    local global = S:Toggle("Use for all addons", function() return CP:IsGlobal() end,
+    S:DependsOn(S:Toggle("Use for all addons", function() return CP:IsGlobal() end,
         function(v) CP:SetGlobal(v) end,
         "Also replaces Blizzard's color picker when another addon opens it - live preview, Okay and "
         .. "Cancel reach that addon as usual. Blizzard's own windows keep their picker, so nothing gets "
         .. "tainted. Needs 'Custom color picker'.\n\nTurning it off applies to the next picker you open; "
-        .. "the (then inactive) hook stays until /reload.")
-    local baseRefresh = global.Refresh
-    function global:Refresh()
-        baseRefresh(self)
-        W:SetEnabled(self, CP:IsEnabled())
-    end
-    global:Refresh()
-    S:Button("Saved colors", "Clear saved", function()
+        .. "the (then inactive) hook stays until /reload."), function() return CP:IsEnabled() end)
+    S:DangerButton("Saved colors", "Clear saved", function()
         CP:ClearSaved()
         GUI:Print("Saved colors cleared.")
-    end, "danger", "Remove every saved color slot (account-wide).")
-    S:Button("Recent colors", "Clear recent", function()
+    end, "Remove every saved color slot (account-wide)?", "Remove every saved color slot (account-wide).")
+    S:DangerButton("Recent colors", "Clear recent", function()
         CP:ClearRecent()
         GUI:Print("Recent colors cleared.")
-    end, "danger", "Forget the recently applied colors (account-wide).")
+    end, "Forget the recently applied colors (account-wide)?", "Forget the recently applied colors (account-wide).")
     S:Button("Try it", "Open picker", function()
         local r, g, b = T:Accent()
         CP:SetupColorPickerAndShow({ r = r, g = g, b = b, opacity = 1, hasOpacity = true,
@@ -216,10 +210,11 @@ local function BuildColors(content, width)
     S:Custom("Used by", W:Label(S,
         "Unit frames, castbars, class resources, names and every class or power colored option in GravityUI.",
         11, "textDim", S:FullControlWidth(150)), true)
-    S:Button("All colors", "Reset all", function()
+    S:DangerButton("All colors", "Reset all", function()
         Colors:ResetAll()
         L:Refresh()
-    end, "danger", "Restore every class, power, resource and reaction color.")
+    end, "Restore every class, power, resource and reaction color to the default?",
+        "Restore every class, power, resource and reaction color.")
     return L
 end
 
@@ -227,8 +222,8 @@ local function BuildTheme(content, width)
     local L = W:Layout(content, width)
 
     local S = L:Section("Accent")
-    S:Color("Accent color", ColorGetter("accent"), ColorSetter("accent"), false,
-        "Used by every module: borders, highlights, bars and text accents.")
+    S:DependsOn(S:Color("Accent color", ColorGetter("accent"), ColorSetter("accent"), false,
+        "Used by every module: borders, highlights, bars and text accents."), function() return not db().useClassAccent end)
     S:Toggle("Use class color", function() return db().useClassAccent end,
         function(v) db().useClassAccent = v; T:Changed() end,
         "Use your character's class color as accent instead of the custom color.")
@@ -289,11 +284,12 @@ local function BuildTheme(content, width)
         "Texture used by unit frames, castbars and other bars.")
 
     S = L:Section("Reset")
-    S:Button("Theme", "Reset to defaults", function()
+    S:DangerButton("Theme", "Reset to defaults", function()
         GUI:ResetSection("theme")
         T:Changed()
         L:Refresh()
-    end, "danger")
+    end, "Reset the theme (accent, surfaces, fonts and textures) to the defaults?",
+        "Accent, surface colors, fonts and textures go back to the defaults.")
     return L
 end
 

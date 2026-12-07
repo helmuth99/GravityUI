@@ -168,10 +168,6 @@ local function AddonState(name)
     return "missing"
 end
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-end
-
 -- read-only copy window for long strings (no length limit, text pre-selected)
 local copyWin
 local function ShowCopy(title, str, hint)
@@ -396,12 +392,7 @@ local function BuildDetail(view, def, width, onBack)
     if not available then
         for _, w in ipairs({ nameEdit, act, spec, btn }) do W:SetEnabled(w, false) end
     else
-        local base = act.Refresh
-        act.Refresh = function(self)
-            if base then base(self) end
-            W:SetEnabled(self, st.spec == "")
-        end
-        act:Refresh()
+        S:DependsOn(act, function() return st.spec == "" end)
     end
     y = y - S.layoutHeight - 8
     if not available then
@@ -426,7 +417,7 @@ local function BuildDetail(view, def, width, onBack)
             local imp = X:Button("Blizzard Edit Mode layout", "Import & reload", function()
                 local can, why = P:CanImportEditMode()
                 if not can then return GUI:Print("|cffff5555Edit Mode import:|r", why) end
-                Confirm(("Add the Edit Mode layout as a new account layout |cff30d1ff%s|r%s?\n\nYour layouts are not changed. The UI reloads afterwards so Blizzard applies it cleanly.")
+                W:Confirm(("Add the Edit Mode layout as a new account layout |cff30d1ff%s|r%s?\n\nYour layouts are not changed. The UI reloads afterwards so Blizzard applies it cleanly.")
                     :format(layoutName, st.editActivate and " and activate it" or ""), function()
                     local ok, res = P:ImportEditModeLayout(def.editMode, layoutName, st.editActivate)
                     if not ok then return GUI:Print("|cffff5555Edit Mode import failed:|r", res) end
@@ -441,11 +432,7 @@ local function BuildDetail(view, def, width, onBack)
             X:Toggle("Activate the imported layout", function() return st.editActivate end,
                 function(v) st.editActivate = v end, "Switch Edit Mode to the new layout right away.")
             X:Skip()
-            local base = imp.Refresh
-            imp.Refresh = function(self)
-                if base then base(self) end
-                W:SetEnabled(self, not InCombatLockdown())
-            end
+            X:DependsOn(imp, function() return not InCombatLockdown() end)
             widgetsToRefresh[#widgetsToRefresh + 1] = imp
         end
         local function BigWigsRow(label, str, kind)
@@ -458,11 +445,7 @@ local function BuildDetail(view, def, width, onBack)
             X:Button(nil, "Copy string", function()
                 ShowCopy(label, str, "Press Ctrl+C. Then paste it in BigWigs (/bw > Profiles > Import).")
             end)
-            local base = b.Refresh
-            b.Refresh = function(self)
-                if base then base(self) end
-                W:SetEnabled(self, P:BigWigsAvailable() and not InCombatLockdown())
-            end
+            X:DependsOn(b, function() return P:BigWigsAvailable() and not InCombatLockdown() end)
             widgetsToRefresh[#widgetsToRefresh + 1] = b
         end
         if def.bigwigs then BigWigsRow("BigWigs profile", def.bigwigs, "profile") end

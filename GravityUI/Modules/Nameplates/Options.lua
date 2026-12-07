@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Nameplates options
--- Tabs: General (Look | Highlights | Icons) | Enemy (NPCs | Players) |
+-- Tabs: General (Style | Highlights | Icons) | Enemy (NPCs | Players) |
 -- Friendly (NPCs | Players | Personal) | Castbar (Bar | Colors | Texts) |
 -- Auras (Debuffs | Buffs | Crowd Control | Texts) |
 -- Colors & Threat (Health Colors | Threat) | Advanced
@@ -39,7 +39,7 @@ local BUFF_FILTER = Items({ { "important", "Important + dispellable" }, { "dispe
 local THREAT_WHERE = Items({ { "instances", "Dungeons, raids and scenarios" }, { "group", "In a group or with a pet" }, { "always", "Always" } })
 local THREAT_ROLE = Items({ { "auto", "Automatic (specialization)" }, { "tank", "Always tank colors" }, { "dps", "Always damage colors" } })
 local ENEMY_VIS = Items({ { "always", "Always" }, { "combat", "Only in combat" } })
-local FRIEND_VIS = Items({ { "always", "Always" }, { "ooc", "Hide in combat" } })
+local FRIEND_VIS = Items({ { "always", "Always" }, { "ooc", "Hide in combat" }, { "hidden", "Hidden" } })
 local KEEP = Items({ { "keep", "Don't change" }, { "show", "Show" }, { "hide", "Hide" } })
 local OUTLINE_ITEMS = Items({ { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } })
 local BORDER_STYLE = Items({ { "pixel", "Pixel lines" }, { "texture", "Border texture" } })
@@ -91,32 +91,35 @@ local function Get(ref, k) return function() return ref()[k] end end
 local function Set(ref, k, after) return function(v) ref()[k] = v; if after then after() end end end
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
+-- dependency conditions for S:DependsOn
+local function Is(ref, k) return function() return ref()[k] and true or false end end
+local function Eq(ref, k, v) return function() return ref()[k] == v end end
+local function Both(a, b) return function() return a() and b() end end
 
 local function R() NP:Refresh() end
 local function RA() NP:QueueAuraRebuild(); NP:Refresh() end
 local function RC() NP:ApplyCVars() end
 local function RColors() NP:RefreshStates(true) end
 local function RExec() NP:RebuildExecuteCurve(); NP:Refresh() end
+local function RS() NP:ApplySize() end
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-end
+-- clickable area: 0 = automatic
+local function AutoPx(v) return v == 0 and "Auto" or ("%d px"):format(v) end
 
 -- texture overlay over the health bar (target / focus)
 local function OverlayControls(S, ov)
     S:Toggle("Texture overlay", Get(ov, "enabled"), Set(ov, "enabled", R))
-    S:Dropdown("Overlay texture", OverlayItems, Get(ov, "texture"), Set(ov, "texture", R))
-    S:Color("Overlay color", CGet(ov, "color"), CSet(ov, "color", R))
-    S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(ov, "alpha"), Set(ov, "alpha", R))
+    S:DependAll(Is(ov, "enabled"),
+        S:Dropdown("Overlay texture", OverlayItems, Get(ov, "texture"), Set(ov, "texture", R)),
+        S:Color("Overlay color", CGet(ov, "color"), CSet(ov, "color", R)),
+        S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(ov, "alpha"), Set(ov, "alpha", R), nil, W.PCT))
 end
 
+-- (the shared "module disabled" banner is added by the options frame)
 local function Tab(...)
     local parts = { ... }
     return function(content, width)
         local L = W:Layout(content, width)
-        if not NP:IsEnabled() then
-            L:Text("|cffff5555The Nameplates module is disabled.|r Use the power button next to \"Nameplates\" in the sidebar (reload).")
-        end
         for _, fn in ipairs(parts) do fn(L) end
         return L
     end
@@ -124,8 +127,8 @@ end
 
 -- nameplate test mode (TestMode.lua): sample auras and casts on the visible plates
 local function TestSection(L)
-    local S = L:Section("Test Mode")
-    S:Toggle("Test mode", function() return NP.Test and NP.Test.active or false end,
+    local S = L:Section("Preview")
+    S:Toggle("Preview", function() return NP.Test and NP.Test.active or false end,
         function(v) if NP.Test then NP.Test:SetActive(v) end end,
         "Sample auras (every row and tracking group, with stacks, durations and swipe) and a looping sample cast "
         .. "(normal, uninterruptible, channel, interrupted) on every visible nameplate - to see placement, size and "
@@ -134,25 +137,33 @@ local function TestSection(L)
 end
 
 -- text config section: show / position / font / outline / size / color / offsets / width
-local function TextSection(L, title, ref, positions, after, extra)
+-- cond (optional): the whole section only matters while cond() is true;
+-- extra(S, shown) adds more controls (shown = the section's own condition)
+local function TextSection(L, title, ref, positions, after, extra, cond)
     local S = L:Section(title)
-    S:Toggle("Show", Get(ref, "show"), Set(ref, "show", after))
+    cond = cond or function() return true end
+    local shown = Both(cond, Is(ref, "show"))
+    S:DependsOn(S:Toggle("Show", Get(ref, "show"), Set(ref, "show", after)), cond)
     if positions then
-        S:Dropdown("Position", positions, Get(ref, "position"), Set(ref, "position", after))
+        S:DependsOn(S:Dropdown("Position", positions, Get(ref, "position"), Set(ref, "position", after)), shown)
     else
         S:Skip()
     end
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", after),
-        "\"Global font\" uses the nameplate font from General > Look.")
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", after))
-    S:Slider("Font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size", after))
-    S:Dropdown("Color", TEXT_COLOR, Get(ref, "color"), Set(ref, "color", after))
-    S:Color("Custom color", CGet(ref, "customColor"), CSet(ref, "customColor", after))
-    S:Slider("Width (% of the bar)", 20, 200, 5, Get(ref, "widthPct"), Set(ref, "widthPct", after),
-        "Longer texts end with \"...\". Secret names (restricted content) are cut the same way.")
-    S:Slider("Offset X", -60, 60, 1, Get(ref, "x"), Set(ref, "x", after))
-    S:Slider("Offset Y", -40, 40, 1, Get(ref, "y"), Set(ref, "y", after))
-    if extra then extra(S) end
+    S:DependAll(shown,
+        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", after),
+            "\"Global font\" uses the nameplate font from General > Style."),
+        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", after)),
+        S:Slider("Font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size", after)),
+        S:Dropdown("Color", TEXT_COLOR, Get(ref, "color"), Set(ref, "color", after)))
+    S:DependsOn(S:Color("Custom color", CGet(ref, "customColor"), CSet(ref, "customColor", after)),
+        Both(shown, Eq(ref, "color", "custom")))
+    S:DependAll(shown,
+        S:Slider("Width", 20, 200, 5, Get(ref, "widthPct"), Set(ref, "widthPct", after),
+            "Maximum text width in percent of the bar width. Longer texts end with \"...\". Secret names (restricted content) are cut the same way.",
+            "%d%%"),
+        S:Slider("Offset X", -60, 60, 1, Get(ref, "x"), Set(ref, "x", after)),
+        S:Slider("Offset Y", -40, 40, 1, Get(ref, "y"), Set(ref, "y", after)))
+    if extra then extra(S, shown) end
     return S
 end
 
@@ -164,27 +175,25 @@ local G = {}
 function G.Look(L)
     local db = DBRef()
     local br, ab = DBRef("border"), DBRef("absorbs")
-    local S = L:Section("Tools")
-    S:Button(nil, "Reset nameplate settings", function()
-        Confirm("Reset every nameplate setting of this profile to the defaults?", function() GUI:ResetSection(NP.key) end)
-    end, "danger")
-    S:Button(nil, "Apply CVars now", function() NP:ApplyCVars(); NP:ApplySize() end, nil,
-        "Writes the nameplate CVars from the Advanced tab again (out of combat).")
-
-    S = L:Section("Bar Look")
+    local S = L:Section("Bar Style")
     S:Dropdown("Bar texture", function() return StatusbarItems() end, Get(db, "texture"), Set(db, "texture", R))
     S:Toggle("Smooth health changes", Get(db, "smooth"), Set(db, "smooth", R))
     S:Color("Background color", CGet(db, "bgColor"), CSet(db, "bgColor", R))
-    S:Slider("Background opacity", 0, 1, 0.05, Get(db, "bgAlpha"), Set(db, "bgAlpha", R))
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", R))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(db, "bgAlpha"), Set(db, "bgAlpha", R), nil, W.PCT)
+    -- pixel lines: only without a border texture
+    S:DependsOn(S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", R),
+        "Pixel lines in physical pixels (0 = none). Not used with a border texture.", W.PX),
+        function() local b = br() return b.style ~= "texture" or b.texture == "" end)
     -- aura icons take border color / fonts only when they are created: rebuild
     S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
     S:Dropdown("Border style", BORDER_STYLE, Get(br, "style"), Set(br, "style", R),
         "Pixel lines stay pixel-perfect at any scale. A border texture draws a LibSharedMedia border around the bars.")
-    S:Dropdown("Border texture", function() return BorderItems() end, Get(br, "texture"), Set(br, "texture", R))
-    S:Slider("Border texture size", 4, 32, 1, Get(br, "edgeSize"), Set(br, "edgeSize", R))
+    S:DependsOn(S:Dropdown("Border texture", function() return BorderItems() end, Get(br, "texture"), Set(br, "texture", R)),
+        Eq(br, "style", "texture"))
+    S:DependsOn(S:Slider("Border texture size", 4, 32, 1, Get(br, "edgeSize"), Set(br, "edgeSize", R)),
+        function() local b = br() return b.style == "texture" and b.texture ~= "" end)
     S:Toggle("Soft shadow behind the bars", Get(br, "shadow"), Set(br, "shadow", R))
-    S:Slider("Vertical offset", -40, 40, 1, Get(db, "offsetY"), Set(db, "offsetY", R),
+    S:Slider("Plate offset Y", -40, 40, 1, Get(db, "offsetY"), Set(db, "offsetY", R),
         "Moves every plate up or down relative to the unit.")
 
     -- shared builder (Core\Absorbs.lua): same options as Party & Raid / Unit Frames;
@@ -197,22 +206,28 @@ function G.Look(L)
     S:Dropdown("Font outline", OUTLINE_ITEMS, Get(db, "fontOutline"), Set(db, "fontOutline", RA))
 
     local a = DBRef("alpha")
-    S = L:Section("Transparency")
-    S:Slider("Opacity of other plates while you have a target", 0.1, 1, 0.05, Get(a, "nonTarget"), Set(a, "nonTarget", R),
-        "1 = off. Your target and the personal resource display always stay at full opacity.")
-    S:Toggle("Keep your focus at full opacity", Get(a, "keepFocus"), Set(a, "keepFocus", R))
-    S:Toggle("Casting plates at full opacity", Get(a, "casting"), Set(a, "casting", R))
-    S:Slider("Opacity of enemies out of combat", 0.1, 1, 0.05, Get(a, "ooc"), Set(a, "ooc", R),
-        "Enemy NPCs that are not fighting anyone. 1 = off. Your target is never faded.")
+    S = L:Section("Opacity")
+    S:Slider("Non-target opacity", 0.1, 1, 0.05, Get(a, "nonTarget"), Set(a, "nonTarget", R),
+        "Opacity of the other plates while you have a target. 100% = off. Your target and the personal resource display always stay at full opacity.",
+        W.PCT)
+    local fading = function() return a().nonTarget < 1 end
+    S:DependAll(fading,
+        S:Toggle("Keep your focus at full opacity", Get(a, "keepFocus"), Set(a, "keepFocus", R),
+            "Your focus is not faded while you have a target."),
+        S:Toggle("Casting plates at full opacity", Get(a, "casting"), Set(a, "casting", R),
+            "Casting plates are not faded while you have a target."))
+    S:Slider("Out-of-combat opacity", 0.1, 1, 0.05, Get(a, "ooc"), Set(a, "ooc", R),
+        "Enemy NPCs that are not fighting anyone. 100% = off. Your target is never faded.", W.PCT)
     local rg = DBRef("alpha", "range")
     S:Skip()
     S:Toggle("Fade enemies out of range", Get(rg, "enabled"), Set(rg, "enabled", R),
         "Checks the range of one of your spells (class default or your own choice below).")
-    S:Slider("Out-of-range opacity", 0.1, 1, 0.05, Get(rg, "alpha"), Set(rg, "alpha", R))
-    S:Edit("Range check spell ID (0 = class default)", function() return tostring(NP.db.alpha.range.spell or 0) end, function(v)
-        NP.db.alpha.range.spell = tonumber(tostring(v or ""):match("%d+") or "0") or 0
-        R()
-    end, false, "Any spell of yours that targets enemies; its range decides the fade.")
+    S:DependAll(Is(rg, "enabled"),
+        S:Slider("Out-of-range opacity", 0.1, 1, 0.05, Get(rg, "alpha"), Set(rg, "alpha", R), nil, W.PCT),
+        S:Edit("Range check spell ID", function() return tostring(NP.db.alpha.range.spell or 0) end, function(v)
+            NP.db.alpha.range.spell = tonumber(tostring(v or ""):match("%d+") or "0") or 0
+            R()
+        end, false, "Any spell of yours that targets enemies; its range decides the fade. 0 = class default."))
     L:Text("Plates are part of the 3D world: they move with their units, so they have no Edit Mode position. "
         .. "Size, spacing and the clickable area live on the Advanced tab.")
 end
@@ -220,53 +235,60 @@ end
 function G.Highlights(L)
     local tg, fo, mo = DBRef("highlight", "target"), DBRef("highlight", "focus"), DBRef("highlight", "mouseover")
     local S = L:Section("Target")
-    S:Slider("Target scale", 0.8, 1.6, 0.05, Get(tg, "scale"), Set(tg, "scale", R))
+    S:Slider("Target scale", 0.8, 1.6, 0.05, Get(tg, "scale"), Set(tg, "scale", R), nil, W.PCT)
     S:Skip()
     S:Toggle("Colored border", Get(tg, "border"), Set(tg, "border", R))
-    S:Color("Border color", CGet(tg, "borderColor"), CSet(tg, "borderColor", R))
-    S:Slider("Border size (pixels)", 1, 4, 1, Get(tg, "borderSize"), Set(tg, "borderSize", R))
+    S:DependAll(Is(tg, "border"),
+        S:Color("Border color", CGet(tg, "borderColor"), CSet(tg, "borderColor", R)),
+        S:Slider("Border size", 1, 4, 1, Get(tg, "borderSize"), Set(tg, "borderSize", R), nil, W.PX))
     S:Skip()
     S:Toggle("Glow", Get(tg, "glow"), Set(tg, "glow", R))
-    S:Color("Glow color", CGet(tg, "glowColor"), CSet(tg, "glowColor", R))
-    S:Slider("Glow opacity", 0.1, 1, 0.05, Get(tg, "glowAlpha"), Set(tg, "glowAlpha", R))
+    S:DependAll(Is(tg, "glow"),
+        S:Color("Glow color", CGet(tg, "glowColor"), CSet(tg, "glowColor", R)),
+        S:Slider("Glow opacity", 0.1, 1, 0.05, Get(tg, "glowAlpha"), Set(tg, "glowAlpha", R), nil, W.PCT))
     S:Skip()
     S:Toggle("Arrows beside the target", Get(tg, "arrows"), Set(tg, "arrows", R))
-    S:Color("Arrow color", CGet(tg, "arrowColor"), CSet(tg, "arrowColor", R))
-    S:Slider("Arrow size", 8, 32, 1, Get(tg, "arrowSize"), Set(tg, "arrowSize", R))
+    S:DependAll(Is(tg, "arrows"),
+        S:Color("Arrow color", CGet(tg, "arrowColor"), CSet(tg, "arrowColor", R)),
+        S:Slider("Arrow size", 8, 32, 1, Get(tg, "arrowSize"), Set(tg, "arrowSize", R)))
     S:Skip()
     S:Toggle("Brighten the bar", Get(tg, "wash"), Set(tg, "wash", R))
-    S:Color("Brighten color", CGet(tg, "washColor"), CSet(tg, "washColor", R))
-    S:Slider("Brighten strength", 0.02, 0.5, 0.01, Get(tg, "washAlpha"), Set(tg, "washAlpha", R))
+    S:DependAll(Is(tg, "wash"),
+        S:Color("Brighten color", CGet(tg, "washColor"), CSet(tg, "washColor", R)),
+        S:Slider("Brighten strength", 0.02, 0.5, 0.01, Get(tg, "washAlpha"), Set(tg, "washAlpha", R), nil, W.PCT))
     S:Skip()
     OverlayControls(S, DBRef("highlight", "target", "overlay"))
 
     S = L:Section("Focus")
     S:Toggle("Colored border", Get(fo, "border"), Set(fo, "border", R))
-    S:Color("Border color", CGet(fo, "borderColor"), CSet(fo, "borderColor", R))
+    S:DependsOn(S:Color("Border color", CGet(fo, "borderColor"), CSet(fo, "borderColor", R)), Is(fo, "border"))
     S:Toggle("Glow", Get(fo, "glow"), Set(fo, "glow", R))
-    S:Color("Glow color", CGet(fo, "glowColor"), CSet(fo, "glowColor", R))
-    S:Slider("Glow opacity", 0.1, 1, 0.05, Get(fo, "glowAlpha"), Set(fo, "glowAlpha", R))
+    S:DependAll(Is(fo, "glow"),
+        S:Color("Glow color", CGet(fo, "glowColor"), CSet(fo, "glowColor", R)),
+        S:Slider("Glow opacity", 0.1, 1, 0.05, Get(fo, "glowAlpha"), Set(fo, "glowAlpha", R), nil, W.PCT))
     S:Skip()
     OverlayControls(S, DBRef("highlight", "focus", "overlay"))
     L:Text("Focus health color: Colors & Threat > Health Colors. Target effects win over focus effects.")
 
     S = L:Section("Mouseover")
     S:Toggle("Highlight the hovered plate", Get(mo, "enabled"), Set(mo, "enabled", R))
-    S:Color("Highlight color", CGet(mo, "color"), CSet(mo, "color", R))
-    S:Slider("Highlight strength", 0.02, 0.5, 0.01, Get(mo, "alpha"), Set(mo, "alpha", R))
-    S:Dropdown("Highlight texture", OverlayItems, Get(mo, "texture"), Set(mo, "texture", R))
+    S:DependAll(Is(mo, "enabled"),
+        S:Color("Highlight color", CGet(mo, "color"), CSet(mo, "color", R)),
+        S:Slider("Highlight strength", 0.02, 0.5, 0.01, Get(mo, "alpha"), Set(mo, "alpha", R), nil, W.PCT),
+        S:Dropdown("Highlight texture", OverlayItems, Get(mo, "texture"), Set(mo, "texture", R)))
 end
 
 function G.ClassPower(L)
     local ref = DBRef("classPower")
     local S = L:Section("Class Resource on the Target")
-    S:Toggle("Show your class resource on the target plate", Get(ref, "enabled"), Set(ref, "enabled", R),
-        "Combo points, holy power, chi, soul shards, arcane charges or essence - only on enemies you can attack.")
-    S:Dropdown("Position", CP_POS, Get(ref, "position"), Set(ref, "position", R))
-    S:Slider("Height", 2, 16, 1, Get(ref, "height"), Set(ref, "height", R))
-    S:Slider("Spacing", 0, 8, 1, Get(ref, "spacing"), Set(ref, "spacing", R))
-    S:Slider("Distance from the bar", -20, 30, 1, Get(ref, "offset"), Set(ref, "offset", R))
-    L:Text("Colors: Global Settings > Colors > Class resource colors.")
+    S:Toggle("Show class resource", Get(ref, "enabled"), Set(ref, "enabled", R),
+        "Your combo points, holy power, chi, soul shards, arcane charges or essence on the target plate - only on enemies you can attack.")
+    S:DependAll(Is(ref, "enabled"),
+        S:Dropdown("Position", CP_POS, Get(ref, "position"), Set(ref, "position", R)),
+        S:Slider("Height", 2, 16, 1, Get(ref, "height"), Set(ref, "height", R)),
+        S:Slider("Spacing", 0, 8, 1, Get(ref, "spacing"), Set(ref, "spacing", R)),
+        S:Slider("Distance from the bar", -20, 30, 1, Get(ref, "offset"), Set(ref, "offset", R)))
+    L:Text("Colors: Global Settings > Colors > Class Resources.")
 end
 
 function G.Icons(L)
@@ -274,11 +296,14 @@ function G.Icons(L)
         local ref = DBRef("icons", key)
         local S = L:Section(title)
         S:Toggle("Show", Get(ref, "enabled"), Set(ref, "enabled", R), tip)
-        S:Slider("Size", 8, 40, 1, Get(ref, "size"), Set(ref, "size", R))
-        S:Dropdown("Position", SIDES, Get(ref, "point"), Set(ref, "point", R))
+        local on = Is(ref, "enabled")
+        S:DependAll(on,
+            S:Slider("Size", 8, 40, 1, Get(ref, "size"), Set(ref, "size", R)),
+            S:Dropdown("Position", SIDES, Get(ref, "point"), Set(ref, "point", R)))
         S:Skip()
-        S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R))
-        S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R))
+        S:DependAll(on,
+            S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R)),
+            S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R)))
     end
     IconSection("Raid Marker", "raidMarker")
     IconSection("Elite / Rare Indicator", "classification", "Gold dragon for elites and bosses, silver for rare elites.")
@@ -296,56 +321,66 @@ local function TypePage(ptype)
         local S = L:Section(NP.TYPE_LABEL[ptype])
         S:Toggle("Show GravityUI plates", Get(ref, "show"), Set(ref, "show", R),
             "Off hides these plates (Blizzard's own plates stay replaced). Whether the game shows plates of this kind at all is set on the Advanced tab.")
+        local shown = Is(ref, "show")
+        -- "Name only" hides the health bar (and with it castbar, icons, auras, health and level text)
+        local bar = function() local t = ref() return t.show and not t.nameOnly end
         if ptype == "friendlyPlayer" or ptype == "friendlyNPC" then
-            S:Toggle("Name only", Get(ref, "nameOnly"), Set(ref, "nameOnly", R), "Only the name, no health bar.")
+            S:DependsOn(S:Toggle("Name only", Get(ref, "nameOnly"), Set(ref, "nameOnly", R), "Only the name, no health bar."), shown)
         else
             S:Skip()
         end
-        S:Slider("Bar width", 40, 300, 1, Get(ref, "width"), Set(ref, "width", R))
-        S:Slider("Bar height", 2, 40, 1, Get(ref, "height"), Set(ref, "height", R))
-        S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R))
+        S:DependsOn(S:Slider("Bar width", 40, 300, 1, Get(ref, "width"), Set(ref, "width", R),
+            "Also the width the texts are measured against."), shown)
+        S:DependsOn(S:Slider("Bar height", 2, 40, 1, Get(ref, "height"), Set(ref, "height", R)), bar)
+        S:DependsOn(S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale", R), nil, W.PCT), shown)
         if ptype == "enemyNPC" then
-            S:Slider("Scale of minor enemies", 0.4, 1.2, 0.05, Get(ref, "minorScale"), Set(ref, "minorScale", R),
-                "Trivial / minor mobs (critters, adds marked as minor).")
+            S:DependsOn(S:Slider("Scale of minor enemies", 0.4, 1.2, 0.05, Get(ref, "minorScale"), Set(ref, "minorScale", R),
+                "Trivial / minor mobs (critters, adds marked as minor).", W.PCT), shown)
         else
             S:Skip()
         end
-        S:Dropdown("Health color", HEALTH_COLOR, Get(ref, "healthColor"), Set(ref, "healthColor", RColors))
-        S:Color("Custom health color", CGet(ref, "customColor"), CSet(ref, "customColor", RColors))
+        S:DependsOn(S:Dropdown("Health color", HEALTH_COLOR, Get(ref, "healthColor"), Set(ref, "healthColor", RColors)), bar)
+        S:DependsOn(S:Color("Custom health color", CGet(ref, "customColor"), CSet(ref, "customColor", RColors)),
+            Both(bar, Eq(ref, "healthColor", "custom")))
         if ptype == "enemyNPC" then
-            S:Toggle("Mob type colors", Get(ref, "mobColors"), Set(ref, "mobColors", RColors),
-                "Bosses, mini-bosses and casters get their own colors (Colors & Threat).")
-            S:Toggle("Threat colors", Get(ref, "threat"), Set(ref, "threat", RColors))
+            S:DependAll(bar,
+                S:Toggle("Mob type colors", Get(ref, "mobColors"), Set(ref, "mobColors", RColors),
+                    "Bosses, mini-bosses and casters get their own colors (Colors & Threat)."),
+                S:Toggle("Threat colors", Get(ref, "threat"), Set(ref, "threat", RColors),
+                    "Colors from Colors & Threat > Threat."))
         end
         if ptype ~= "personal" then
-            S:Toggle("Castbar", Get(ref, "castbar"), Set(ref, "castbar", R))
-            S:Toggle("Icons (raid marker, elite, quest)", Get(ref, "icons"), Set(ref, "icons", R))
+            S:DependAll(bar,
+                S:Toggle("Castbar", Get(ref, "castbar"), Set(ref, "castbar", R)),
+                S:Toggle("Icons (raid marker, elite, quest)", Get(ref, "icons"), Set(ref, "icons", R)))
         else
             local pw = TypeRef(ptype, "power")
-            S:Toggle("Power bar", Get(pw, "show"), Set(pw, "show", R))
-            S:Slider("Power bar height", 2, 20, 1, Get(pw, "height"), Set(pw, "height", R))
+            S:DependsOn(S:Toggle("Power bar", Get(pw, "show"), Set(pw, "show", R)), shown)
+            S:DependsOn(S:Slider("Power bar height", 2, 20, 1, Get(pw, "height"), Set(pw, "height", R)), Both(shown, Is(pw, "show")))
         end
 
         if ptype ~= "personal" then
             local au = TypeRef(ptype, "auras")
-            S = L:Section("Auras on these plates")
-            S:Toggle("Debuffs", Get(au, "debuffs"), Set(au, "debuffs", R))
-            S:Toggle("Buffs", Get(au, "buffs"), Set(au, "buffs", R))
-            S:Toggle("Crowd control", Get(au, "cc"), Set(au, "cc", R))
+            S = L:Section("Auras on These Plates")
+            S:DependAll(bar,
+                S:Toggle("Debuffs", Get(au, "debuffs"), Set(au, "debuffs", R)),
+                S:Toggle("Buffs", Get(au, "buffs"), Set(au, "buffs", R)),
+                S:Toggle("Crowd control", Get(au, "cc"), Set(au, "cc", R)))
             if not enemy then
                 L:Text("Size, filters and position of the aura rows: Auras tab.")
             end
         end
 
         if ptype ~= "personal" then
-            TextSection(L, "Name", TypeRef(ptype, "name"), NAME_POS, R)
+            TextSection(L, "Name", TypeRef(ptype, "name"), NAME_POS, R, nil, shown)
         end
-        TextSection(L, "Health Text", TypeRef(ptype, "health"), NAME_POS, R, function(SS)
-            SS:Dropdown("Format", NP.HEALTH_FORMATS, Get(ref, "healthFormat"), Set(ref, "healthFormat", R))
-            SS:Toggle("Percent with one decimal", Get(ref, "healthDecimals"), Set(ref, "healthDecimals", R))
-        end)
+        TextSection(L, "Health Text", TypeRef(ptype, "health"), NAME_POS, R, function(SS, on)
+            SS:DependAll(on,
+                SS:Dropdown("Format", NP.HEALTH_FORMATS, Get(ref, "healthFormat"), Set(ref, "healthFormat", R)),
+                SS:Toggle("Percent with one decimal", Get(ref, "healthDecimals"), Set(ref, "healthDecimals", R)))
+        end, bar)
         if ptype ~= "personal" then
-            TextSection(L, "Level", TypeRef(ptype, "level"), NAME_POS, R)
+            TextSection(L, "Level", TypeRef(ptype, "level"), NAME_POS, R, nil, bar)
         end
         if ptype == "friendlyPlayer" or ptype == "friendlyNPC" then
             L:Text("Inside dungeons and raids the game shows its own friendly plates (they can't be changed by addons). "
@@ -369,31 +404,34 @@ function C.Bar(L)
     S:Dropdown("Texture", function() return StatusbarItems("Same as the health bar") end, Get(ref, "texture"), Set(ref, "texture", R))
     S:Skip()
     S:Color("Background color", CGet(ref, "bgColor"), CSet(ref, "bgColor", R))
-    S:Slider("Background opacity", 0, 1, 0.05, Get(ref, "bgAlpha"), Set(ref, "bgAlpha", R))
+    S:Slider("Background opacity", 0, 1, 0.05, Get(ref, "bgAlpha"), Set(ref, "bgAlpha", R), nil, W.PCT)
     S:Toggle("Shield on uninterruptible casts", Get(ref, "shield"), Set(ref, "shield", R))
-    S:Slider("Keep failed / interrupted casts (seconds)", 0, 3, 0.1, Get(ref, "holdTime"), Set(ref, "holdTime", R))
+    S:Slider("Hold failed casts", 0, 3, 0.1, Get(ref, "holdTime"), Set(ref, "holdTime", R),
+        "How long interrupted / failed casts stay visible. 0 = hide at once.", W.SEC)
     S:Toggle("Stripes on uninterruptible casts", Get(ref, "lockStripes"), Set(ref, "lockStripes", R))
     S:Skip()
     S:Toggle("Bring casting plates to the front", Get(ref, "inFront"), Set(ref, "inFront", R),
         "A casting plate is drawn above its neighbours, so its castbar is never hidden.")
-    S:Slider("Scale while casting", 1, 1.5, 0.05, Get(ref, "castScale"), Set(ref, "castScale", R), "1 = off.")
+    S:Slider("Scale while casting", 1, 1.5, 0.05, Get(ref, "castScale"), Set(ref, "castScale", R), "100% = off.", W.PCT)
 
     local kt = DBRef("castbar", "kickTick")
     S = L:Section("Interrupt Marker")
     S:Toggle("Mark when your interrupt is ready", Get(kt, "enabled"), Set(kt, "enabled", R),
         "A line on enemy castbars where your interrupt comes off cooldown. No line: ready now, or not in time.")
-    S:Color("Marker color", CGet(kt, "color"), CSet(kt, "color", R))
-    S:Slider("Marker width (pixels)", 1, 6, 1, Get(kt, "width"), Set(kt, "width", R))
+    S:DependAll(Is(kt, "enabled"),
+        S:Color("Marker color", CGet(kt, "color"), CSet(kt, "color", R)),
+        S:Slider("Marker width", 1, 6, 1, Get(kt, "width"), Set(kt, "width", R), nil, W.PX))
 
     S = L:Section("Spell Icon")
     S:Toggle("Show icon", Get(ic, "show"), Set(ic, "show", R))
-    S:Dropdown("Side", LEFT_RIGHT, Get(ic, "side"), Set(ic, "side", R))
-    S:Toggle("Large icon (health + castbar)", Get(ic, "large"), Set(ic, "large", R))
+    S:DependAll(Is(ic, "show"),
+        S:Dropdown("Side", LEFT_RIGHT, Get(ic, "side"), Set(ic, "side", R)),
+        S:Toggle("Large icon (health + castbar)", Get(ic, "large"), Set(ic, "large", R)))
 
     S = L:Section("Important Casts")
     S:Toggle("Glow around important casts", Get(ref, "importantGlow"), Set(ref, "importantGlow", R),
         "Spells the game flags as important (works in restricted content).")
-    S:Color("Glow color", CGet(ref, "importantGlowColor"), CSet(ref, "importantGlowColor", R))
+    S:DependsOn(S:Color("Glow color", CGet(ref, "importantGlowColor"), CSet(ref, "importantGlowColor", R)), Is(ref, "importantGlow"))
     L:Text("Each plate type can turn its castbar off (Enemy / Friendly tabs).")
 end
 
@@ -404,11 +442,12 @@ function C.Colors(L)
     S:Color("Not interruptible", CGet(col, "notInterruptible"), CSet(col, "notInterruptible", R))
     S:Color("Interrupted / failed", CGet(col, "kicked"), CSet(col, "kicked", R))
     S:Skip()
-    S:Toggle("Other color while your interrupt is on cooldown", Get(ref, "kickTint"), Set(ref, "kickTint", R),
-        "Shows at a glance whether you can interrupt this cast right now.")
-    S:Color("Interrupt on cooldown", CGet(col, "kickOnCD"), CSet(col, "kickOnCD", R))
+    S:Toggle("Recolor while interrupt is on cooldown", Get(ref, "kickTint"), Set(ref, "kickTint", R),
+        "Interruptible casts use the \"Interrupt on cooldown\" color while your interrupt is on cooldown - "
+        .. "shows at a glance whether you can interrupt this cast right now.")
+    S:DependsOn(S:Color("Interrupt on cooldown", CGet(col, "kickOnCD"), CSet(col, "kickOnCD", R)), Is(ref, "kickTint"))
     S:Toggle("Own color for important casts", Get(ref, "importantColor"), Set(ref, "importantColor", R))
-    S:Color("Important cast", CGet(col, "important"), CSet(col, "important", R))
+    S:DependsOn(S:Color("Important cast", CGet(col, "important"), CSet(col, "important", R)), Is(ref, "importantColor"))
     L:Text("The interruptible state can be hidden from addons in instances; the colors are picked by the game client then, they still update live.")
 end
 
@@ -433,25 +472,29 @@ local function RowSection(L, title, key, extra)
     local ref = DBRef("auras", key)
     local S = L:Section(title)
     S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", RA))
-    if extra then extra(S, ref) else S:Skip() end
-    S:Slider("Icon size", 10, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
-    S:Slider("Max icons", 1, 12, 1, Get(ref, "max"), Set(ref, "max", RA))
-    S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
-    S:Dropdown("Position", ROW_ANCHOR, Get(ref, "anchor"), Set(ref, "anchor", RA))
-    S:Dropdown("Growth", ROW_GROWTH, Get(ref, "growth"), Set(ref, "growth", RA),
-        "Rows above / below the plate: where new icons appear.")
+    local on = Is(ref, "enabled")
+    if extra then extra(S, ref, on) else S:Skip() end
+    S:DependAll(on,
+        S:Slider("Icon size", 10, 48, 1, Get(ref, "size"), Set(ref, "size", RA)),
+        S:Slider("Max icons", 1, 12, 1, Get(ref, "max"), Set(ref, "max", RA)),
+        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA)),
+        S:Dropdown("Position", ROW_ANCHOR, Get(ref, "anchor"), Set(ref, "anchor", RA)),
+        S:Dropdown("Growth", ROW_GROWTH, Get(ref, "growth"), Set(ref, "growth", RA),
+            "Rows above / below the plate: where new icons appear."))
     S:Skip()
     -- offsets only move the rows (LayoutAuras): no rebuild
-    S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R))
-    S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R))
+    S:DependAll(on,
+        S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R)),
+        S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R)))
     return S
 end
 
 function A.Debuffs(L, D)
     TestSection(L)
-    RowSection(L, "Debuffs", "debuffs", function(S, ref)
-        S:Dropdown("Show", DEBUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA))
-        S:Toggle("Border in the debuff type color", Get(ref, "typeBorder"), Set(ref, "typeBorder", RA))
+    RowSection(L, "Debuffs", "debuffs", function(S, ref, on)
+        S:DependAll(on,
+            S:Dropdown("Show", DEBUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA), "Which debuffs this row shows."),
+            S:Toggle("Border in the debuff type color", Get(ref, "typeBorder"), Set(ref, "typeBorder", RA)))
         S:Skip()
     end)
     L:Text("\"My important debuffs\" is the list Blizzard shows on its own plates. With a crowd control row, CC effects move there.")
@@ -460,9 +503,10 @@ end
 
 function A.Buffs(L, D)
     TestSection(L)
-    RowSection(L, "Buffs", "buffs", function(S, ref)
-        S:Dropdown("Show", BUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA))
-        S:Toggle("Highlight stealable / purgeable buffs", Get(ref, "stealable"), Set(ref, "stealable", RA))
+    RowSection(L, "Buffs", "buffs", function(S, ref, on)
+        S:DependAll(on,
+            S:Dropdown("Show", BUFF_FILTER, Get(ref, "filter"), Set(ref, "filter", RA), "Which buffs this row shows."),
+            S:Toggle("Highlight stealable / purgeable buffs", Get(ref, "stealable"), Set(ref, "stealable", RA)))
         S:Skip()
     end)
     L:Text("Enrage effects count as dispellable (soothe). In restricted content the game decides what counts as important.")
@@ -487,13 +531,15 @@ function A.Texts(L)
         S = L:Section(title)
         S:Toggle("Show", Get(ref, "show"), Set(ref, "show", RA))
         S:Skip()
-        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", RA))
-        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RA))
-        S:Slider("Font size", 6, 20, 1, Get(ref, "size"), Set(ref, "size", RA))
-        S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA))
+        local on = Is(ref, "show")
+        S:DependAll(on,
+            S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", RA)),
+            S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RA)),
+            S:Slider("Font size", 6, 20, 1, Get(ref, "size"), Set(ref, "size", RA)),
+            S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA)))
         if key == "duration" then
-            S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(ref, "format"), Set(ref, "format", RA),
-                "Number only: 9 under a minute and a half, then 2m / 2h. Also used by custom tracking groups.")
+            S:DependsOn(S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(ref, "format"), Set(ref, "format", RA),
+                "Number only: 9 under a minute and a half, then 2m / 2h. Also used by custom tracking groups."), on)
         end
     end
     T2("Remaining Time", "duration")
@@ -550,9 +596,6 @@ local function DynamicTab(build)
             page:SetPoint("TOPLEFT")
             page:SetWidth(width + 16)
             local L = W:Layout(page, width)
-            if not NP:IsEnabled() then
-                L:Text("|cffff5555The Nameplates module is disabled.|r Use the power button next to \"Nameplates\" in the sidebar (reload).")
-            end
             build(L, self)
             L:CloseSection()
             content:SetHeight(page:GetHeight())
@@ -600,20 +643,21 @@ function A.Tracking(L, D)
         if v ~= "" then ref().name = v; Re() end
     end)
     S:Toggle("Enabled", Get(ref, "enabled"), Set(ref, "enabled", RA))
-    S:Dropdown("Track", AURA_KIND, Get(ref, "aura"), Set(ref, "aura", RA))
-    S:Toggle("Only my auras", Get(ref, "onlyMine"), Set(ref, "onlyMine", RA), "Off: from any caster (e.g. another hunter's mark).")
-    S:Toggle("Hide these spells from the regular rows", Get(ref, "exclusive"), Set(ref, "exclusive", RA),
-        "The listed spells only show in this group.")
-    S:Slider("Max icons", 1, 12, 1, Get(ref, "max"), Set(ref, "max", RA))
+    local on = Is(ref, "enabled")
+    S:DependAll(on,
+        S:Dropdown("Track", AURA_KIND, Get(ref, "aura"), Set(ref, "aura", RA),
+            "Which auras of the unit this group looks at: its debuffs (e.g. your Hunter's Mark) or its buffs."),
+        S:Toggle("Only my auras", Get(ref, "onlyMine"), Set(ref, "onlyMine", RA), "Off: from any caster (e.g. another hunter's mark)."),
+        S:Toggle("Hide these spells from the regular rows", Get(ref, "exclusive"), Set(ref, "exclusive", RA),
+            "The listed spells only show in this group."),
+        S:Slider("Max icons", 1, 12, 1, Get(ref, "max"), Set(ref, "max", RA)))
     S:Button(nil, "Move up", function() NP:MoveTrackGroup(gid, -1); Re() end)
     S:Button(nil, "Move down", function() NP:MoveTrackGroup(gid, 1); Re() end)
-    S:Button(nil, "Delete group", function()
-        Confirm(("Delete the tracking group |cff30d1ff%s|r?"):format(g.name), function()
-            NP:RemoveTrackGroup(gid)
-            track.sel = nil
-            Re()
-        end)
-    end, "danger")
+    S:DangerButton(nil, "Delete group", function()
+        NP:RemoveTrackGroup(gid)
+        track.sel = nil
+        Re()
+    end, ("Delete the tracking group |cff30d1ff%s|r?"):format(g.name))
 
     S = L:Section("Spells")
     S:Edit("Add spell ID", function() return "" end, function(v)
@@ -632,41 +676,46 @@ function A.Tracking(L, D)
     end
 
     S = L:Section("Position")
-    S:Dropdown("Placement", NP.TRACK_PLACEMENT, Get(ref, "placement"), Set(ref, "placement", function() RA(); Re() end),
-        "Inside a row: the icons flow with that row (its size, position and plate types).")
+    S:DependsOn(S:Dropdown("Placement", NP.TRACK_PLACEMENT, Get(ref, "placement"), Set(ref, "placement", function() RA(); Re() end),
+        "Inside a row: the icons flow with that row (its size, position and plate types)."), on)
     if g.placement == "own" then
-        S:Dropdown("Anchor", NP.TRACK_ANCHORS, Get(ref, "anchor"), Set(ref, "anchor", RA))
-        S:Dropdown("Growth", ROW_GROWTH, Get(ref, "growth"), Set(ref, "growth", RA), "Above / below / center: where new icons appear.")
+        S:DependAll(on,
+            S:Dropdown("Anchor", NP.TRACK_ANCHORS, Get(ref, "anchor"), Set(ref, "anchor", RA)),
+            S:Dropdown("Growth", ROW_GROWTH, Get(ref, "growth"), Set(ref, "growth", RA), "Above / below / center: where new icons appear."))
         S:Skip()
-        S:Slider("Icon size", 10, 48, 1, Get(ref, "size"), Set(ref, "size", RA))
-        S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA))
-        S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R))
-        S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R))
+        S:DependAll(on,
+            S:Slider("Icon size", 10, 48, 1, Get(ref, "size"), Set(ref, "size", RA)),
+            S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA)),
+            S:Slider("Offset X", -150, 150, 1, Get(ref, "x"), Set(ref, "x", R)),
+            S:Slider("Offset Y", -150, 150, 1, Get(ref, "y"), Set(ref, "y", R)))
 
         local ty = function() return ref().types end
-        S = L:Section("Show on")
-        S:Toggle("Enemy NPCs", Get(ty, "enemyNPC"), Set(ty, "enemyNPC", R))
-        S:Toggle("Enemy players", Get(ty, "enemyPlayer"), Set(ty, "enemyPlayer", R))
-        S:Toggle("Friendly NPCs", Get(ty, "friendlyNPC"), Set(ty, "friendlyNPC", R))
-        S:Toggle("Friendly players", Get(ty, "friendlyPlayer"), Set(ty, "friendlyPlayer", R))
+        S = L:Section("Show On")
+        S:DependAll(on,
+            S:Toggle("Enemy NPCs", Get(ty, "enemyNPC"), Set(ty, "enemyNPC", R)),
+            S:Toggle("Enemy players", Get(ty, "enemyPlayer"), Set(ty, "enemyPlayer", R)),
+            S:Toggle("Friendly NPCs", Get(ty, "friendlyNPC"), Set(ty, "friendlyNPC", R)),
+            S:Toggle("Friendly players", Get(ty, "friendlyPlayer"), Set(ty, "friendlyPlayer", R)))
     end
 
     local br = function() return ref().border end
-    S = L:Section("Look")
-    S:Toggle("Own border color", Get(br, "custom"), Set(br, "custom", RA))
-    S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
-    S:Slider("Border size (pixels)", 1, 4, 1, Get(br, "size"), Set(br, "size", RA))
+    S = L:Section("Style")
+    S:DependsOn(S:Toggle("Own border color", Get(br, "custom"), Set(br, "custom", RA)), on)
+    S:DependAll(Both(on, Is(br, "custom")),
+        S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA)),
+        S:Slider("Border size", 1, 4, 1, Get(br, "size"), Set(br, "size", RA), nil, W.PX))
     if g.placement == "own" then
         for _, e in ipairs({ { "duration", "Remaining Time" }, { "stacks", "Stacks" } }) do
             local key = e[1]
             local tr = function() return ref()[key] end
             S = L:Section(e[2])
-            S:Toggle("Show", Get(tr, "show"), Set(tr, "show", RA))
+            S:DependsOn(S:Toggle("Show", Get(tr, "show"), Set(tr, "show", RA)), on)
             S:Skip()
-            S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tr, "font"), Set(tr, "font", RA))
-            S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tr, "outline"), Set(tr, "outline", RA))
-            S:Slider("Font size", 6, 20, 1, Get(tr, "size"), Set(tr, "size", RA))
-            S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RA))
+            S:DependAll(Both(on, Is(tr, "show")),
+                S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tr, "font"), Set(tr, "font", RA)),
+                S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tr, "outline"), Set(tr, "outline", RA)),
+                S:Slider("Font size", 6, 20, 1, Get(tr, "size"), Set(tr, "size", RA)),
+                S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RA)))
         end
     else
         L:Text("Texts of icons inside a row follow the row (Auras > Texts).")
@@ -684,7 +733,7 @@ local function OnTrackReset()
     if trackTab.D then C_Timer.After(0, function() trackTab.D:Rebuild() end) end
 end
 GUI:On("PROFILE_CHANGED", trackTab, OnTrackReset)
--- "Reset nameplate settings" replaces NP.db as well
+-- "Reset module" (page header) replaces NP.db as well
 GUI:On("PROFILE_SECTION_RESET", trackTab, function(_, _, key) if key == NP.key then OnTrackReset() end end)
 
 -- per-row lists: "always show" (spell + any caster) and "never show"
@@ -784,11 +833,11 @@ function K.Health(L)
     local tp = DBRef("colors", "tapped")
     S = L:Section("Tapped Units")
     S:Toggle("Grey when tapped by others", Get(tp, "enabled"), Set(tp, "enabled", RColors))
-    S:Color("Tapped color", function() return NP:TappedColor() end, function(r, g, b)
+    S:DependsOn(S:Color("Tapped color", function() return NP:TappedColor() end, function(r, g, b)
         local t = NP.db.colors.tapped
         t.own, t.color = true, { r, g, b }
         RColors()
-    end)
+    end), Is(tp, "enabled"))
 
     local mt = DBRef("colors", "mobTypes")
     S = L:Section("Mob Types (Enemy NPCs)")
@@ -800,25 +849,28 @@ function K.Health(L)
     local tg, fo, qu = DBRef("colors", "target"), DBRef("colors", "focus"), DBRef("colors", "quest")
     S = L:Section("Special Units")
     S:Toggle("Color your target", Get(tg, "enabled"), Set(tg, "enabled", RColors))
-    S:Color("Target color", CGet(tg, "color"), CSet(tg, "color", RColors))
+    S:DependsOn(S:Color("Target color", CGet(tg, "color"), CSet(tg, "color", RColors)), Is(tg, "enabled"))
     S:Toggle("Color your focus", Get(fo, "enabled"), Set(fo, "enabled", RColors))
-    S:Color("Focus color", CGet(fo, "color"), CSet(fo, "color", RColors))
+    S:DependsOn(S:Color("Focus color", CGet(fo, "color"), CSet(fo, "color", RColors)), Is(fo, "enabled"))
     S:Toggle("Color quest mobs", Get(qu, "enabled"), Set(qu, "enabled", RColors), "Open world only.")
-    S:Color("Quest mob color", CGet(qu, "color"), CSet(qu, "color", RColors))
+    S:DependsOn(S:Color("Quest mob color", CGet(qu, "color"), CSet(qu, "color", RColors)), Is(qu, "enabled"))
 
     local ex = DBRef("colors", "execute")
     S = L:Section("Execute Range")
     S:Toggle("Highlight enemies in execute range", Get(ex, "enabled"), Set(ex, "enabled", RExec),
         "Tints the health bar of enemies below the threshold.")
-    S:Slider("Threshold (% health)", 5, 50, 1, Get(ex, "percent"), Set(ex, "percent", RExec))
-    S:Color("Execute color", CGet(ex, "color"), CSet(ex, "color", RExec))
+    S:DependAll(Is(ex, "enabled"),
+        S:Slider("Threshold", 5, 50, 1, Get(ex, "percent"), Set(ex, "percent", RExec),
+            "Health percent below which an enemy counts as in execute range.", "%d%%"),
+        S:Color("Execute color", CGet(ex, "color"), CSet(ex, "color", RExec)))
 
     local tr = DBRef("colors", "trash")
     S = L:Section("Minor Enemies")
     S:Toggle("Own color for minor enemies", Get(tr, "enabled"), Set(tr, "enabled", RColors),
         "Non-elite and minor enemies (the weak adds in dungeon packs).")
-    S:Color("Minor enemy color", CGet(tr, "color"), CSet(tr, "color", RColors))
-    S:Toggle("Only in dungeons", Get(tr, "dungeonOnly"), Set(tr, "dungeonOnly", RColors))
+    S:DependAll(Is(tr, "enabled"),
+        S:Color("Minor enemy color", CGet(tr, "color"), CSet(tr, "color", RColors)),
+        S:Toggle("Only in dungeons", Get(tr, "dungeonOnly"), Set(tr, "dungeonOnly", RColors)))
 end
 
 -- health color by debuff: spell ID -> color (optionally only for one class)
@@ -836,8 +888,9 @@ function K.Debuffs(L, D)
     local S = L:Section("Health Color by Debuff")
     S:Toggle("Enable", Get(bd, "enabled"), Set(bd, "enabled", RA),
         "Recolors an enemy's health bar while one of the listed debuffs is on it (e.g. your damage-over-time effects).")
-    S:Toggle("Only my debuffs", Get(bd, "onlyMine"), Set(bd, "onlyMine", RA))
-    S:Edit("Add spell ID", function() return "" end, function(v)
+    local on = Is(bd, "enabled")
+    S:DependsOn(S:Toggle("Only my debuffs", Get(bd, "onlyMine"), Set(bd, "onlyMine", RA)), on)
+    S:DependsOn(S:Edit("Add spell ID", function() return "" end, function(v)
         local list, added = NP.db.colors.byDebuff.entries, false
         local _, class = UnitClass("player")
         for _, id in ipairs(ParseIDs(v)) do
@@ -845,16 +898,18 @@ function K.Debuffs(L, D)
             added = true
         end
         if added then RA(); Re() end
-    end, false, "New entries apply to your current class; change that per entry below.")
+    end, false, "New entries apply to your current class; change that per entry below."), on)
     S:Skip()
     local list = NP.db.colors.byDebuff.entries
     if #list == 0 then L:Text("Nothing listed.") end
     for i, e in ipairs(list) do
         local entry = e
         S = L:Section(("%s (%d)"):format(SpellLabel(e.spell), e.spell))
-        S:Color("Color", function() local c = entry.color or { 1, 1, 1 } return c[1], c[2], c[3] end,
-            function(r, g, b) entry.color = { r, g, b }; RA() end)
-        S:Dropdown("Class", CLASS_ITEMS, function() return entry.class or "" end, function(v) entry.class = v; RA() end)
+        S:DependAll(on,
+            S:Color("Color", function() local c = entry.color or { 1, 1, 1 } return c[1], c[2], c[3] end,
+                function(r, g, b) entry.color = { r, g, b }; RA() end),
+            S:Dropdown("Class", CLASS_ITEMS, function() return entry.class or "" end, function(v) entry.class = v; RA() end,
+                "Only for this class (your class when the entry was added)."))
         S:Button(nil, "Remove", function()
             table.remove(NP.db.colors.byDebuff.entries, i)
             RA(); Re()
@@ -867,24 +922,33 @@ function K.Threat(L)
     local t, tk, dp = DBRef("threat"), DBRef("threat", "tank"), DBRef("threat", "dps")
     local S = L:Section("Threat Colors")
     S:Toggle("Enable threat colors", Get(t, "enabled"), Set(t, "enabled", RColors))
-    S:Dropdown("Where", THREAT_WHERE, Get(t, "where"), Set(t, "where", RColors))
-    S:Dropdown("Role", THREAT_ROLE, Get(t, "role"), Set(t, "role", function() NP.roleDirty = true; RColors() end))
+    local on = Is(t, "enabled")
+    S:DependAll(on,
+        S:Dropdown("Where", THREAT_WHERE, Get(t, "where"), Set(t, "where", RColors),
+            "Where threat colors are used. Outside these places the plates keep their normal colors."),
+        S:Dropdown("Role", THREAT_ROLE, Get(t, "role"), Set(t, "role", function() NP.roleDirty = true; RColors() end),
+            "Which color set is used: tank colors (holding aggro is good) or damage / healer colors (aggro is bad). "
+            .. "Automatic follows your specialization."))
+    local tank = function() local d = t() return d.enabled and d.role ~= "dps" end
+    local dps = function() local d = t() return d.enabled and d.role ~= "tank" end
 
     S = L:Section("As a Tank")
-    S:Toggle("Own color while you hold aggro", Get(tk, "aggroEnabled"), Set(tk, "aggroEnabled", RColors),
-        "Off: mobs you hold keep their normal color.")
-    S:Color("Holding aggro", CGet(tk, "aggro"), CSet(tk, "aggro", RColors))
-    S:Color("Losing aggro", CGet(tk, "losing"), CSet(tk, "losing", RColors))
-    S:Color("No aggro", CGet(tk, "noAggro"), CSet(tk, "noAggro", RColors))
-    S:Toggle("Off-tank color", Get(tk, "offTankEnabled"), Set(tk, "offTankEnabled", RColors),
-        "Another tank of your group holds the mob.")
-    S:Color("Off-tank", CGet(tk, "offTank"), CSet(tk, "offTank", RColors))
+    S:DependsOn(S:Toggle("Own color while you hold aggro", Get(tk, "aggroEnabled"), Set(tk, "aggroEnabled", RColors),
+        "Off: mobs you hold keep their normal color."), tank)
+    S:DependsOn(S:Color("Holding aggro", CGet(tk, "aggro"), CSet(tk, "aggro", RColors)), Both(tank, Is(tk, "aggroEnabled")))
+    S:DependAll(tank,
+        S:Color("Losing aggro", CGet(tk, "losing"), CSet(tk, "losing", RColors)),
+        S:Color("No aggro", CGet(tk, "noAggro"), CSet(tk, "noAggro", RColors)),
+        S:Toggle("Off-tank color", Get(tk, "offTankEnabled"), Set(tk, "offTankEnabled", RColors),
+            "Another tank of your group holds the mob."))
+    S:DependsOn(S:Color("Off-tank", CGet(tk, "offTank"), CSet(tk, "offTank", RColors)), Both(tank, Is(tk, "offTankEnabled")))
 
     S = L:Section("As Damage / Healer")
-    S:Color("You have aggro", CGet(dp, "aggro"), CSet(dp, "aggro", RColors))
-    S:Color("About to pull aggro", CGet(dp, "near"), CSet(dp, "near", RColors))
-    S:Toggle("Own color while safe", Get(dp, "safeEnabled"), Set(dp, "safeEnabled", RColors))
-    S:Color("Safe", CGet(dp, "safe"), CSet(dp, "safe", RColors))
+    S:DependAll(dps,
+        S:Color("You have aggro", CGet(dp, "aggro"), CSet(dp, "aggro", RColors)),
+        S:Color("About to pull aggro", CGet(dp, "near"), CSet(dp, "near", RColors)),
+        S:Toggle("Own color while safe", Get(dp, "safeEnabled"), Set(dp, "safeEnabled", RColors)))
+    S:DependsOn(S:Color("Safe", CGet(dp, "safe"), CSet(dp, "safe", RColors)), Both(dps, Is(dp, "safeEnabled")))
     L:Text("Threat colors apply to enemy NPCs with \"Threat colors\" on (Enemy > NPCs). Threat wins over every other color except tapped.")
 end
 
@@ -894,36 +958,53 @@ end
 local function BuildAdvanced(L)
     local cv, ck = DBRef("cvars"), DBRef("click")
     local S = L:Section("Clickable Area")
-    S:Slider("Width (0 = automatic)", 0, 400, 1, Get(ck, "width"), Set(ck, "width", RS),
-        "Also the area the game uses to stack plates. Automatic = enemy NPC bar width + 10.")
-    S:Slider("Height (0 = automatic)", 0, 100, 1, Get(ck, "height"), Set(ck, "height", RS),
-        "Automatic = enemy NPC bar height + 24 (room for name and castbar).")
+    S:Slider("Width", 0, 400, 1, Get(ck, "width"), Set(ck, "width", RS),
+        "0 = automatic (enemy NPC bar width + 10). Also the area the game uses to stack plates.", AutoPx)
+    S:Slider("Height", 0, 100, 1, Get(ck, "height"), Set(ck, "height", RS),
+        "0 = automatic (enemy NPC bar height + 24: room for name and castbar).", AutoPx)
     S:Toggle("Click through friendly plates", Get(ck, "friendlyClickThrough"), Set(ck, "friendlyClickThrough", RS))
     S:Toggle("Click through enemy plates", Get(ck, "enemyClickThrough"), Set(ck, "enemyClickThrough", RS))
 
-    S = L:Section("Game Settings (CVars)")
-    S:Toggle("Let GravityUI manage nameplate CVars", Get(cv, "manage"), Set(cv, "manage", RC),
-        "Off: GravityUI never writes any nameplate CVar.")
-    S:Button(nil, "Reset to game defaults", function()
-        Confirm("Reset the nameplate CVars (scale, alpha, spacing, distance) to the game defaults?", function() NP:ResetCVars() end)
-    end, "danger")
-    S:Toggle("Stack enemy plates", Get(cv, "stackEnemy"), Set(cv, "stackEnemy", RC), "Off: plates overlap.")
-    S:Toggle("Stack friendly plates", Get(cv, "stackFriendly"), Set(cv, "stackFriendly", RC))
-    S:Slider("Vertical spacing", 0.3, 2.5, 0.05, Get(cv, "overlapV"), Set(cv, "overlapV", RC))
-    S:Slider("Horizontal spacing", 0.3, 2.5, 0.05, Get(cv, "overlapH"), Set(cv, "overlapH", RC))
-    S:Slider("Max distance (yards)", 20, 100, 1, Get(cv, "maxDistance"), Set(cv, "maxDistance", RC))
-    S:Slider("Opacity behind walls", 0, 1, 0.05, Get(cv, "occludedAlpha"), Set(cv, "occludedAlpha", RC),
-        "Plates of units out of line of sight. The game also counts units below ledges or behind small props as hidden, so values below 1 can fade many plates without a target. 1 = off.")
-    S:Toggle("Keep the target plate on screen", Get(cv, "clampTarget"), Set(cv, "clampTarget", RC))
-    S:Toggle("Always show plates (not only in combat)", Get(cv, "showAll"), Set(cv, "showAll", RC))
+    local managed = Is(cv, "manage")
+    S = L:Section("Game Settings")
+    S:Toggle("Manage game settings", Get(cv, "manage"), Set(cv, "manage", RC),
+        "On: GravityUI writes the nameplate CVars below (scale, opacity, stacking, distance, visibility). "
+        .. "Off: GravityUI never writes any nameplate CVar.")
+    S:Button(nil, "Apply game settings now", function() NP:ApplyCVars(); NP:ApplySize() end, nil,
+        "Writes the nameplate CVars of this tab and the clickable area again (out of combat).")
+    S:DangerButton(nil, "Reset to game defaults", function() NP:ResetCVars() end,
+        "Reset the nameplate game settings (scale, opacity, spacing, distance) to the game defaults?",
+        "Sets the nameplate CVars (scale, opacity, spacing, distance) back to the client defaults.")
+    S:Skip()
+    S:DependAll(managed,
+        S:Toggle("Stack enemy plates", Get(cv, "stackEnemy"), Set(cv, "stackEnemy", RC), "Off: plates overlap."),
+        S:Toggle("Stack friendly plates", Get(cv, "stackFriendly"), Set(cv, "stackFriendly", RC)))
+    local stacking = function() local c = cv() return c.manage and (c.stackEnemy or c.stackFriendly) end
+    S:DependAll(stacking,
+        S:Slider("Vertical spacing", 0.3, 2.5, 0.05, Get(cv, "overlapV"), Set(cv, "overlapV", RC),
+            "Vertical distance between stacked plates (multiple of the plate height)."),
+        S:Slider("Horizontal spacing", 0.3, 2.5, 0.05, Get(cv, "overlapH"), Set(cv, "overlapH", RC),
+            "Horizontal distance between stacked plates (multiple of the plate width)."))
+    S:DependAll(managed,
+        S:Slider("Max distance", 20, 100, 1, Get(cv, "maxDistance"), Set(cv, "maxDistance", RC),
+            "Plates of units farther away are not shown.", "%d yd"),
+        S:Slider("Opacity behind walls", 0, 1, 0.05, Get(cv, "occludedAlpha"), Set(cv, "occludedAlpha", RC),
+            "Plates of units out of line of sight. The game also counts units below ledges or behind small props as hidden, so values below 100% can fade many plates without a target. 100% = off.",
+            W.PCT),
+        S:Toggle("Keep the target plate on screen", Get(cv, "clampTarget"), Set(cv, "clampTarget", RC)),
+        S:Toggle("Always show plates", Get(cv, "showAll"), Set(cv, "showAll", RC),
+            "Off: the game only shows plates of units in combat."))
 
     S = L:Section("Visibility")
-    S:Dropdown("Enemy plates", ENEMY_VIS, Get(cv, "enemyVisibility"), Set(cv, "enemyVisibility", RC))
-    S:Dropdown("Friendly player plates", FRIEND_VIS, Get(cv, "friendlyVisibility"), Set(cv, "friendlyVisibility", RC))
-    S:Dropdown("Friendly NPC plates", KEEP, Get(cv, "friendlyNPCs"), Set(cv, "friendlyNPCs", RC))
-    S:Dropdown("Enemy minions / pets", KEEP, Get(cv, "enemyMinions"), Set(cv, "enemyMinions", RC))
-    S:Dropdown("Personal resource display", KEEP, Get(cv, "personal"), Set(cv, "personal", RC))
-    L:Text("CVar changes made in combat are applied when the fight ends. \"Don't change\" leaves the game's own setting alone.")
+    S:DependAll(managed,
+        S:Dropdown("Enemy plates", ENEMY_VIS, Get(cv, "enemyVisibility"), Set(cv, "enemyVisibility", RC)),
+        S:Dropdown("Friendly player plates", FRIEND_VIS, Get(cv, "friendlyVisibility"), Set(cv, "friendlyVisibility", RC),
+            "Always: GravityUI doesn't hide them (the game's own setting applies). Hide in combat: hidden while you fight. "
+            .. "Hidden: the friendly player nameplate CVar stays off."),
+        S:Dropdown("Friendly NPC plates", KEEP, Get(cv, "friendlyNPCs"), Set(cv, "friendlyNPCs", RC)),
+        S:Dropdown("Enemy minions / pets", KEEP, Get(cv, "enemyMinions"), Set(cv, "enemyMinions", RC)),
+        S:Dropdown("Personal resource display", KEEP, Get(cv, "personal"), Set(cv, "personal", RC)))
+    L:Text("Game setting changes made in combat are applied when the fight ends. \"Don't change\" leaves the game's own setting alone.")
 end
 
 -------------------------------------------------------------------------------
@@ -931,7 +1012,7 @@ end
 -------------------------------------------------------------------------------
 local tabs = {
     { key = "general", label = "General", subtabs = {
-        { key = "look", label = "Look", build = Tab(G.Look) },
+        { key = "look", label = "Style", build = Tab(G.Look) },
         { key = "highlights", label = "Highlights", build = Tab(G.Highlights) },
         { key = "icons", label = "Icons", build = Tab(G.Icons) },
         { key = "classpower", label = "Class Resource", build = Tab(G.ClassPower) },
@@ -968,8 +1049,8 @@ local tabs = {
 GUI.Options:RegisterPage({
     key = "nameplates", label = "Nameplates", order = 35, group = "Modules",
     module = "Nameplates",
-    desc = "Enemy and friendly nameplates: health, castbars, auras, threat colors, highlights and nameplate CVars.",
-    keywords = "nameplates plates enemy friendly castbar interrupt kick auras debuffs buffs crowd control threat tank aggro target focus mouseover highlight execute quest raid marker stacking overlap cvar clickable personal resource",
+    desc = "Enemy and friendly nameplates: health, castbars, auras, threat colors, highlights and nameplate game settings.",
+    keywords = "nameplates plates enemy friendly castbar interrupt kick auras debuffs buffs crowd control threat tank aggro target focus mouseover highlight execute quest raid marker stacking overlap cvar cvars game settings clickable personal resource opacity transparency preview test mode hidden",
     tabs = tabs,
 })
 

@@ -64,17 +64,29 @@ local function SoundItems()
     return out
 end
 
+-- minutes slider text: 0 has its own meaning ("Off" / "Expired")
+local function MinFmt(zero)
+    return function(v)
+        v = tonumber(v) or 0
+        if v == 0 and zero then return zero end
+        return string.format("%d min", v)
+    end
+end
+
 local function TextSection(L, title, ref, withColor, anchors)
     local S = L:Section(title)
+    local function On() return ref().show end
     S:Toggle("Show", Get(ref, "show"), Set(ref, "show"))
-    if withColor then S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true) else S:Skip() end
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
-        "Global font = the theme font (Global Settings > Theme).")
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"))
-    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size"))
-    if anchors then S:Dropdown("Position", TEXT_ANCHORS, Get(ref, "anchor"), Set(ref, "anchor")) else S:Skip() end
-    S:Slider("Offset X", -50, 50, 1, Get(ref, "x"), Set(ref, "x"))
-    S:Slider("Offset Y", -50, 50, 1, Get(ref, "y"), Set(ref, "y"))
+    if withColor then S:DependsOn(S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true), On) else S:Skip() end
+    S:DependAll(On,
+        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
+            "Global font = the theme font (Global Settings > Theme)."),
+        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline")),
+        S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size")))
+    if anchors then S:DependsOn(S:Dropdown("Position", TEXT_ANCHORS, Get(ref, "anchor"), Set(ref, "anchor")), On) else S:Skip() end
+    S:DependAll(On,
+        S:Slider("Offset X", -50, 50, 1, Get(ref, "x"), Set(ref, "x")),
+        S:Slider("Offset Y", -50, 50, 1, Get(ref, "y"), Set(ref, "y")))
     return S
 end
 
@@ -86,9 +98,6 @@ BR.OptionBuilders = B
 
 function B.Module(L)
     local S = L:Section("Buff Reminder")
-    S:Toggle("Enable module", function() return BR:IsEnabledInProfile() end,
-        function(v) GUI:SetModuleEnabled("BuffReminder", v) end,
-        "Reminders, ready check consumables and the raid status window. Applies live.")
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
         "The reminder bar, the ready check bar and the raid status window can be moved there (with sample data).")
     S:Button(nil, "Test ready check", function() BR:TestReadyCheck() end, nil,
@@ -100,20 +109,24 @@ function B.Reminders(L)
     local ref = Ref("reminders")
     local S = L:Section("Reminders")
     S:Toggle("Show reminders", Get(ref, "enabled"), Set(ref, "enabled"), "The reminder bar for missing buffs and consumables.")
-    S:Toggle("Show tooltips", Get(ref, "tooltips"), Set(ref, "tooltips"))
-    S:Slider("Show below (min)", 0, 60, 1, Get(ref, "showUnder"), Set(ref, "showUnder"),
-        "Remind when a buff has less time left than this. 0 = only when it expired. Not used in combat or during a Mythic+ key.")
+    local function On() return ref().enabled end
+    S:DependsOn(S:Toggle("Show tooltips", Get(ref, "tooltips"), Set(ref, "tooltips")), On)
+    S:DependsOn(S:Slider("Show below", 0, 60, 1, Get(ref, "showUnder"), Set(ref, "showUnder"),
+        "Remind when a buff has less time left than this. 0 = only when it expired. Not used in combat or during a Mythic+ key.",
+        MinFmt("Expired")), On)
     if GUI.isForever then
         S:Skip()     -- no Mythic+ keys on WoW Forever
     else
-        S:Slider("Show below before a key (min)", 0, 60, 1, Get(ref, "showUnderPreKey"), Set(ref, "showUnderPreKey"),
-            "Used in a Mythic dungeon before the key starts (until the first pull) - high enough to last the whole key.")
+        S:DependsOn(S:Slider("Show below before a key", 0, 60, 1, Get(ref, "showUnderPreKey"), Set(ref, "showUnderPreKey"),
+            "Used in a Mythic dungeon before the key starts (until the first pull) - high enough to last the whole key.",
+            MinFmt("Expired")), On)
     end
-    S:Toggle("Important buffs on the cursor", Get(ref, "cursor"), Set(ref, "cursor"),
-        "Raid buffs you can cast and Paladin beacons follow the mouse cursor instead of sitting in the bar (display only).")
-    S:Toggle("Cursor only in combat", Get(ref, "cursorCombatOnly"), Set(ref, "cursorCombatOnly"))
-    S:Toggle("Combat click hint", Get(ref, "combatHint"), Set(ref, "combatHint"),
-        "Clicking a reminder in combat shows \"Click to use is disabled in combat\".")
+    S:DependsOn(S:Toggle("Important buffs on the cursor", Get(ref, "cursor"), Set(ref, "cursor"),
+        "Raid buffs you can cast and Paladin beacons follow the mouse cursor instead of sitting in the bar (display only)."), On)
+    S:DependsOn(S:Toggle("Cursor only in combat", Get(ref, "cursorCombatOnly"), Set(ref, "cursorCombatOnly")),
+        function() return ref().enabled and ref().cursor end)
+    S:DependsOn(S:Toggle("Combat click hint", Get(ref, "combatHint"), Set(ref, "combatHint"),
+        "Clicking a reminder in combat shows \"Click to use is disabled in combat\"."), On)
     S:Skip()
     Note(S, "Left-click a reminder to apply it (out of combat). Middle-click hides it until the next loading screen. "
         .. "Reminders never show in rested areas, on flying mounts, in vehicles or while dead.")
@@ -128,22 +141,26 @@ function B.Display(L)
     local S = L:Section("Icons")
     S:Slider("Icon size", 16, 120, 1, Get(ref, "size"), Set(ref, "size"))
     S:Dropdown("Icon shape", SHAPES, Get(ref, "shape"), Set(ref, "shape"))
-    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(ref, "zoom"), Set(ref, "zoom"), "Cuts Blizzard's built-in icon edge.")
-    S:Slider("Crop (cropped shape)", 5, 40, 1, Get(ref, "crop"), Set(ref, "crop"), "Percent of the height cut away.", "%d%%")
+    S:Slider("Icon zoom", 0, 0.2, 0.01, Get(ref, "zoom"), Set(ref, "zoom"), "Cuts Blizzard's built-in icon edge.", W.PCT)
+    S:DependsOn(S:Slider("Crop", 5, 40, 1, Get(ref, "crop"), Set(ref, "crop"),
+        "Cropped shape only: percent of the height cut away.", "%d%%"), function() return ref().shape == "cropped" end)
     S:Dropdown("Grow direction", GROW, Get(ref, "grow"), Set(ref, "grow"))
-    S:Slider("Spacing", 0, 50, 1, Get(ref, "spacing"), Set(ref, "spacing"))
-    S:Dropdown("Frame strata", STRATA, Get(ref, "strata"), Set(ref, "strata"))
-    S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha"))
+    S:Slider("Spacing", 0, 50, 1, Get(ref, "spacing"), Set(ref, "spacing"), nil, W.PX)
+    S:Dropdown("Frame strata", STRATA, Get(ref, "strata"), Set(ref, "strata"), W.TIP_STRATA)
+    S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha"), nil, W.PCT)
     local bref = Ref("display", "border")
     S = L:Section("Border")
     S:Dropdown("Border style", BORDERS, Get(bref, "style"), Set(bref, "style"))
-    S:Slider("Border size", 0, 6, 1, Get(bref, "size"), Set(bref, "size"), "Physical pixels.", "%d px")
-    S:Color("Border color", CGet(bref, "color"), CSet(bref, "color"), true)
+    S:DependAll(function() return bref().style ~= "none" end,
+        S:Slider("Border size", 0, 6, 1, Get(bref, "size"), Set(bref, "size"), "Physical pixels.", W.PX),
+        S:Color("Border color", CGet(bref, "color"), CSet(bref, "color"), true))
     local gref = Ref("display", "glow")
     S = L:Section("Glow")
     S:Dropdown("Glow type", GLOWS, Get(gref, "type"), Set(gref, "type"), "Glow on every reminder (not while eating).")
-    S:Dropdown("Glow color", GLOW_COLORS, Get(gref, "colorMode"), Set(gref, "colorMode"))
-    S:Color("Custom glow color", CGet(gref, "color"), CSet(gref, "color"), true)
+    S:DependsOn(S:Dropdown("Glow color", GLOW_COLORS, Get(gref, "colorMode"), Set(gref, "colorMode")),
+        function() return gref().type ~= "none" end)
+    S:DependsOn(S:Color("Custom glow color", CGet(gref, "color"), CSet(gref, "color"), true),
+        function() return gref().type ~= "none" and gref().colorMode == "custom" end)
 end
 
 function B.Texts(L)
@@ -154,7 +171,7 @@ end
 
 local function WhereSection(L, cat, title)
     local ref = Ref("where", cat)
-    local S = L:Section(title or "Where to show")
+    local S = L:Section(title or "Where to Show")
     for _, b in ipairs(BR.Data.BUCKETS) do
         S:Toggle(b.label, function() return ref()[b.key] ~= false end, function(v) ref()[b.key] = v and true or false; Apply() end)
     end
@@ -181,15 +198,16 @@ function B.RaidBuffs(L)
     end
     EntryGrid(L, "Raid Buffs", "raidbuffs", entries)
     local ref = Ref("raidbuffs")
-    local S = L:Section("Show when")
+    local S = L:Section("Show When")
     S:Toggle("Others miss my buff", Get(ref, "othersMissing"), Set(ref, "othersMissing"),
         "You can cast it: remind when a group member in range misses it (badge = have / total).")
     S:Toggle("I miss someone else's buff", Get(ref, "iAmMissing"), Set(ref, "iAmMissing"),
         "Only when a group member of that class is present and in range.")
     S:Toggle("Click to request a buff", Get(ref, "request"), Set(ref, "request"),
         "Left-click on a buff you miss (or on healthstones) asks for it in group chat (10 s cooldown).")
-    S:Edit("Request text", Get(ref, "requestText"), function(v) ref().requestText = U.Trim(v or ""); Apply() end, true,
-        "Empty = \"<spell> please!\". Use [spell] for the spell name, e.g. \"[spell] pls :)\".")
+    S:DependsOn(S:Edit("Request text", Get(ref, "requestText"), function(v) ref().requestText = U.Trim(v or ""); Apply() end, true,
+        "Empty = \"<spell> please!\". Use [spell] for the spell name, e.g. \"[spell] pls :)\"."),
+        function() return ref().request end)
     WhereSection(L, "raidbuffs")
 end
 
@@ -225,7 +243,7 @@ local function SpecialsForever(L)
             tip = "Poison item for weapons without a poison (main hand prefers Instant, off hand Deadly). Out of combat." }
     end
     Toggles(S, list)
-    WhereSection(L, "rogue", "Rogue: where to show")
+    WhereSection(L, "rogue", "Rogue: Where to Show")
     S = L:Section("Shaman Imbues & Shield")
     list = {}
     for _, im in ipairs(D.FV_IMBUES) do
@@ -233,11 +251,11 @@ local function SpecialsForever(L)
     end
     list[#list + 1] = { key = D.FV_SHIELD.key, label = BR:SpellName(D.FV_SHIELD.lines[1][1]), tip = "Out of combat." }
     Toggles(S, list)
-    WhereSection(L, "shaman", "Shaman: where to show")
+    WhereSection(L, "shaman", "Shaman: Where to Show")
     S = L:Section("Pets")
     Toggles(S, { { key = "pet", label = "Missing pet", tip = "Hunter, Warlock." },
                  { key = "pet_passive", label = "Passive pet" } })
-    WhereSection(L, "pets", "Pets: where to show")
+    WhereSection(L, "pets", "Pets: Where to Show")
     S = L:Section("Warlock")
     Toggles(S, { { key = "wrong_pet", label = "Wrong demon", tip = "The summoned demon is not one of the allowed demons below." } })
     local dref = Ref("specials", "demons")
@@ -246,7 +264,7 @@ local function SpecialsForever(L)
             function(v) dref()[dm.key] = v and true or false; Apply() end,
             "No demon or all demons allowed = never reminded. Left-click summons the first allowed demon.")
     end
-    WhereSection(L, "warlock", "Warlock: where to show")
+    WhereSection(L, "warlock", "Warlock: Where to Show")
     S = L:Section("Paladin")
     Note(S, "Rites: " .. GUI.UNSUPPORTED_TEXT .. ". Blessings and paladin auras are under Class Auras.")
 end
@@ -267,11 +285,11 @@ function B.Specials(L)
     for _, p in ipairs(D.POISONS.lethal) do list[#list + 1] = { key = p.key, label = BR:SpellName(p.spell), tip = "Lethal poison" } end
     for _, p in ipairs(D.POISONS.nonlethal) do list[#list + 1] = { key = p.key, label = BR:SpellName(p.spell), tip = "Non-lethal poison" } end
     Toggles(S, list)
-    WhereSection(L, "rogue", "Rogue: where to show")
+    WhereSection(L, "rogue", "Rogue: Where to Show")
     -- paladin
     S = L:Section("Paladin Rites")
     Toggles(S, { { key = "rite_adj", label = BR:SpellName(433583) }, { key = "rite_sanc", label = BR:SpellName(433568) } })
-    WhereSection(L, "paladin", "Paladin: where to show")
+    WhereSection(L, "paladin", "Paladin: Where to Show")
     -- shaman
     S = L:Section("Shaman Imbues & Shields")
     list = {}
@@ -281,12 +299,12 @@ function B.Specials(L)
     list[#list + 1] = { key = "shield_basic", label = "Shield (no Orbit)", tip = "Any of your shields, without Elemental Orbit." }
     list[#list + 1] = { key = "es_ally", label = "Earth Shield (ally)", tip = "Out of combat, when no group member has your Earth Shield." }
     Toggles(S, list)
-    WhereSection(L, "shaman", "Shaman: where to show")
+    WhereSection(L, "shaman", "Shaman: Where to Show")
     -- pets
     S = L:Section("Pets")
     Toggles(S, { { key = "pet", label = "Missing pet", tip = "Hunter, Warlock, Unholy Death Knight, Frost Mage (Water Elemental)." },
                  { key = "pet_passive", label = "Passive pet" } })
-    WhereSection(L, "pets", "Pets: where to show")
+    WhereSection(L, "pets", "Pets: Where to Show")
     -- warlock
     S = L:Section("Warlock")
     Toggles(S, { { key = "wrong_pet", label = "Wrong demon", tip = "The summoned demon is not one of the allowed demons below." } })
@@ -300,7 +318,7 @@ function B.Specials(L)
             function(v) dref()[dm.key] = v and true or false; Apply() end,
             "No demon or all demons allowed = never reminded. Left-click summons the first allowed demon.")
     end
-    WhereSection(L, "warlock", "Warlock: where to show")
+    WhereSection(L, "warlock", "Warlock: Where to Show")
 end
 
 local function FlaskItems()
@@ -390,22 +408,24 @@ end
 function B.RCGeneral(L)
     local ref = Ref("readycheck")
     local S = L:Section("Ready Check Consumables")
-    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled"),
+    S:Toggle("Show consumables", Get(ref, "enabled"), Set(ref, "enabled"),
         "On a ready check, shows your food, flask, weapon, rune, healthstones, potions and vantus rune.")
-    S:Toggle("Attach to the ready check window", Get(ref, "attach"), Set(ref, "attach"),
-        "On top of Blizzard's ready check window; once you answered (or started the check) the bar uses its Edit Mode position.")
-    S:Toggle("Click to use", Get(ref, "clickable"), Set(ref, "clickable"), "Flask, food, rune and weapon items (out of combat).")
-    S:Slider("Icon size", 20, 72, 1, Get(ref, "size"), Set(ref, "size"))
-    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing"))
-    S:Slider("Running out (min)", 0, 30, 1, Get(ref, "expiring"), Set(ref, "expiring"), "Orange glow when a buff has less time left. 0 = off.")
-    S:Toggle("Show bag counts", Get(ref, "showCount"), Set(ref, "showCount"))
-    S:Toggle("Ready / missing marks", Get(ref, "showMarks"), Set(ref, "showMarks"))
+    S:DependAll(function() return ref().enabled end,
+        S:Toggle("Attach to the ready check window", Get(ref, "attach"), Set(ref, "attach"),
+            "On top of Blizzard's ready check window; once you answered (or started the check) the bar uses its Edit Mode position."),
+        S:Toggle("Click to use", Get(ref, "clickable"), Set(ref, "clickable"), "Flask, food, rune and weapon items (out of combat)."),
+        S:Slider("Icon size", 20, 72, 1, Get(ref, "size"), Set(ref, "size")),
+        S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing"), nil, W.PX),
+        S:Slider("Running out", 0, 30, 1, Get(ref, "expiring"), Set(ref, "expiring"),
+            "Orange glow when a buff has less time left. 0 = off.", MinFmt("Off")),
+        S:Toggle("Show bag counts", Get(ref, "showCount"), Set(ref, "showCount")),
+        S:Toggle("Ready / missing marks", Get(ref, "showMarks"), Set(ref, "showMarks")))
     S:Button(nil, "Test", function() BR:TestReadyCheck() end)
 end
 
 function B.RCItems(L)
     local ref = Ref("readycheck", "items")
-    local S = L:Section("Shown items")
+    local S = L:Section("Shown Items")
     for _, k in ipairs(BR.READYCHECK_ITEMS) do
         S:Toggle(BR.READYCHECK_LABELS[k], function() return ref()[k] and true or false end,
             function(v) ref()[k] = v and true or false; Apply() end,
@@ -421,25 +441,27 @@ local RC_TIMER_POS = Items({ { "inside", "Inside the icon (bottom)" }, { "center
                              { "above", "Above the icon" }, { "beside", "Beside the icon" } })
 
 -- timer text options (same set for the raid status and the ready check bar)
-local function TimerSection(L, title, ref, positions, extra)
+-- dep: optional condition that greys the timer controls out
+local function TimerSection(L, title, ref, positions, extra, dep)
     local S = L:Section(title)
     if extra then extra(S) end
-    S:Dropdown("Timer position", positions, function() return ref().pos or "inside" end, Set(ref, "pos"),
-        "Inside: on a dark strip at the bottom of the icon. Beside: the column / slot gets wider so nothing overlaps.")
-    S:Slider("Timer font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size"))
-    S:Dropdown("Timer font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
-        "Global font = the theme font (Global Settings > Theme).")
-    S:Dropdown("Timer outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"),
-        "Global outline falls back to an outline here, always with a shadow. Red below 10 min, amber when running out.")
+    S:DependAll(dep or function() return true end,
+        S:Dropdown("Timer position", positions, function() return ref().pos or "inside" end, Set(ref, "pos"),
+            "Inside: on a dark strip at the bottom of the icon. Beside: the column / slot gets wider so nothing overlaps."),
+        S:Slider("Timer font size", 6, 24, 1, Get(ref, "size"), Set(ref, "size")),
+        S:Dropdown("Timer font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"),
+            "Global font = the theme font (Global Settings > Theme)."),
+        S:Dropdown("Timer outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"),
+            "Global outline falls back to an outline here, always with a shadow. Red below 10 min, amber when running out."))
     return S
 end
 
 function B.RCTexts(L)
+    local rc = Ref("readycheck")
     TimerSection(L, "Time Left Text", Ref("readycheck", "time"), RC_TIMER_POS, function(S)
-        local r = Ref("readycheck")
-        S:Toggle("Show time left", Get(r, "showTime"), Set(r, "showTime"))
+        S:Toggle("Show time left", Get(rc, "showTime"), Set(rc, "showTime"))
         S:Skip()
-    end)
+    end, function() return rc().showTime end)
     local ref = Ref("readycheck", "count")
     local S = L:Section("Count Text")
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"))
@@ -450,34 +472,42 @@ end
 function B.LowMana(L)
     local ref = Ref("readycheck", "lowMana")
     local S = L:Section("Low Mana Warning")
-    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled"), "Healers below the threshold get a big LOW MANA text on a ready check.")
-    S:Button(nil, "Preview", function() BR:ShowLowMana(true) end)
-    S:Slider("Mana threshold", 10, 100, 5, Get(ref, "threshold"), Set(ref, "threshold"), nil, "%d%%")
-    S:Slider("Duration (s)", 3, 30, 1, Get(ref, "duration"), Set(ref, "duration"))
-    S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true)
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font"))
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline"))
-    S:Slider("Font size", 10, 72, 1, Get(ref, "size"), Set(ref, "size"))
-    S:Slider("Offset X", -600, 600, 1, Get(ref, "x"), Set(ref, "x"))
-    S:Slider("Offset Y", -600, 600, 1, Get(ref, "y"), Set(ref, "y"))
+    S:Toggle("Show low mana warning", Get(ref, "enabled"), Set(ref, "enabled"), "Healers below the threshold get a big LOW MANA text on a ready check.")
+    S:Button(nil, "Test", function() BR:ShowLowMana(true) end)
+    S:DependAll(function() return ref().enabled end,
+        S:Slider("Mana threshold", 10, 100, 5, Get(ref, "threshold"), Set(ref, "threshold"), nil, "%d%%"),
+        S:Slider("Duration", 3, 30, 1, Get(ref, "duration"), Set(ref, "duration"), nil, W.SECS),
+        S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true),
+        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font")),
+        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline")),
+        S:Slider("Font size", 10, 72, 1, Get(ref, "size"), Set(ref, "size")),
+        S:Slider("Offset X", -600, 600, 1, Get(ref, "x"), Set(ref, "x")),
+        S:Slider("Offset Y", -600, 600, 1, Get(ref, "y"), Set(ref, "y")))
 end
 
 -- raid status
 function B.RSGeneral(L)
     local ref = Ref("raidstatus")
     local S = L:Section("Raid Status")
-    S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled"),
+    S:Toggle("Enable raid status", Get(ref, "enabled"), Set(ref, "enabled"),
         "Window with food, flask, rune, weapon, durability and raid buffs of every group member.")
-    S:Dropdown("Open on ready check", AUTOSHOW, Get(ref, "autoShow"), Set(ref, "autoShow"))
-    S:Slider("Close after the check (s)", 0, 60, 1, Get(ref, "hideDelay"), Set(ref, "hideDelay"), "0 = stays open.")
-    S:Toggle("Close on pull timer", Get(ref, "hideOnPull"), Set(ref, "hideOnPull"), "Closes shortly before a pull countdown ends.")
-    S:Toggle("Close in combat", Get(ref, "hideInCombat"), Set(ref, "hideInCombat"))
-    S:Dropdown("Sort by", SORTS, Get(ref, "sort"), Set(ref, "sort"))
-    S:Dropdown("Announce to", ANNOUNCE, Get(ref, "announce"), Set(ref, "announce"))
+    S:DependAll(function() return ref().enabled end,
+        S:Dropdown("Open on ready check", AUTOSHOW, Get(ref, "autoShow"), Set(ref, "autoShow")),
+        S:Slider("Close after the check", 0, 60, 1, Get(ref, "hideDelay"), Set(ref, "hideDelay"), "0 = stays open.",
+            function(v) v = tonumber(v) or 0; return v == 0 and "Never" or string.format("%d s", v) end),
+        S:Toggle("Close on pull timer", Get(ref, "hideOnPull"), Set(ref, "hideOnPull"), "Closes shortly before a pull countdown ends."),
+        S:Toggle("Close in combat", Get(ref, "hideInCombat"), Set(ref, "hideInCombat")),
+        S:Dropdown("Sort by", SORTS, Get(ref, "sort"), Set(ref, "sort")),
+        S:Dropdown("Announce to", ANNOUNCE, Get(ref, "announce"), Set(ref, "announce")))
     S:Toggle("Share my durability / weapon", Get(ref, "share"), Set(ref, "share"),
         "Sends your durability and weapon enhancement state to group members using GravityUI (addon message, out of combat).")
-    S:Slider("Warn below (min)", 0, 30, 1, Get(ref, "warnMinutes"), Set(ref, "warnMinutes"), "Food / flask time shown red below this.")
-    S:Slider("Repair below (%)", 0, 100, 5, Get(ref, "durabilityWarn"), Set(ref, "durabilityWarn"), "Counts as missing \"repair\".", "%d%%")
+    S:DependAll(function() return ref().enabled end,
+        S:Slider("Warn below", 0, 30, 1, Get(ref, "warnMinutes"), Set(ref, "warnMinutes"),
+            "Food / flask time shown red below this.", MinFmt("Off")),
+        S:Slider("Repair below", 0, 100, 5, Get(ref, "durabilityWarn"), Set(ref, "durabilityWarn"),
+            "Durability below this counts as missing \"repair\" in this window. Your own low durability warning is under "
+            .. "Utilities > Quality of Life (\"Low durability warning\"); a permanent display is the \"Durability\" text "
+            .. "of the Data Panels.", "%d%%"))
     S:Button(nil, "Open / close", function() BR:ToggleRaidStatus() end)
     S:Button(nil, "Test", function() BR:TestRaidStatus() end)
     Note(S, "Buffs of other players can only be read out of combat (Midnight): unreadable values show \"?\". "
@@ -502,8 +532,8 @@ end
 
 function B.RSLook(L)
     local ref = Ref("raidstatus")
-    local S = L:Section("Look")
-    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale"))
+    local S = L:Section("Style")
+    S:Slider("Scale", 0.5, 2, 0.05, Get(ref, "scale"), Set(ref, "scale"), nil, W.PCT)
     S:Slider("Row height", 14, 36, 1, Get(ref, "rowHeight"), Set(ref, "rowHeight"))
     S:Slider("Font size", 8, 20, 1, Get(ref, "fontSize"), Set(ref, "fontSize"))
 end
@@ -535,7 +565,7 @@ function BR:EditTabs(which)
     return {
         { key = "display", label = "Display", build = Tab(B.Display) },
         { key = "texts", label = "Texts", build = Tab(B.Texts) },
-        { key = "behaviour", label = "Behaviour", build = Tab(B.Reminders) },
+        { key = "behaviour", label = "Behavior", build = Tab(B.Reminders) },
     }
 end
 

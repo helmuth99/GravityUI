@@ -9,21 +9,6 @@ local GT = GUI:GetModule("GuildTools")
 if not GT then return end
 local DB = GT.DB
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-end
-
--- enable state follows fn() (dependent rows)
-local function Dep(ctrl, fn)
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 local function Is(key) return function() return DB()[key] end end
 
 local function Toggle(S, label, key, tip, dep)
@@ -31,7 +16,7 @@ local function Toggle(S, label, key, tip, dep)
         function() return DB()[key] end,
         function(v) GT:Set(key, v and true or false) end,
         tip)
-    if dep then Dep(t, dep) end
+    if dep then S:DependsOn(t, dep) end
     return t
 end
 
@@ -47,9 +32,6 @@ local function DynamicTab(id, build)
             page:SetWidth(width + 16)
             local L = W:Layout(page, width)
             self.enabled = GT:IsEnabled()
-            if not self.enabled then
-                L:Text("|cffff5555The Guild Tools module is disabled.|r Use the power button next to \"Guild Tools\" in the sidebar.")
-            end
             build(L, self)
             L:CloseSection()
             content:SetHeight(page:GetHeight())
@@ -104,7 +86,7 @@ local function NameList(L, D, title, key, addTip, emptyText)
     S:Button(nil, "Clear list", function()
         local n = #List()
         if n == 0 then return end
-        Confirm(("Remove all %d names from the list?"):format(n), function()
+        W:Confirm(("Remove all %d names from the list?"):format(n), function()
             wipe(List())
             Changed()
         end)
@@ -160,9 +142,9 @@ local function BuildInvite(L, D)
     S:Custom(nil, preview, true)
     local invite = S:Button(nil, "Invite selected ranks now", function() GT:InviteRanks() end, "primary",
         "Same as /guiinv: invites every online member of the ticked ranks. A party that gets too big becomes a raid.")
-    Dep(invite, function() return GT:IsEnabled() and not GT:IsInviting() end)
+    S:DependsOn(invite, function() return GT:IsEnabled() and not GT:IsInviting() end)
     local stop = S:Button(nil, "Stop inviting", function() GT:StopInvites() end, "danger")
-    Dep(stop, function() return GT:IsInviting() end)
+    S:DependsOn(stop, function() return GT:IsInviting() end)
 
     S = L:Section("Guild Ranks")
     for i = 0, GT.MAX_RANKS - 1 do
@@ -236,7 +218,7 @@ local function BuildAssist(L, D)
         function() return DB().promoteRank end,
         function(v) GT:Set("promoteRank", v) end,
         "Guild members of this rank and every rank above it are promoted.")
-    Dep(d, Is("promoteRanks"))
+    S:DependsOn(d, Is("promoteRanks"))
 
     NameList(L, D, "Assistants", "assist",
         "Type a name and press Enter. Several names: separate them with commas. Use Name-Realm for a character of another realm, a name alone matches any realm.",

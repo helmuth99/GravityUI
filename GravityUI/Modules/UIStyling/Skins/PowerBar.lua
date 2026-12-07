@@ -22,6 +22,7 @@
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -357,25 +358,27 @@ US:RegisterSkin({
         local S = L:Section("Encounter Power Bar")
         S:Toggle("Replace Blizzard's bar", H.Get(ref, "replaceBar"), H.Set(ref, "replaceBar"),
             "Flat bar for encounter / quest power. Blizzard's bar is made invisible while this is on.")
-        S:Dropdown("Position", H.Items({ { "blizzard", "Blizzard Encounter Bar (Blizzard Edit Mode)" },
+        local on = function() return ref().replaceBar end
+        S:DependsOn(S:Dropdown("Position", H.Items({ { "blizzard", "Blizzard Encounter Bar (Blizzard Edit Mode)" },
                                          { "own", "Own element (GravityUI Edit Mode)" } }),
-            H.Get(ref, "barPosition"), H.Set(ref, "barPosition"))
-        S:Slider("Width", 80, 600, 1, H.Get(ref, "width"), H.Set(ref, "width"))
-        S:Slider("Height", 6, 60, 1, H.Get(ref, "height"), H.Set(ref, "height"))
-        S:Dropdown("Texture", function()
+            H.Get(ref, "barPosition"), H.Set(ref, "barPosition")), on)
+        S:DependsOn(S:Slider("Width", 80, 600, 1, H.Get(ref, "width"), H.Set(ref, "width"), nil, W.PX), on)
+        S:DependsOn(S:Slider("Height", 6, 60, 1, H.Get(ref, "height"), H.Set(ref, "height"), nil, W.PX), on)
+        S:DependsOn(S:Dropdown("Texture", function()
             local out = { { value = "", text = "Global bar style" } }
             for _, it in ipairs(GUI.Widgets:MediaItems("statusbar")) do out[#out + 1] = it end
             return out
-        end, H.Get(ref, "texture"), H.Set(ref, "texture"))
-        S:Dropdown("Bar color", H.Items({ { "accent", "Theme accent" }, { "class", "Class color" },
+        end, H.Get(ref, "texture"), H.Set(ref, "texture")), on)
+        S:DependsOn(S:Dropdown("Bar color", H.Items({ { "accent", "Theme accent" }, { "class", "Class color" },
                                           { "custom", "Custom color" } }),
-            H.Get(ref, "barColor"), H.Set(ref, "barColor"))
-        S:Color("Custom bar color", H.CGet(ref, "barCustom"), H.CSet(ref, "barCustom"))
-        S:Dropdown("Text", H.Items({ { "percent", "Percent" }, { "values", "Current / max" },
+            H.Get(ref, "barColor"), H.Set(ref, "barColor")), on)
+        S:DependsOn(S:Color("Custom bar color", H.CGet(ref, "barCustom"), H.CSet(ref, "barCustom"), nil, "Bar color \"Custom color\"."),
+            function() return on() and ref().barColor == "custom" end)
+        S:DependsOn(S:Dropdown("Text", H.Items({ { "percent", "Percent" }, { "values", "Current / max" },
                                      { "both", "Both" }, { "none", "None" } }),
-            H.Get(ref, "textFormat"), H.Set(ref, "textFormat"))
-        S:Toggle("Show power name", H.Get(ref, "showName"), H.Set(ref, "showName"))
-        S:Slider("Font size", 6, 24, 1, H.Get(ref, "fontSize"), H.Set(ref, "fontSize"))
+            H.Get(ref, "textFormat"), H.Set(ref, "textFormat"), "Value text on the bar."), on)
+        S:DependsOn(S:Toggle("Show power name", H.Get(ref, "showName"), H.Set(ref, "showName")), on)
+        S:DependsOn(S:Slider("Font size", 6, 24, 1, H.Get(ref, "fontSize"), H.Set(ref, "fontSize")), on)
 
         S = L:Section("UI Widgets")
         H.Note(S, "Move: adds an Edit Mode element for the widget area. Areas that belong to Blizzard's Edit Mode "
@@ -385,9 +388,10 @@ US:RegisterSkin({
             if f and EditModeOwned(f) then
                 H.Note(S, w.label .. ": part of a Blizzard Edit Mode system - move it in Blizzard's Edit Mode.")
             else
-                S:Toggle(w.label .. ": move", H.Get(ref, w.id .. "Move"), H.Set(ref, w.id .. "Move"))
+                S:Toggle(w.label .. ": move", H.Get(ref, w.id .. "Move"), H.Set(ref, w.id .. "Move"),
+                    "Adds an element to the GravityUI Edit Mode; off = Blizzard's position.")
                 S:Slider(w.label .. ": scale", 0.3, 2, 0.05, H.Get(ref, w.id .. "Scale"), H.Set(ref, w.id .. "Scale"),
-                    "Applied out of combat when the area is protected.", "%.2f")
+                    "100% = Blizzard's size. Applied out of combat when the area is protected.", W.PCT)
             end
         end
         H.Note(S, "More Blizzard HUD elements (boss banner, error messages, zone text, ...): "

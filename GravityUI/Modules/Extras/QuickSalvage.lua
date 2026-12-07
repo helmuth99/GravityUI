@@ -480,15 +480,18 @@ function QS:Sections(L, O)
         .. "• Disenchant: uncommon to epic weapons, armor and profession gear.\n"
         .. "• Not in combat.")
     S:Toggle("Enable Quick Salvage", O.Get(r, "enabled"), O.Set(self, r, "enabled"))
-    S:Dropdown("Modifier", MODIFIERS, O.Get(r, "modifier"), O.Set(self, r, "modifier"), "Hold modifier + hover to salvage.")
-    S:Toggle("Glow", O.Get(r, "glow"), O.Set(self, r, "glow"),
-        "Animated glow on the slot: purple disenchant, green milling, orange prospecting, cyan salvage.")
-    S:Toggle("Tooltip line", O.Get(r, "tooltip"), O.Set(self, r, "tooltip"),
-        "Adds the spell a click casts to the item tooltip of the slot.")
+    local function On() return r().enabled end
+    S:DependAll(On,
+        S:Dropdown("Modifier", MODIFIERS, O.Get(r, "modifier"), O.Set(self, r, "modifier"), "Hold modifier + hover to salvage."),
+        S:Toggle("Glow", O.Get(r, "glow"), O.Set(self, r, "glow"),
+            "Animated glow on the slot: purple disenchant, green milling, orange prospecting, cyan salvage."),
+        S:Toggle("Tooltip line", O.Get(r, "tooltip"), O.Set(self, r, "tooltip"),
+            "Adds the spell a click casts to the item tooltip of the slot."))
 
     S = L:Section("Actions")
-    S:Toggle("Disenchant", O.Get(a, "disenchant"), O.Set(self, a, "disenchant"))
-    S:Toggle("Milling", O.Get(a, "milling"), O.Set(self, a, "milling"), "Inscription: herbs.")
-    S:Toggle("Prospecting", O.Get(a, "prospecting"), O.Set(self, a, "prospecting"), "Jewelcrafting: ore.")
-    S:Toggle("Salvage", O.Get(a, "salvage"), O.Set(self, a, "salvage"), "Every other learned salvage recipe.")
+    S:DependAll(On,
+        S:Toggle("Disenchant", O.Get(a, "disenchant"), O.Set(self, a, "disenchant")),
+        S:Toggle("Milling", O.Get(a, "milling"), O.Set(self, a, "milling"), "Inscription: herbs."),
+        S:Toggle("Prospecting", O.Get(a, "prospecting"), O.Set(self, a, "prospecting"), "Jewelcrafting: ore."),
+        S:Toggle("Salvage", O.Get(a, "salvage"), O.Set(self, a, "salvage"), "Every other learned salvage recipe."))
 end

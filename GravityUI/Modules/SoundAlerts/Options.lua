@@ -55,10 +55,6 @@ local function Build(content, width)
     local L = W:Layout(content, width)
 
     local S = L:Section("General")
-    S:Toggle("Enable", function() return SA:IsEnabledInProfile() end,
-        function(v) GUI:SetModuleEnabled("SoundAlerts", v and true or false) end,
-        "Adds the GravityUI submenu to the sound list of Blizzard's alerts and plays the chosen sounds. "
-            .. "Takes effect at once, no reload.")
     S:Dropdown("Sound channel", CHANNEL_ITEMS, function() return SA:Channel() end,
         function(v) DB().channel = v end,
         "Volume channel the GravityUI sounds play on (Blizzard's own alert sounds keep theirs).")
@@ -73,7 +69,7 @@ local function Build(content, width)
     function open:Refresh() W:SetEnabled(self, SA:CanOpenBlizzardSettings()) end
     open:Refresh()
 
-    S = L:Section("How to use")
+    S = L:Section("How to Use")
     S:Custom(nil, W:Label(S, HOWTO, 12, "text", S:GetWidth() - 28), true)
 
     S = L:Section("Status")

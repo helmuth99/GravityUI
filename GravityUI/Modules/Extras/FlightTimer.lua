@@ -675,26 +675,30 @@ function FT:Sections(L, O, edit)
         .. "flight; every complete flight stores the route's real time (account-wide) and calibrates the "
         .. "estimate. Flights cut short (early landing) are not stored.")
     S:Toggle("Enable Flight Timer", O.Get(r, "enabled"), O.Set(self, r, "enabled"))
-    S:Toggle("Show bar", O.Get(r, "showBar"), O.Set(self, r, "showBar"), "Off: text only.")
-    S:Toggle("Show destination", O.Get(r, "showDestination"), O.Set(self, r, "showDestination"))
-    S:Toggle("Show time", O.Get(r, "showTime"), O.Set(self, r, "showTime"))
-    S:Toggle("Mark estimates (~)", O.Get(r, "approx"), O.Set(self, r, "approx"),
-        "A \"~\" in front of the time until the route's real time is known.")
-    S:Toggle("Live correction", O.Get(r, "liveCorrection"), O.Set(self, r, "liveCorrection"),
-        "Re-times an estimate once a second from your position on the route.")
-    S:Button(nil, "Reset learned times", function() FT:ResetLearned() end, nil,
+    local function On() return r().enabled end
+    S:DependAll(On,
+        S:Toggle("Show bar", O.Get(r, "showBar"), O.Set(self, r, "showBar"), "Off: text only."),
+        S:Toggle("Show destination", O.Get(r, "showDestination"), O.Set(self, r, "showDestination")),
+        S:Toggle("Show time", O.Get(r, "showTime"), O.Set(self, r, "showTime")))
+    S:DependsOn(S:Toggle("Mark estimates (~)", O.Get(r, "approx"), O.Set(self, r, "approx"),
+        "A \"~\" in front of the time until the route's real time is known."),
+        function() return On() and r().showTime end)
+    S:DependsOn(S:Toggle("Live correction", O.Get(r, "liveCorrection"), O.Set(self, r, "liveCorrection"),
+        "Re-times an estimate once a second from your position on the route."), On)
+    S:DangerButton(nil, "Reset learned times", function() FT:ResetLearned() end,
+        "Forget every learned flight time and the calibrated pace of the account?",
         "Forgets every learned flight time and the calibrated pace of the account.")
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
 
     S = L:Section("Appearance")
-    S:Slider("Width", 100, 500, 1, O.Get(r, "width"), O.Set(self, r, "width"))
-    S:Slider("Height", 8, 40, 1, O.Get(r, "height"), O.Set(self, r, "height"))
-    S:Slider("Text size", 8, 24, 1, O.Get(r, "size"), O.Set(self, r, "size"))
+    S:Slider("Width", 100, 500, 1, O.Get(r, "width"), O.Set(self, r, "width"), nil, GUI.Widgets.PX)
+    S:Slider("Height", 8, 40, 1, O.Get(r, "height"), O.Set(self, r, "height"), nil, GUI.Widgets.PX)
+    S:Slider("Font size", 8, 24, 1, O.Get(r, "size"), O.Set(self, r, "size"))
     S:Dropdown("Font", function() return T:FontOverrideItems() end, O.Get(r, "font"), O.Set(self, r, "font"),
         "Global font = the theme font (Global Settings > Theme).")
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, O.Get(r, "outline"), O.Set(self, r, "outline"),
         "Global outline keeps the text outlined.")
     S:Toggle("Accent color", O.Get(r, "useAccent"), O.Set(self, r, "useAccent"), "Bar in the theme accent color.")
-    O.EnabledIf(S:Color("Bar color", O.CGet(r, "color"), O.CSet(self, r, "color"), true),
-        function() return not r().useAccent end)
+    S:DependsOn(S:Color("Bar color", O.CGet(r, "color"), O.CSet(self, r, "color"), true),
+        function() return r().showBar and not r().useAccent end)
 end

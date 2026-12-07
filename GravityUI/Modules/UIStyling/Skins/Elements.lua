@@ -16,14 +16,15 @@
 --     Blizzard frames.
 --   * elements that belong to Blizzard's Edit Mode (durability, vehicle
 --     seats, archaeology, timer bars, loss of control, talking head, raid
---     warnings, extra / zone abilities, loot, encounter bar, objective
---     tracker, queue status) are listed with a note only.
+--     warnings, loot, encounter bar) are listed with a note only.
 --   * the UI widget areas live in the skin "Encounter Power Bar"; event
---     toasts and achievement / loot alerts in "Alerts & Toasts" (no element
---     is moved by two places).
+--     toasts and achievement / loot alerts in "Alerts & Toasts"; extra /
+--     zone abilities in Action Bars, the objective tracker in Quest Tracker
+--     and the queue status eye in Minimap (each element has one place).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local US = GUI:GetModule("UIStyling")
+local W = GUI.Widgets
 if not US then return end
 
 local U = GUI.Utils
@@ -78,11 +79,11 @@ local function Offered(el)
     return not el.forever or GUI.isForever
 end
 
--- Blizzard Edit Mode elements: note only
+-- Blizzard Edit Mode elements: note only (extra / zone abilities, objective
+-- tracker and queue status are handled by GravityUI modules, see the note)
 local EDIT_MODE = {
     "Durability", "Vehicle Seats", "Archaeology Bar", "Timer Bars (breath / fatigue)", "Loss of Control",
-    "Talking Head", "Raid Warnings / Boss Emotes", "Extra & Zone Abilities", "Loot Window", "Encounter Bar",
-    "Objective Tracker", "Queue Status (eye)",
+    "Talking Head", "Raid Warnings / Boss Emotes", "Loot Window", "Encounter Bar",
 }
 
 local SKIN
@@ -235,7 +236,7 @@ ElementRows = function(S, ref, H, el)
     S:Toggle(el.label .. ": move with GravityUI", H.Get(ref, el.id .. "Move"), H.Set(ref, el.id .. "Move"),
         el.desc .. " Adds an element to the GravityUI Edit Mode; off = Blizzard's position.")
     S:Slider(el.label .. ": scale", 0.3, 2, 0.05, H.Get(ref, el.id .. "Scale"), H.Set(ref, el.id .. "Scale"),
-        "1 = Blizzard's size. Applied out of combat when the element is protected.", "%.2f")
+        "100% = Blizzard's size. Applied out of combat when the element is protected.", W.PCT)
 end
 
 local defaults = {}
@@ -282,7 +283,8 @@ SKIN = US:RegisterSkin({
         local S = L:Section("Elements")
         for _, el in ipairs(ELEMENTS) do ElementRows(S, ref, H, el) end
         H.Note(S, "Event toasts and achievement / loot alerts: see \"Alerts & Toasts\". UI widget areas: "
-            .. "see \"Encounter Power Bar\". Loot rolls: see \"Loot\".")
+            .. "see \"Encounter Power Bar\". Loot rolls: see \"Loot Rolls\". Extra & Zone Abilities: Action Bars "
+            .. "(GravityUI Edit Mode). Objective tracker: Quest Tracker. Queue status (eye): Minimap.")
         S:Button(nil, "Open Edit Mode", function() if GUI.SetUnlocked then GUI:SetUnlocked(true) end end)
         S = L:Section("Blizzard Edit Mode")
         H.Note(S, "These belong to Blizzard's Edit Mode (Esc > Edit Mode) and are moved / sized there: "

@@ -9,21 +9,6 @@ local MAIL = GUI:GetModule("Mail")
 if not MAIL then return end
 local DB, G = MAIL.DB, MAIL.G
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-end
-
--- enable state follows fn() (dependent rows)
-local function Dep(ctrl, fn)
-    local base = ctrl.Refresh
-    function ctrl:Refresh()
-        if base then base(self) end
-        W:SetEnabled(self, fn() and true or false)
-    end
-    ctrl:Refresh()
-    return ctrl
-end
-
 local function Is(...)
     local keys = { ... }
     return function()
@@ -39,7 +24,7 @@ local function Toggle(S, label, key, tip, dep)
         function() return DB()[key] end,
         function(v) MAIL:Set(key, v and true or false) end,
         tip)
-    if dep then Dep(t, dep) end
+    if dep then S:DependsOn(t, dep) end
     return t
 end
 
@@ -81,9 +66,6 @@ local function DynamicTab(id, build)
             page:SetWidth(width + 16)
             local L = W:Layout(page, width)
             self.enabled = MAIL:IsEnabled()
-            if not self.enabled then
-                L:Text("|cffff5555The Mail module is disabled.|r Use the power button next to \"Mail\" in the sidebar.")
-            end
             build(L, self)
             L:CloseSection()
             content:SetHeight(page:GetHeight())
@@ -151,18 +133,22 @@ local function BuildGeneral(L, D)
     Toggle(S, "Open All button", "openAll",
         "Our Open All button replaces Blizzard's on the inbox. Click: gold and items. Right-click: gold only. "
         .. "Shift-click: also deletes empty letters. Click again to stop. COD and GM mails are never opened.")
-    S:Slider("Keep bag slots free", 0, 20, 1,
+    S:DependsOn(S:Slider("Keep bag slots free", 0, 20, 1,
         function() return DB().keepFree end,
         function(v) DB().keepFree = v end,
-        "Items are only taken while more bag slots than this are free. Gold is always collected.", "%d")
+        "Items are only taken while more bag slots than this are free. Gold is always collected.", "%d"), Is("openAll"))
     Toggle(S, "Chat summary", "summary",
         "\"Collected 1,234g and 23 items from 37 mails\" after every run. A bags full warning always shows.", Is("openAll"))
     Toggle(S, "Always delete empty letters", "deleteEmpty",
         "After collecting, mails without gold or items are deleted - also without Shift. Letters from players are only deleted when they have no text (see below).",
         Is("openAll"))
-    Toggle(S, "Also delete letters with text from players", "deletePlayerText",
-        "Applies to Shift-click and the option above. A mail is never deleted while it holds gold or items or is COD.",
+    Toggle(S, "Delete player letters with text", "deletePlayerText",
+        "Also deletes letters with text from players. Applies to Shift-click and the option above. A mail is never "
+        .. "deleted while it holds gold or items or is COD.",
         Is("openAll"))
+    Toggle(S, "Gold report in chat", "trackGold",
+        "When the mailbox closes: gold received from mail this visit, this session, and the session's total gold change. Skipped when the Open All summary already showed it.")
+    LiveText(S, GoldText)
     if postal then
         Note(S, "|cffffd100Postal is loaded:|r its Open All is used and our button stays hidden.")
     end
@@ -173,24 +159,17 @@ local function BuildGeneral(L, D)
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, FontGet("outline"), FontSet("outline"))
     S:Slider("Font size", 8, 20, 1, FontGet("size"), FontSet("size"))
 
-    S = L:Section("Gold")
-    Toggle(S, "Gold report in chat", "trackGold",
-        "When the mailbox closes: gold received from mail this visit, this session, and the session's total gold change. Skipped when the Open All summary already showed it.")
-    LiveText(S, GoldText)
-
     S = L:Section("Mail Expiry")
     Toggle(S, "Warn at login", "expiryWarn",
         "Lists characters whose mail with gold or items runs out soon (returned to the sender or deleted). Read whenever a character opens the mailbox.")
     S:Slider("Warn when less than", 1, 30, 1,
         function() return DB().expiryDays end,
-        function(v) DB().expiryDays = v end, nil, "%d days")
+        function(v) DB().expiryDays = v end, "Days left before the mail runs out.", "%d days")
     S:Button(nil, "Check now", function() MAIL:CheckExpiry(true) end, "primary", "Prints the list to chat.")
-    S:Button(nil, "Forget stored mail", function()
-        Confirm("Forget the stored mail expiry of every character?", function()
-            wipe(G().expiry)
-            D:Later()
-        end)
-    end, "danger")
+    S:DangerButton(nil, "Forget stored mail", function()
+        wipe(G().expiry)
+        D:Later()
+    end, "Forget the stored mail expiry of every character?")
     LiveText(S, ExpiryText)
     return D
 end
@@ -229,7 +208,7 @@ local function BuildBook(L, D)
     S:Button(nil, "Clear contacts", function()
         local n = #G().contacts
         if n == 0 then return end
-        Confirm(("Remove all %d contacts?"):format(n), function()
+        W:Confirm(("Remove all %d contacts?"):format(n), function()
             wipe(G().contacts)
             D:Later()
         end)
@@ -253,10 +232,10 @@ local function BuildBook(L, D)
     if #recent == 0 then
         Note(S, "Nobody yet - names are added when a mail was sent successfully.")
     else
-        S:Button(nil, "Clear recent", function()
+        S:DangerButton(nil, "Clear recent", function()
             wipe(G().recent)
             D:Later()
-        end, "danger")
+        end, "Clear the list of recent recipients?")
         for i, name in ipairs(recent) do
             local index = i
             S:Custom(nil, Row(S, S.colW - 28, name, "Remove", function()

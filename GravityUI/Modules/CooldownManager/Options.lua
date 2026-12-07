@@ -86,14 +86,6 @@ local function Set(ref, k, after) return function(v) ref()[k] = v; if after then
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
 
-local function AddRefresh(L, fn)
-    local base = L.Refresh
-    function L:Refresh()
-        base(self)
-        fn()
-    end
-end
-
 -- the visible button; a secure overlay opens Blizzard's settings taint-free (see Viewers.lua)
 local function BlizzButton(S, tip)
     local b = S:Button(nil, "Open Blizzard settings", function() CDM:ToggleBlizzardSettings() end, nil, tip)
@@ -101,27 +93,43 @@ local function BlizzButton(S, tip)
     return b
 end
 
-local function Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
-end
-
--- per-text config section (cooldown numbers, counts, keybinds, tracking texts)
+-- per-text config section (cooldown numbers, counts, keybinds, tracking texts);
+-- returns the section, its "Font size" slider and the "shown" condition
 local function TextSection(L, title, ref, after, withShow)
     local S = L:Section(title)
+    local function shown() return withShow == false or ref().show end
     if withShow ~= false then
         S:Toggle("Show", Get(ref, "show"), Set(ref, "show", after))
         S:Skip()
     end
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", after),
-        "\"Global font\" uses the Cooldown Manager font from the Overview tab.")
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", after))
-    S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", after))
-    S:Color("Color", CGet(ref, "color"), CSet(ref, "color", after))
-    S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", after))
+    local size
+    S:DependAll(shown,
+        S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", after),
+            "\"Global font\" uses the Cooldown Manager font from the Overview tab."),
+        S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", after)))
+    size = S:DependsOn(S:Slider("Font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size", after)), shown)
+    S:DependAll(shown,
+        S:Color("Color", CGet(ref, "color"), CSet(ref, "color", after)),
+        S:Dropdown("Anchor", PointItems, Get(ref, "point"), Set(ref, "point", after)))
     S:Skip()
-    S:Slider("Offset X", -40, 40, 1, Get(ref, "x"), Set(ref, "x", after))
-    S:Slider("Offset Y", -40, 40, 1, Get(ref, "y"), Set(ref, "y", after))
-    return S
+    S:DependAll(shown,
+        S:Slider("Offset X", -40, 40, 1, Get(ref, "x"), Set(ref, "x", after)),
+        S:Slider("Offset Y", -40, 40, 1, Get(ref, "y"), Set(ref, "y", after)))
+    return S, size, shown
+end
+
+-- shared border rows (size / color mode / custom color)
+local function BorderRows(S, br, after)
+    S:Slider("Border size", 0, 4, 1, Get(br, "size"), Set(br, "size", after), "0 = no border.", W.PX)
+    S:DependsOn(S:Dropdown("Border color", BORDER_COLORS, Get(br, "colorMode"), Set(br, "colorMode", after)),
+        function() return (br().size or 1) > 0 end)
+    S:DependsOn(S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", after), nil, "Used with border color \"Custom\"."),
+        function() return (br().size or 1) > 0 and br().colorMode == "custom" end)
+end
+
+-- grey out every control of section S built after the first `from` ones while fn() is false
+local function DependRest(S, from, fn)
+    for i = from + 1, #S.widgets do S:DependsOn(S.widgets[i], fn) end
 end
 
 -------------------------------------------------------------------------------
@@ -152,7 +160,7 @@ function B.Bar(L, key, _, _, inHeader)
         S:Button(nil, "Move later", function() CDM:MoveBar(key, 1) end)
         if not inHeader then
             S:Button(nil, "Delete group", function()
-                Confirm(("Delete the group |cff30d1ff%s|r? Its icons go back to their default groups."):format(CDM:BarLabel(key)),
+                W:Confirm(("Delete the group |cff30d1ff%s|r? Its icons go back to their default groups."):format(CDM:BarLabel(key)),
                     function() CDM:DeleteBar(key) end)
             end, "danger")
         end
@@ -163,7 +171,7 @@ function B.Bar(L, key, _, _, inHeader)
             .. "Off: your own list and order (a snapshot of Blizzard's list); new Blizzard entries are not added automatically.")
         S:Button(nil, "Sync now", function()
             if CDM:SyncBarNow(key) == "confirm" then
-                Confirm("Import Blizzard's list for this group? Your own order of these spells is replaced by Blizzard's order.",
+                W:Confirm("Import Blizzard's list for this group? Your own order of these spells is replaced by Blizzard's order.",
                     function() CDM:SyncBarNow(key, true) end)
             end
         end, nil, "Imports Blizzard's current list for this group: adds missing spells, drops spells Blizzard no longer tracks (items, racial and your own spells stay) and adopts Blizzard's order.")
@@ -189,8 +197,8 @@ function B.Layout(L, key)
     local cur = BarRef(key, "cursor")
     local R = RS(key)
     local S = L:Section("Layout")
-    S:Slider("Icon size", 16, 96, 1, Get(ref, "iconSize"), Set(ref, "iconSize", R))
-    S:Slider("Spacing", -2, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", R), "Gap between icons. Negative values overlap the borders.")
+    S:Slider("Icon size", 16, 96, 1, Get(ref, "iconSize"), Set(ref, "iconSize", R), nil, W.PX)
+    S:Slider("Spacing", -2, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", R), "Gap between icons. Negative values overlap the borders.", W.PX)
     S:Slider("Rows", 1, 6, 1, Get(ref, "rows"), Set(ref, "rows", R), "Icons are spread over this many rows (columns when vertical).")
     S:Dropdown("Orientation", ORIENT_ITEMS, Get(ref, "orientation"), function(v)
         local d = ref()
@@ -206,14 +214,15 @@ function B.Layout(L, key)
     end)
     S:Dropdown("Grow direction", function() return ref().orientation == "VERTICAL" and GROW_V or GROW_H end,
         Get(ref, "grow"), Set(ref, "grow", R), "The edge that stays in place while icons come and go.")
-    S:Dropdown("Further rows", function() return ref().orientation == "VERTICAL" and ROW_V or ROW_H end,
-        Get(ref, "rowGrow"), Set(ref, "rowGrow", R))
+    S:DependsOn(S:Dropdown("Further rows", function() return ref().orientation == "VERTICAL" and ROW_V or ROW_H end,
+        Get(ref, "rowGrow"), Set(ref, "rowGrow", R),
+        "Where the second and further rows are added (columns when vertical). Used with more than one row."),
+        function() return (ref().rows or 1) > 1 end)
 
-    local overflowRows = {}
     if CDM:BarFamily(key) == "cd" then
         S = L:Section("Max Icons")
-        overflowRows[1] = S:Slider("Max icons (0 = no limit)", 0, 40, 1, Get(ref, "maxIcons"), Set(ref, "maxIcons", RC(key)))
-        overflowRows[2] = S:Dropdown("Overflow to", function()
+        S:Slider("Max icons", 0, 40, 1, Get(ref, "maxIcons"), Set(ref, "maxIcons", RC(key)), "0 = no limit.")
+        local overflow = S:Dropdown("Overflow to", function()
             local out = { { value = "", text = "Hide extra icons" } }
             for _, k in ipairs(CDM:BarKeys()) do
                 local d = CDM:BarDB(k)
@@ -224,6 +233,7 @@ function B.Layout(L, key)
             return out
         end, Get(ref, "overflowTo"), Set(ref, "overflowTo", RC(key)),
             "Icons beyond the limit are shown in this group instead (a group with its own overflow can't receive any).")
+        S:DependsOn(overflow, function() return (ref().maxIcons or 0) > 0 end)
     end
 
     S = L:Section("Anchor to Cursor")
@@ -233,12 +243,9 @@ function B.Layout(L, key)
         GUI:SetMoverEnabled(CDM:MoverKey(key), ref().enabled and not v)
     end, "The group follows your cursor (no Edit Mode position). Icons never take the mouse then.")
     S:Skip()
-    S:Slider("Cursor offset X", -100, 100, 1, Get(cur, "x"), Set(cur, "x"))
-    S:Slider("Cursor offset Y", -100, 100, 1, Get(cur, "y"), Set(cur, "y"))
-    AddRefresh(L, function()
-        local d = ref()
-        if overflowRows[2] then W:SetEnabled(overflowRows[2], (d.maxIcons or 0) > 0) end
-    end)
+    S:DependAll(function() return cur().enabled end,
+        S:Slider("Cursor offset X", -100, 100, 1, Get(cur, "x"), Set(cur, "x")),
+        S:Slider("Cursor offset Y", -100, 100, 1, Get(cur, "y"), Set(cur, "y")))
 end
 
 function B.Icons(L, key)
@@ -247,19 +254,17 @@ function B.Icons(L, key)
     local R = RS(key)
     local family = CDM:BarFamily(key)
     local S = L:Section("Icons")
-    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "zoom"), Set(ref, "zoom", R), "Crops the icon edges.")
+    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "zoom"), Set(ref, "zoom", R), "Crops the icon edges.", W.PCT)
     S:Toggle("Proc glow", Get(ref, "procGlow"), Set(ref, "procGlow", function() CDM:RefreshProcGlows() end),
         "Glow while the spell is highlighted by a proc (style on the Overview tab).")
     S:Toggle("Icon background", Get(bg, "show"), Set(bg, "show", R))
-    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", R), true)
+    S:DependsOn(S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", R), true), function() return bg().show end)
 
     S = L:Section("Border")
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", R))
-    S:Dropdown("Border color", BORDER_COLORS, Get(br, "colorMode"), Set(br, "colorMode", R))
-    S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", R))
+    BorderRows(S, br, R)
 
     S = L:Section("Cooldown Swipe")
-    S:Slider("Swipe opacity", 0, 1, 0.05, Get(ref, "swipeAlpha"), Set(ref, "swipeAlpha", R))
+    S:Slider("Swipe opacity", 0, 1, 0.05, Get(ref, "swipeAlpha"), Set(ref, "swipeAlpha", R), nil, W.PCT)
     S:Toggle("Swipe edge", Get(ref, "swipeEdge"), Set(ref, "swipeEdge", R), "The bright line along the swipe.")
     S:Toggle("Desaturate on cooldown", Get(ref, "desaturate"), Set(ref, "desaturate", R),
         "Off: icons stay colored while their spell is on cooldown.")
@@ -267,7 +272,8 @@ function B.Icons(L, key)
         S:Skip()
         S:Dropdown("Active (aura) swipe", ACTIVE_ITEMS, Get(ref, "activeSwipe"), Set(ref, "activeSwipe", R),
             "Swipe color while a cooldown icon shows its buff / effect duration.")
-        S:Color("Active swipe color", CGet(ref, "activeColor"), CSet(ref, "activeColor", R), true)
+        S:DependsOn(S:Color("Active swipe color", CGet(ref, "activeColor"), CSet(ref, "activeColor", R), true,
+            "Used with active swipe \"Custom color\"."), function() return ref().activeSwipe == "custom" end)
     else
         S:Skip()
         -- WoW Forever: no pandemic indicator
@@ -281,15 +287,15 @@ end
 function B.Text(L, key)
     local R = RS(key)
     local ct = BarRef(key, "cooldownText")
-    local S = TextSection(L, "Cooldown Numbers", ct, R)
-    if S then
-        S:Toggle("Scale with icon size", Get(ct, "fit"), Set(ct, "fit", R),
-            "Number size follows the icon size (see \"Size relative to icon\"). Off = fixed \"Font size\".")
-        S:Slider("Size relative to icon", 0.2, 0.6, 0.01, Get(ct, "fitScale"), Set(ct, "fitScale", R),
-            "Used while \"Scale with icon size\" is on. 0.34 = about a third of the icon height.")
-        S:Toggle("Short format above 1 minute", Get(ct, "abbrev"), Set(ct, "abbrev", R),
-            "Shows \"2m\" instead of \"1:44\" while more than a minute is left.")
-    end
+    local S, size, shown = TextSection(L, "Cooldown Numbers", ct, R)
+    S:DependsOn(size, function() return not ct().fit end)
+    S:DependsOn(S:Toggle("Scale with icon size", Get(ct, "fit"), Set(ct, "fit", R),
+        "Number size follows the icon size (see \"Size relative to icon\"). Off = fixed \"Font size\"."), shown)
+    S:DependsOn(S:Slider("Size relative to icon", 0.2, 0.6, 0.01, Get(ct, "fitScale"), Set(ct, "fitScale", R),
+        "Used while \"Scale with icon size\" is on. 34% = about a third of the icon height.", W.PCT),
+        function() return shown() and ct().fit end)
+    S:DependsOn(S:Toggle("Short format above 1 minute", Get(ct, "abbrev"), Set(ct, "abbrev", R),
+        "Shows \"2m\" instead of \"1:44\" while more than a minute is left."), shown)
     TextSection(L, "Stacks / Charges", BarRef(key, "countText"), R)
     TextSection(L, "Keybind", BarRef(key, "keybind"), R)
     L:Text("Keybinds are read from your action bars (GravityUI action bars when enabled).")
@@ -301,9 +307,10 @@ function B.Visibility(L, key)
     local function V() CDM:ApplyVisibility() end
     local S = L:Section("Visibility")
     S:Dropdown("Show group", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", V))
-    S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", V))
+    S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", V), nil, W.PCT)
     S:Toggle("Fade out of combat", Get(ref, "fadeOOC"), Set(ref, "fadeOOC", V))
-    local fadeA = S:Slider("Out of combat opacity", 0, 1, 0.05, Get(ref, "oocAlpha"), Set(ref, "oocAlpha", V))
+    S:DependsOn(S:Slider("Out of combat opacity", 0, 1, 0.05, Get(ref, "oocAlpha"), Set(ref, "oocAlpha", V), nil, W.PCT),
+        function() return ref().fadeOOC end)
     S:Toggle("Hide while mounted", Get(ref, "hideMounted"), Set(ref, "hideMounted", V))
     S:Toggle("Hide without a target", Get(ref, "hideNoTarget"), Set(ref, "hideNoTarget", V))
     S:Toggle("Hide in vehicles", Get(ref, "hideVehicle"), Set(ref, "hideVehicle", V))
@@ -311,12 +318,10 @@ function B.Visibility(L, key)
 
     S = L:Section("Group Background")
     S:Toggle("Show group background", Get(bb, "show"), Set(bb, "show", RS(key)))
-    S:Toggle("Group border", Get(bb, "border"), Set(bb, "border", RS(key)))
-    S:Color("Background color", CGet(bb, "color"), CSet(bb, "color", RS(key)), true)
-    S:Slider("Padding", 0, 20, 1, Get(bb, "padding"), Set(bb, "padding", RS(key)))
-    AddRefresh(L, function()
-        W:SetEnabled(fadeA, ref().fadeOOC and true or false)
-    end)
+    S:DependAll(function() return bb().show end,
+        S:Toggle("Group border", Get(bb, "border"), Set(bb, "border", RS(key))),
+        S:Color("Background color", CGet(bb, "color"), CSet(bb, "color", RS(key)), true),
+        S:Slider("Padding", 0, 20, 1, Get(bb, "padding"), Set(bb, "padding", RS(key)), nil, W.PX))
 end
 
 function B.Extras(L, key)
@@ -327,7 +332,9 @@ function B.Extras(L, key)
     if CDM:BarFamily(key) == "cd" then
         S:Toggle("Item count", Get(ref, "itemCount"), Set(ref, "itemCount", function() CDM:UpdateAllOwn() end),
             "Number of items / charges for items and healthstones.")
-        S:Toggle("Hide items you don't carry", Get(ref, "hideMissing"), Set(ref, "hideMissing", RC(key)))
+        S:Toggle("Show items you don't carry", function() return not ref().hideMissing end,
+            function(v) ref().hideMissing = not v; CDM:Changed(); CDM:QueueRestyle(key) end,
+            "Off: items and healthstones that are not in your bags are hidden.")
         S:Toggle("Show passive trinkets", Get(ref, "showPassive"), Set(ref, "showPassive", RC(key)),
             "Trinket slots also show trinkets without a use effect.")
     end
@@ -351,7 +358,7 @@ function CDM:EditTabs(key)
         { key = "bar",        label = "Group",      build = Tab(key, B.Bar) },
         { key = "layout",     label = "Layout",     build = Tab(key, B.Layout) },
         { key = "icons",      label = "Icons",      build = Tab(key, B.Icons) },
-        { key = "text",       label = "Text",       build = Tab(key, B.Text) },
+        { key = "text",       label = "Texts",      build = Tab(key, B.Text) },
         { key = "visibility", label = "Visibility", build = Tab(key, B.Visibility, B.Extras) },
     }
 end
@@ -387,20 +394,15 @@ local function BuildGeneral(content, width)
     local g = function() return CDM.db end
     local pg = DBRef("procGlow")
 
-    if not CDM:IsEnabled() then
-        L:Text("|cffff5555The Cooldown Manager module is disabled.|r Use the power button next to \"Cooldown Manager\" in the sidebar (reload).")
-    end
-
     local S = L:Section("Tools")
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary", "Move and size every group.")
     BlizzButton(S, "Blizzard's Cooldown Settings choose which spells, auras and timer bars are tracked.")
     S:Button(nil, "Check Edit Mode layout", function() CDM:CheckEditModeLayout(true) end, nil,
         "Blizzard's cooldown viewers must stay visible (\"Always\") in your Edit Mode layout.")
     S:Toggle("Check the layout at login", Get(g, "editModeCheck"), Set(g, "editModeCheck"))
-    S:Button(nil, GUI.isForever and "Reset this talent group" or "Reset this spec", function()
-        Confirm("Reset Core, Utility and Auras of this " .. SPEC .. " to Blizzard's layout? Your own groups, items, trinkets and racials stay.",
-            function() CDM:Repopulate() end)
-    end, "danger", "Clears your order and hidden spells in Core, Utility and Auras (this " .. SPEC .. " only).")
+    S:DangerButton(nil, GUI.isForever and "Reset this talent group" or "Reset this spec", function() CDM:Repopulate() end,
+        "Reset Core, Utility and Auras of this " .. SPEC .. " to Blizzard's layout? Your own groups, items, trinkets and racials stay.",
+        "Clears your order and hidden spells in Core, Utility and Auras (this " .. SPEC .. " only).")
     S:Button(nil, GUI.isForever and "Sync to both talent groups" or "Sync to all specs", function()
         local n = CDM:SyncGeneric()
         CDM:Print(("Copied %d item / trinket / racial entries to your other " .. SPEC .. "s."):format(n))
@@ -414,7 +416,8 @@ local function BuildGeneral(content, width)
     S = L:Section("Proc Glow")
     S:Dropdown("Glow style", GLOW_STYLES, Get(pg, "style"), Set(pg, "style", function() CDM:RefreshProcGlows() end))
     S:Dropdown("Glow color", GLOW_COLORS, Get(pg, "colorMode"), Set(pg, "colorMode", function() CDM:RefreshProcGlows() end))
-    S:Color("Custom glow color", CGet(pg, "color"), CSet(pg, "color", function() CDM:RefreshProcGlows() end))
+    S:DependsOn(S:Color("Custom glow color", CGet(pg, "color"), CSet(pg, "color", function() CDM:RefreshProcGlows() end)),
+        function() return pg().colorMode == "custom" end)
 
     S = L:Section("Hidden Spells (this " .. SPEC .. ")")
     local hidden = CDM:CreateHiddenList(S, S:GetWidth() - 28)
@@ -530,7 +533,7 @@ local function GroupHeader(parent, width, key, D)
         kind:SetText(CDM.TYPE_LABEL[CDM:BarType(key)] or "")
         if not CDM:IsBuiltin(key) then
             local del = W:Button(h, "Delete group", 110, 26, function()
-                Confirm(("Delete the group |cff30d1ff%s|r? Its icons go back to their default groups."):format(CDM:BarLabel(key)),
+                W:Confirm(("Delete the group |cff30d1ff%s|r? Its icons go back to their default groups."):format(CDM:BarLabel(key)),
                     function() CDM:DeleteBar(key) end)
             end, "danger")
             del:SetPoint("RIGHT")
@@ -739,15 +742,15 @@ end
 function B_TB.Layout(L)
     local ref = DBRef("tracking")
     local S = L:Section("Size & Layout")
-    S:Slider("Width", 60, 500, 1, Get(ref, "width"), Set(ref, "width", TR))
-    S:Slider("Height", 8, 60, 1, Get(ref, "height"), Set(ref, "height", TR))
-    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", TR))
+    S:Slider("Width", 60, 500, 1, Get(ref, "width"), Set(ref, "width", TR), nil, W.PX)
+    S:Slider("Height", 8, 60, 1, Get(ref, "height"), Set(ref, "height", TR), nil, W.PX)
+    S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing", TR), nil, W.PX)
     S:Dropdown("Grow direction", TB_GROW, Get(ref, "grow"), Set(ref, "grow", TR))
     S:Toggle("Show inactive timers", Get(ref, "showInactive"), Set(ref, "showInactive", TR),
         "Also show tracked spells that are not active right now (empty bar).")
     S = L:Section("Visibility")
     S:Dropdown("Show timers", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", TR))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", TR))
+    S:Slider("Opacity", 0.05, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", TR), nil, W.PCT)
 end
 
 function B_TB.Style(L)
@@ -756,22 +759,22 @@ function B_TB.Style(L)
     local S = L:Section("Timer Bar")
     S:Dropdown("Texture", StatusbarItems, Get(ref, "texture"), Set(ref, "texture", TR))
     S:Dropdown("Bar color", TB_COLORS, Get(ref, "colorMode"), Set(ref, "colorMode", TR))
-    S:Color("Custom bar color", CGet(ref, "color"), CSet(ref, "color", TR))
+    S:DependsOn(S:Color("Custom bar color", CGet(ref, "color"), CSet(ref, "color", TR), nil, "Used with bar color \"Custom\"."),
+        function() return ref().colorMode == "custom" end)
     S:Dropdown("Background", TB_BG, Get(ref, "bgMode"), Set(ref, "bgMode", TR))
     S:Color("Background color", CGet(ref, "bgColor"), CSet(ref, "bgColor", TR), true,
         "With \"Theme background\" only the opacity of this color is used.")
     S:Skip()
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", TR))
-    S:Dropdown("Border color", BORDER_COLORS, Get(br, "colorMode"), Set(br, "colorMode", TR))
-    S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", TR))
+    BorderRows(S, br, TR)
 
     S = L:Section("Icon & Spark")
     S:Toggle("Show icon", Get(ic, "show"), Set(ic, "show", TR))
-    S:Dropdown("Icon side", SIDE_ITEMS, Get(ic, "side"), Set(ic, "side", TR))
-    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ic, "zoom"), Set(ic, "zoom", TR))
+    S:DependAll(function() return ic().show end,
+        S:Dropdown("Icon side", SIDE_ITEMS, Get(ic, "side"), Set(ic, "side", TR)),
+        S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ic, "zoom"), Set(ic, "zoom", TR), "Crops the icon edges.", W.PCT))
     S:Skip()
     S:Toggle("Show spark", Get(sp, "show"), Set(sp, "show", TR))
-    S:Color("Spark color", CGet(sp, "color"), CSet(sp, "color", TR), true)
+    S:DependsOn(S:Color("Spark color", CGet(sp, "color"), CSet(sp, "color", TR), true), function() return sp().show end)
 end
 
 function B_TB.Text(L)
@@ -784,7 +787,7 @@ function CDM:TrackingEditTabs()
     return {
         { key = "layout", label = "Layout", build = Tab(nil, B_TB.General, B_TB.Layout) },
         { key = "style",  label = "Style",  build = Tab(nil, B_TB.Style) },
-        { key = "text",   label = "Text",   build = Tab(nil, B_TB.Text) },
+        { key = "text",   label = "Texts",  build = Tab(nil, B_TB.Text) },
     }
 end
 
@@ -804,25 +807,25 @@ local function BuildRotation(L)
     local S = L:Section("Rotation Helper Icon")
     S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", RR), "Shows Blizzard's suggested next spell (Assisted Combat).")
     S:Toggle("Only in combat", Get(ref, "onlyInCombat"), Set(ref, "onlyInCombat", RR))
-    S:Slider("Size", 16, 128, 1, Get(ref, "size"), Set(ref, "size", RR))
-    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "zoom"), Set(ref, "zoom", RR))
+    S:Slider("Size", 16, 128, 1, Get(ref, "size"), Set(ref, "size", RR), nil, W.PX)
+    S:Slider("Icon zoom", 0, 0.3, 0.01, Get(ref, "zoom"), Set(ref, "zoom", RR), "Crops the icon edges.", W.PCT)
     S:Toggle("Global cooldown swipe", Get(ref, "showGCD"), Set(ref, "showGCD", RR))
     S:Skip()
-    S:Slider("Border size (pixels)", 0, 4, 1, Get(br, "size"), Set(br, "size", RR))
-    S:Dropdown("Border color", BORDER_COLORS, Get(br, "colorMode"), Set(br, "colorMode", RR))
-    S:Color("Custom border color", CGet(br, "color"), CSet(br, "color", RR))
+    BorderRows(S, br, RR)
+    DependRest(S, 1, function() return ref().enabled end)
     TextSection(L, "Keybind", DBRef("rotation", "keybind"), RR)
 
     S = L:Section("Highlight in Icon Groups")
     S:Toggle("Highlight the suggested spell", Get(hl, "enabled"), Set(hl, "enabled", RR),
         "Glows the suggested spell's icon in your icon groups.")
-    S:Dropdown("Glow style", GLOW_STYLES, Get(hl, "style"), Set(hl, "style", RR))
-    S:Color("Glow color", CGet(hl, "color"), CSet(hl, "color", RR), true)
+    S:DependAll(function() return hl().enabled end,
+        S:Dropdown("Glow style", GLOW_STYLES, Get(hl, "style"), Set(hl, "style", RR)),
+        S:Color("Glow color", CGet(hl, "color"), CSet(hl, "color", RR), true))
     L:Text("Uses Blizzard's Assisted Combat suggestions; they need the \"Assisted Highlight\" / rotation helper to be available for your class.")
 end
 
 function CDM:RotationEditTabs()
-    return { { key = "settings", label = "Settings", build = Tab(nil, BuildRotation) } }
+    return { { key = "settings", label = "General", build = Tab(nil, BuildRotation) } }
 end
 
 -------------------------------------------------------------------------------
@@ -853,19 +856,21 @@ local function BuildBarGlows(L, D)
         S:Edit("Buff (spell ID)", function() return tostring(ID(e.trigger) or "") end,
             function(v) e.trigger = tonumber(v) or 0; R() end)
         S:Custom(nil, CDM:CreateSpellLabel(S, 200, function() return e.trigger end))
-        S:Dropdown("When", MODE_ITEMS, Get(ref, "mode"), Set(ref, "mode", R))
+        S:Dropdown("When", MODE_ITEMS, Get(ref, "mode"), Set(ref, "mode", R),
+            "Highlight the ability while this buff is active, or while it is missing (e.g. a buff to refresh).")
         S:Skip()
         S:Edit("Highlighted ability (spell ID)", function() return tostring(ID(e.target) or "") end,
             function(v) e.target = tonumber(v) or 0; R() end)
         S:Custom(nil, CDM:CreateSpellLabel(S, 200, function() return e.target end))
         S:Dropdown("Glow style", GLOW_STYLES, Get(ref, "style"), Set(ref, "style", R))
         S:Dropdown("Glow color", GLOW_COLORS, Get(ref, "colorMode"), Set(ref, "colorMode", R))
-        S:Color("Custom color", CGet(ref, "color"), CSet(ref, "color", R))
+        S:DependsOn(S:Color("Custom color", CGet(ref, "color"), CSet(ref, "color", R), nil, "Used with glow color \"Custom\"."),
+            function() return e.colorMode == "custom" end)
         S:Toggle("Only in combat", Get(ref, "combat"), Set(ref, "combat", R))
-        S:Button(nil, "Remove", function()
+        S:DangerButton(nil, "Remove", function()
             CDM:RemoveBarGlow(e)
             D:Rebuild()
-        end, "danger")
+        end, ("Remove highlight %d?"):format(i))
     end
 end
 
@@ -891,13 +896,16 @@ local function BuildMovement(L)
     S:Toggle("Only in combat", Get(ref, "onlyInCombat"), Set(ref, "onlyInCombat", MV))
     S:Edit("Prefix", Get(ref, "prefix"), Set(ref, "prefix", MV), false,
         "Text in front of the spell name, e.g. \"No\" shows \"No Blink  12.3\". Empty = name only.")
-    S:Slider("Opacity", 0.1, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", MV))
+    S:Slider("Opacity", 0.1, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", MV), nil, W.PCT)
+    local function on() return ref().enabled end
+    DependRest(S, 1, on)
 
     S = L:Section("Text")
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tx, "font"), Set(tx, "font", MV))
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tx, "outline"), Set(tx, "outline", MV))
     S:Slider("Font size", 8, 32, 1, Get(tx, "size"), Set(tx, "size", MV))
     S:Color("Color", CGet(tx, "color"), CSet(tx, "color", MV))
+    DependRest(S, 0, on)
 
     local spells = CDM:MovementSpells(true)
     S = L:Section(GUI.isForever and "Abilities (this class)" or "Abilities (this specialization)")
@@ -911,7 +919,7 @@ local function BuildMovement(L)
 end
 
 function CDM:MovementEditTabs()
-    return { { key = "settings", label = "Settings", build = Tab(nil, BuildMovement) } }
+    return { { key = "settings", label = "General", build = Tab(nil, BuildMovement) } }
 end
 
 -- Free movement alert (own mover; the same builder on the Mobility tab and in Edit Mode)
@@ -934,21 +942,23 @@ local function BuildFreeMovement(L)
     S:Toggle("Enable", Get(ref, "enabled"), Set(ref, "enabled", FMR),
         "Shows \"FREE MOVEMENT: 7.4s\" while Time Spiral grants a free cast of your movement ability, "
         .. "or \"SPATIAL PARADOX\" while you can cast while moving.")
-    S:Button(nil, "Test alert", function() CDM:TestFreeMovement(6) end, nil, "Shows the alert for 6 seconds (with sound).")
+    S:Button(nil, "Test", function() CDM:TestFreeMovement(6) end, nil, "Shows the alert for 6 seconds (with sound).")
     S:Toggle("Play sound", Get(ref, "sound"), Set(ref, "sound", FMR), "Plays once when the alert appears.")
-    S:Dropdown("Sound", SoundItems, Get(ref, "soundFile"), Set(ref, "soundFile", FMR))
+    S:DependsOn(S:Dropdown("Sound", SoundItems, Get(ref, "soundFile"), Set(ref, "soundFile", FMR)),
+        function() return ref().sound end)
     S:Toggle("Pulse", Get(ref, "pulse"), Set(ref, "pulse", FMR), "The text pulses between its color and white.")
     S:Skip()
     S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(tx, "font"), Set(tx, "font", FMR))
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tx, "outline"), Set(tx, "outline", FMR))
     S:Slider("Font size", 10, 48, 1, Get(tx, "size"), Set(tx, "size", FMR))
     S:Color("Color", CGet(tx, "color"), CSet(tx, "color", FMR))
+    DependRest(S, 2, function() return ref().enabled end)   -- after Enable + Test alert
     L:Text("Position: \"Free Movement Alert\" in Edit Mode. In combat Blizzard may hide the buff itself; "
         .. "then the alert follows the proc glow of your movement ability (10 seconds).")
 end
 
 function CDM:FreeMovementEditTabs()
-    return { { key = "settings", label = "Settings", build = Tab(nil, BuildFreeMovement) } }
+    return { { key = "settings", label = "General", build = Tab(nil, BuildFreeMovement) } }
 end
 
 local moveTab = {}

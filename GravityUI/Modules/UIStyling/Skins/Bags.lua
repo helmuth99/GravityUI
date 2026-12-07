@@ -202,7 +202,8 @@ BagsSkin = US:RegisterSkin({
         end
         S:Toggle("Empty slot art", H.Get(ref, "emptySlotArt"), H.Set(ref, "emptySlotArt", Reskin),
             "Blizzard's slot art in empty slots instead of a flat dark square.")
-        S:Toggle("Hide bag portrait", H.Get(ref, "hidePortrait"), H.Set(ref, "hidePortrait", Reskin),
+        local setHide = H.Set(ref, "hidePortrait", Reskin)
+        S:Toggle("Bag portrait", function() return not ref().hidePortrait end, function(v) setHide(not v) end,
             "The round bag icon in the corner (it opens the bag settings menu when clicked).")
     end,
     note = "Inactive while GravityUI's Bags module, Baganator, Bagnon, AdiBags, ArkInventory or BetterBags handles the bags. "

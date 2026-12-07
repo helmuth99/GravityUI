@@ -540,7 +540,7 @@ function A:Sections(L, O, edit)
         "Messages shown at the same time; the oldest makes room.")
     S:Slider("Message spacing", 0, 20, 1, O.Get(r, "spacing"), O.Set(self, r, "spacing"))
     S:Dropdown("Stacking", self.GROW, O.Get(r, "grow"), O.Set(self, r, "grow"))
-    S:Dropdown("Frame strata", CA.STRATA, O.Get(r, "strata"), O.Set(self, r, "strata"))
+    O.Strata(S, self, r)
 
     S = L:Section("Sound")
     O.Sound(S, self, r, "sound", "Sound", "Plays with every announced death.")

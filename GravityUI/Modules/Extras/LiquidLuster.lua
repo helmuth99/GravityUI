@@ -395,7 +395,7 @@ function LL:TestBar()
         return
     end
     if not self:DB().enabled then
-        GUI:Print("Liquid Luster Bar is disabled. Enable it in Settings > Extras > Liquid Luster.")
+        GUI:Print("Liquid Luster Bar is disabled. Enable it in Utilities > Extras > Liquid Luster.")
         return
     end
     self:Build()
@@ -430,30 +430,31 @@ function LL:Sections(L, O, edit)
         .. "(5 stacks, +420 Versa per stack every 6s).\n\n"
         .. "• Displays current Versatility value, stack count, and time remaining.\n"
         .. "• 6-second tick markers for visual pacing.\n"
-        .. "• Move it in Edit Mode, or drag it while \"Lock Position\" is off. Uses your theme accent color.\n"
+        .. "• Move it in Edit Mode, or drag it while \"Lock position\" is off. Uses your theme accent color.\n"
         .. "• Test: /lltest")
     S:Toggle("Enable Liquid Luster Bar", O.Get(r, "enabled"), O.Set(self, r, "enabled"))
-    S:Toggle("Lock Position", O.Get(r, "locked"), O.Set(self, r, "locked"),
+    S:Toggle("Lock position", O.Get(r, "locked"), O.Set(self, r, "locked"),
         "Off: the shown bar (test bar or a running potion) can be dragged with the left mouse button. "
         .. "Edit Mode moves it either way.")
-    S:Button(nil, "Test Bar", function() LL:TestBar() end)
+    S:Button(nil, "Test", function() LL:TestBar() end, nil, "Shows the bar with a sample potion run.")
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
 
     S = L:Section("Size")
-    S:Slider("Bar Width", 100, 500, 10, O.Get(r, "width"), O.Set(self, r, "width"))
-    S:Slider("Bar Height", 10, 40, 1, O.Get(r, "height"), O.Set(self, r, "height"),
-        "The text size follows the bar height.")
+    S:Slider("Bar width", 100, 500, 10, O.Get(r, "width"), O.Set(self, r, "width"), nil, GUI.Widgets.PX)
+    S:Slider("Bar height", 10, 40, 1, O.Get(r, "height"), O.Set(self, r, "height"),
+        "The text size follows the bar height.", GUI.Widgets.PX)
 
     S = L:Section("Appearance")
-    S:Dropdown("Bar Texture", Textures, O.Get(r, "texture"), O.Set(self, r, "texture"))
+    S:Dropdown("Bar texture", Textures, O.Get(r, "texture"), O.Set(self, r, "texture"))
     S:Dropdown("Font", function() return T:FontOverrideItems() end, O.Get(r, "font"), O.Set(self, r, "font"),
         "Global font = the theme font (Global Settings > Theme).")
-    S:Toggle("Use Theme Color", O.Get(r, "useThemeColor"), O.Set(self, r, "useThemeColor"),
+    S:Toggle("Use theme color", O.Get(r, "useThemeColor"), O.Set(self, r, "useThemeColor"),
         "Bar in the theme accent color, background in the theme background color.")
     S:Skip()
     local themed = function() return not r().useThemeColor end
-    O.EnabledIf(S:Color("Bar Color", O.CGet(r, "barColor"), O.CSet(self, r, "barColor"), false), themed)
-    O.EnabledIf(S:Color("Background", O.CGet(r, "bgColor"), O.CSet(self, r, "bgColor"), true), themed)
-    S:Color("Max Stack Color", O.CGet(r, "lastStackColor"), O.CSet(self, r, "lastStackColor"), true,
+    S:DependAll(themed,
+        S:Color("Bar color", O.CGet(r, "barColor"), O.CSet(self, r, "barColor"), false),
+        S:Color("Background", O.CGet(r, "bgColor"), O.CSet(self, r, "bgColor"), true))
+    S:Color("Max stack color", O.CGet(r, "lastStackColor"), O.CSet(self, r, "lastStackColor"), true,
         "Bar color while all 5 stacks are up.")
 end

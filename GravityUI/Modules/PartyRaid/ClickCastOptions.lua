@@ -30,13 +30,6 @@ local function Icon(tex)
     return ("|T%s:14:14:0:0:64:64:5:59:5:59|t "):format(tostring(tex))
 end
 
-local function DisabledNote(L)
-    if not PR:IsEnabled() then
-        L:Text("|cffff5555The Party & Raid module is disabled.|r Click casting works with the module only " ..
-            "(power button next to \"Party & Raid\" in the sidebar, reload).")
-    end
-end
-
 -- tab whose content is rebuilt when bindings are added / removed / retyped
 local function Dynamic(build)
     return function(content, width)
@@ -48,7 +41,6 @@ local function Dynamic(build)
             page:SetPoint("TOPLEFT")
             page:SetWidth(width + 16)
             local L = W:Layout(page, width)
-            DisabledNote(L)
             self.onRefresh = nil
             build(L, self, width)
             L:CloseSection()
@@ -102,40 +94,49 @@ local function General(L, D)
     end, "Mouse buttons, keys and the mouse wheel cast spells, use items or run macros on the unit under the mouse. " ..
         "While off, no frame is changed.")
     if blocked then W:SetEnabled(en, false) end
-    S:Toggle("Also on other unit frames", Get("allFrames"), Set("allFrames"),
-        "Blizzard's player, target, focus, party and raid frames and frames of other addons that support click " ..
-        "casting. Off: only the Party & Raid frames.")
-    S:Toggle("Cast on mouse button down", Get("downClick"), Set("downClick"),
-        "Frame bindings react when the button is pressed instead of released. Unit menus can close again " ..
-        "right away on release.")
-    S:Toggle("Clear stuck spell targeting", Get("clearTargeting"), Set("clearTargeting"),
-        "Cancels a spell that is still waiting for a target before the bound spell is cast.")
-    S:Toggle("Mouseover casting", function()
-        local h = DB().hover
-        return not (type(h) == "table" and h.enabled == false)
-    end, function(v)
-        local db = DB()
-        if type(db.hover) ~= "table" then return end
-        db.hover.enabled = v and true or false
-        cc:Apply()
-    end, "Bindings set to \"Mouseover\" work on any unit under the mouse: frames, nameplates and characters " ..
-        "in the world. Off: they work on unit frames only.")
-    local function HoverFlag(k)
-        return function()
+    local function On() return not blocked and DB().enabled end
+    S:DependAll(On,
+        S:Toggle("Also on other unit frames", Get("allFrames"), Set("allFrames"),
+            "Blizzard's player, target, focus, party and raid frames and frames of other addons that support click " ..
+            "casting. Off: only the Party & Raid frames."),
+        S:Toggle("Cast on mouse button down", Get("downClick"), Set("downClick"),
+            "Frame bindings react when the button is pressed instead of released. Unit menus can close again " ..
+            "right away on release."),
+        S:Toggle("Clear stuck spell targeting", Get("clearTargeting"), Set("clearTargeting"),
+            "Cancels a spell that is still waiting for a target before the bound spell is cast."),
+        S:Toggle("Mouseover casting", function()
             local h = DB().hover
-            return not (type(h) == "table" and h[k] == false)
+            return not (type(h) == "table" and h.enabled == false)
         end, function(v)
             local db = DB()
             if type(db.hover) ~= "table" then return end
-            db.hover[k] = v and true or false
+            db.hover.enabled = v and true or false
+            cc:Apply()
+        end, "Bindings set to \"Mouseover\" work on any unit under the mouse: frames, nameplates and characters " ..
+            "in the world. Off: they work on unit frames only."))
+    local function HoverOn()
+        local h = DB().hover
+        return On() and not (type(h) == "table" and h.enabled == false)
+    end
+    -- stored as "no mouseover casts while ..." (noMounted / noFlying, nil = on);
+    -- shown positive: the toggle is on while mouseover casts are allowed
+    local function AllowFlag(k)
+        return function()
+            local h = DB().hover
+            return type(h) == "table" and h[k] == false
+        end, function(v)
+            local db = DB()
+            if type(db.hover) ~= "table" then return end
+            db.hover[k] = not v
             cc:Apply()
         end
     end
-    local g1, s1 = HoverFlag("noMounted")
-    S:Toggle("No mouseover casts while mounted", g1, s1,
-        "Mouseover bindings do nothing while you are mounted (no accidental dismount).")
-    local g2, s2 = HoverFlag("noFlying")
-    S:Toggle("No mouseover casts while flying", g2, s2)
+    local g1, s1 = AllowFlag("noMounted")
+    S:DependsOn(S:Toggle("Mouseover casts while mounted", g1, s1,
+        "Off: mouseover bindings do nothing while you are mounted (no accidental dismount)."), HoverOn)
+    local g2, s2 = AllowFlag("noFlying")
+    S:DependsOn(S:Toggle("Mouseover casts while flying", g2, s2,
+        "Off: mouseover bindings do nothing while you are flying."), HoverOn)
 
     local status = L:Text(" ")
     D.onRefresh = function()
@@ -535,10 +536,10 @@ local function Row(L, D, idx, isDup)
     S:Toggle("Enabled", Get("enabled", true), Set("enabled", true))
     S:Button(nil, "Move up", function() if cc:MoveBinding(spec, idx, -1) then Re() end end)
     S:Button(nil, "Move down", function() if cc:MoveBinding(spec, idx, 1) then Re() end end)
-    S:Button(nil, "Delete", function()
+    S:DangerButton(nil, "Delete", function()
         cc:RemoveBinding(spec, idx)
         Re()
-    end, "danger")
+    end, ("Delete the binding |cff30d1ff%s|r?"):format(cc.BindingLabel(b)))
 end
 
 -------------------------------------------------------------------------------
