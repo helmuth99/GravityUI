@@ -56,7 +56,7 @@ local function StartGlow(host, style, color)
     elseif style == "autocast" then
         pcall(LCG.AutoCastGlow_Start, host, color, 4, 0.125, 1, 0, 0, "gbr")
     else
-        pcall(LCG.ProcGlow_Start, host, { color = color, key = "gbr", startAnim = false })
+        GUI.Utils.ProcGlowStart(LCG, host, { color = color, key = "gbr", startAnim = false })
     end
 end
 BR.StartGlow = StartGlow

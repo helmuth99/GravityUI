@@ -205,3 +205,22 @@ function U.AuraDurationFormatter(mode)
     return f or nil
 end
 GUI.AuraDurationFormatter = U.AuraDurationFormatter
+
+-------------------------------------------------------------------------------
+-- LibCustomGlow proc glow without the start flipbook (startAnim = false).
+-- A frame the library's pool has just created is already "shown", so its
+-- OnShow (hide the start sheet, play the loop) never runs: the whole start
+-- flipbook sheet stayed on the button as a thick yellow frame. The loop
+-- state is put in place right after the start.
+-------------------------------------------------------------------------------
+function U.ProcGlowStart(lcg, target, opts)
+    if not (lcg and lcg.ProcGlow_Start and target) then return end
+    if not pcall(lcg.ProcGlow_Start, target, opts) then return end
+    local f = target["_ProcGlow" .. tostring(opts and opts.key or "")]
+    if type(f) ~= "table" or not f.ProcStart or not f.ProcLoop then return end
+    if f.ProcStartAnim and f.ProcStartAnim:IsPlaying() then f.ProcStartAnim:Stop() end
+    f.ProcStart:Hide()
+    f.ProcLoop:SetAlpha(1)
+    f.ProcLoop:Show()
+    if f.ProcLoopAnim and not f.ProcLoopAnim:IsPlaying() then f.ProcLoopAnim:Play() end
+end

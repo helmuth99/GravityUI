@@ -32,7 +32,7 @@ function CDM:StartGlow(target, style, color, key)
     elseif style == "autocast" then
         pcall(LCG.AutoCastGlow_Start, target, color, 4, 0.125, 1, 0, 0, key)
     else
-        pcall(LCG.ProcGlow_Start, target, { color = color, key = key, startAnim = false })
+        GUI.Utils.ProcGlowStart(LCG, target, { color = color, key = key, startAnim = false })
     end
 end
 
