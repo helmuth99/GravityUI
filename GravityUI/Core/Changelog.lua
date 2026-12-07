@@ -3,7 +3,7 @@
 -- Shown on the Info page of the options (Options\Pages\Info.lua).
 --
 -- Newest entry first. Every entry:
---   version = "2.0.0-alpha.2", date = "YYYY-MM-DD", title = "short headline",
+--   version = "5.00", date = "YYYY-MM-DD", title = "short headline",
 --   notes   = { { "new" | "improved" | "fixed", "text" }, ... }
 --
 -- The Info page opens once by itself whenever CL:CurrentKey() changes: the
@@ -18,50 +18,21 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
-        version = "2.0.0-alpha.2",
-        date    = "2026-12-06",
-        title   = "UI Styling, Damage Meter breakdown and a lot of polish",
+        version = "5.00",
+        date    = "2026-12-07",
+        title   = "GravityUI 2.0 - a complete rewrite",
         notes   = {
-            { "new", "Info page in the options: patch notes, a getting-started guide with direct links and an overview of every module." },
-            { "new", "UI Styling: themed Blizzard windows, popups, menus, Game Menu and chat bubbles - from the character sheet to talents, collections, the Auction House and the world map." },
-            { "new", "Damage Meter: player breakdown window with a sortable spell list, details pane and quick player, segment and metric switching." },
-            { "new", "Chat: modern tabs, restyled chat box and input, timestamps, clickable links, copy chat, short channel names, class colors and idle fade." },
-            { "new", "Tooltip: anchor modes, target of target, item level, Mythic+ rating, health text and IDs." },
-            { "new", "Group Trackers (healer mana, battle res, Bloodlust), Combat Alerts, Sound Alerts, AFK Screen, Mail, Cursor & Crosshair and Frame Mover." },
-            { "new", "Own GravityUI role icons (shield, cross, sword) - colorable and used by Unit Frames and Party & Raid." },
-            { "improved", "Cooldown Manager keybinds: macros, trinket macros (/use 13) and direct action buttons are resolved reliably." },
-            { "improved", "Party & Raid: previews stay attached to the visible frames, with captions and dimmed previews for disabled features." },
-            { "improved", "Aura durations use a compact number format (9, 2m) on Nameplates, Unit Frames and Party & Raid." },
-            { "improved", "Unit Frames and Party & Raid share the same health color modes." },
-            { "improved", "Edit Mode: element tabs wrap into rows and the show filter also hides previews." },
-            { "improved", "Data Panels: gold display options and styled guild / friends lists." },
-            { "improved", "All statusbar textures of the previous GravityUI version are available under their old names." },
-            { "fixed", "Game client crash when disabling the Chat module." },
-            { "fixed", "Action Bars: tooltips for pet and stance buttons." },
-            { "fixed", "Raid Status window closes reliably after leaving Edit Mode." },
-            { "fixed", "Quality of Life: no more errors from aura updates during combat." },
-            { "fixed", "Mythic+ teleport reminder button works again." },
-        },
-    },
-    {
-        version = "2.0.0-alpha.1",
-        date    = "2026-12-06",
-        title   = "The complete interface, rebuilt",
-        notes   = {
-            { "new", "Rebuilt core: modules, profiles, a theme with live accent color, pixel-perfect borders and UI scale." },
-            { "new", "Edit Mode for every element: drag, snap, anchor to other frames, exact offsets and show filter presets." },
-            { "new", "Unit Frames (player, target, target of target, focus) with castbars and per-text font overrides." },
-            { "new", "Action Bars 1-10 with pet and stance bar, extra action button and micro menu." },
-            { "new", "Cooldown Manager: icon groups, aura timers, class resources, custom and tracked bars, rotation assist and mobility." },
-            { "new", "Nameplates, Party & Raid frames (auras, click casting, boss frames), Minimap with Icon Catcher, Data Panels and Quest Tracker." },
-            { "new", "Mythic+ timer, kick tracker and teleports, World Marks, Buff Reminder with raid status, Guild Tools, Alt Manager, Skyriding and Quality of Life." },
-            { "new", "Own color picker (hex, RGB, alpha, saved colors) - optionally for every addon." },
-            { "new", "First-start welcome with import of your previous GravityUI settings." },
-            { "new", "Options window with categories, settings search and a Discord link." },
-            { "improved", "Global Settings: UI scale, performance presets, combat and buff / debuff settings." },
-            { "improved", "Cooldown numbers scale with icons and buttons." },
-            { "fixed", "Castbars: interrupted / failed casts no longer freeze the remaining time." },
-            { "fixed", "Nameplates are active right after /reload." },
+            { "new", "Completely rebuilt interface: unit frames, party & raid, action bars, nameplates, Cooldown Manager, damage meter, minimap, chat, tooltip, bags and 20+ more modules - one look, one place for every setting." },
+            { "new", "One Edit Mode for everything: move and configure every element in place, search all elements, enable optional ones (alerts, banners, widgets, prey bar ...) and hide what you don't need while editing." },
+            { "new", "Theme: accent color presets or any custom color, class colors, fonts, textures and shadows - applied live to every module." },
+            { "new", "Profiles per character and specialization, import / export strings and Community Profiles with screenshots and optional Edit Mode, BigWigs and Northern Sky Raid Tools setups." },
+            { "new", "UI Styling: Blizzard windows, popups, menus, Game Menu, character sheet, talking head, alerts and loot in the GravityUI look; movable and scalable Blizzard elements." },
+            { "new", "Absorbs, heal absorbs, max health reduction and dispel highlight with the same options on unit frames, party & raid and nameplates." },
+            { "new", "Performance Monitor: see live what every module costs - also in raids and dungeons." },
+            { "new", "Extras: Flight Timer (remaining flight time from the first flight), Quick Salvage and Liquid Luster." },
+            { "new", "WoW Forever support: most modules work with the same look; Action Bars, Bags, Cooldown Manager and Buff Reminder as opt-in (/gui forever)." },
+            { "improved", "Lightweight by design: event driven, no idle timers, pooled and prewarmed nameplates." },
+            { "improved", "Your GravityUI 1.x settings are taken over automatically on the first start." },
         },
     },
 }
