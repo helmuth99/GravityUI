@@ -269,6 +269,10 @@ local function Main(msg)
         -- hidden (support): textures of the talking head
         local US = GUI:GetModule("UIStyling")
         if US and US.TalkingHeadDebug then US.TalkingHeadDebug() end
+    elseif cmd == "textdebug" then
+        -- hidden (support): text anchors of the boss frames
+        local PR = GUI:GetModule("PartyRaid")
+        if PR and PR.BossTextDebug then PR:BossTextDebug() end
     elseif cmd == "nptest" then
         local NP = GUI:GetModule("Nameplates")
         if NP and NP.Test and NP:IsEnabled() then NP.Test:Toggle() else GUI:Print("The Nameplates module is not enabled.") end

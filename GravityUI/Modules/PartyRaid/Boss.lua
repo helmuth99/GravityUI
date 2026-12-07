@@ -513,3 +513,28 @@ PR:AddHook("preview", function(frame)
     cb.Icon:SetTexture(136243)
     cb:Show()
 end)
+
+-- support: where the texts of the boss buttons really sit (/gui textdebug)
+function PR:BossTextDebug()
+    local list = {}
+    for _, f in pairs(B.frames) do list[#list + 1] = f end
+    for _, f in ipairs(PV.pool) do if f:IsShown() then list[#list + 1] = f end end
+    if not list[1] then self:Print("No boss frames (turn on the preview).") return end
+    for i = 1, math.min(#list, 2) do
+        local f = list[i]
+        local d = self:FD(f)
+        self:Print(("frame %d: %s  w=%.1f  health w=%.1f"):format(i, d.preview and "preview" or "real", f:GetWidth() or 0,
+            d.health and d.health:GetWidth() or 0))
+        for _, slot in ipairs({ "power", "health", "name" }) do
+            local fs = d.texts and d.texts[slot]
+            if fs and fs:IsShown() then
+                local p, rel, rp, x, y = fs:GetPoint(1)
+                local relName = (rel == d.health and "health") or (rel == f and "frame") or (rel and rel.GetName and rel:GetName()) or tostring(rel)
+                self:Print(("  %s: %s -> %s %s (%s, %s)  points=%d  width=%.1f  string=%.1f  justify=%s  left=%.1f right=%.1f (frame %.1f..%.1f)"):format(
+                    slot, tostring(p), relName, tostring(rp), tostring(x), tostring(y), fs:GetNumPoints(), fs:GetWidth() or 0,
+                    fs:GetStringWidth() or 0, tostring(fs:GetJustifyH()), fs:GetLeft() or 0, fs:GetRight() or 0,
+                    f:GetLeft() or 0, f:GetRight() or 0))
+            end
+        end
+    end
+end
