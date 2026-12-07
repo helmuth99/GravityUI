@@ -23,7 +23,7 @@ CL.entries = {
         title   = "Fixes",
         notes   = {
             { "fixed", "Micro menu: buttons with a blue notification badge can be clicked again." },
-            { "fixed", "Achievements: progress bars in a calmer green, titles and values centered in the bar again." },
+            { "fixed", "Achievements: progress bars in a darkened accent color with white text, titles and values centered in the bar." },
         },
     },
     {

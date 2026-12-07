@@ -163,18 +163,33 @@ end
 -- Status bars (criteria progress, summary, comparison, search progress)
 -------------------------------------------------------------------------------
 -- Blizzard's bars are pure green (made for its dark, textured bar art); on
--- the flat GravityUI bar texture that turns neon - such greens are muted
+-- the flat GravityUI bar texture that turns neon - such greens become the
+-- accent color, darkened so white text stays readable on every accent
 -- (other colors stay as Blizzard sets them)
-local SOFT_GREEN = { 0.13, 0.46, 0.22 }
+local ACCENT_DIM = 0.6
 local colorGuard = false
-local function SoftenColor(bar)
+local accentBars = U.WeakTable()          -- bars recolored to the accent (no fields on Blizzard frames)
+local function IsBlizzGreen(r, g, b)
+    return g > 0.45 and r < 0.25 and b < 0.25
+end
+local function SoftenColor(bar, force)
     if colorGuard or not (SKIN and SKIN:IsActive()) or SKIN:DB().keepBarColor == false then return end
     local ok, r, g, b = pcall(bar.GetStatusBarColor, bar)
     if not (ok and type(r) == "number" and type(g) == "number" and type(b) == "number") then return end
-    if g > 0.45 and r < 0.25 and b < 0.25 then
+    if force or IsBlizzGreen(r, g, b) then
+        local ar, ag, ab = T:Accent()
+        ar, ag, ab = ar * ACCENT_DIM, ag * ACCENT_DIM, ab * ACCENT_DIM
         colorGuard = true
-        pcall(bar.SetStatusBarColor, bar, SOFT_GREEN[1], SOFT_GREEN[2], SOFT_GREEN[3], 1)
+        pcall(bar.SetStatusBarColor, bar, ar, ag, ab, 1)
         colorGuard = false
+        accentBars[bar] = { ar, ag, ab }
+    else
+        -- still our accent color (re-skin): keep following the accent;
+        -- Blizzard set another color: leave it alone
+        local last = accentBars[bar]
+        if not (last and abs(last[1] - r) < 0.01 and abs(last[2] - g) < 0.01 and abs(last[3] - b) < 0.01) then
+            accentBars[bar] = nil
+        end
     end
 end
 local colorHooked = U.WeakTable()
@@ -186,7 +201,9 @@ local function StyleBar(skin, bar)
     skin:StatusBar(bar, { box = true, keepColor = skin:DB().keepBarColor ~= false })
     if not colorHooked[bar] and type(bar.SetStatusBarColor) == "function" then
         colorHooked[bar] = true
-        hooksecurefunc(bar, "SetStatusBarColor", SoftenColor)
+        hooksecurefunc(bar, "SetStatusBarColor", function(b) SoftenColor(b) end)
+        -- accent changed: bars we recolored follow it live
+        T:Bind(bar, function(b) if accentBars[b] then SoftenColor(b, true) end end, "accent")
     end
     SoftenColor(bar)
     if bar.Text then skin:Text(bar.Text) end
@@ -217,11 +234,10 @@ local function SummaryBar(skin, bar)
         -- title left, value right, both centered in the bar (the template
         -- anchors them for its taller border art: with the theme font they
         -- sat on the top edge). Main bar: $parentTitle, category bars:
-        -- $parentLabel. Both in the theme text color (Blizzard's yellow on
-        -- the green fill is hard to read).
+        -- $parentLabel. White (Blizzard's yellow is hard to read on the bar).
         local title = G(name .. "Title") or G(name .. "Label") or bar.Title or bar.Label
         local text = G(name .. "Text") or bar.Text
-        local tr, tg, tb = T:Color("text")
+        local tr, tg, tb = 1, 1, 1
         if Usable(title) then
             skin:Text(title)
             title:ClearAllPoints()
