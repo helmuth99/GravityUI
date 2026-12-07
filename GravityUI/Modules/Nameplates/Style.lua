@@ -254,6 +254,22 @@ function NP:NewBaseKit()
     local absorb = CreateFrame("StatusBar", nil, health)
     absorb:SetStatusBarTexture(WHITE)
     kit.absorb = absorb
+    local healAbsorb = CreateFrame("StatusBar", nil, health)
+    healAbsorb:SetStatusBarTexture(WHITE)
+    kit.healAbsorb = healAbsorb
+    -- over-absorb indicator (alpha set by oUF from the "clamped" flag)
+    local over = absorb:CreateTexture(nil, "OVERLAY", nil, 2)
+    over:SetAlpha(0)
+    kit.over = over
+    -- shared absorb behavior (Core\Absorbs.lua): shield clamped to the
+    -- missing health, heal absorb to the current health
+    local E = Enum
+    if E and E.UnitDamageAbsorbClampMode and E.UnitDamageAbsorbClampMode.MissingHealth then
+        health.damageAbsorbClampMode = E.UnitDamageAbsorbClampMode.MissingHealth
+    end
+    if E and E.UnitHealAbsorbClampMode and E.UnitHealAbsorbClampMode.CurrentHealth then
+        health.healAbsorbClampMode = E.UnitHealAbsorbClampMode.CurrentHealth
+    end
 
     local layer = CreateFrame("Frame", nil, root)
     layer:SetAllPoints(root)
@@ -293,10 +309,12 @@ function NP:AttachBaseKit(frame)
     root:SetFrameLevel(level)
     health:SetFrameLevel(level + 2)
     kit.absorb:SetFrameLevel(level + 3)
+    kit.healAbsorb:SetFrameLevel(level + 3)
     kit.layer:SetFrameLevel(level + 8)
     root:Show()
     frame.Health = health
     frame.GUIAbsorb = kit.absorb
+    frame.GUIHealAbsorb, frame.GUIOverAbsorb = kit.healAbsorb, kit.over
     frame.GUILayer = kit.layer
     frame.GUIName, frame.GUIHealthText, frame.GUILevel = kit.name, kit.healthText, kit.level
     frame.RaidTargetIndicator = kit.raid
@@ -412,19 +430,48 @@ local function LayoutBase(self, frame, d, db, tdb)
 
     -- the fill texture object changes with SetStatusBarTexture: re-anchor
     local fill = health:GetStatusBarTexture()
+    local A = GUI.Absorbs
+    local ab = db.absorbs
+    local sh, ha = ab.shield, ab.healAbsorb
     local abs = frame.GUIAbsorb
-    local a = db.absorbs
     abs:ClearAllPoints()
     abs:SetPoint("TOPLEFT", fill, "TOPRIGHT")
     abs:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
     abs:SetWidth(w)
-    abs:SetStatusBarColor(a.color[1], a.color[2], a.color[3], a.alpha)
-    if a.show then
+    abs:SetStatusBarTexture(A.ShieldTexture(sh, tex))
+    abs:SetStatusBarColor(sh.color[1], sh.color[2], sh.color[3], sh.alpha)
+    if sh.enabled then
         health.DamageAbsorb = abs
         abs:Show()
     else
         health.DamageAbsorb = nil
         abs:Hide()
+    end
+    -- over-absorb indicator inside the bar end (the bar clips its children)
+    local over = frame.GUIOverAbsorb
+    local size = A.StyleOvershield(over, sh)
+    over:ClearAllPoints()
+    over:SetPoint("TOPRIGHT", health, "TOPRIGHT")
+    over:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT")
+    over:SetWidth(size)
+    local glow = sh.enabled and sh.overshield
+    health.OverDamageAbsorbIndicator = glow and over or nil
+    over:SetShown(glow and true or false)
+    -- heal absorb: from the fill edge backwards
+    local hab = frame.GUIHealAbsorb
+    hab:ClearAllPoints()
+    hab:SetPoint("TOPRIGHT", fill, "TOPRIGHT")
+    hab:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+    hab:SetWidth(w)
+    hab:SetReverseFill(true)
+    hab:SetStatusBarTexture(A.Texture(ha.texture, "flat", tex))
+    hab:SetStatusBarColor(ha.color[1], ha.color[2], ha.color[3], ha.alpha)
+    if ha.enabled then
+        health.HealAbsorb = hab
+        hab:Show()
+    else
+        health.HealAbsorb = nil
+        hab:Hide()
     end
 
     self:LayoutDecor(frame)

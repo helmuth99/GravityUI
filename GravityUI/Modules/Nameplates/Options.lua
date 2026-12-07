@@ -176,10 +176,9 @@ function G.Look(L)
     S:Slider("Vertical offset", -40, 40, 1, Get(db, "offsetY"), Set(db, "offsetY", R),
         "Moves every plate up or down relative to the unit.")
 
-    S = L:Section("Absorbs")
-    S:Toggle("Show absorb shields", Get(ab, "show"), Set(ab, "show", R))
-    S:Color("Absorb color", CGet(ab, "color"), CSet(ab, "color", R))
-    S:Slider("Absorb opacity", 0.05, 1, 0.05, Get(ab, "alpha"), Set(ab, "alpha", R))
+    -- shared builder (Core\Absorbs.lua): same options as Party & Raid / Unit Frames;
+    -- nameplates draw the shield (+ overshield) and heal absorbs
+    GUI.Absorbs.BuildOptions(L, ab, R, {})
 
     S = L:Section("Font")
     S:Dropdown("Nameplate font", FontItems, Get(db, "font"), Set(db, "font", RA),

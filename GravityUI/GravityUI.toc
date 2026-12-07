@@ -33,6 +33,7 @@ Core\Sounds.lua
 Core\DB.lua
 Core\Theme.lua
 Core\Colors.lua
+Core\Absorbs.lua
 Core\Pixel.lua
 Core\Modules.lua
 Core\Serialize.lua

@@ -110,16 +110,8 @@ local function LayoutDefaults(kind)
             target = { enabled = true, color = { 1, 1, 1 }, size = 1 },
             aggro  = { enabled = true, color = { 1, 0.15, 0.15 }, size = 2 },
         },
-        absorbs = {
-            -- texture: "" = default of the type | "stripes" | "flat" (bar texture) | SharedMedia statusbar
-            shield     = { enabled = true, style = "stripes", texture = "", color = { 1, 1, 1 }, alpha = 0.9, overshield = true },
-            healAbsorb = { enabled = true, texture = "", color = { 0.8, 0.15, 0.15 }, alpha = 0.75 },
-            prediction = { enabled = false, color = { 0.4, 0.95, 0.4 }, alpha = 0.75 },
-            maxHealthLoss = { enabled = true, texture = "", color = { 0.7, 0.1, 0.1 }, alpha = 0.8 },
-            -- thin absorb bars: none | above (outside, above the frame) | top (inside, top of the health bar)
-            shieldBar     = { position = "none", height = 4, color = { 1, 1, 1 } },
-            healAbsorbBar = { position = "none", height = 4, color = { 0.78, 0.11, 0.11 } },
-        },
+        -- shared absorb schema + defaults (Core\Absorbs.lua; also Unit Frames / Nameplates)
+        absorbs = GUI.Absorbs.Defaults(),
         range = { enabled = true, alpha = 0.4 },
         texts = {
             name       = Text(true, "TOPLEFT", 3, -3, raid and 10 or 12, "class",

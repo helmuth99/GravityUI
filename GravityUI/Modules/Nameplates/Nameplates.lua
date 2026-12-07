@@ -101,7 +101,9 @@ local DEFAULTS = {
                     style = "pixel",          -- pixel | texture (LibSharedMedia border)
                     texture = "", edgeSize = 8, shadow = false },
     smooth      = true,
-    absorbs     = { show = true, color = { 1, 1, 1 }, alpha = 0.35 },
+    -- absorbs: the shared schema of Party & Raid / Unit Frames (Core\Absorbs.lua);
+    -- older profiles stored { show, color, alpha } (converted in OnInitialize)
+    absorbs     = GUI.Absorbs.Defaults(),
     offsetY     = 0,
     types = {
         enemyNPC = enemyNPC, enemyPlayer = enemyPlayer,
@@ -793,6 +795,15 @@ end
 function NP:OnInitialize()
     local db = self.db
     if type(db) ~= "table" then return end
+    -- older absorb schema { show, color, alpha } -> shared schema (values kept)
+    local ab = db.absorbs
+    if type(ab) == "table" and (ab.show ~= nil or ab.color ~= nil or ab.alpha ~= nil) then
+        ab.shield = type(ab.shield) == "table" and ab.shield or U.DeepCopy(DEFAULTS.absorbs.shield)
+        if ab.show ~= nil then ab.shield.enabled = ab.show and true or false end
+        if type(ab.color) == "table" then ab.shield.color = U.DeepCopy(ab.color) end
+        if tonumber(ab.alpha) then ab.shield.alpha = tonumber(ab.alpha) end
+        ab.show, ab.color, ab.alpha = nil, nil, nil
+    end
     db.types = type(db.types) == "table" and db.types or {}
     for _, t in ipairs(TYPES) do
         if type(db.types[t]) ~= "table" then db.types[t] = U.DeepCopy(DEFAULTS.types[t]) end

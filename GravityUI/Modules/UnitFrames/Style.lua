@@ -288,14 +288,16 @@ function UF:Style(frame, unit)
 end
 
 -------------------------------------------------------------------------------
--- Absorbs / max health reduction (oUF Health sub-widgets, created up front;
--- the options switch them live). Same behavior as Party & Raid:
---   shield       clamped by the heal prediction calculator to the missing
---                health: starts at the fill edge, never leaves the bar; the
---                part that does not fit shows as a glow at the end of the bar
---   heal absorb  eats into the current health from the fill edge backwards
---   max health   the temporarily lost maximum health as a striped area at
---   reduction    the end of the bar (GetUnitTotalModifiedMaxHealthPercent)
+-- Absorbs (oUF Health sub-widgets, created up front; the options switch them
+-- live). Shared look + schema with Party & Raid (Core\Absorbs.lua, one table
+-- for all unit frames: UF:AbsorbCfg()):
+--   shield         clamped by the heal prediction calculator to the missing
+--                  health: starts at the fill edge, never leaves the bar; the
+--                  part that does not fit marks the end of the bar (glow / line)
+--   heal absorb    eats into the current health from the fill edge backwards
+--   incoming heals from the fill edge into the missing health
+--   max health     the temporarily lost maximum health from the end of the bar
+--   absorb bars    thin bars with the whole shield / heal absorb amount
 -- All amounts go straight from the calculator into StatusBars (secret-safe).
 -------------------------------------------------------------------------------
 local function ClampModes(health)
@@ -306,6 +308,10 @@ local function ClampModes(health)
     if E.UnitHealAbsorbClampMode and E.UnitHealAbsorbClampMode.CurrentHealth then
         health.healAbsorbClampMode = E.UnitHealAbsorbClampMode.CurrentHealth
     end
+    if E.UnitIncomingHealClampMode and E.UnitIncomingHealClampMode.MissingHealth then
+        health.incomingHealClampMode = E.UnitIncomingHealClampMode.MissingHealth
+    end
+    health.incomingHealOverflow = 1
 end
 
 local function SubBar(health, tex)
@@ -317,37 +323,47 @@ local function SubBar(health, tex)
     return sb
 end
 
+-- Health.PostUpdate: the absorb bars get the full amounts
+local function HealthPostUpdate(element, unit, _, max)
+    local frame = element.__owner
+    if frame and frame.GUIStrips then GUI.Absorbs.UpdateStrips(frame.GUIStrips, unit, max) end
+end
+
 local function BuildPrediction(frame)
     if frame.GUIAbsorb then return end
     local health = frame.Health
+    frame.GUIPrediction = SubBar(health, GUI.Media.tex.white)
     frame.GUIAbsorb = SubBar(health, GUI.Media.tex.stripe)
     frame.GUIHealAbsorb = SubBar(health, GUI.Media.tex.white)
     frame.GUIMaxLoss = SubBar(health, GUI.Media.tex.stripe)
     frame.GUIMaxLoss:SetAllPoints(health)
-    -- over-absorb glow (alpha set by oUF from the "clamped" flag)
+    -- over-absorb indicator (alpha set by oUF from the "clamped" flag)
     local over = frame.GUIAbsorb:CreateTexture(nil, "OVERLAY", nil, 2)
-    over:SetTexture([[Interface\RaidFrame\Shield-Overshield]])
-    over:SetBlendMode("ADD")
     over:SetAlpha(0)
     frame.GUIOverAbsorb = over
+    frame.GUIStrips = GUI.Absorbs.NewStrips(frame, health:GetFrameLevel() + 7)
+    health.PostUpdate = HealthPostUpdate
 end
 
 -- which widgets oUF gets (it reads them in its Health Enable)
 function UF:ApplyPrediction(frame)
     BuildPrediction(frame)
-    local health, db = frame.Health, self.db
+    local health, ab = frame.Health, self:AbsorbCfg()
     ClampModes(health)
-    local shield = db.absorbs and true or false
-    local glow = shield and db.absorbOvershield ~= false
-    local heal = db.healAbsorbs ~= false
-    local loss = db.maxHealthLoss ~= false
+    local shield = ab.shield.enabled and true or false
+    local glow = shield and ab.shield.overshield and true or false
+    local heal = ab.healAbsorb.enabled and true or false
+    local pred = ab.prediction.enabled and true or false
+    local loss = ab.maxHealthLoss.enabled and true or false
     health.DamageAbsorb = shield and frame.GUIAbsorb or nil
     health.OverDamageAbsorbIndicator = glow and frame.GUIOverAbsorb or nil
     health.HealAbsorb = heal and frame.GUIHealAbsorb or nil
+    health.HealingAll = pred and frame.GUIPrediction or nil
     health.TempLoss = loss and frame.GUIMaxLoss or nil
     frame.GUIAbsorb:SetShown(shield)
     frame.GUIOverAbsorb:SetShown(glow)
     frame.GUIHealAbsorb:SetShown(heal)
+    frame.GUIPrediction:SetShown(pred)
     frame.GUIMaxLoss:SetShown(loss)
 end
 
@@ -357,42 +373,57 @@ function UF:EnsureAbsorbs(frame) self:ApplyPrediction(frame) end
 -- signature of the widget setup oUF reads in its Health Enable
 local function PredictionSig(health)
     return (health.DamageAbsorb and "s" or "-") .. (health.OverDamageAbsorbIndicator and "g" or "-")
-        .. (health.HealAbsorb and "h" or "-") .. (health.TempLoss and "l" or "-")
+        .. (health.HealAbsorb and "h" or "-") .. (health.HealingAll and "p" or "-") .. (health.TempLoss and "l" or "-")
 end
 
-local function LayoutPrediction(frame, udb, db, innerW)
+local function Paint(sb, cfg)
+    local c = cfg.color or { 1, 1, 1 }
+    sb:SetStatusBarColor(c[1], c[2], c[3], tonumber(cfg.alpha) or 1)
+end
+
+local function LayoutPrediction(frame, udb, innerW)
     local health = frame.Health
+    local ab = UF:AbsorbCfg()
+    local A = GUI.Absorbs
+    local barTex = T:Statusbar()
     -- grow away from the health end (left edge of the texture with reverse fill)
     local tex, rev = health:GetStatusBarTexture(), udb.healthReverse and true or false
-    local absorb, healAbsorb = frame.GUIAbsorb, frame.GUIHealAbsorb
-    absorb:ClearAllPoints()
-    absorb:SetPoint("TOP")
-    absorb:SetPoint("BOTTOM")
-    absorb:SetPoint(rev and "RIGHT" or "LEFT", tex, rev and "LEFT" or "RIGHT")
-    absorb:SetReverseFill(rev)
-    absorb:SetWidth(innerW)
-    local c = db.absorbColor
-    absorb:SetStatusBarColor(c[1], c[2], c[3], db.absorbAlpha)
+    for _, sb in ipairs({ frame.GUIAbsorb, frame.GUIPrediction }) do
+        sb:ClearAllPoints()
+        sb:SetPoint("TOP")
+        sb:SetPoint("BOTTOM")
+        sb:SetPoint(rev and "RIGHT" or "LEFT", tex, rev and "LEFT" or "RIGHT")
+        sb:SetReverseFill(rev)
+        sb:SetWidth(innerW)
+    end
+    frame.GUIAbsorb:SetStatusBarTexture(A.ShieldTexture(ab.shield, barTex))
+    Paint(frame.GUIAbsorb, ab.shield)
+    frame.GUIPrediction:SetStatusBarTexture(A.Texture(ab.prediction.texture, "flat", barTex))
+    Paint(frame.GUIPrediction, ab.prediction)
+    local healAbsorb = frame.GUIHealAbsorb
     healAbsorb:ClearAllPoints()
     healAbsorb:SetPoint("TOP")
     healAbsorb:SetPoint("BOTTOM")
     healAbsorb:SetPoint(rev and "LEFT" or "RIGHT", tex, rev and "LEFT" or "RIGHT")
     healAbsorb:SetReverseFill(not rev)
     healAbsorb:SetWidth(innerW)
-    c = db.healAbsorbColor
-    healAbsorb:SetStatusBarColor(c[1], c[2], c[3], tonumber(db.healAbsorbAlpha) or 0.6)
-    -- glow at the far end of the bar (where the shield would continue)
+    healAbsorb:SetStatusBarTexture(A.Texture(ab.healAbsorb.texture, "flat", barTex))
+    Paint(healAbsorb, ab.healAbsorb)
+    -- over-absorb indicator at the far end of the bar (glow or line)
     local over = frame.GUIOverAbsorb
+    local size = A.StyleOvershield(over, ab.shield)
     over:ClearAllPoints()
     over:SetPoint("TOP", health, "TOP")
     over:SetPoint("BOTTOM", health, "BOTTOM")
-    over:SetPoint(rev and "LEFT" or "RIGHT", health, rev and "LEFT" or "RIGHT", rev and -2 or 2, 0)
-    over:SetWidth(8)
+    local x = (size < 8) and 0 or (rev and -2 or 2)
+    over:SetPoint(rev and "LEFT" or "RIGHT", health, rev and "LEFT" or "RIGHT", x, 0)
+    over:SetWidth(size)
     -- lost maximum health: from the far end of the bar inwards
     local loss = frame.GUIMaxLoss
     loss:SetReverseFill(not rev)
-    c = db.maxHealthLossColor or { 0.7, 0.1, 0.1 }
-    loss:SetStatusBarColor(c[1], c[2], c[3], tonumber(db.maxHealthLossAlpha) or 0.8)
+    loss:SetStatusBarTexture(A.Texture(ab.maxHealthLoss.texture, "stripes", barTex))
+    Paint(loss, ab.maxHealthLoss)
+    A.LayoutStrips(frame.GUIStrips, ab, frame, health, barTex, rev)
 end
 
 -------------------------------------------------------------------------------
@@ -437,7 +468,7 @@ function UF:Layout(frame, unit)
         frame:DisableElement("Health")
         frame:EnableElement("Health")
     end
-    LayoutPrediction(frame, udb, db, innerW)
+    LayoutPrediction(frame, udb, innerW)
 
     local power = frame.GUIPower
     power:ClearAllPoints()

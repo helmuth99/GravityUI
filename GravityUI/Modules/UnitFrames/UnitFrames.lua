@@ -174,16 +174,11 @@ local UF = GUI:NewModule("UnitFrames", {
         darkHealthColor    = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.dark),
         missingHealthColor = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.missing),
         smooth             = true,
-        absorbs            = true,
-        absorbColor        = { 1, 1, 1 },
-        absorbAlpha        = 0.45,
-        absorbOvershield   = true,    -- glow at the bar end when the shield exceeds the missing health
-        healAbsorbColor    = { 0.6, 0.05, 0.05 },
-        healAbsorbs        = true,
-        healAbsorbAlpha    = 0.6,
-        maxHealthLoss      = true,    -- temporarily lost maximum health (striped, end of the bar)
-        maxHealthLossColor = { 0.7, 0.1, 0.1 },
-        maxHealthLossAlpha = 0.8,
+        -- shield / heal absorb / incoming heals / max health reduction / absorb bars:
+        -- the shared schema of Party & Raid and Nameplates (Core\Absorbs.lua),
+        -- one table for all unit frames. Older profiles stored flat keys
+        -- (absorbs = true, absorbColor, ...): UF:AbsorbCfg converts them.
+        absorbs            = GUI.Absorbs.Defaults(),
         classificationColors = {
             elite = { 1, 0.78, 0.2 }, rare = { 0.75, 0.8, 1 }, boss = { 1, 0.3, 0.3 },
         },
@@ -229,6 +224,37 @@ UF.TEXT_ORDER = { "none", "name", "namelevel", "level", "hp", "perc", "hpperc", 
 
 function UF:UnitDB(unit)
     return self.db.units[unit]
+end
+
+-- the absorb table (shared schema). Converts the flat keys of older
+-- profiles / imports once (values kept), fills missing keys.
+local LEGACY_ABSORB = {
+    { "absorbColor", "shield", "color" }, { "absorbAlpha", "shield", "alpha" },
+    { "absorbOvershield", "shield", "overshield" },
+    { "healAbsorbs", "healAbsorb", "enabled" }, { "healAbsorbColor", "healAbsorb", "color" },
+    { "healAbsorbAlpha", "healAbsorb", "alpha" },
+    { "maxHealthLoss", "maxHealthLoss", "enabled" }, { "maxHealthLossColor", "maxHealthLoss", "color" },
+    { "maxHealthLossAlpha", "maxHealthLoss", "alpha" },
+}
+function UF:AbsorbCfg()
+    local db = self.db
+    local t = db.absorbs
+    if type(t) ~= "table" then
+        local on = t
+        t = GUI.Absorbs.Defaults()
+        if on == false then t.shield.enabled = false end
+        db.absorbs = t
+    end
+    GUI.Absorbs.Fill(t)
+    for _, m in ipairs(LEGACY_ABSORB) do
+        local v = db[m[1]]
+        if v ~= nil then
+            if type(v) == "table" then v = U.DeepCopy(v) end
+            t[m[2]][m[3]] = v
+            db[m[1]] = nil
+        end
+    end
+    return t
 end
 
 -------------------------------------------------------------------------------
@@ -286,6 +312,7 @@ function UF:OnInitialize()
         end
     end
     self.db.classColoredNames = nil
+    self:AbsorbCfg()
 end
 
 -------------------------------------------------------------------------------

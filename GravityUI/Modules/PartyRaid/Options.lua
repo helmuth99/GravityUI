@@ -52,13 +52,10 @@ local LEVEL_ATTACH = Items({ { "name", "Before the name (60 Name)" }, { "nameDiv
 local NAMEBAR_COLOR = Items({ { "class", "Class color" }, { "custom", "Custom" }, { "accent", "Accent color" },
                               { "white", "White" } })
 local ALIGN = Items({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } })
-local STRIP_POS = Items({ { "none", "Off" }, { "above", "Above the frame" }, { "top", "Top of the health bar" } })
 local POWER_BORDER = Items({ { "none", "None" }, { "divider", "Divider line" }, { "border", "Full border" } })
 local GRADIENT_DIR = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
 local TEXT_COLOR = Items({ { "class", "Class color" }, { "custom", "Custom" }, { "accent", "Accent color" },
                            { "power", "Power color" }, { "white", "White" } })
-local DISPEL_OVERLAY = Items({ { "none", "None" }, { "fill", "Health fill only" }, { "full", "Whole bar" },
-                               { "gradient", "Gradient" } })
 local PREVIEW_RAID = Items({ { 10, "10 players" }, { 15, "15 players" }, { 20, "20 players" },
                              { 25, "25 players" }, { 30, "30 players" }, { 40, "40 players" } })
 local PREVIEW_PARTY = Items({ { 1, "1 (only you)" }, { 2, "2 players" }, { 3, "3 players" },
@@ -91,16 +88,6 @@ end
 local function StatusbarItems(label)
     return function()
         local out = { { value = "", text = label } }
-        for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
-        return out
-    end
-end
-
--- absorb family textures: "" = default of the type, stripes, flat, SharedMedia
-local function AbsorbTextureItems(defaultLabel)
-    return function()
-        local out = { { value = "", text = defaultLabel }, { value = "stripes", text = "Stripes" },
-                      { value = "flat", text = "Flat (bar texture)" } }
         for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
         return out
     end
@@ -496,57 +483,8 @@ function B.Borders(L, kind)
 end
 
 function B.Absorbs(L, kind)
-    local sh = LRef(kind, "absorbs", "shield")
-    local ha = LRef(kind, "absorbs", "healAbsorb")
-    local pr = LRef(kind, "absorbs", "prediction")
-    local ml = LRef(kind, "absorbs", "maxHealthLoss")
-    local sbar = LRef(kind, "absorbs", "shieldBar")
-    local hbar = LRef(kind, "absorbs", "healAbsorbBar")
-
-    local S = L:Section("Absorb Shields")
-    S:Toggle("Show absorb shields", Get(sh, "enabled"), Set(sh, "enabled", R))
-    S:Dropdown("Texture", AbsorbTextureItems("Stripes (default)"), Get(sh, "texture"), function(v)
-        local t = sh()
-        if not t then return end
-        t.texture = v
-        t.style = (v == "flat") and "flat" or "stripes"
-        R()
-    end, "Stripes, the bar texture or any SharedMedia statusbar texture.")
-    S:Color("Color", CGet(sh, "color"), CSet(sh, "color", R))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(sh, "alpha"), Set(sh, "alpha", R))
-    S:Toggle("Overshield glow", Get(sh, "overshield"), Set(sh, "overshield", R),
-        "A glow at the end of the bar when the shield is larger than the missing health.")
-
-    S = L:Section("Absorb Bar")
-    S:Dropdown("Position", STRIP_POS, Get(sbar, "position"), Set(sbar, "position", R),
-        "A thin extra bar with the whole shield amount (up to the max health).")
-    S:Slider("Height", 1, 20, 1, Get(sbar, "height"), Set(sbar, "height", R))
-    S:Color("Color", CGet(sbar, "color"), CSet(sbar, "color", R))
-
-    S = L:Section("Heal Absorbs")
-    S:Toggle("Show heal absorbs", Get(ha, "enabled"), Set(ha, "enabled", R))
-    S:Dropdown("Texture", AbsorbTextureItems("Bar texture (default)"), Get(ha, "texture"), Set(ha, "texture", R))
-    S:Color("Color", CGet(ha, "color"), CSet(ha, "color", R))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(ha, "alpha"), Set(ha, "alpha", R))
-
-    S = L:Section("Heal Absorb Bar")
-    S:Dropdown("Position", STRIP_POS, Get(hbar, "position"), Set(hbar, "position", R),
-        "A thin extra bar with the heal absorb amount. On the same spot as the absorb bar it sits next to it.")
-    S:Slider("Height", 1, 20, 1, Get(hbar, "height"), Set(hbar, "height", R))
-    S:Color("Color", CGet(hbar, "color"), CSet(hbar, "color", R))
-
-    S = L:Section("Incoming Heals")
-    S:Toggle("Show incoming heals", Get(pr, "enabled"), Set(pr, "enabled", R))
-    S:Skip()
-    S:Color("Color", CGet(pr, "color"), CSet(pr, "color", R))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(pr, "alpha"), Set(pr, "alpha", R))
-
-    S = L:Section("Max Health Reduction")
-    S:Toggle("Show reduced max health", Get(ml, "enabled"), Set(ml, "enabled", R),
-        "Marks the part of the bar lost to max health reducing effects.")
-    S:Dropdown("Texture", AbsorbTextureItems("Stripes (default)"), Get(ml, "texture"), Set(ml, "texture", R))
-    S:Color("Color", CGet(ml, "color"), CSet(ml, "color", R))
-    S:Slider("Opacity", 0.05, 1, 0.05, Get(ml, "alpha"), Set(ml, "alpha", R))
+    -- shared builder (Core\Absorbs.lua): same options as the Unit Frames / Nameplates
+    GUI.Absorbs.BuildOptions(L, LRef(kind, "absorbs"), R)
 end
 
 function B.NameBar(L, kind)
@@ -689,17 +627,23 @@ end
 
 function B.Dispel(L, kind)
     local dc = LRef(kind, "dispel")
-    local S = L:Section("Dispel Highlight")
-    S:Toggle("Highlight dispellable debuffs", Get(dc, "enabled"), Set(dc, "enabled", R))
-    S:Toggle("Only debuffs I can dispel", Get(dc, "onlyMine"), Set(dc, "onlyMine", R))
-    S:Dropdown("Overlay", DISPEL_OVERLAY, Get(dc, "overlay"), Set(dc, "overlay", R),
-        "\"Health fill only\" colors the current health, \"Whole bar\" the full bar.")
-    S:Slider("Overlay opacity", 0.05, 1, 0.05, Get(dc, "alpha"), Set(dc, "alpha", R))
-    S:Slider("Border (pixels)", 0, 6, 1, Get(dc, "border"), Set(dc, "border", R), "0 = no colored border.")
-
-    S = L:Section("Dispel Icon")
-    IconRows(S, LRef(kind, "dispel", "icon"), "Debuff type icon", R)
-    L:Text("Debuff type colors: General > Look & Colors.")
+    -- stored as enabled + onlyMine; shown as the shared three-way mode
+    GUI.Absorbs.DispelOptions(L, {
+        ref = dc,
+        getMode = function()
+            local t = dc()
+            if not (t and t.enabled) then return "off" end
+            return t.onlyMine and "mine" or "all"
+        end,
+        setMode = function(v)
+            local t = dc()
+            if not t then return end
+            t.enabled = v ~= "off"
+            if v ~= "off" then t.onlyMine = (v == "mine") end
+            R()
+        end,
+        after = R,
+    })
 end
 
 function B.Copy(L, kind)

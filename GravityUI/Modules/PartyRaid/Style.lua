@@ -441,19 +441,22 @@ local function AnchorPrediction(d, l, w, h)
     end
     ha:SetReverseFill(not reverse)
     d.maxLoss:SetReverseFill(not reverse)
-    -- over-absorb glow at the far end of the bar
+    -- over-absorb indicator at the far end of the bar (glow or line)
     local over = d.overAbsorb
+    local size = GUI.Absorbs.StyleOvershield(over, l.absorbs and l.absorbs.shield)
+    local line = size < 8
     over:ClearAllPoints()
     if vertical then
         over:SetPoint("LEFT", health, "LEFT")
         over:SetPoint("RIGHT", health, "RIGHT")
         over:SetPoint(reverse and "BOTTOM" or "TOP", health, reverse and "BOTTOM" or "TOP")
-        over:SetHeight(6)
+        over:SetHeight(line and size or 6)
     else
         over:SetPoint("TOP", health, "TOP")
         over:SetPoint("BOTTOM", health, "BOTTOM")
-        over:SetPoint(reverse and "LEFT" or "RIGHT", health, reverse and "LEFT" or "RIGHT", reverse and -2 or 2, 0)
-        over:SetWidth(8)
+        local x = line and 0 or (reverse and -2 or 2)
+        over:SetPoint(reverse and "LEFT" or "RIGHT", health, reverse and "LEFT" or "RIGHT", x, 0)
+        over:SetWidth(size)
     end
 end
 
@@ -693,7 +696,7 @@ function PR:LayoutButton(frame)
     d.absorb:SetStatusBarColor(ab.shield.color[1], ab.shield.color[2], ab.shield.color[3], ab.shield.alpha)
     d.healAbsorb:SetStatusBarTexture(AbsorbTexture(ab.healAbsorb.texture, "flat", tex))
     d.healAbsorb:SetStatusBarColor(ab.healAbsorb.color[1], ab.healAbsorb.color[2], ab.healAbsorb.color[3], ab.healAbsorb.alpha)
-    d.prediction:SetStatusBarTexture(tex)
+    d.prediction:SetStatusBarTexture(AbsorbTexture(ab.prediction.texture, "flat", tex))
     d.prediction:SetStatusBarColor(ab.prediction.color[1], ab.prediction.color[2], ab.prediction.color[3], ab.prediction.alpha)
     d.maxLoss:SetStatusBarTexture(AbsorbTexture(ab.maxHealthLoss.texture, "stripes", tex))
     d.maxLoss:SetStatusBarColor(ab.maxHealthLoss.color[1], ab.maxHealthLoss.color[2], ab.maxHealthLoss.color[3], ab.maxHealthLoss.alpha)
