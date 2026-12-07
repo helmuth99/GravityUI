@@ -1120,6 +1120,41 @@ function Skin:StatusBar(bar, opts)
     if opts.box then self:Box(bar, { kind = "inset", inset = opts.inset or { -1, -1, -1, -1 } }) end
 end
 
+-- Darkens the color Blizzard gives a bar (keeps the hue, so standing / state
+-- colors keep their meaning) - Blizzard's bright colors are made for its
+-- dark, textured bar art and glare on the flat bar texture. Follows every
+-- later SetStatusBarColor; a color we set ourselves is never darkened twice.
+local dimmed = U.WeakTable()      -- bar -> { skin, factor, last = { r, g, b } }
+local dimGuard = false
+local function ApplyDim(bar)
+    local e = dimmed[bar]
+    if dimGuard or not (e and e.skin:IsActive()) then return end
+    local ok, r, g, b, a = pcall(bar.GetStatusBarColor, bar)
+    if not ok or issecretvalue(r) or type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return end
+    local last = e.last
+    if last and math.abs(last[1] - r) < 0.004 and math.abs(last[2] - g) < 0.004 and math.abs(last[3] - b) < 0.004 then
+        return
+    end
+    local f = e.factor
+    local nr, ng, nb = r * f, g * f, b * f
+    dimGuard = true
+    pcall(bar.SetStatusBarColor, bar, nr, ng, nb, type(a) == "number" and a or 1)
+    dimGuard = false
+    e.last = { nr, ng, nb }
+end
+
+function Skin:DimStatusBar(bar, factor)
+    if not Usable(bar) or not Method(bar, "SetStatusBarColor") then return end
+    local e = dimmed[bar]
+    if not e then
+        e = {}
+        dimmed[bar] = e
+        hooksecurefunc(bar, "SetStatusBarColor", ApplyDim)
+    end
+    e.skin, e.factor = self, factor or 0.65
+    ApplyDim(bar)
+end
+
 -- cropped icon with a pixel border (border drawn on opts.parent or the icon's parent)
 local iconBorders = U.WeakTable()
 local iconZoom = U.WeakTable()      -- icon -> { skin, zoom }

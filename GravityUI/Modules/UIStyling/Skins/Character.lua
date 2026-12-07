@@ -1223,6 +1223,7 @@ local function StyleRepRow(row)
     if Usable(bar) then
         FadeKeys(skin, bar, { "LeftTexture", "RightTexture", "Background" })
         skin:StatusBar(bar, { box = true, keepColor = true })
+        skin:DimStatusBar(bar, 0.65)      -- standing colors stay, just less glaring
         if bar.BarText then skin:Text(bar.BarText) end
     end
     if c.Name then skin:Text(c.Name) end
