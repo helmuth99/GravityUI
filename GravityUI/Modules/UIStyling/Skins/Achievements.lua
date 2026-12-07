@@ -162,11 +162,33 @@ end
 -------------------------------------------------------------------------------
 -- Status bars (criteria progress, summary, comparison, search progress)
 -------------------------------------------------------------------------------
+-- Blizzard's bars are pure green (made for its dark, textured bar art); on
+-- the flat GravityUI bar texture that turns neon - such greens are muted
+-- (other colors stay as Blizzard sets them)
+local SOFT_GREEN = { 0.16, 0.58, 0.26 }
+local colorGuard = false
+local function SoftenColor(bar)
+    if colorGuard or not (SKIN and SKIN:IsActive()) or SKIN:DB().keepBarColor == false then return end
+    local ok, r, g, b = pcall(bar.GetStatusBarColor, bar)
+    if not (ok and type(r) == "number" and type(g) == "number" and type(b) == "number") then return end
+    if g > 0.45 and r < 0.25 and b < 0.25 then
+        colorGuard = true
+        pcall(bar.SetStatusBarColor, bar, SOFT_GREEN[1], SOFT_GREEN[2], SOFT_GREEN[3], 1)
+        colorGuard = false
+    end
+end
+local colorHooked = U.WeakTable()
+
 local function StyleBar(skin, bar)
     if not Usable(bar) or type(bar.GetStatusBarTexture) ~= "function" then return end
     local fill = bar:GetStatusBarTexture()            -- the current fill texture stays visible
     skin:FadeRegions(bar, { keep = fill and { [fill] = true } or nil })
     skin:StatusBar(bar, { box = true, keepColor = skin:DB().keepBarColor ~= false })
+    if not colorHooked[bar] and type(bar.SetStatusBarColor) == "function" then
+        colorHooked[bar] = true
+        hooksecurefunc(bar, "SetStatusBarColor", SoftenColor)
+    end
+    SoftenColor(bar)
     if bar.Text then skin:Text(bar.Text) end
     if bar.Title then skin:Text(bar.Title) end
     if bar.Label then skin:Text(bar.Label) end
@@ -192,9 +214,21 @@ local function SummaryBar(skin, bar)
     StyleBar(skin, bar)
     local name = bar:GetName()
     if name then
-        for _, suffix in ipairs({ "Text", "Title" }) do
-            local fs = G(name .. suffix)
-            if fs then skin:Text(fs) end
+        -- title left, value right, both centered in the bar (the template
+        -- anchors them for its taller border art: with the theme font they
+        -- sat on the top edge)
+        local title, text = G(name .. "Title"), G(name .. "Text")
+        if Usable(title) then
+            skin:Text(title)
+            title:ClearAllPoints()
+            title:SetPoint("LEFT", bar, "LEFT", 6, 0)
+            if title.SetJustifyV then title:SetJustifyV("MIDDLE") end
+        end
+        if Usable(text) then
+            skin:Text(text)
+            text:ClearAllPoints()
+            text:SetPoint("RIGHT", bar, "RIGHT", -6, 0)
+            if text.SetJustifyV then text:SetJustifyV("MIDDLE") end
         end
         local btn = G(name .. "Button")
         if Usable(btn) then
