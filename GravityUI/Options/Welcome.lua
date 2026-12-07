@@ -29,7 +29,7 @@ local FEATURES = {
     { "Profiles & sharing",       "Per character, shareable per module." },
 }
 
-local state = { profile = nil }
+local state = { profile = nil, source = nil }
 local win
 local pages = {}
 local WIN_NAME = "GravityUI_Welcome"
@@ -184,6 +184,13 @@ end
 -------------------------------------------------------------------------------
 local function ProfileItems()
     local out = {}
+    if state.source == "eui" then
+        local active = M:EUIActiveProfile()
+        for _, name in ipairs(M:EUIProfiles()) do
+            out[#out + 1] = { value = name, text = (name == active) and (name .. "  (active)") or name }
+        end
+        return out
+    end
     local mine = M:V1ProfileOf(GUI.charKey)
     for _, name in ipairs(M:V1Profiles()) do
         out[#out + 1] = { value = name, text = (name == mine) and (name .. "  (this character)") or name }
@@ -205,6 +212,9 @@ local function BuildSummary(result)
         lines[#lines + 1] = (#names == 1 and "Created profile: " or "Created profiles: ") .. table.concat(names, ", ")
         lines[#lines + 1] = "Active profile for this character: |cffffffff" .. tostring(result.active) .. "|r"
         if #names > 1 then lines[#lines + 1] = "Every character uses the imported copy of the profile it had before." end
+    end
+    if result.source == "eui" and #names > 0 then
+        lines[#lines + 1] = "Characters on the default profile use the imported profile as well."
     end
     lines[#lines + 1] = "Your previous settings were not changed."
     if result.disabled and #result.disabled > 0 then
@@ -259,13 +269,23 @@ local function ImportCard(p)
     local width = INNER - cardPad * 2
     local card = Card(p, INNER, 10)
     local title = W:Text(card, 14)
-    title:SetText("Import settings from the previous GravityUI version")
+    local desc
+    local list
+    if state.source == "eui" then
+        title:SetText("Import settings from your current UI")
+        desc = Para(card, "Settings of your current UI addons were found - action bars, unit frames, cooldowns, "
+            .. "nameplates, positions and more. They are imported into a new profile and the modules GravityUI "
+            .. "replaces are turned off. Their own settings stay untouched.", 12, "textDim", width)
+        list = M:EUIProfiles()
+    else
+        title:SetText("Import settings from the previous GravityUI version")
+        desc = Para(card, "Your settings of the previous version were found. They are imported into a new profile - "
+            .. "your previous settings stay untouched.", 12, "textDim", width)
+        list = M:V1Profiles()
+    end
     title:SetPoint("TOPLEFT", cardPad, -cardPad)
-    local desc = Para(card, "Your settings of the previous version were found. They are imported into a new profile - "
-        .. "your previous settings stay untouched.", 12, "textDim", width)
     desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
     local h = cardPad + 16 + 8 + TextHeight(desc)
-    local list = M:V1Profiles()
     state.profile = list[1]
     if #list > 1 then
         local dd = W:Dropdown(card, "Profile to import", width, ProfileItems,
@@ -278,11 +298,12 @@ local function ImportCard(p)
     p:Place(card, card:GetHeight(), GAP)
 end
 
-local function BuildWelcome(hasV1)
+local function BuildWelcome(source)
+    state.source = source
     local p = NewPage()
     p:Hero("Welcome to GravityUI", "What's new - the complete interface, rebuilt.")
     FeatureGrid(p)
-    if hasV1 then
+    if source then
         ImportCard(p)
         p:Footer({
             { "Start fresh", function() M:MarkDone(false) win:Hide() end, nil, 140 },
@@ -333,7 +354,7 @@ function Welcome:Show(force)
     win.close:Show()
     imported = false
     if not tContains(UISpecialFrames, WIN_NAME) then tinsert(UISpecialFrames, WIN_NAME) end
-    pages.welcome = BuildWelcome(M:HasV1())
+    pages.welcome = BuildWelcome(M:ImportSource())
     ShowPage("welcome")
     win:Show()
 end

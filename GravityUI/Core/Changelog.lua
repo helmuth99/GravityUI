@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.03",
+        date    = "2026-12-07",
+        title   = "Import from your current UI",
+        notes   = {
+            { "fixed", "Settings of your current UI suite (action bars incl. positions, unit frames, cooldowns, nameplates ...) can now be imported without GravityUI 1.x data. The welcome window offers it once more on the next login; any time with /gui migrate." },
+        },
+    },
+    {
         version = "5.01",
         date    = "2026-12-07",
         title   = "GravityUI 2.0 - a complete rewrite",

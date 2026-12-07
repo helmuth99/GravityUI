@@ -43,7 +43,8 @@ local U = GUI.Utils
 local M = {}
 GUI.Migration = M
 
-M.VERSION = 1
+-- 2: the external suite can be imported on its own (without v1 data)
+M.VERSION = 2
 M.ALL = "__all"
 
 -- base addon of the external suite (data source; never turned off while any
@@ -405,16 +406,48 @@ function M:EUIProfileData(preferName)
     }
 end
 
+-- profiles of the suite that hold module data, sorted (the active one first)
+function M:EUIProfiles()
+    local db = self:EUIDB()
+    if not db then return {} end
+    local list = {}
+    for name, prof in pairs(db.profiles) do
+        if type(name) == "string" and type(prof) == "table" and HasContent(prof.addons) then
+            list[#list + 1] = name
+        end
+    end
+    local active = self:EUIActiveProfile(db)
+    table.sort(list, function(a, b)
+        if a == active then return true end
+        if b == active then return false end
+        return a < b
+    end)
+    return list
+end
+
+function M:HasEUI()
+    return #self:EUIProfiles() > 0
+end
+
+-- what the welcome window offers: "v1" (v1 + the suite as companion),
+-- "eui" (only the suite) or nil
+function M:ImportSource()
+    if self:HasV1() then return "v1" end
+    if self:HasEUI() then return "eui" end
+    return nil
+end
+
 -------------------------------------------------------------------------------
 -- Import
 -------------------------------------------------------------------------------
-local function UniqueName(sv, base)
+local function UniqueName(sv, base, tag)
     base = (base and base ~= "") and base or "Imported"
+    tag = tag or "v1"
     if not sv.profiles[base] then return base end
-    local name = base .. " (v1)"
+    local name = ("%s (%s)"):format(base, tag)
     local i = 2
     while sv.profiles[name] do
-        name = ("%s (v1 %d)"):format(base, i)
+        name = ("%s (%s %d)"):format(base, tag, i)
         i = i + 1
     end
     return name
@@ -495,6 +528,7 @@ function M:Import(opts)
     opts = opts or {}
     local sv = GUI.sv
     local v1db = self:V1DB()
+    if sv and not v1db and self:HasEUI() then return self:ImportEUI(opts) end
     local result = { profiles = {}, disabled = {}, errors = {}, reports = {} }
     if not (sv and v1db) then
         result.errors[1] = "no data of the previous version found"
@@ -587,6 +621,88 @@ function M:Import(opts)
     g.migration.date = date and date("%Y-%m-%d %H:%M") or nil
     g.migration.profiles = {}
     for _, p in ipairs(result.profiles) do g.migration.profiles[#g.migration.profiles + 1] = p.to end
+    self.lastResult = result
+    return result
+end
+
+-- writes the per-character values of the global converters for every
+-- character that now uses one of the imported profiles
+local function ApplyCharValues(sv, charValues, result)
+    if type(charValues) ~= "table" then return end
+    local imported = {}
+    for _, p in ipairs(result.profiles) do imported[p.to] = true end
+    for char, p in pairs(sv.profileKeys) do
+        if imported[p] then
+            sv.char[char] = sv.char[char] or {}
+            for k, v in pairs(charValues) do
+                if type(v) == "table" and type(sv.char[char][k]) == "table" then
+                    for kk, vv in pairs(v) do sv.char[char][k][kk] = U.DeepCopy(vv) end
+                else
+                    sv.char[char][k] = U.DeepCopy(v)
+                end
+            end
+        end
+    end
+end
+
+-- Only the external suite (no v1 data): its active profile (or opts.profile)
+-- becomes a new profile. The suite uses one profile for the whole account,
+-- so every character still on the untouched default profile gets it too.
+function M:ImportEUI(opts)
+    opts = opts or {}
+    local sv = GUI.sv
+    local result = { profiles = {}, disabled = {}, errors = {}, reports = {}, source = "eui" }
+    local list = self:EUIProfiles()
+    local src = opts.profile
+    if not (src and tContains(list, src)) then src = list[1] end
+    if not (sv and src) then
+        result.errors[1] = "no settings to import found"
+        return result
+    end
+
+    local gctx = self:NewContext({ report = {}, global = true })
+    local globalOut = U.DeepCopy(sv.global or {})
+    self:BuildGlobal(src, gctx, result.errors, globalOut)
+    local charValues = globalOut.__char
+    globalOut.__char = nil
+    local targetScale = self:TargetScale(globalOut)
+    result.reports.__global = gctx.report
+
+    local name = UniqueName(sv, src, "imported")
+    local ctx = self:NewContext({
+        targetScale = targetScale,
+        scales = self:SourceScales(src, targetScale),
+        profileName = name,
+    })
+    local prof = self:BuildProfile(src, ctx, result.errors)
+    sv.profiles[name] = prof
+    result.profiles[1] = { from = src, to = name }
+    result.reports[name] = ctx.report
+    result.contexts = { [name] = ctx }
+
+    for k, v in pairs(globalOut) do
+        if not U.Equals(v, sv.global[k]) then sv.global[k] = v end
+    end
+
+    local myKey = GUI.charKey or U.PlayerKey()
+    local default = GUI.DEFAULT_PROFILE or "Default"
+    for char, p in pairs(sv.profileKeys) do
+        if p == default then sv.profileKeys[char] = name end
+    end
+    sv.profileKeys[myKey] = name
+    result.active = name
+    ApplyCharValues(sv, charValues, result)
+
+    result.disabled = self:DisableReplacedAddons()
+
+    local g = sv.global
+    g.migration = g.migration or {}
+    g.migration.done = true
+    g.migration.version = self.VERSION
+    g.migration.imported = true
+    g.migration.source = "eui"
+    g.migration.date = date and date("%Y-%m-%d %H:%M") or nil
+    g.migration.profiles = { name }
     self.lastResult = result
     return result
 end
@@ -687,7 +803,17 @@ function M:ShowWelcome(force)
     GUI:RunOOC(function() GUI.Welcome:Show(force) end, "migration-welcome")
 end
 
+-- users without v1 data who saw the welcome before the suite could be
+-- imported on its own get the offer once more
+function M:ShouldReoffer()
+    local g = GUI.sv and GUI.sv.global
+    local mig = g and g.migration
+    if type(mig) ~= "table" or mig.imported then return false end
+    if (tonumber(mig.version) or 1) >= 2 then return false end
+    return not self:HasV1() and self:HasEUI()
+end
+
 GUI:On("GUI_READY", M, function()
-    if M:IsDone() then return end
-    C_Timer.After(2, function() M:ShowWelcome() end)
+    if M:IsDone() and not M:ShouldReoffer() then return end
+    C_Timer.After(2, function() M:ShowWelcome(true) end)
 end)
