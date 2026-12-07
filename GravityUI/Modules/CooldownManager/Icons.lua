@@ -178,6 +178,13 @@ end
 -------------------------------------------------------------------------------
 -- Text helpers
 -------------------------------------------------------------------------------
+-- keybind text with a change check (set on every pass / cooldown update).
+-- Key texts are plain strings; every write to keyText goes through here.
+function CDM:SetKeyText(d, text)
+    if d.keyTextVal == text then return end
+    d.keyTextVal = text
+    d.keyText:SetText(text)
+end
 local function StyleText(fs, f, cfg, scale)
     if not fs then return end
     CDM:ApplyFont(fs, cfg, nil, scale)
@@ -264,7 +271,7 @@ function CDM:SkinIcon(f, key)
                 StyleCountdownText(fs, d.cd, bar, scale)
             end
         end
-        if bar.keybind.show then d.keyText:SetText(self:KeyForFrame(d) or "") end
+        if bar.keybind.show then self:SetKeyText(d, self:KeyForFrame(d) or "") end
         self:UpdateProcGlow(f)
         return
     end
@@ -327,7 +334,7 @@ function CDM:SkinIcon(f, key)
     local kb = bar.keybind
     if kb.show then
         StyleText(d.keyText, f, kb, scale)
-        d.keyText:SetText(self:KeyForFrame(d) or "")
+        self:SetKeyText(d, self:KeyForFrame(d) or "")
         d.keyText:Show()
     else
         d.keyText:Hide()
@@ -554,36 +561,67 @@ function CDM:DebugKeybinds()
     end
 end
 local keybindPending = false
-function CDM:RebuildKeybinds()
+
+local function RunRebuild()
+    keybindPending = false
+    if CDM.Swapping() then return end   -- Forever dual-spec switch: AfterTalentSwap rebuilds
+    if InCombatLockdown() then
+        -- after combat: staggered behind the regen burst (one keyed job)
+        GUI:RunOOC(function() CDM:RebuildKeybinds(1.2) end, "cdm-keybinds")
+        return
+    end
+    wipe(keyBySpell)
+    wipe(keyByItem)
+    wipe(keyPrio)
+    local AB = GUI:GetModule("ActionBars")
+    local sources = {}
+    if AB and AB.BARS and AB:IsEnabled() then
+        for _, info in ipairs(AB.BARS) do
+            if info.page and info.binding and not info.nativeBind and AB:IsBarEnabled(info.key) then
+                sources[#sources + 1] = { info.page, info.binding }
+            end
+        end
+    else
+        sources = DEFAULT_SOURCES
+    end
+    for _, s in ipairs(sources) do ScanSource(s[1], s[2]) end
+    for _, p in ipairs(BONUS_PAGES) do ScanSource(p, "ACTIONBUTTON") end
+    CDM:RefreshKeybindTexts()
+    if CDM.RefreshRotationKeybind then CDM:RefreshRotationKeybind() end
+end
+
+function CDM:RebuildKeybinds(delay)
     if keybindPending then return end
     keybindPending = true
-    C_Timer.After(0.5, function()
-        keybindPending = false
-        if CDM.Swapping() then return end   -- Forever dual-spec switch: AfterTalentSwap rebuilds
-        if InCombatLockdown() then
-            GUI:RunOOC(function() CDM:RebuildKeybinds() end, "cdm-keybinds")
-            return
-        end
-        wipe(keyBySpell)
-        wipe(keyByItem)
-        wipe(keyPrio)
-        local AB = GUI:GetModule("ActionBars")
-        local sources = {}
-        if AB and AB.BARS and AB:IsEnabled() then
-            for _, info in ipairs(AB.BARS) do
-                if info.page and info.binding and not info.nativeBind and AB:IsBarEnabled(info.key) then
-                    sources[#sources + 1] = { info.page, info.binding }
-                end
-            end
-        else
-            sources = DEFAULT_SOURCES
-        end
-        for _, s in ipairs(sources) do ScanSource(s[1], s[2]) end
-        for _, p in ipairs(BONUS_PAGES) do ScanSource(p, "ACTIONBUTTON") end
-        CDM:RefreshKeybindTexts()
-        if CDM.RefreshRotationKeybind then CDM:RefreshRotationKeybind() end
-    end)
+    C_Timer.After(delay or 0.5, RunRebuild)
 end
+
+-- Per-slot action identity cache: ACTIONBAR_SLOT_CHANGED fires ~11x a second
+-- for the assisted combat slot while nothing a scan reads has changed.
+-- Returns true when the slot's (kind, id, subtype) differs from the cached
+-- one (and stores it); unknown / secret answers always count as changed.
+function CDM.NewSlotCache() return { kind = {}, id = {}, sub = {} } end
+
+function CDM.SlotChanged(cache, slot)
+    if issecretvalue(slot) or type(slot) ~= "number" or slot <= 0 then return true end
+    local ok, kind, id, sub = pcall(GetActionInfo, slot)
+    if not ok or issecretvalue(kind) or issecretvalue(id) or issecretvalue(sub) then
+        cache.kind[slot] = nil
+        return true
+    end
+    local k = kind or false       -- empty slot
+    -- macros can resolve to another spell / item with the same action info:
+    -- never filtered
+    if k == "macro" then
+        cache.kind[slot] = nil
+        return true
+    end
+    if cache.kind[slot] == k and cache.id[slot] == id and cache.sub[slot] == sub then return false end
+    cache.kind[slot], cache.id[slot], cache.sub[slot] = k, id, sub
+    return true
+end
+
+local keySlots = CDM.NewSlotCache()
 
 function CDM:KeyForSpell(id)
     id = ID(id)
@@ -615,7 +653,7 @@ function CDM:RefreshKeybindTexts()
     for f, d in pairs(self.claimed or {}) do
         local bar = d.barKey and self:BarDB(d.barKey)
         if bar and d.keyText and bar.keybind.show then
-            d.keyText:SetText(self:KeyForFrame(d) or "")
+            self:SetKeyText(d, self:KeyForFrame(d) or "")
         end
     end
 end
@@ -623,7 +661,10 @@ end
 function CDM:SetupKeybindEvents()
     local function rebuild() CDM:RebuildKeybinds() end
     self:AddHandler("UPDATE_BINDINGS", rebuild)
-    self:AddHandler("ACTIONBAR_SLOT_CHANGED", rebuild)
+    -- slot changes: only when the slot's action really changed
+    self:AddHandler("ACTIONBAR_SLOT_CHANGED", function(_, slot)
+        if CDM.SlotChanged(keySlots, slot) then CDM:RebuildKeybinds() end
+    end)
     self:AddHandler("PLAYER_ENTERING_WORLD", rebuild)
     -- macros ("/use 13") resolve to the equipped trinket: re-read on swaps / edits
     self:AddHandler("UPDATE_MACROS", rebuild)

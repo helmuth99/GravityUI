@@ -603,25 +603,29 @@ function NP:UpdateLevel(frame)
 end
 
 local DEAD_TEXT = DEAD or "Dead"
+-- format strings per "decimals" setting, built once (no concat per health event)
+local PCT_FMT    = { [true] = "%.1f%%", [false] = "%d%%" }
+local CURPCT_FMT = { [true] = "%s | %.1f%%", [false] = "%s | %d%%" }
+local PCTCUR_FMT = { [true] = "%.1f%% | %s", [false] = "%d%% | %s" }
 local function HealthText(fs, unit, fmt, decimals)
     if Plain(UnitIsDeadOrGhost(unit)) then
         fs:SetText(DEAD_TEXT)
         return
     end
     local scale = CurveConstants and CurveConstants.ScaleTo100
-    local pf = decimals and "%.1f%%" or "%d%%"
+    local dec = decimals and true or false
     if fmt == "current" then
         fs:SetText(AbbreviateNumbers(UnitHealth(unit)))
     elseif fmt == "curpct" then
-        fs:SetFormattedText("%s | " .. pf, AbbreviateNumbers(UnitHealth(unit)), UnitHealthPercent(unit, true, scale))
+        fs:SetFormattedText(CURPCT_FMT[dec], AbbreviateNumbers(UnitHealth(unit)), UnitHealthPercent(unit, true, scale))
     elseif fmt == "pctcur" then
-        fs:SetFormattedText(pf .. " | %s", UnitHealthPercent(unit, true, scale), AbbreviateNumbers(UnitHealth(unit)))
+        fs:SetFormattedText(PCTCUR_FMT[dec], UnitHealthPercent(unit, true, scale), AbbreviateNumbers(UnitHealth(unit)))
     elseif fmt == "curmax" then
         fs:SetFormattedText("%s / %s", AbbreviateNumbers(UnitHealth(unit)), AbbreviateNumbers(UnitHealthMax(unit)))
     elseif fmt == "deficit" then
         fs:SetText(C_StringUtil.TruncateWhenZero(UnitHealthMissing(unit, true)))
     else
-        fs:SetFormattedText(pf, UnitHealthPercent(unit, true, scale))
+        fs:SetFormattedText(PCT_FMT[dec], UnitHealthPercent(unit, true, scale))
     end
 end
 
@@ -689,7 +693,7 @@ function NP:UpdatePlateContent(frame)
     self:Step(self.UpdateLevel, self, frame)
     self:Step(self.UpdateIcons, self, frame)
     self:UpdateHealthText(frame, d.unit)
-    if self.UpdateExecute then self:Step(self.UpdateExecute, self, frame, d.unit) end
+    if self.UpdateExecute then self:Step(self.UpdateExecute, self, frame, d.unit, true) end
     if self.UpdateAuraVisibility then self:Step(self.UpdateAuraVisibility, self, frame, d) end
 end
 

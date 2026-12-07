@@ -353,6 +353,7 @@ end
 
 local function SkinFrame(cf)
     skinned[cf] = true
+    HookWheel(cf)
     HideArt(cf)
     StyleBox(cf)
     StyleFont(cf)
@@ -436,6 +437,7 @@ local function PollFrame(cf)
 end
 
 CH:OnPoll("frames", function(self)
+    if self:IsHot() then return end      -- the fast lane below runs it
     local d = DB()
     if d.buttons.hide then KeepConcealed() end
     pd = d
@@ -444,21 +446,46 @@ CH:OnPoll("frames", function(self)
     self.EachFrame(PollFrame)
 end)
 
+-- fast lane only while "hot" (cursor moved, wheel, chat activity in the
+-- last seconds): Blizzard's button fades and the copy button hover start
+-- from those; a resting cursor leaves it to the 5 Hz pass above
+CH:OnFast("frames", function(self)
+    if not self:IsHot() then return end
+    local d = DB()
+    if d.buttons.hide then KeepConcealed() end
+    pd = d
+    pOver = (d.buttons.copy == "hover") and self:MouseOverChat()
+    pNow = GetTime()
+    self.EachFrame(PollFrame)
+end)
+
+-- scrolling with the wheel (cursor may rest): scroll button right away
+local wheelHooked = U.WeakTable()
+local function OnWheel() CH:Hot() end
+local function HookWheel(cf)
+    if wheelHooked[cf] then return end
+    wheelHooked[cf] = true
+    if cf.HasScript and cf:HasScript("OnMouseWheel") then pcall(cf.HookScript, cf, "OnMouseWheel", OnWheel) end
+end
+
 local quickShown = U.WeakTable()
+local scanFresh = false
+local function ScanFrame(cf)
+    if not skinned[cf] then scanFresh = true end
+    -- Blizzard re-shows its art when a window is (un)docked or recolored
+    local name = cf:GetName()
+    local bg = name and _G[name .. "Background"]
+    if bg and bg:IsShown() then scanFresh = true end
+    -- the combat log filter bar was switched on / off
+    local q = QuickBar(cf) and true or false
+    if quickShown[cf] ~= nil and quickShown[cf] ~= q then scanFresh = true end
+    quickShown[cf] = q
+end
+
 CH:OnScan("frames", function(self)
-    local fresh = false
-    self.EachFrame(function(cf)
-        if not skinned[cf] then fresh = true end
-        -- Blizzard re-shows its art when a window is (un)docked or recolored
-        local name = cf:GetName()
-        local bg = name and _G[name .. "Background"]
-        if bg and bg:IsShown() then fresh = true end
-        -- the combat log filter bar was switched on / off
-        local q = QuickBar(cf) and true or false
-        if quickShown[cf] ~= nil and quickShown[cf] ~= q then fresh = true end
-        quickShown[cf] = q
-    end)
-    if fresh then self:Queue() end
+    scanFresh = false
+    self.EachFrame(ScanFrame)
+    if scanFresh then self:Queue() end
 end)
 
 -------------------------------------------------------------------------------
@@ -567,18 +594,23 @@ function CH:BarMouseOver()
 end
 
 local barAlpha = 1
+local barCur             -- alpha this file set on the bar (no GetAlpha per tick)
 function CH:SetBarAlpha(a)
     barAlpha = a
 end
 
-CH:OnPoll("bar", function(self)
+-- fast lane: the mouseover fade animates; idle when at its target
+CH:OnFast("bar", function(self)
     if not bar or not bar:IsShown() then return end
     local a = barAlpha
     if DB().bar.mouseover and not self:MouseOverChat() then a = 0 end
-    if math.abs(bar:GetAlpha() - a) > 0.01 then
-        bar:SetAlpha(bar:GetAlpha() + (a - bar:GetAlpha()) * 0.35)
-        if math.abs(bar:GetAlpha() - a) < 0.03 then bar:SetAlpha(a) end
+    local cur = barCur or bar:GetAlpha()
+    if math.abs(cur - a) > 0.01 then
+        cur = cur + (a - cur) * 0.35
+        if math.abs(cur - a) < 0.03 then cur = a end
+        bar:SetAlpha(cur)
     end
+    barCur = cur
 end)
 
 -- online counts follow the friend / guild events (coalesced), no polling

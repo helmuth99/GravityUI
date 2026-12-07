@@ -28,6 +28,8 @@
 --     and Blizzard's docked tab strip is only made transparent
 --   * changes go through widget methods (alpha, mouse, anchors, fonts), CVars
 --     and C APIs; state is read by one throttled poll loop instead of hooks
+--     (only HookScript on the tabs / windows for hover, click and wheel: they
+--     just set flags the poll loop reads)
 --   * every message transform checks issecretvalue first and leaves secret
 --     text untouched (Blizzard skips filters for secret lines on its own)
 -------------------------------------------------------------------------------
@@ -209,26 +211,51 @@ local function Valid(f)
     return type(f) == "table" and type(f.GetObjectType) == "function" and type(f.GetName) == "function"
 end
 
+-- The window list is cached (the poll loop used to rebuild it with
+-- "ChatFrame"..i lookups several times per tick). It is rebuilt on every
+-- skin pass (Apply), on the 1 s scan and whenever Blizzard's CHAT_FRAMES
+-- list changes length (new temporary whisper window: checked every fast
+-- tick, a plain Lua length read).
 local seenScratch = {}
--- every chat window Blizzard created (docked, floating, temporary whispers)
-function CH.EachFrame(fn)
+local frameList = {}
+local frameListBuilt = false
+local frameCount = -1        -- #CHAT_FRAMES at the last rebuild
+
+local function AddFrame(f)
+    if Valid(f) and not seenScratch[f] then
+        seenScratch[f] = true
+        frameList[#frameList + 1] = f
+    end
+end
+
+function CH.RebuildFrames()
     wipe(seenScratch)
+    wipe(frameList)
     local list = rawget(_G, "CHAT_FRAMES")
     if type(list) == "table" then
+        frameCount = #list
         for _, entry in ipairs(list) do
-            local f = type(entry) == "string" and _G[entry] or entry
-            if Valid(f) and not seenScratch[f] then
-                seenScratch[f] = true
-                fn(f)
-            end
+            AddFrame(type(entry) == "string" and _G[entry] or entry)
         end
+    else
+        frameCount = -1
     end
-    for i = 1, (NUM_CHAT_WINDOWS or 10) do
-        local f = _G["ChatFrame" .. i]
-        if Valid(f) and not seenScratch[f] then
-            seenScratch[f] = true
-            fn(f)
-        end
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do AddFrame(_G["ChatFrame" .. i]) end
+    frameListBuilt = true
+end
+
+-- true when Blizzard's window list changed since the last rebuild
+function CH.FramesChanged()
+    local list = rawget(_G, "CHAT_FRAMES")
+    return (type(list) == "table" and #list or -1) ~= frameCount
+end
+
+-- every chat window Blizzard created (docked, floating, temporary whispers)
+function CH.EachFrame(fn)
+    if not frameListBuilt then CH.RebuildFrames() end
+    for i = 1, #frameList do
+        local f = frameList[i]
+        if f then fn(f) end
     end
 end
 
@@ -244,9 +271,15 @@ function CH.Dock()
     return nil
 end
 
+-- tab per window cached (the name never changes; no string concat per tick)
+local tabCache = U.WeakTable()
 function CH.TabOf(cf)
+    local tab = tabCache[cf]
+    if tab then return tab end
     local name = cf:GetName()
-    return name and _G[name .. "Tab"] or nil
+    tab = name and _G[name .. "Tab"] or nil
+    if tab then tabCache[cf] = tab end
+    return tab
 end
 
 function CH.IsDocked(cf)
@@ -278,8 +311,10 @@ function CH.WindowFontSize(cf)
 end
 
 -- mouse over any part of the chat (windows, tabs, dock, own bar)?
--- (cached for one poll tick: several pollers ask)
-local overCache, overStamp
+-- Cached until the cursor moves (checked once per fast tick), a slow tick
+-- passes (windows may have moved / hidden under a still cursor) or a tab
+-- hover hook fires: a resting cursor costs one GetCursorPosition per tick.
+local overCache
 local overFound          -- EachFrame callback result (no closure per poll tick)
 local function OverFrame(cf)
     if overFound or not cf:IsVisible() then return end
@@ -289,11 +324,13 @@ local function OverFrame(cf)
 end
 
 function CH:MouseOverChat()
-    local now = GetTime()
-    if overStamp == now and overCache ~= nil then return overCache end
-    overStamp = now
+    if overCache ~= nil then return overCache end
     overCache = self:ComputeMouseOver()
     return overCache
+end
+
+function CH.InvalidateHover()
+    overCache = nil
 end
 
 function CH:ComputeMouseOver()
@@ -308,36 +345,81 @@ end
 
 -------------------------------------------------------------------------------
 -- Poll loop: one throttled OnUpdate reads the state that would otherwise
--- need hooks on Blizzard code (tab selection / hover / unread, scroll
--- offsets, Blizzard fades re-showing hidden buttons, new windows)
+-- need hooks on Blizzard code (tab selection / unread, scroll offsets,
+-- Blizzard fades re-showing hidden buttons, new windows). Three lanes:
+--   fast (20 Hz)  cheap work only: fades / pulses that must animate
+--                 smoothly, cached hover state, the dock layout watchdog;
+--                 hover-dependent widget reads only while "hot" (the cursor
+--                 moved, chat activity or a wake-up in the last few seconds:
+--                 a resting cursor cannot change any hover state)
+--   slow (5 Hz)   state reads (tab text / selection / unread, scroll
+--                 offsets, input box focus)
+--   scan (1 Hz)   new windows, Blizzard art shown again
 -------------------------------------------------------------------------------
-local POLL = 0.05
+local FAST = 0.05
+local POLL = 0.2
 local SCAN = 1
+local HOT = 5            -- seconds the fast lane stays hot after activity
 local poller
+local fastFns = {}       -- name -> fn(self, elapsed)
 local pollFns = {}       -- name -> fn(self, elapsed)
 local scanFns = {}
 
+function CH:OnFast(name, fn) fastFns[name] = fn end
 function CH:OnPoll(name, fn) pollFns[name] = fn end
 function CH:OnScan(name, fn) scanFns[name] = fn end
 
-local acc, scanAcc = 0, 0
-local function OnUpdate(_, elapsed)
-    acc = acc + elapsed
-    if acc < POLL then return end
-    local dt = acc
-    acc = 0
-    scanAcc = scanAcc + dt
-    for _, fn in pairs(pollFns) do
+local hotUntil = 0
+-- keep the hover-dependent fast work running for a while (cursor moved,
+-- chat activity, mouse wheel, tab hover)
+function CH:Hot()
+    hotUntil = GetTime() + HOT
+end
+
+function CH:IsHot()
+    return GetTime() < hotUntil
+end
+
+local function RunLane(fns, dt)
+    for _, fn in pairs(fns) do
         local ok, err = pcall(fn, CH, dt)
         if not ok then geterrorhandler()(err) end
     end
+end
+
+local acc, pollAcc, scanAcc = 0, 0, 0
+local curX, curY
+local function OnUpdate(_, elapsed)
+    acc = acc + elapsed
+    if acc < FAST then return end
+    local dt = acc
+    acc = 0
+    pollAcc = pollAcc + dt
+    scanAcc = scanAcc + dt
+    -- cursor moved: hover state may have changed
+    local x, y = GetCursorPosition()
+    if x ~= curX or y ~= curY then
+        curX, curY = x, y
+        overCache = nil
+        CH:Hot()
+    end
+    -- a new (temporary) window: list + skin right away
+    if CH.FramesChanged() then
+        CH.RebuildFrames()
+        CH:Queue()
+    end
     if scanAcc >= SCAN then
         scanAcc = 0
-        for _, fn in pairs(scanFns) do
-            local ok, err = pcall(fn, CH)
-            if not ok then geterrorhandler()(err) end
-        end
+        CH.RebuildFrames()
+        RunLane(scanFns, dt)
     end
+    if pollAcc >= POLL then
+        local pdt = pollAcc
+        pollAcc = 0
+        overCache = nil          -- windows may have moved under a still cursor
+        RunLane(pollFns, pdt)
+    end
+    RunLane(fastFns, dt)
 end
 
 local function StartPoll()
@@ -361,6 +443,8 @@ setmetatable(applied, { __mode = "k" })
 
 function CH:Wake()
     lastActivity = GetTime()
+    -- activity (messages, typing) can start Blizzard's own fades
+    hotUntil = lastActivity + HOT
 end
 
 local function TargetAlpha(self)
@@ -405,12 +489,20 @@ local function CheckFocus(cf)
     if eb and eb.HasFocus and eb:HasFocus() then editing = true end
 end
 
+-- slow lane: input box focus (typing keeps the chat awake; the focus
+-- callbacks wake it right away, this only keeps it awake) and the Edit
+-- Mode filter part of the alpha
+local function IdleSlow(self)
+    editing = false
+    if DB().idle.enabled then self.EachFrame(CheckFocus) end
+    if self:ChatAlpha() ~= lastAlpha then self:ApplyAlpha() end
+end
+
+-- fast lane: idle target + fade animation (cheap: hover is cached)
 local function IdlePoll(self, dt)
     local d = DB().idle
     local target = 1
     if d.enabled then
-        editing = false
-        self.EachFrame(CheckFocus)
         if editing or self:MouseOverChat() then
             self:Wake()
         elseif GetTime() - lastActivity > (d.delay or 15) then
@@ -425,10 +517,10 @@ local function IdlePoll(self, dt)
         else
             idleAlpha = math.max(target, idleAlpha - speed)
         end
+        -- only when the alpha changed; new windows get it from the skin
+        -- pass (Apply), Edit Mode filter changes from IdleSlow / events
+        if self:ChatAlpha() ~= lastAlpha then self:ApplyAlpha() end
     end
-    -- only when the alpha (idle fade or Edit Mode filter) changed; new
-    -- windows get it from the skin pass (Apply)
-    if self:ChatAlpha() ~= lastAlpha then self:ApplyAlpha() end
 end
 
 -------------------------------------------------------------------------------
@@ -452,6 +544,8 @@ end
 -- everything visual, for every window
 function CH:Apply()
     if not self.Main() then return end
+    self.RebuildFrames()
+    overCache = nil
     if self.SkinFrames then self:SkinFrames() end
     if self.SkinTabs then self:SkinTabs() end
     if self.SkinEditBoxes then self:SkinEditBoxes() end
@@ -496,7 +590,8 @@ function CH:OnEnable()
     end
     self:Wake()
     idleAlpha = 1
-    self:OnPoll("idle", IdlePoll)
+    self:OnFast("idle", IdlePoll)
+    self:OnPoll("idle", IdleSlow)
     StartPoll()
     self:RegisterEvent("UPDATE_CHAT_WINDOWS", OnChatWindows)
     self:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS", OnChatWindows)

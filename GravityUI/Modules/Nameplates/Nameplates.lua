@@ -254,6 +254,7 @@ NP.TYPE_LABEL = TYPE_LABEL
 NP.gen = 1                -- layout generation; bumped by every setting change
 NP.plates = {}            -- [oUF frame] = true
 NP.byUnit = {}            -- [nameplateN] = oUF frame
+NP.byBase = setmetatable({}, { __mode = "kv" })   -- [Blizzard base plate] = oUF frame (lookup only)
 
 -------------------------------------------------------------------------------
 -- Per-frame state (never written onto frames)
@@ -381,6 +382,7 @@ function NP:UpdateStates(frame, targetBase, focusBase, mouseBase)
     d.isTarget = base ~= nil and base == targetBase
     d.isFocus = base ~= nil and base == focusBase
     d.isMouse = base ~= nil and base == mouseBase
+    if d.isMouse then self.mouseFrame = frame end
 end
 
 function NP:RefreshStates(colorsToo)
@@ -400,25 +402,45 @@ function NP:RefreshStates(colorsToo)
     if self.UpdateClassPower then self:UpdateClassPower() end
 end
 
--- mouseover has no "left" event: a short ticker runs while a plate is hovered
+-- mouseover has no "left" event: a short ticker runs while a plate is hovered.
+-- Only the previously hovered plate and the new one are touched (isMouse is
+-- set nowhere else but UpdateStates, which records NP.mouseFrame too).
 local mouseTicker
+local function MouseTick()
+    if not PlateOf("mouseover") then
+        mouseTicker:Cancel()
+        mouseTicker = nil
+        NP:UpdateMouseover()
+    end
+end
+
+local function SetMouse(frame, on)
+    local d = NP:FD(frame)
+    local was = d.isMouse
+    d.isMouse = on
+    if was ~= on and d.unit then NP:UpdateHighlight(frame) end
+end
+
 function NP:UpdateMouseover()
     if self.InvalidateStateCache then self:InvalidateStateCache() end
     local mb = PlateOf("mouseover")
-    for frame in pairs(self.plates) do
-        local d = self:FD(frame)
-        local was = d.isMouse
-        d.isMouse = mb ~= nil and frame:GetParent() == mb
-        if was ~= d.isMouse and d.unit then self:UpdateHighlight(frame) end
-    end
-    if mb and not mouseTicker then
-        mouseTicker = C_Timer.NewTicker(0.1, function()
-            if not PlateOf("mouseover") then
-                mouseTicker:Cancel()
-                mouseTicker = nil
-                NP:UpdateMouseover()
+    local new
+    if mb then
+        local cand = self.byBase[mb]
+        if cand and self.plates[cand] and cand:GetParent() == mb then
+            new = cand
+        else
+            for frame in pairs(self.plates) do
+                if frame:GetParent() == mb then new = frame break end
             end
-        end)
+        end
+    end
+    local old = self.mouseFrame
+    if old and old ~= new then SetMouse(old, false) end
+    if new then SetMouse(new, true) end
+    self.mouseFrame = new
+    if mb and not mouseTicker then
+        mouseTicker = C_Timer.NewTicker(0.1, MouseTick)
     end
 end
 
@@ -552,6 +574,8 @@ end
 function NP:OnPlateAdded(frame, unit)
     self.plates[frame] = true
     self.byUnit[unit] = frame
+    local base = frame:GetParent()
+    if base then self.byBase[base] = frame end
     local d = self:FD(frame)
     d.casting = false
     d.quest = nil
@@ -1118,10 +1142,14 @@ function NP:RegisterEvents()
         NP:ApplyCombatVisibility(true)
         NP:RefreshStates(true)
     end)
+    -- after combat: states 0.2 s later, the (budgeted) kit prewarm 1 s later,
+    -- so neither lands in the PLAYER_REGEN_ENABLED frame with everything else
+    local function RefreshAfterCombat() NP:RefreshStates(true) end
+    local function PrewarmAfterCombat() NP:StartPrewarm() end
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
         NP:ApplyCombatVisibility(false)
-        C_Timer.After(0.2, function() NP:RefreshStates(true) end)
-        NP:StartPrewarm()
+        C_Timer.After(0.2, RefreshAfterCombat)
+        C_Timer.After(1, PrewarmAfterCombat)
     end)
     self:RegisterEvent("UNIT_NAME_UPDATE", function(_, _, unit)
         local frame = unit and NP.byUnit[unit]

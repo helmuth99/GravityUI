@@ -298,8 +298,9 @@ end
 function DM:ClearFormatCache() wipe(abbrevOpts) end
 
 -- value text of a row: fs:SetFormattedText(fmt, a, b)
+local NO_INFO = {}           -- static fallback (was a new table per row per tick)
 function DM:SetValueText(fs, total, perSec, meter)
-    local info = TYPE_INFO[meter] or {}
+    local info = TYPE_INFO[meter] or NO_INFO
     if info.count then
         fs:SetFormattedText("%s", self:Abbrev(total))
         return
@@ -603,11 +604,12 @@ local function Put(map, key, guid)
     elseif cur ~= guid then map[key] = false end
 end
 
+local snapUnits = {}         -- reused unit list of Snapshot
 function DM:Snapshot()
     if InCombatLockdown() or Restricted() then return end
     local b = self.bridge
     wipe(b.spec); wipe(b.class); wipe(b.unitOf)
-    local units = {}
+    local units = wipe(snapUnits)
     if IsInRaid() then
         for i = 1, GetNumGroupMembers() do units[#units + 1] = "raid" .. i end
     else
@@ -1063,18 +1065,123 @@ function DM:OnKeyComplete()
     end
 end
 
+-------------------------------------------------------------------------------
+-- Group unit events: own frames with RegisterUnitEvent (two units each)
+-- instead of UNIT_FLAGS / UNIT_SPELLCAST_SUCCEEDED for every unit (every
+-- nameplate): UNIT_FLAGS for the group tokens (pre-warm), the cast event
+-- only for hunters (Feign Death). Rebuilt with the roster.
+-------------------------------------------------------------------------------
+local flagWatchers, castWatchers = {}, {}
+local flagUnits, castUnits = {}, {}
+local flagSig, castSig
+
+-- pre-warm: a group member pulled before you (instances only)
+local function OnUnitFlags(unit)
+    if DM:IsLive() or DM.ticker or type(unit) ~= "string" then return end
+    if InstanceKind() == "none" or not UnitInCombat(unit) then return end
+    S.needsFinal = true
+    S.gen = S.gen + 1
+    S.regenTime = GetTime()
+    DM:StartTicker()
+end
+
+local function OnUnitEvent(_, event, unit, _, spellID)
+    if event == "UNIT_FLAGS" then
+        OnUnitFlags(unit)
+        return
+    end
+    if issecretvalue(spellID) or spellID ~= FEIGN_DEATH or issecretvalue(unit) then return end
+    local g = Plain(UnitGUID(unit))
+    if g then DM.feign[g] = GetTime() end
+end
+
+local function Bind(pool, units, event)
+    local n = 0
+    for i = 1, #units, 2 do
+        n = n + 1
+        local f = pool[n]
+        if not f then
+            f = CreateFrame("Frame")
+            f:SetScript("OnEvent", OnUnitEvent)
+            pool[n] = f
+        end
+        f:UnregisterAllEvents()
+        if units[i + 1] then f:RegisterUnitEvent(event, units[i], units[i + 1]) else f:RegisterUnitEvent(event, units[i]) end
+    end
+    for i = n + 1, #pool do pool[i]:UnregisterAllEvents() end
+end
+
+local function MaybeHunter(unit)
+    local _, class = UnitClass(unit)
+    class = PlainString(class)
+    return class == nil or class == "HUNTER"       -- unknown: keep listening
+end
+
+function DM:WatchGroupUnits()
+    wipe(flagUnits)
+    wipe(castUnits)
+    if self:IsEnabled() then
+        if MaybeHunter("player") then castUnits[1] = "player" end
+        if IsInRaid() then
+            for i = 1, GetNumGroupMembers() do
+                local u = "raid" .. i
+                flagUnits[#flagUnits + 1] = u
+                if not UnitIsUnit(u, "player") and MaybeHunter(u) then castUnits[#castUnits + 1] = u end
+            end
+        else
+            for i = 1, GetNumSubgroupMembers and GetNumSubgroupMembers() or 0 do
+                local u = "party" .. i
+                flagUnits[#flagUnits + 1] = u
+                if MaybeHunter(u) then castUnits[#castUnits + 1] = u end
+            end
+        end
+    end
+    local fs = table.concat(flagUnits, ",")
+    if fs ~= flagSig then
+        flagSig = fs
+        Bind(flagWatchers, flagUnits, "UNIT_FLAGS")
+    end
+    local cs = table.concat(castUnits, ",")
+    if cs ~= castSig then
+        castSig = cs
+        Bind(castWatchers, castUnits, "UNIT_SPELLCAST_SUCCEEDED")
+    end
+end
+
+function DM:UnwatchGroupUnits()
+    flagSig, castSig = nil, nil
+    for _, f in ipairs(flagWatchers) do f:UnregisterAllEvents() end
+    for _, f in ipairs(castWatchers) do f:UnregisterAllEvents() end
+end
+
+-- roster storms: one snapshot + rebind 0.5 s after the first event
+-- (Snapshot reads 40 units + the Overall session)
+local rosterQueued = false
+local function RosterFlush()
+    rosterQueued = false
+    if not DM:IsEnabled() then return end
+    DM:WatchGroupUnits()
+    if not InCombatLockdown() then DM:Snapshot() end
+end
+
+function DM:QueueRoster()
+    if rosterQueued then return end
+    rosterQueued = true
+    C_Timer.After(0.5, RosterFlush)
+end
+
 function DM:RegisterEvents()
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() DM:OnCombatStart() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() DM:OnCombatEnd() end)
     self:RegisterEvent("ENCOUNTER_START", function() DM:OnEncounterStart() end)
     self:RegisterEvent("ENCOUNTER_END", function(_, _, _, _, _, _, success) DM:OnEncounterEnd(success) end)
-    self:RegisterEvent("PLAYER_ENTERING_WORLD", function() DM:OnEnteringWorld() end)
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", function() DM:OnEnteringWorld(); DM:WatchGroupUnits() end)
     self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() DM:UpdateVisibility() end)
     self:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED", function() DM:UpdateVisibility() end)
     self:RegisterEvent("PLAYER_UPDATE_RESTING", function() DM:UpdateVisibility() end)
     self:RegisterEvent("GROUP_ROSTER_UPDATE", function()
         DM:UpdateVisibility()
-        if not InCombatLockdown() then DM:Snapshot() end
+        DM:QueueRoster()
     end)
     self:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", function()
         if not InCombatLockdown() then DM:Snapshot() end
@@ -1082,21 +1189,8 @@ function DM:RegisterEvents()
     self:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED", function()
         if not InCombatLockdown() then C_Timer.After(0.2, function() DM:Snapshot() end) end
     end)
-    -- pre-warm: a group member pulled before you (instances only)
-    self:RegisterEvent("UNIT_FLAGS", function(_, _, unit)
-        if DM:IsLive() or DM.ticker or type(unit) ~= "string" then return end
-        if not (unit:find("^party") or unit:find("^raid")) then return end
-        if InstanceKind() == "none" or not UnitInCombat(unit) then return end
-        S.needsFinal = true
-        S.gen = S.gen + 1
-        S.regenTime = GetTime()
-        DM:StartTicker()
-    end)
-    self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, _, unit, _, spellID)
-        if issecretvalue(spellID) or spellID ~= FEIGN_DEATH or issecretvalue(unit) then return end
-        local g = Plain(UnitGUID(unit))
-        if g then DM.feign[g] = GetTime() end
-    end)
+    -- pre-warm (UNIT_FLAGS) and Feign Death casts: group unit frames above
+    self:WatchGroupUnits()
     self:RegisterEvent("CHALLENGE_MODE_START", function() DM:OnKeyStart() end)
     self:RegisterEvent("CHALLENGE_MODE_COMPLETED", function() DM:OnKeyComplete() end)
     -- data events
@@ -1312,6 +1406,7 @@ end
 
 function DM:OnDisable()
     self:StopTicker()
+    self:UnwatchGroupUnits()
     for _, w in pairs(self.windows) do w:Park() end
     if self.ParkExtras then self:ParkExtras() end
     if self.Menu then self.Menu:Close() end

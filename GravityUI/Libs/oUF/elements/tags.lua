@@ -588,8 +588,14 @@ local eventFrame = CreateFrame('Frame')
 eventFrame:SetScript('OnEvent', function(self, event, unit)
 	local strings = eventFontStrings[event]
 	if(strings) then
+		-- GravityUI patch (perf): the cheap Lua unit comparison now runs BEFORE
+		-- the fs:IsVisible() C call. Upstream called IsVisible on every font
+		-- string listening to the event, so one UNIT_HEALTH of any raid member
+		-- cost ~45 C calls; now only the matching unit's strings are checked.
+		-- Same result (pure 'and' reorder, no side effects).
+		local unitless = unitlessEvents[event]
 		for fs in next, strings do
-			if(not stringsToUpdate[fs] and fs:IsVisible() and (unitlessEvents[event] or fs.__owner.__unit == unit or (fs.extraUnits and fs.extraUnits[unit]))) then
+			if(not stringsToUpdate[fs] and (unitless or fs.__owner.__unit == unit or (fs.extraUnits and fs.extraUnits[unit])) and fs:IsVisible()) then
 				stringsToUpdate[fs] = true
 			end
 		end

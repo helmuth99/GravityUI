@@ -838,6 +838,7 @@ function RES:Resolve()
         end
         -- same signature: keep the running source (its timers / state)
     end
+    self:InvalidateEventKeys()   -- the dispatch map follows the sources
     if changed then
         self:RefreshAll()
     else
@@ -1200,6 +1201,28 @@ local UNIT_VALUE_EVENTS = { "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_HEALTH
                             "UNIT_POWER_POINT_CHARGE", "UNIT_SPELLCAST_SUCCEEDED" }
 local VALUE_EVENTS = { "RUNE_POWER_UPDATE", "SPELL_UPDATE_CHARGES", "SPELL_UPDATE_COOLDOWN" }
 
+-- event -> bar keys whose source lists it (rebuilt after every Resolve,
+-- the only place sources change): no BAR_KEYS walk per power event
+local evKeys, anyTick = nil, false
+local NO_KEYS = {}
+local function BuildEventKeys()
+    evKeys, anyTick = {}, false
+    for _, k in ipairs(BAR_KEYS) do
+        local src = RES.src[k]
+        if src then
+            if src.tick then anyTick = true end
+            if src.events then
+                for ev in pairs(src.events) do
+                    local l = evKeys[ev]
+                    if not l then l = {} evKeys[ev] = l end
+                    l[#l + 1] = k
+                end
+            end
+        end
+    end
+end
+function RES:InvalidateEventKeys() evKeys = nil end
+
 local function Dispatch(event, ...)
     if RES.listeners[event] then
         for _, fn in ipairs(RES.listeners[event]) do
@@ -1207,7 +1230,8 @@ local function Dispatch(event, ...)
             if not ok then geterrorhandler()(err) end
         end
     end
-    for _, k in ipairs(BAR_KEYS) do
+    if not evKeys then BuildEventKeys() end
+    for _, k in ipairs(evKeys[event] or NO_KEYS) do
         local src = RES.src[k]
         local w = RES.widgets[k]
         if src and src.events and src.events[event] and w and w.root:IsShown() then
@@ -1219,7 +1243,8 @@ local function Dispatch(event, ...)
             end
         end
     end
-    RES:ArmTicker()
+    -- (ArmTicker without the BAR_KEYS walk: same condition, precomputed)
+    if RES.isSetup and (anyTick or (RES.extraJobs and next(RES.extraJobs))) then ticker:Show() end
 end
 
 -- other files (extras) listen to raw events without a bar source
@@ -1232,15 +1257,16 @@ end
 function RES:RegisterEvents()
     if self.eventsOn then return end
     self.eventsOn = true
+    local function OnValue(_, event, ...) Dispatch(event, ...) end
     for _, ev in ipairs(UNIT_VALUE_EVENTS) do
-        pcall(GUI.RegisterUnitEvent, GUI, ev, Events, function(_, event, ...) Dispatch(event, ...) end, "player")
+        pcall(GUI.RegisterUnitEvent, GUI, ev, Events, OnValue, "player")
     end
     for _, ev in ipairs(VALUE_EVENTS) do
-        pcall(GUI.RegisterEvent, GUI, ev, Events, function(_, event, ...) Dispatch(event, ...) end)
+        pcall(GUI.RegisterEvent, GUI, ev, Events, OnValue)
     end
     if GUI.isForever then
         -- WoW Forever: combo points moving to another target fire no power event
-        pcall(GUI.RegisterEvent, GUI, "COMBO_TARGET_CHANGED", Events, function(_, event, ...) Dispatch(event, ...) end)
+        pcall(GUI.RegisterEvent, GUI, "COMBO_TARGET_CHANGED", Events, OnValue)
     end
     for _, ev in ipairs(RESOLVE_EVENTS) do
         pcall(GUI.RegisterEvent, GUI, ev, Events, function() RES:QueueResolve(0.2) end)
@@ -1248,9 +1274,18 @@ function RES:RegisterEvents()
     GUI:RegisterUnitEvent("UNIT_DISPLAYPOWER", RES, function() RES:QueueResolve(0) end, "player")
     GUI:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", RES.widgets, function() RES:ApplyVisibility() end, "player")
     GUI:RegisterUnitEvent("UNIT_EXITED_VEHICLE", RES.widgets, function() RES:ApplyVisibility() end, "player")
+    -- visibility after these events: one coalesced next-frame pass
+    local visPending = false
+    local function VisFlush()
+        visPending = false
+        RES:ApplyVisibility()
+    end
     for _, ev in ipairs(VIS_EVENTS) do
         pcall(GUI.RegisterEvent, GUI, ev, Events, function(_, event, ...)
-            C_Timer.After(0, function() RES:ApplyVisibility() end)
+            if not visPending then
+                visPending = true
+                C_Timer.After(0, VisFlush)
+            end
             Dispatch(event, ...)
         end)
     end

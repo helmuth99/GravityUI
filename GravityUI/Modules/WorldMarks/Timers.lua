@@ -227,11 +227,21 @@ function Timers:BreakTick()
     if WM.Tools then WM.Tools:UpdateTimers() end
 end
 
--- breaks started by other leaders through DBM / BigWigs
+-- breaks started by other leaders through DBM / BigWigs (every addon message
+-- of the group lands here: prefix first, then a plain text test before any
+-- conversion / split - pull timers and version pings are the bulk)
 function Timers:CHAT_MSG_ADDON(_, prefix, msg, channel, sender)
-    prefix, msg, sender = WM.PlainString(prefix), WM.PlainString(msg), WM.PlainString(sender)
-    if not (prefix and msg and sender) then return end
+    prefix = WM.PlainString(prefix)
     if prefix ~= "BigWigs" and prefix ~= "D5" then return end
+    msg = WM.PlainString(msg)
+    if not msg then return end
+    if prefix == "BigWigs" then
+        if msg:sub(1, 8) ~= "P^Break^" then return end
+    elseif not msg:find("\tBT\t", 1, true) then
+        return
+    end
+    sender = WM.PlainString(sender)
+    if not sender then return end
     channel = WM.Plain(channel)
     if channel ~= "RAID" and channel ~= "PARTY" and channel ~= "INSTANCE_CHAT" then return end
     local seconds

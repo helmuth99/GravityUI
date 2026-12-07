@@ -54,14 +54,24 @@ local function ApplyAnchor(f, d)
     f:SetPoint("TOPLEFT", a.rel, "TOPLEFT", a.x, a.y)
     f:SetSize(a.w, a.h)
     d.writing = nil
+    d.moved = nil
 end
 
 -- x, y: offsets from the container's top left (container units, y down)
+-- Unchanged target and nobody else touched the frame since our last write
+-- (d.moved: foreign SetPoint hook / viewer layout pass): the writes are skipped.
 function CDM:PlaceFrame(f, container, x, y, w, h)
     local d = self:FD(f)
     local s = d.blizz and ScaleRatio(f, container) or 1
-    local a = d.anchor or {}
-    a.rel, a.x, a.y, a.w, a.h = container, x / s, -y / s, w / s, h / s
+    local nx, ny, nw, nh = x / s, -y / s, w / s, h / s
+    local a = d.anchor
+    if a and not d.moved and not d.parked and a.rel == container
+        and a.x == nx and a.y == ny and a.w == nw and a.h == nh then
+        d.scale = s
+        return
+    end
+    a = a or {}
+    a.rel, a.x, a.y, a.w, a.h = container, nx, ny, nw, nh
     d.anchor, d.scale, d.parked = a, s, nil
     ApplyAnchor(f, d)
 end
@@ -105,9 +115,16 @@ local function QueueRestore(f)
     C_Timer.After(0, FlushRestores)
 end
 
+-- a foreign ClearAllPoints alone: the next pass must write again
+local function OnItemCleared(f)
+    local d = CDM:PeekFD(f)
+    if d and not d.writing then d.moved = true end
+end
+
 local function OnItemSetPoint(f, _, rel)
     local d = CDM:PeekFD(f)
     if not d or d.writing then return end
+    d.moved = true      -- foreign write: the next PlaceFrame writes again
     if d.anchor and rel == d.anchor.rel then return end
     QueueRestore(f)
 end
@@ -128,6 +145,7 @@ function CDM:HookItem(f, family)
     if hookedItems[f] then return end
     hookedItems[f] = true
     hooksecurefunc(f, "SetPoint", OnItemSetPoint)
+    hooksecurefunc(f, "ClearAllPoints", OnItemCleared)
     if family == "buff" and f.OnActiveStateChanged then
         hooksecurefunc(f, "OnActiveStateChanged", function() CDM:QueueReanchor(true) end)
     end
@@ -138,7 +156,58 @@ end
 -------------------------------------------------------------------------------
 local hookedViewers = U.WeakTable()
 local lastBuffDirect = 0
-local sigParts, viewerSigs = {}, {}
+local sigParts, sigNums, viewerSigs = {}, {}, {}
+local floor = math.floor
+
+-- content / order signature of a viewer pool (cooldownID @ layoutIndex set).
+-- Plain integer pairs are packed into numbers and compared against the
+-- previous sorted list (no strings per item); anything else falls back to
+-- the string signature. Returns changed.
+local function SigChanged(pool, name)
+    wipe(sigNums)
+    local numeric = true
+    for f in pool:EnumerateActive() do
+        local c, l = f.cooldownID, f.layoutIndex
+        if not issecretvalue(c) and not issecretvalue(l) then
+            if type(c) == "number" and type(l) == "number" and c >= 0 and c < 2147483648 and l >= 0
+                and l < 65536 and c == floor(c) and l == floor(l) then
+                sigNums[#sigNums + 1] = c * 65536 + l
+            else
+                numeric = false
+                break
+            end
+        end
+    end
+    local prev = viewerSigs[name]
+    if numeric then
+        table.sort(sigNums)
+        local n = #sigNums
+        local same = type(prev) == "table" and #prev == n
+        if same then
+            for i = 1, n do
+                if prev[i] ~= sigNums[i] then same = false break end
+            end
+        end
+        if same then return false end
+        local t = type(prev) == "table" and prev or {}
+        wipe(t)
+        for i = 1, n do t[i] = sigNums[i] end
+        viewerSigs[name] = t
+        return true
+    end
+    wipe(sigParts)
+    for f in pool:EnumerateActive() do
+        local c, l = f.cooldownID, f.layoutIndex
+        if not issecretvalue(c) and not issecretvalue(l) then
+            sigParts[#sigParts + 1] = tostring(c) .. "@" .. tostring(l)
+        end
+    end
+    table.sort(sigParts)
+    local sig = table.concat(sigParts, ",")
+    if sig == prev then return false end
+    viewerSigs[name] = sig
+    return true
+end
 
 local function OnViewerLayout(info)
     if not CDM.isSetup then return end
@@ -146,27 +215,21 @@ local function OnViewerLayout(info)
         if CDM.WakeTracking then CDM:WakeTracking() end
         return
     end
+    -- the layout pass may have moved / resized our icons: never skip their next placement
+    for _, d in pairs(CDM.claimed) do
+        if d.viewer == info.name then d.moved = true end
+    end
     -- a layout pass may mean Blizzard's settings changed (order / content).
     -- Buff churn never changes the settings: the buff pool only matters while
     -- Blizzard's buff list could not be read from the settings data.
     local isBuff = info.family == "buff"
     local v = (not isBuff or CDM.blizzBuffsSrc ~= "settings") and CDM:Viewer(info.name)
     local pool = v and v.itemFramePool
-    local sig
+    local changed = false
     if pool and pool.EnumerateActive then
-        wipe(sigParts)
-        for f in pool:EnumerateActive() do
-            local c, l = f.cooldownID, f.layoutIndex
-            if not issecretvalue(c) and not issecretvalue(l) then
-                sigParts[#sigParts + 1] = tostring(c) .. "@" .. tostring(l)
-            end
-        end
-        table.sort(sigParts)
-        sig = table.concat(sigParts, ",")
+        changed = SigChanged(pool, info.name)
     end
-    local changed = sig ~= nil and sig ~= viewerSigs[info.name]
     if changed then
-        viewerSigs[info.name] = sig
         if isBuff then CDM.blizzBuffDirty = true else CDM.blizzDirty = true end
     end
     if info.family == "buff" then

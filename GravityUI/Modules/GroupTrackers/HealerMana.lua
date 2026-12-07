@@ -357,6 +357,12 @@ local function OnRowEvent(r, event)
         HM:Queue()
         return
     end
+    -- power ticks (several per second per healer in combat) only mark the
+    -- row; the 0.1 s tick renders it (<= 10 Hz text, at most 0.1 s later)
+    if event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
+        r.st.valueDirty = true
+        return
+    end
     HM:UpdateValue(r)
 end
 
@@ -567,7 +573,25 @@ function HM:Build()
     self.frame:SetAllPoints(self.holder)
 end
 
-function HM:Refresh()
+-- roster signature of the bound healers (unit token + GUID per row); nil
+-- when a GUID is unknown (then the rows are always rebound)
+local sigParts = {}
+local function RosterSig(list)
+    wipe(sigParts)
+    for i, e in ipairs(list) do
+        local guid = e.unit and Plain(SafeCall(UnitGUID, e.unit))
+        if type(guid) ~= "string" then return nil end
+        sigParts[i] = e.unit .. "=" .. guid
+    end
+    return table.concat(sigParts, ";")
+end
+
+-- rosterOnly: called for a roster / role / zone event (HM:Queue(true)). Raid
+-- rosters fire GROUP_ROSTER_UPDATE constantly (subgroup moves, joins of
+-- non-healers...): when the same healers sit on the same unit tokens, the
+-- rows keep their binding and style. Settings / name / spec changes always
+-- run the full pass.
+function HM:Refresh(rosterOnly)
     local c = C()
     local enabled = c.enabled and GT:IsEnabled()
     if not self.holder then
@@ -584,6 +608,16 @@ function HM:Refresh()
     elseif enabled and Wanted(c) then
         for i, u in ipairs(Healers(c)) do list[i] = { unit = u } end
     end
+    local sig = (not preview) and RosterSig(list) or nil
+    if rosterOnly and sig and sig == self.rosterSig then
+        -- same rows: only retry spec inspects that failed before (throttled)
+        for i = 1, #list do
+            local r = self.rows[i]
+            if r then self:QueueInspect(r) end
+        end
+        return
+    end
+    self.rosterSig = sig
 
     local g = Geometry(c, preview)
     local f = self.frame
@@ -617,35 +651,51 @@ function HM:Refresh()
     self:SyncTick()
 end
 
--- coalesced rebuild (roster / role / zone changes)
-function HM:Queue()
+-- coalesced rebuild (roster / role / zone changes). rosterOnly: may keep
+-- the rows when the healer roster is unchanged (any other caller in the
+-- same window makes it a full pass)
+local function QueueFire()
+    HM.pending = false
+    local full = HM.queueFull
+    HM.queueFull = nil
+    if GT:IsEnabled() then HM:Refresh(not full) end
+end
+
+function HM:Queue(rosterOnly)
+    if not rosterOnly then self.queueFull = true end
     if self.pending then return end
     self.pending = true
-    C_Timer.After(0.1, function()
-        HM.pending = false
-        if GT:IsEnabled() then HM:Refresh() end
-    end)
+    C_Timer.After(0.1, QueueFire)
 end
 
 -------------------------------------------------------------------------------
--- Ticker: aura rescans (UNIT_AURA marks rows dirty) and the safety refresh
+-- Ticker (0.1 s): coalesced power updates (valueDirty), aura rescans every
+-- 0.25 s (UNIT_AURA marks rows dirty) and the 1 s safety refresh
 -------------------------------------------------------------------------------
-local acc = 0
+local acc, auraAcc = 0, 0
 local function OnTick(elapsed)
-    acc = acc + (elapsed or 0)
+    elapsed = elapsed or 0
+    acc = acc + elapsed
+    auraAcc = auraAcc + elapsed
     local full = acc >= 1
     if full then acc = 0 end
+    local aura = auraAcc >= 0.25
+    if aura then auraAcc = 0 end
     for _, r in ipairs(HM.rows) do
-        if r:IsShown() and r.st.unit then
-            if r.st.auraDirty then HM:UpdateDrinking(r) end
-            if full then HM:UpdateValue(r) end
+        local st = r.st
+        if st.unit and r:IsShown() then
+            if aura and st.auraDirty then HM:UpdateDrinking(r) end
+            if full or st.valueDirty then
+                st.valueDirty = nil
+                HM:UpdateValue(r)
+            end
         end
     end
 end
 
 function HM:SyncTick()
     if self.live and GT:IsEnabled() then
-        if not GUI.Tick:Has(GT.TICK_HM) then GUI.Tick:Add(GT.TICK_HM, OnTick, 0.25) end
+        if not GUI.Tick:Has(GT.TICK_HM) then GUI.Tick:Add(GT.TICK_HM, OnTick, 0.1) end
     else
         GUI.Tick:Remove(GT.TICK_HM)
     end
@@ -660,10 +710,12 @@ local REBUILD = {
     CHALLENGE_MODE_RESET = true,
 }
 
+local function NextInspectLater() HM:NextInspect() end
+
 function HM:OnEvent(event, arg1)
     if not C().enabled then return end
     if REBUILD[event] then
-        self:Queue()
+        self:Queue(true)
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
         if arg1 and arg1 ~= "player" and not issecretvalue(arg1) then
             local guid = Plain(SafeCall(UnitGUID, arg1))
@@ -673,7 +725,9 @@ function HM:OnEvent(event, arg1)
     elseif event == "INSPECT_READY" then
         self:OnInspectReady(arg1)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        self:NextInspect()
+        -- inspects are not urgent: off the regen frame (combat queue replay
+        -- and many module handlers run there); NextInspect re-checks combat
+        C_Timer.After(1, NextInspectLater)
     end
 end
 
@@ -684,6 +738,7 @@ end
 function HM:Disable()
     GUI.Tick:Remove(GT.TICK_HM)
     self.live = false
+    self.rosterSig = nil      -- rows are unbound below: the next refresh rebinds
     wipe(self.queue)
     self.inspecting = nil
     if GUI.inspectOwner == "HealerMana" then GUI.inspectOwner = nil end

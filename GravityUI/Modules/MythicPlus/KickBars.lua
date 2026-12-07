@@ -133,6 +133,7 @@ local function StyleVisual(v, e, w, h)
     v.marker:ClearAllPoints()
     if db.iconRight then v.marker:SetPoint("RIGHT", v, "LEFT", -3, 0)
     else v.marker:SetPoint("LEFT", v, "RIGHT", 3, 0) end
+    v.markerRef, v.lastTime = nil, nil   -- restyled: next update sets marker / text again
 end
 
 local function TimeText(rem)
@@ -140,24 +141,40 @@ local function TimeText(rem)
     return tostring(math.ceil(rem))
 end
 
+-- change-checked text (the countdown string only changes every 0.1 s / 1 s)
+local function SetTime(v, text)
+    if v.lastTime == text then return end
+    v.lastTime = text
+    v.time:SetText(text)
+end
+
 -- start/dur: running cooldown (nil = ready); returns true while running
+-- (the bar value keeps its 20 Hz steps for a smooth fill; text is cached)
 local function UpdateVisual(v, start, dur, now)
     if start and dur and dur > 0 and now < start + dur then
         local rem = start + dur - now
         v.bar:SetValue(rem / dur)
-        v.time:SetText(TimeText(rem))
+        SetTime(v, TimeText(rem))
         return true
     end
     v.bar:SetValue(1)
-    v.time:SetText("")
+    SetTime(v, "")
     return false
 end
 
-local function SetMarker(v, index)
-    if index == nil or not BDB().showMarker then v.marker:Hide() return end
+-- ref: the marker record (a new table per kick); while the same record stays
+-- shown, the (possibly secret) index is not handed to Blizzard again every tick
+local function SetMarker(v, index, ref)
+    if index == nil or not BDB().showMarker then
+        v.markerRef = nil
+        v.marker:Hide()
+        return
+    end
+    if ref ~= nil and v.markerRef == ref then return end
     -- the index may be secret inside dungeons: handed to Blizzard as is
     local ok = pcall(SetRaidTargetIconTexture, v.marker, index)
     v.marker:SetShown(ok)
+    v.markerRef = ok and ref or nil
 end
 
 -------------------------------------------------------------------------------
@@ -282,7 +299,7 @@ function KB:Update()
                 if e.preview.rem then start, dur = now - (e.preview.dur - e.preview.rem), e.preview.dur end
                 marker = e.preview.marker
                 UpdateVisual(r, start, dur, now)      -- static sample: start follows now
-                SetMarker(r, marker)
+                SetMarker(r, marker, e.preview)
             else
                 start, dur = KE:Cooldown(e.unit)
                 local on = UpdateVisual(r, start, dur, now)
@@ -290,7 +307,7 @@ function KB:Update()
                 local mk = e.guid and self.markers[e.guid]
                 local idx
                 if on and mk and mk.start == start then idx = mk.index end   -- index may be secret: never tested
-                SetMarker(r, idx)
+                SetMarker(r, idx, mk)
             end
             for j = #r.layers, 1, -1 do
                 local L = r.layers[j]

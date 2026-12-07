@@ -83,6 +83,10 @@ end
 -------------------------------------------------------------------------------
 local run          -- live run (nil when no key)
 local lastSec
+-- criteria are event driven (SCENARIO_CRITERIA_UPDATE); this slow re-read is
+-- only a safety net in case an update arrives without the event
+local CRIT_SAFETY = 5
+local critCountdown = CRIT_SAFETY
 
 local function ScopeKeys(r)
     local ids = {}
@@ -231,10 +235,12 @@ local function Dead(unit)
     return Bool(UnitIsDeadOrGhost(unit))
 end
 
+-- returns true when the death count / time lost changed (the layout needs a pass)
 function TM:ReadDeaths(r)
     local count, lost = C_ChallengeMode.GetDeathCount()
     count, lost = PlainNumber(count), PlainNumber(lost)
-    if not count then return end
+    if not count then return false end
+    local changed = count ~= r.deaths or (lost or 0) ~= r.timeLost
     -- who died: everyone alive on the last read and dead now
     if count > (r.deaths or 0) then
         for _, unit in ipairs(GROUP) do
@@ -254,6 +260,7 @@ function TM:ReadDeaths(r)
     for _, unit in ipairs(GROUP) do
         r.alive[unit] = UnitExists(unit) and not Dead(unit) or false
     end
+    return changed
 end
 
 local function CleanName(s)
@@ -272,12 +279,14 @@ local function ParseRaw(s)
     return tonumber(s)
 end
 
+-- Reuses the run's crit / forces tables (no garbage per read) and returns true
+-- when anything shown changed, so callers only lay out on real changes.
 function TM:ReadCriteria(r)
-    if not (C_Scenario and C_Scenario.GetStepInfo and C_ScenarioInfo and C_ScenarioInfo.GetCriteriaInfo) then return end
+    if not (C_Scenario and C_Scenario.GetStepInfo and C_ScenarioInfo and C_ScenarioInfo.GetCriteriaInfo) then return false end
     local _, _, num = C_Scenario.GetStepInfo()
     num = PlainNumber(num) or 0
-    local crit = {}
-    local forces
+    local crit = r.crit or {}
+    local n, changed, hasForces = 0, false, false
     for i = 1, num do
         local info = C_ScenarioInfo.GetCriteriaInfo(i)
         if type(info) == "table" then
@@ -291,32 +300,42 @@ function TM:ReadCriteria(r)
                 end
                 raw = raw or 0
                 if done then raw = total end
-                forces = { raw = raw, total = total, done = done,
-                           pct = total > 0 and floor(raw / total * 10000 + 0.5) / 100 or (done and 100 or 0) }
-                if done then forces.pct = 100 end
+                local pct = total > 0 and floor(raw / total * 10000 + 0.5) / 100 or (done and 100 or 0)
+                if done then pct = 100 end
+                local fc = r.forces
+                if not fc then fc = {}; r.forces = fc; changed = true end
+                if fc.raw ~= raw or fc.total ~= total or fc.done ~= done or fc.pct ~= pct then changed = true end
+                fc.raw, fc.total, fc.done, fc.pct = raw, total, done, pct
+                hasForces = true
             else
-                local c = {
-                    index = i,
-                    name = CleanName(PlainString(info.description) or ""),
-                    done = done,
-                    qty = PlainNumber(info.quantity) or 0,
-                    total = total,
-                }
-                crit[#crit + 1] = c
+                n = n + 1
+                local c = crit[n]
+                if not c then c = {}; crit[n] = c; changed = true end
+                local name = CleanName(PlainString(info.description) or "")
+                local qty = PlainNumber(info.quantity) or 0
+                if c.index ~= i or c.name ~= name or c.done ~= done or c.qty ~= qty or c.total ~= total then
+                    changed = true
+                end
+                c.index, c.name, c.done, c.qty, c.total = i, name, done, qty, total
                 if done and not r.times[i] and r.elapsed and r.elapsed > 0 then
                     local t = floor(r.elapsed)
                     r.times[i] = t
                     RecordBest(r, i, t)
                     local a = Char().activeRun
                     if a then a.times[i] = t end
+                    changed = true
                 end
             end
         end
     end
-    r.crit, r.forces = crit, forces
+    for k = #crit, n + 1, -1 do crit[k] = nil; changed = true end
+    if not hasForces and r.forces then r.forces = nil; changed = true end
+    r.crit = crit
+    local forces = r.forces
     r.allDone = num > 0
     for _, c in ipairs(crit) do if not c.done then r.allDone = false end end
     if forces and not forces.done then r.allDone = false end
+    return changed
 end
 
 -- secret-safe unit checks: a secret answer counts as "no"
@@ -327,20 +346,40 @@ local function GroupInCombat()
     return false
 end
 
+local PLATE_UNIT = {}
+for i = 1, 40 do PLATE_UNIT[i] = "nameplate" .. i end
+local EMPTY = {}
+
+local function PullChanged(a, b)
+    if #a ~= #b then return true end
+    for i = 1, #a do
+        local x, y = a[i], b[i]
+        if Plain(x) == nil or Plain(y) == nil or x ~= y then return true end
+    end
+    return false
+end
+
+-- two buffers swap roles (old list stays readable for the change check, no
+-- table per read); returns true when the pull list changed
+local pullBufA, pullBufB = {}, {}
 function TM:ReadPull(r)
-    local out = {}
+    local old = r.pull or EMPTY
+    local out = (old == pullBufA) and pullBufB or pullBufA
+    wipe(out)
     r.pull = out
-    if not (DB().forces.pull.show and C_ScenarioInfo and C_ScenarioInfo.GetUnitCriteriaProgressValues) then return end
-    if r.forces and r.forces.done then return end
-    if not GroupInCombat() then return end
+    if not (DB().forces.pull.show and C_ScenarioInfo and C_ScenarioInfo.GetUnitCriteriaProgressValues)
+        or (r.forces and r.forces.done) or not GroupInCombat() then
+        return PullChanged(old, out)
+    end
     for i = 1, 40 do
-        local unit = "nameplate" .. i
+        local unit = PLATE_UNIT[i]
         if UnitExists(unit) and Bool(UnitCanAttack("player", unit)) and Bool(UnitAffectingCombat(unit))
             and not Bool(UnitIsDead(unit), true) then
             local v = C_ScenarioInfo.GetUnitCriteriaProgressValues(unit)
             if type(v) == "number" then out[#out + 1] = v end
         end
     end
+    return PullChanged(old, out)
 end
 
 -------------------------------------------------------------------------------
@@ -368,6 +407,7 @@ function TM:Start(mapID)
     run.refs = run.refs or SnapshotRefs(run)
     self:ReadCriteria(run)
     lastSec = nil
+    critCountdown = CRIT_SAFETY
     self:StartTicker()
     self:Render()
     MP:UpdateTracker()
@@ -466,17 +506,32 @@ local PULL_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "NAME_PLA
 local ticker
 local pullQueued = false
 
+-- Once per clock second: only the values (clock, bars, threshold countdowns)
+-- are repainted (UpdateValues). A full Layout runs only when something
+-- structural changed (deaths, criteria, settings, a pinned text width).
 function TM:Tick()
     if not run or run.completed then return end
     self:ReadElapsed(run)
     local sec = floor(run.elapsed or 0)
     if sec ~= lastSec then
         lastSec = sec
-        self:ReadDeaths(run)
-        self:ReadCriteria(run)
-        self:ReadPull(run)
-        if run.allDone then self:Complete() return end
-        self:Render()
+        -- cheap (5 units); keeps the "who died" alive-list current every second
+        local dirty = self:ReadDeaths(run)
+        critCountdown = critCountdown - 1
+        if critCountdown <= 0 then
+            critCountdown = CRIT_SAFETY
+            if self:ReadCriteria(run) then dirty = true end
+            if run.allDone then self:Complete() return end
+        end
+        -- mobs joining a running fight fire no plate event: re-read each second
+        -- (in group combat only), repaint just the pull bars on a change
+        local pullDirty = self:ReadPull(run)
+        if dirty then
+            self:Render()
+        else
+            self:UpdateValues()
+            if pullDirty then self:UpdatePull() end
+        end
     end
 end
 
@@ -509,21 +564,10 @@ function TM:StopTicker()
     self:SyncRunEvents()
 end
 
-local function PullChanged(a, b)
-    if #a ~= #b then return true end
-    for i = 1, #a do
-        local x, y = a[i], b[i]
-        if Plain(x) == nil or Plain(y) == nil or x ~= y then return true end
-    end
-    return false
-end
-
 local function FlushPull()
     pullQueued = false
     if run and not run.completed then
-        local old = run.pull or {}
-        TM:ReadPull(run)
-        if PullChanged(old, run.pull) then TM:Render() end
+        if TM:ReadPull(run) then TM:UpdatePull() end
     end
 end
 
@@ -612,25 +656,37 @@ local function StyleBar(b, w, h, tex, bgTex, border, fillAlpha)
     b.clip:SetPoint("TOPLEFT", inset, -inset)
     b.clip:SetPoint("BOTTOMRIGHT", -inset, inset)
     b.innerW = max(0, w - inset * 2)
+    b.lastW, b.lastMode = nil, nil      -- a full layout repaints the fill
 end
 
+-- fill width / colour are change-checked: the value pass calls this every
+-- second and most seconds only the width moves (the cache is reset by StyleBar)
 local function FillBar(b, frac, r, g, bl, grad)
     frac = U.Clamp(frac or 0, 0, 1)
     local w = (b.innerW or b:GetWidth()) * frac
-    if w <= 0.01 then
-        b.fill:Hide()
-        b.fill:SetWidth(0.01)
-    else
-        b.fill:SetWidth(w)
-        b.fill:Show()
+    if w ~= b.lastW then
+        b.lastW = w
+        if w <= 0.01 then
+            b.fill:Hide()
+            b.fill:SetWidth(0.01)
+        else
+            b.fill:SetWidth(w)
+            b.fill:Show()
+        end
     end
     local a = b.fillAlpha or 0.85
     if grad and grad.enabled and CreateColor then
         local c2 = grad.color
         local er, eg, eb = c2[1], c2[2], c2[3]
         if grad.toAccent then er, eg, eb = T:Accent() end
-        b.fill:SetGradient(grad.dir or "HORIZONTAL", CreateColor(r, g, bl, a), CreateColor(er, eg, eb, a))
-    else
+        local dir = grad.dir or "HORIZONTAL"
+        if b.lastMode ~= dir or b.lr ~= r or b.lg ~= g or b.lb ~= bl or b.la ~= a
+            or b.ler ~= er or b.leg ~= eg or b.leb ~= eb then
+            b.lastMode, b.lr, b.lg, b.lb, b.la, b.ler, b.leg, b.leb = dir, r, g, bl, a, er, eg, eb
+            b.fill:SetGradient(dir, CreateColor(r, g, bl, a), CreateColor(er, eg, eb, a))
+        end
+    elseif b.lastMode ~= false or b.lr ~= r or b.lg ~= g or b.lb ~= bl or b.la ~= a then
+        b.lastMode, b.lr, b.lg, b.lb, b.la = false, r, g, bl, a
         b.fill:SetVertexColor(r, g, bl, a)
     end
 end
@@ -688,6 +744,8 @@ function TM:Build()
     self.forces = NewBar(f)
     self.pull = {}
     self.objs = {}
+    self.lv = { thr = {} }          -- what the last full layout showed (for UpdateValues)
+    self.pullCtx = { gen = 0 }      -- pull overlay geometry of the last layout
 end
 
 function TM:PullBar(i)
@@ -747,10 +805,42 @@ local function PinWidth(fs, text)
         cache = { key = key, digit = best }
         widestCache[fs] = cache
     end
-    fs:SetText((text:gsub("%d", cache.digit)))
+    local norm = text:gsub("%d", cache.digit)
+    fs:SetText(norm)
     local w = fs:GetUnboundedStringWidth() or 0
     fs:SetText(text)
     fs:SetWidth(math.ceil(w) + 1)
+    cache.norm, cache.text = norm, text
+end
+
+-- value pass (font unchanged since the last PinWidth): sets the text when the
+-- pinned width stays the same; false = the width would change (full layout)
+local function PinText(fs, text)
+    local cache = widestCache[fs]
+    if not (cache and cache.norm) then return false end
+    if cache.text == text then return true end
+    if (text:gsub("%d", cache.digit)) ~= cache.norm then return false end
+    cache.text = text
+    fs:SetText(text)
+    return true
+end
+
+-- change-checked setters for texts the value pass repaints (wiped by Layout)
+local textCache = setmetatable({}, { __mode = "k" })
+local colorCache = setmetatable({}, { __mode = "k" })
+
+local function SetTextCached(fs, text)
+    if textCache[fs] == text then return end
+    textCache[fs] = text
+    fs:SetText(text)
+end
+
+local function ColorCached(region, r, g, b, a, vertex)
+    local c = colorCache[region]
+    if c and c[1] == r and c[2] == g and c[3] == b and c[4] == a then return end
+    if not c then c = {}; colorCache[region] = c end
+    c[1], c[2], c[3], c[4] = r, g, b, a
+    if vertex then region:SetVertexColor(r, g, b, a) else region:SetTextColor(r, g, b) end
 end
 
 local function ApplyText(fs, cfg, size)
@@ -777,6 +867,34 @@ local function Depleted(d)
     local lim = d.limit or 0
     if lim <= 0 then return false end
     return (d.elapsed or 0) > lim
+end
+
+local function ClockColor(d, db)
+    if Depleted(d) then return RGB(db.clock.expiredColor) end
+    return RGB(db.clock.color)
+end
+
+-- threshold label text + colour (+3 / +2 countdowns, greyed once lost; +1 = time left)
+local function ThresholdValue(d, db, key, thresholdTime, isPlus1, segments)
+    local thr = db.thresholds
+    local cfg = thr[key]
+    local el, lim = d.elapsed or 0, d.limit or 0
+    local alive = isPlus1 or el <= thresholdTime
+    local text, r, g, b
+    if isPlus1 then
+        text = Clock(lim - el)
+        if segments then r, g, b = RGB(cfg.color)
+        elseif Depleted(d) then r, g, b = RGB(db.clock.expiredColor)
+        else r, g, b = RGB(db.clock.color) end
+    elseif alive then
+        text = Clock(thresholdTime - el)
+        r, g, b = RGB(cfg.color)
+    else
+        text = Clock(thresholdTime)
+        r, g, b = 0.6, 0.6, 0.6
+    end
+    if cfg.white and alive then r, g, b = 1, 1, 1 end
+    return text, r, g, b
 end
 
 local function ForcesTexts(fc, fmt, label)
@@ -820,9 +938,114 @@ function TM:Render()
     if run then MP:UpdateTracker() end
 end
 
+-- timer bar fills (+ tick colours) for the current elapsed time
+function TM:FillTimer(d, db)
+    local thr = db.thresholds
+    local el, lim = d.elapsed or 0, d.limit or 0
+    local t3, t2 = d.t3 or lim * 0.6, d.t2 or lim * 0.8
+    local fillR, fillG, fillB
+    if db.bar.customColor then fillR, fillG, fillB = RGB(db.bar.color)
+    elseif el > t2 then fillR, fillG, fillB = RGB(thr.plus1.color)
+    elseif el > t3 then fillR, fillG, fillB = RGB(thr.plus2.color)
+    else fillR, fillG, fillB = RGB(thr.plus3.color) end
+    if self.lv.segments then
+        for i = 1, 3 do
+            local lo = (i == 1 and 0) or (i == 2 and t3) or t2
+            local hi = (i == 1 and t3) or (i == 2 and t2) or lim
+            local span = hi - lo
+            FillBar(self.bars[i], span > 0 and (el - lo) / span or 0, fillR, fillG, fillB, db.bar.gradient)
+        end
+    else
+        FillBar(self.bars[1], lim > 0 and el / lim or 0, fillR, fillG, fillB, db.bar.gradient)
+        for i = 1, 2 do
+            local tt = (i == 1) and t3 or t2
+            local alive = el <= tt
+            local c, a
+            if db.bar.tickCustom or not alive then
+                c, a = db.bar.tickColor, alive and 1 or db.bar.tickAlpha
+            else
+                c, a = (i == 1) and thr.plus3.color or thr.plus2.color, 1
+            end
+            ColorCached(self.ticks[i], c[1], c[2], c[3], a, true)
+        end
+    end
+end
+
+-- Per-second repaint of the time-dependent values on top of the last full
+-- Layout: clock text / colour, bar fills, tick colours, threshold countdowns.
+-- Everything else only changes through events or settings (full Layout).
+-- Pinned widths keep the geometry stable; when one would change (e.g. 10:00
+-- -> 9:59) a full Layout runs instead, so the result is identical.
+function TM:UpdateValues()
+    local d, lv = run, self.lv
+    if not (d and lv and lv.valid and self.shown == d) then return self:Render() end
+    local db = DB()
+    local main, detail = ClockText(d, db.clock.format)
+    local cr, cg, cb = ClockColor(d, db)
+    if lv.clock then
+        if not PinText(self.clock, main) then return self:Render() end
+        ColorCached(self.clock, cr, cg, cb, 1)
+        if lv.detail and detail then SetTextCached(self.detail, detail) end
+    end
+    if lv.inside then
+        local text = main .. (detail or "")
+        if lv.prefix then text = lv.prefix .. text end
+        SetTextCached(self.inText, text)
+        ColorCached(self.inText, cr, cg, cb, 1)
+    end
+    for i = 1, #lv.thr do
+        local e = lv.thr[i]
+        local text, r, g, b = ThresholdValue(d, db, e.key, e.t, e.plus1, lv.segments)
+        if not PinText(e.fs, text) then return self:Render() end
+        ColorCached(e.fs, r, g, b, 1)
+    end
+    if lv.showBar then self:FillTimer(d, db) end
+end
+
+-- current pull overlay: one StatusBar per pulled mob, chained after the forces
+-- fill. Geometry / colours are applied once per layout (gen); a pull change
+-- only sets values and shows / hides bars.
+function TM:PaintPull()
+    local c = self.pullCtx
+    if not c.active then return end
+    local pull = c.show and (c.d.pull or EMPTY) or EMPTY
+    local prev = c.fb.fill
+    for i, v in ipairs(pull) do
+        local sb = self:PullBar(i)
+        if sb.gen ~= c.gen then
+            sb.gen = c.gen
+            sb:ClearAllPoints()
+            sb:SetSize(c.w, c.h)
+            sb:SetPoint("TOPLEFT", prev, "TOPRIGHT", 0, 0)
+            sb:SetStatusBarTexture(c.tex)
+            sb:GetStatusBarTexture():SetVertexColor(c.r, c.g, c.b, c.a)
+            sb:SetMinMaxValues(0, c.max)
+        end
+        sb:SetValue(v)
+        sb:Show()
+        prev = sb:GetStatusBarTexture()
+    end
+    for i = #pull + 1, #self.pull do self.pull[i]:Hide() end
+end
+
+function TM:UpdatePull()
+    local lv = self.lv
+    if run and lv and lv.valid and self.shown == run then self:PaintPull() else self:Render() end
+end
+
 function TM:Layout(d)
     local db = DB()
     local f = self.frame
+    -- value-pass bookkeeping: reset here, filled while laying out
+    local lv = self.lv
+    lv.valid = false
+    wipe(lv.thr)
+    lv.clock, lv.detail, lv.inside, lv.prefix, lv.showBar, lv.segments = false, false, false, nil, false, false
+    wipe(textCache)
+    wipe(colorCache)
+    local pc = self.pullCtx
+    pc.active = false
+    pc.gen = pc.gen + 1
     local width = db.width
     local innerW = width - PAD * 2
     local gap = db.rowGap
@@ -928,8 +1151,7 @@ function TM:Layout(d)
     end
 
     ---------------------------------------------------------------- clock
-    local clockR, clockG, clockB = RGB(db.clock.color)
-    if Depleted(d) then clockR, clockG, clockB = RGB(db.clock.expiredColor) end
+    local clockR, clockG, clockB = ClockColor(d, db)
     local main, detail = ClockText(d, db.clock.format)
     local showBar = db.bar.show and (d.limit or 0) > 0
     local inside = showBar and db.bar.inside
@@ -939,7 +1161,8 @@ function TM:Layout(d)
         ApplyText(fs, db.clock.text)
         fs:SetJustifyH(JH)
         PinWidth(fs, main)
-        fs:SetTextColor(clockR, clockG, clockB)
+        ColorCached(fs, clockR, clockG, clockB, 1)
+        lv.clock = true
         local lead = fs
         local prefixW = 0
         if prefixOn then
@@ -960,8 +1183,9 @@ function TM:Layout(d)
             local dt = self.detail
             ApplyText(dt, db.clock.text, db.clock.detailSize)
             dt:SetWidth(0)
-            dt:SetText(detail)
+            SetTextCached(dt, detail)
             dt:SetTextColor(1, 1, 1)
+            lv.detail = true
             dt:ClearAllPoints()
             if right then
                 dt:SetPoint("BOTTOMRIGHT", fs, "BOTTOMLEFT", -4, 2)
@@ -1011,13 +1235,8 @@ function TM:Layout(d)
 
     ---------------------------------------------------------------- timer bar
     local barW = max(60, min(db.barWidth, innerW))
-    local el, lim = d.elapsed or 0, d.limit or 0
+    local lim = d.limit or 0
     local t3, t2 = d.t3 or lim * 0.6, d.t2 or lim * 0.8
-    local fillR, fillG, fillB
-    if db.bar.customColor then fillR, fillG, fillB = RGB(db.bar.color)
-    elseif el > t2 then fillR, fillG, fillB = RGB(thr.plus1.color)
-    elseif el > t3 then fillR, fillG, fillB = RGB(thr.plus2.color)
-    else fillR, fillG, fillB = RGB(thr.plus3.color) end
     local barAnchor   -- the bar threshold labels attach to
     local barX0       -- x of the bar's left edge relative to the frame's left
     local anchorY     -- top y of that bar
@@ -1038,8 +1257,6 @@ function TM:Layout(d)
                 StyleBar(b, max(1, x1 - x0), h, tex, bgTex, db.border, alpha)
                 b:ClearAllPoints()
                 b:SetPoint("TOPLEFT", f, "TOPLEFT", barX0 + x0, y)
-                local span = bounds[i + 1] - bounds[i]
-                FillBar(b, span > 0 and (el - bounds[i]) / span or 0, fillR, fillG, fillB, db.bar.gradient)
                 b:Show()
             end
         else
@@ -1047,35 +1264,33 @@ function TM:Layout(d)
             StyleBar(b, barW, h, tex, bgTex, db.border, alpha)
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", f, "TOPLEFT", barX0, y)
-            FillBar(b, lim > 0 and el / lim or 0, fillR, fillG, fillB, db.bar.gradient)
             b:Show()
-            -- ticks at +3 / +2
+            -- ticks at +3 / +2 (colours: FillTimer)
             local px = GUI:Pixel(b) * 2
-            for i, tt in ipairs({ t3, t2 }) do
+            for i = 1, 2 do
+                local tt = (i == 1) and t3 or t2
                 local tick = self.ticks[i]
                 tick:ClearAllPoints()
                 tick:SetPoint("TOPLEFT", b, "TOPLEFT", barW * tt / lim - px / 2, 0)
                 tick:SetSize(px, h)
-                local alive = el <= tt
-                if db.bar.tickCustom or not alive then
-                    local c = db.bar.tickColor
-                    tick:SetVertexColor(c[1], c[2], c[3], alive and 1 or db.bar.tickAlpha)
-                else
-                    local c = (i == 1) and thr.plus3.color or thr.plus2.color
-                    tick:SetVertexColor(c[1], c[2], c[3], 1)
-                end
                 tick:Show()
             end
         end
+        lv.showBar, lv.segments = true, segments
+        self:FillTimer(d, db)
         barAnchor = self.bars[1]
         if inside then
             local fs = self.inText
             ApplyText(fs, db.clock.text, db.bar.insideSize)
             fs:SetWidth(0)
             local text = main .. (detail or "")
-            if prefixOn then text = levelText .. "  |  " .. text end
-            fs:SetText(text)
-            fs:SetTextColor(clockR, clockG, clockB)
+            if prefixOn then
+                lv.prefix = levelText .. "  |  "
+                text = lv.prefix .. text
+            end
+            SetTextCached(fs, text)
+            ColorCached(fs, clockR, clockG, clockB, 1)
+            lv.inside = true
             fs:ClearAllPoints()
             if db.bar.insideLeft then
                 fs:SetPoint("LEFT", f, "TOPLEFT", barX0 + 5, y - h / 2)
@@ -1125,23 +1340,13 @@ function TM:Layout(d)
             FillBar(fb, (fc.total or 0) > 0 and (fc.raw or 0) / fc.total or (done and 1 or 0), cr, cg, cb, (not done) and fdb.gradient or nil)
             fb:Show()
             -- current pull: one StatusBar per pulled mob, chained after the fill
-            local pull = (fdb.pull.show and not done) and (d.pull or {}) or {}
             local pr, pg, pb = cr, cg, cb
             if not fdb.pull.useBarColor then pr, pg, pb = RGB(fdb.pull.color) end
-            local prev = fb.fill
-            for i, v in ipairs(pull) do
-                local sb = self:PullBar(i)
-                sb:ClearAllPoints()
-                sb:SetSize(fb.innerW, h)
-                sb:SetPoint("TOPLEFT", prev, "TOPRIGHT", 0, 0)
-                sb:SetStatusBarTexture(BarTexture(fdb.texture))
-                sb:GetStatusBarTexture():SetVertexColor(pr, pg, pb, fdb.pull.alpha)
-                sb:SetMinMaxValues(0, max(1, fc.total or 1))
-                sb:SetValue(v)
-                sb:Show()
-                prev = sb:GetStatusBarTexture()
-            end
-            for i = #pull + 1, #self.pull do self.pull[i]:Hide() end
+            pc.active, pc.show, pc.d = true, (fdb.pull.show and not done) and true or false, d
+            pc.fb, pc.w, pc.h, pc.tex = fb, fb.innerW, h, BarTexture(fdb.texture)
+            pc.r, pc.g, pc.b, pc.a = pr, pg, pb, fdb.pull.alpha
+            pc.max = max(1, fc.total or 1)
+            self:PaintPull()
             -- compact text in / beside the bar
             if pctPos ~= "LABEL" then
                 local cfs = self.fCompact
@@ -1282,49 +1487,38 @@ function TM:Layout(d)
         self.holderW, self.holderH = hw, hh
         GUI:SetMoverSize(MP.TIMER_MOVER, hw, hh)
     end
+    lv.valid = true
 end
 
 -- threshold texts: +3 / +2 countdowns (greyed once lost), +1 = time left
 function TM:LayoutThresholds(d, bar, barW, above, segments, barTopY)
     local db = DB()
     local thr = db.thresholds
-    local el, lim = d.elapsed or 0, d.limit or 0
+    local lim = d.limit or 0
     local t3, t2 = d.t3 or lim * 0.6, d.t2 or lim * 0.8
-    local depleted = Depleted(d)
     local f = self.frame
     local right = db.align ~= "LEFT"
     local barLeft = right and (db.width - PAD - barW) or PAD
     local barH = bar:GetHeight() or 8
     local labels = {}
 
-    local function Set(key, thresholdTime, alive, isPlus1)
+    local lvThr = self.lv.thr
+    local function Set(key, thresholdTime, isPlus1)
         local cfg = thr[key]
         if not cfg.show then return end
         local fs = self.th[key]
         ApplyText(fs, thr.text, cfg.size or thr.text.size)
-        local text, r, g, b
-        if isPlus1 then
-            text = Clock(lim - el)
-            if segments then r, g, b = RGB(cfg.color)
-            elseif depleted then r, g, b = RGB(db.clock.expiredColor)
-            else r, g, b = RGB(db.clock.color) end
-        elseif alive then
-            text = Clock(thresholdTime - el)
-            r, g, b = RGB(cfg.color)
-        else
-            text = Clock(thresholdTime)
-            r, g, b = 0.6, 0.6, 0.6
-        end
-        if cfg.white and (isPlus1 or alive) then r, g, b = 1, 1, 1 end
+        local text, r, g, b = ThresholdValue(d, db, key, thresholdTime, isPlus1, segments)
         fs:SetJustifyH("CENTER")
         PinWidth(fs, text)
-        fs:SetTextColor(r, g, b)
+        ColorCached(fs, r, g, b, 1)
         labels[#labels + 1] = { fs = fs, cfg = cfg, w = fs:GetWidth() or 30, key = key, t = thresholdTime }
+        lvThr[#lvThr + 1] = { fs = fs, key = key, t = thresholdTime, plus1 = isPlus1 }
     end
 
-    Set("plus3", t3, el <= t3)
-    Set("plus2", t2, el <= t2)
-    Set("plus1", lim, true, true)
+    Set("plus3", t3)
+    Set("plus2", t2)
+    Set("plus1", lim, true)
 
     local gapPx = GUI:Pixel(f) * (db.bar.segmentGap or 2)
     local yAbove = barTopY + 2
@@ -1367,21 +1561,32 @@ end
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET",
     "WORLD_STATE_TIMER_START", "WORLD_STATE_TIMER_STOP", "ZONE_CHANGED_NEW_AREA",
+    "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
 }
+
+local function RenderShown()
+    if TM.shown then TM:Render() end
+end
 
 function TM:OnEvent(event, ...)
     if event == "SCENARIO_CRITERIA_UPDATE" then
         if run and not run.completed then
-            self:ReadCriteria(run)
-            if run.allDone then self:Complete() else self:Render() end
+            self:ReadElapsed(run)      -- boss kill times use the current clock
+            critCountdown = CRIT_SAFETY
+            local changed = self:ReadCriteria(run)
+            if run.allDone then self:Complete() elseif changed then self:Render() end
         end
         return
     elseif event == "CHALLENGE_MODE_DEATH_COUNT_UPDATED" then
         if run and not run.completed then
             self:ReadElapsed(run)
-            self:ReadDeaths(run)
-            self:Render()
+            if self:ReadDeaths(run) then self:Render() end
         end
+        return
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        -- pixel borders / gaps depend on the effective scale (the timer used to
+        -- re-layout every second; now it only lays out on changes)
+        C_Timer.After(0.1, RenderShown)
         return
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
         or event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED" then

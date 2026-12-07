@@ -71,6 +71,14 @@ local function Create()
             f:SetParent(c)
             f:SetFrameStrata(c:GetFrameStrata())
             PR:FD(f).watched = true      -- oUF:Spawn registered the unit watch
+            -- eventless unit: oUF polls a full UpdateAllElements (default every
+            -- 0.5 s). Target changes already update at once via UNIT_TARGET
+            -- (OnUnitTarget), so the poll only refreshes health / auras of the
+            -- same target: 1 s halves that work (documented oUF re-register)
+            if GUI.oUF and GUI.oUF.HandleEventlessUnit then
+                f.onUpdateFrequency = 1.0
+                GUI.oUF:HandleEventlessUnit(f)
+            end
             T.frames[i] = f
         end
     end

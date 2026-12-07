@@ -92,11 +92,13 @@ function PM:Results()
     return rows, s
 end
 
--- addon memory: refreshed at most every 5 s and never in combat (the update is costly)
+-- addon memory: refreshed at most every 30 s and never in combat (the update
+-- walks every addon's heap and itself shows up as a spike in the profile)
+local MEM_INTERVAL = 30
 local memKB, memAt = nil, -100
 local function Memory()
     local now = GetTime()
-    if now - memAt >= 5 and not InCombatLockdown() and UpdateAddOnMemoryUsage and GetAddOnMemoryUsage then
+    if now - memAt >= MEM_INTERVAL and not InCombatLockdown() and UpdateAddOnMemoryUsage and GetAddOnMemoryUsage then
         memAt = now
         UpdateAddOnMemoryUsage()
         memKB = GetAddOnMemoryUsage(GUI.name or "GravityUI")

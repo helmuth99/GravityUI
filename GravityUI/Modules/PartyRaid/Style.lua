@@ -313,23 +313,38 @@ local function PaintHealthBg(d, l, g, r, gg, b, state)
 end
 
 -- oUF Health.UpdateColor override (also used by the preview with fake data)
-local function UpdateHealthColor(frame, _, unit)
-    if not unit or frame.__unit ~= unit then return end
-    local d = PR:FD(frame)
+--
+-- Perf: oUF runs this on EVERY health tick (UNIT_HEALTH / MAXHEALTH /
+-- HEAL_PREDICTION / ABSORB...), but apart from the gradient modes the color
+-- does not depend on the health value: only on the unit (oUF repaints with a
+-- non-health event when the unit / GUID changes), connection, death and the
+-- settings (every change bumps PR.gen and repaints via UpdateVisuals). So a
+-- health-only event is skipped when those inputs are the same as at the last
+-- full paint (same idea as Nameplates\Colors.lua HEALTH_ONLY). Gradient modes
+-- are never cached. Connection / death flags are plain booleans for group
+-- units (they were already tested directly); a secret answer disables the
+-- cache for that paint.
+local HEALTH_ONLY = {
+    UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_HEAL_PREDICTION = true,
+    UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
+    UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
+}
+
+-- returns true when the painted color is health-independent (cacheable)
+local function PaintHealthColor(frame, d, unit, connected, dead)
     local l, g = PR:L(d.kind), PR:G()
     local el = d.health
     local hc = l.health
     local fill = el:GetStatusBarTexture()
     local shade = d.healthBgShade
-    if not UnitIsConnected(unit) then
+    if not connected then
         local c = g.offlineColor
         el:SetStatusBarColor(c[1], c[2], c[3])
         PaintHealthBg(d, l, g, c[1], c[2], c[3], "offline")
         if shade then shade:Hide() end
         if fill then fill:SetAlpha(g.dimDeadOffline and hc.opacity * 0.35 or hc.opacity) end
-        return
+        return true
     end
-    local dead = UnitIsDeadOrGhost(unit)
     if fill then fill:SetAlpha((dead and g.dimDeadOffline) and hc.opacity * 0.5 or hc.opacity) end
     local mode, colors, bgMode = PR:HealthSettings(d.kind)
     -- the Unit Frame modes render exactly like the Unit Frames (shared helper)
@@ -340,7 +355,7 @@ local function UpdateHealthColor(frame, _, unit)
             PaintHealthBg(d, l, g, nil, nil, nil, "dead")
             if shade then shade:Hide() end
         end
-        return
+        return true
     end
     if shade then shade:Hide() end
     local r, gg, b
@@ -371,20 +386,41 @@ local function UpdateHealthColor(frame, _, unit)
             else
                 PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
             end
-            return
+            return false   -- follows the health percent: repaint every tick
         end
         r, gg, b = hc.gradient.high[1], hc.gradient.high[2], hc.gradient.high[3]
+        el:SetStatusBarColor(r, gg, b)
+        PaintHealthBg(d, l, g, r, gg, b, dead and "dead" or nil)
+        return false       -- the curve may become available later
     else
         local cr, cg, cb = GUI.Colors:UnitHealthRGB(unit)
         if issecretvalue(cr) or issecretvalue(cg) or issecretvalue(cb) then
             el:SetStatusBarColor(cr, cg, cb)
             PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
-            return
+            return true
         end
         r, gg, b = cr, cg, cb
     end
     el:SetStatusBarColor(r, gg, b)
     PaintHealthBg(d, l, g, r, gg, b, dead and "dead" or nil)
+    return true
+end
+
+local function UpdateHealthColor(frame, event, unit)
+    if not unit or frame.__unit ~= unit then return end
+    local d = PR:FD(frame)
+    local connected = UnitIsConnected(unit)
+    local dead = connected and UnitIsDeadOrGhost(unit) or false
+    local plain = not issecretvalue(connected) and not issecretvalue(dead)
+    if HEALTH_ONLY[event] and plain and d.hcGen == PR.gen and d.hcUnit == unit
+        and d.hcConn == connected and d.hcDead == dead then
+        return
+    end
+    if PaintHealthColor(frame, d, unit, connected, dead) and plain then
+        d.hcGen, d.hcUnit, d.hcConn, d.hcDead = PR.gen, unit, connected, dead
+    else
+        d.hcGen = nil
+    end
 end
 PR.UpdateHealthColor = UpdateHealthColor
 
@@ -890,7 +926,10 @@ function PR:ToggleElements(frame)
     if d.rangeEl then
         d.rangeEl.outsideAlpha = l.range.alpha
         Toggle(frame, "Range", d.rangeEl, l.range.enabled)
-        if not l.range.enabled then frame:SetAlpha(1) end
+        if not l.range.enabled then
+            frame:SetAlpha(1)
+            d.rangeA = nil   -- range alpha cache (RangeOverride) no longer matches
+        end
     end
     Toggle(frame, "ThreatIndicator", d.aggro, l.highlight.aggro.enabled)
     if frame.GUIDispel then
@@ -995,11 +1034,19 @@ function PR:UpdateCombatIcons(frame)
     local ic = self:L(d.kind).icons
     local inCombat = InCombatLockdown()
     local ra = (ic.role.hideInCombat and inCombat) and 0 or 1
-    d.icons.role:SetAlpha(ra)
-    d.roleText:SetAlpha(ra)
+    -- UNIT_FLAGS fires often: the role / leader alphas (plain numbers, set
+    -- only here) are change-checked; the combat icon stays per call (secret)
+    if d.ciRoleA ~= ra then
+        d.ciRoleA = ra
+        d.icons.role:SetAlpha(ra)
+        d.roleText:SetAlpha(ra)
+    end
     local la = (ic.leader.hideInCombat and inCombat) and 0 or 1
-    d.icons.leader:SetAlpha(la)
-    d.icons.assist:SetAlpha(la)
+    if d.ciLeadA ~= la then
+        d.ciLeadA = la
+        d.icons.leader:SetAlpha(la)
+        d.icons.assist:SetAlpha(la)
+    end
     local tex = d.icons.combat
     if d.preview then return end
     if ic.combat.enabled and frame.__unit then
@@ -1150,11 +1197,20 @@ function PR:UpdateRangeSpells()
         return
     end
     if not self.rangeTicker then
-        -- spell range has no event: refine twice a second
+        -- spell range has no event: refine twice a second. Perf: oUF already
+        -- runs RangeOverride on UNIT_IN_RANGE_UPDATE / UNIT_CONNECTION, and
+        -- UNIT_PHASE is wired in PR:Style, so without a friendly range spell
+        -- an alive unit (UnitInRange path, fully event-driven) is skipped;
+        -- only dead units (rez spell range) are ticked, plus one more tick
+        -- after a spell-path result so a revived unit returns to UnitInRange.
         self.rangeTicker = C_Timer.NewTicker(0.5, function()
+            local all = friendlySpell ~= nil
             for frame in pairs(PR.frames) do
                 if frame:IsVisible() and frame.Range and frame:IsElementEnabled("Range") then
-                    PR.RangeOverride(frame)
+                    local unit = frame.__unit
+                    if all or (unit and (PR:FD(frame).rangeSpell or UnitIsDeadOrGhost(unit))) then
+                        PR.RangeOverride(frame, "GUI_RangeTick")
+                    end
                 end
             end
         end)
@@ -1168,28 +1224,49 @@ local function SpellRange(id, unit)
     return r
 end
 
-function PR.RangeOverride(frame)
+-- tick: only the 0.5 s ticker skips an unchanged alpha (d.rangeA = last plain
+-- alpha set here, nil after a secret SetAlphaFromBoolean); oUF events always
+-- set it, so an alpha changed elsewhere (range toggled off/on) is re-applied
+local function SetRangeAlpha(frame, d, a, tick)
+    if tick and d.rangeA == a then return end
+    d.rangeA = a
+    frame:SetAlpha(a)
+end
+
+function PR.RangeOverride(frame, event)
     local element, unit = frame.Range, frame.__unit
     if not unit then return end
+    local d = PR:FD(frame)
+    local tick = event == "GUI_RangeTick"
+    d.rangeSpell = nil
     local inA, outA = element.insideAlpha or 1, element.outsideAlpha or 0.4
-    if Plain(UnitIsUnit(unit, "player")) then frame:SetAlpha(inA) return end
-    if not UnitIsConnected(unit) then frame:SetAlpha(0.8) return end
+    if Plain(UnitIsUnit(unit, "player")) then SetRangeAlpha(frame, d, inA, tick) return end
+    if not UnitIsConnected(unit) then SetRangeAlpha(frame, d, 0.8, tick) return end
     local phase = Plain(UnitPhaseReason and UnitPhaseReason(unit))
-    if phase then frame:SetAlpha(outA) return end
+    if phase then SetRangeAlpha(frame, d, outA, tick) return end
     local r
     if UnitIsDeadOrGhost(unit) then r = SpellRange(rezSpell, unit)
     else r = SpellRange(friendlySpell, unit) end
     if r ~= nil then
-        frame:SetAlpha(r and inA or outA)
+        d.rangeSpell = true
+        SetRangeAlpha(frame, d, r and inA or outA, tick)
         return
     end
     if frame.SetAlphaFromBoolean then
+        d.rangeA = nil
         frame:SetAlphaFromBoolean(UnitInRange(unit), inA, outA)
     else
         local v = Plain(UnitInRange(unit))
-        frame:SetAlpha((v == false) and outA or inA)
+        SetRangeAlpha(frame, d, (v == false) and outA or inA, tick)
     end
 end
+
+-- phase changes have no range event: re-evaluate that button's alpha
+local function RangePhaseChanged(frame)
+    if frame.Range and frame:IsElementEnabled("Range") then PR.RangeOverride(frame, "UNIT_PHASE") end
+end
+
+local function CombatIconsChanged(frame) PR:UpdateCombatIcons(frame) end
 
 -------------------------------------------------------------------------------
 -- Threat border (secret status = no aggro shown)
@@ -1442,7 +1519,8 @@ function PR:Style(frame)
     d.aggro.Override = ThreatOverride
     frame.ThreatIndicator = d.aggro
 
-    frame:RegisterEvent("UNIT_FLAGS", function(f) PR:UpdateCombatIcons(f) end)
+    frame:RegisterEvent("UNIT_FLAGS", CombatIconsChanged)
+    frame:RegisterEvent("UNIT_PHASE", RangePhaseChanged)
     frame.PostUpdate = PostUpdate
 
     self:BuildDispel(frame)

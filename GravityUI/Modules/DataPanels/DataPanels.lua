@@ -595,25 +595,43 @@ local function QueueRelayout(id)
     end)
 end
 
--- writes the cached value of a slot's text into it (+ progress bar)
+-- writes the cached value of a slot's text into it (+ progress bar); the
+-- composed text is always plain (Evaluate keeps plain values only), so an
+-- unchanged text skips SetText. Returns true when the text changed.
 local function FillSlot(p, slot, s)
     local key = s.text
     local def = DP:GetText(key)
     local c = cache[key] or DP:Evaluate(key)
-    slot.fs:SetText(def and Compose(p, s, def, c) or (key ~= "" and "?" or ""))
+    local str = def and Compose(p, s, def, c) or (key ~= "" and "?" or "")
+    local changed = slot.lastText ~= str
+    if changed then
+        slot.lastText = str
+        slot.fs:SetText(str)
+    end
     local bar = slot.bar
     if bar then
         if def and c.pMax and DP:TextDB(key).bar ~= false then
-            bar:SetMinMaxValues(0, c.pMax)
-            bar:SetValue(min(c.pCur or 0, c.pMax))
+            local v = min(c.pCur or 0, c.pMax)
+            if slot.bMax ~= c.pMax then
+                slot.bMax = c.pMax
+                bar:SetMinMaxValues(0, c.pMax)
+            end
+            if slot.bVal ~= v then
+                slot.bVal = v
+                bar:SetValue(v)
+            end
             local r, g, b = c.pr, c.pg, c.pb
             if not r then r, g, b = DP:ValueColor() end
-            bar:SetStatusBarColor(r, g, b, 0.9)
+            if slot.bR ~= r or slot.bG ~= g or slot.bB ~= b then
+                slot.bR, slot.bG, slot.bB = r, g, b
+                bar:SetStatusBarColor(r, g, b, 0.9)
+            end
             bar:Show()
         else
             bar:Hide()
         end
     end
+    return changed
 end
 
 -- pushes the value of `key` into every slot that shows it
@@ -625,8 +643,8 @@ function DP:RenderKey(key)
             for i, slot in ipairs(obj.slots) do
                 local s = p.slots[i]
                 if slot.shown and s and s.text == key then
-                    FillSlot(p, slot, s)
-                    if p.sizing == "auto" and p.orientation ~= "VERTICAL" then
+                    -- unchanged text: same width (font changes go through Layout)
+                    if FillSlot(p, slot, s) and p.sizing == "auto" and p.orientation ~= "VERTICAL" then
                         local w = slot.fs:GetUnboundedStringWidth()
                         if math.abs(w - (slot.textW or 0)) >= 2 then QueueRelayout(id) end
                     end

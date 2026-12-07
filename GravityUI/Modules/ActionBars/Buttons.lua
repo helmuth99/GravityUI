@@ -272,7 +272,7 @@ function AB:HookButton(btn)
             if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
         end
         AB:QueueHotkey(self)
-        AB:ApplyIconColor(self)
+        AB:ApplyIconColor(self, true)   -- forced: Blizzard's hover code may have reset it
         AB:OnButtonHover(self, true)
     end)
     btn:HookScript("OnLeave", function(self) AB:OnButtonHover(self, false) end)
@@ -780,11 +780,29 @@ local function Release(btn)
     pcall(btn.SetButtonState, btn, "NORMAL", false)
 end
 
+-- base keys per button, cached (every key press used to allocate a table and
+-- run GetBindingKey + pattern matching). Invalidated by UPDATE_BINDINGS /
+-- the housing editor (AB:InvalidatePressKeys) and by a changed command name.
+-- The cached list is shared read-only by `pressed`.
+local pressKeys = setmetatable({}, { __mode = "k" })
+local pressGen = 0
+function AB:InvalidatePressKeys() pressGen = pressGen + 1 end
+
+local function PressKeys(btn)
+    local cmd = btn.commandName or ""
+    local e = pressKeys[btn]
+    if e and e.gen == pressGen and e.cmd == cmd then return e end
+    local k1, k2 = GetBindingKey(cmd)
+    e = { BaseKey(k1), BaseKey(k2) }
+    e.gen, e.cmd = pressGen, cmd
+    pressKeys[btn] = e
+    return e
+end
+
 local function Press(btn)
     if not btn then return end
     pcall(btn.SetButtonState, btn, "PUSHED", true)
-    local k1, k2 = GetBindingKey(btn.commandName or "")
-    pressed[btn] = { BaseKey(k1), BaseKey(k2) }
+    pressed[btn] = PressKeys(btn)
     if not poll then
         poll = CreateFrame("Frame")
         poll:SetScript("OnUpdate", function(self)

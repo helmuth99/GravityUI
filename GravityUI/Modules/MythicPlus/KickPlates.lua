@@ -199,7 +199,7 @@ function KP:LayoutPlate(plate)
         self:UpdateIcon(f, now)
         f:Show()
     end
-    self.running = true
+    if KP.SetRunning then KP.SetRunning(true) else self.running = true end
 end
 
 function KP:Drop(f)
@@ -230,8 +230,18 @@ end
 
 local acc = 0
 local changed = {}
-lift:SetScript("OnUpdate", function(_, elapsed)
-    if not KP.running then return end
+-- the countdown driver is its own frame, shown only while an icon counts down
+-- (the lift frame stays shown whenever live: it parents the icons)
+local ticker = CreateFrame("Frame")
+ticker:Hide()
+local function SetRunning(on)
+    KP.running = on and true or false
+    ticker:SetShown(KP.running and lift:IsShown())
+end
+KP.SetRunning = SetRunning
+
+ticker:SetScript("OnUpdate", function(_, elapsed)
+    if not KP.running then ticker:Hide() return end
     acc = acc + elapsed
     if acc < 0.1 then return end
     acc = 0
@@ -246,7 +256,7 @@ lift:SetScript("OnUpdate", function(_, elapsed)
         end
     end
     for plate in pairs(changed) do KP:LayoutPlate(plate) end   -- ready ones move nearer
-    KP.running = any
+    SetRunning(any)
 end)
 
 -------------------------------------------------------------------------------
@@ -353,6 +363,7 @@ function KP:Refresh()
     end
     if not (live or preview) then self:DropAll() end
     lift:SetShown(live or preview)
+    SetRunning(self.running)
     self:RelayoutAll()
 end
 
@@ -361,4 +372,5 @@ function KP:Disable()
     MP:SetEvents(KP, nil)
     self:DropAll()
     lift:Hide()
+    SetRunning(false)
 end

@@ -34,13 +34,16 @@ local function Dispatch(list, ...)
         n = n + 1
         snap[n] = owner
     end
+    -- error handler fetched once per dispatch instead of once per owner
+    -- (it only changes when an addon calls seterrorhandler, practically never)
+    local onError = geterrorhandler()
     for i = 1, n do
         local owner = snap[i]
         snap[i] = nil
         local fn = list[owner]
         if type(fn) == "string" then fn = owner[fn] end
         if fn then
-            xpcall(fn, geterrorhandler(), owner, ...)
+            xpcall(fn, onError, owner, ...)
         end
     end
     depth = depth - 1
@@ -277,6 +280,7 @@ local function ProfDispatch(list, event, ...)
         n = n + 1
         snap[n] = owner
     end
+    local onError = geterrorhandler()
     for i = 1, n do
         local owner = snap[i]
         snap[i] = nil
@@ -286,7 +290,7 @@ local function ProfDispatch(list, event, ...)
             local top = mdepth == 0
             mdepth = mdepth + 1
             local t = debugprofilestop()
-            xpcall(fn, geterrorhandler(), owner, event, ...)
+            xpcall(fn, onError, owner, event, ...)
             local ms = debugprofilestop() - t
             mdepth = mdepth - 1
             AddOwner(event, owner, ms, top)

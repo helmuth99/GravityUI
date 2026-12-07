@@ -37,21 +37,33 @@ end
 -------------------------------------------------------------------------------
 -- Small schedulers
 -------------------------------------------------------------------------------
-local nextFrame = {}
--- run fn once on the next frame (coalesced per key)
+local nextFrame = {}   -- key -> fn waiting for the next frame
+local runners = {}     -- key -> timer callback (one closure per key, made once)
+-- run fn once on the next frame (coalesced per key; the first fn wins)
 local function Later(key, fn)
     if nextFrame[key] then return end
-    nextFrame[key] = true
-    C_Timer.After(0, function()
-        nextFrame[key] = nil
-        fn()
-    end)
+    nextFrame[key] = fn
+    local run = runners[key]
+    if not run then
+        run = function()
+            local f = nextFrame[key]
+            nextFrame[key] = nil
+            if f then f() end
+        end
+        runners[key] = run
+    end
+    C_Timer.After(0, run)
 end
 AB.Later = Later
 
 -- leading edge + exactly one trailing flush (the final state always paints)
 local function Throttle(interval, fn)
     local last, trailing = 0, false
+    local function Trail()       -- hoisted: no closure per trailing schedule
+        trailing = false
+        last = GetTime()
+        fn()
+    end
     return function()
         local now = GetTime()
         if now - last >= interval then
@@ -59,11 +71,7 @@ local function Throttle(interval, fn)
             fn()
         elseif not trailing then
             trailing = true
-            C_Timer.After(interval - (now - last), function()
-                trailing = false
-                last = GetTime()
-                fn()
-            end)
+            C_Timer.After(interval - (now - last), Trail)
         end
     end
 end
@@ -120,48 +128,103 @@ local function UsableState(a)
     return "unusable"
 end
 
-function AB:ApplyIconColor(btn)
+-- Change-checked icon writes (the cooldown pass re-colors every visible
+-- button up to 10x a second). The last color / desaturation WE wrote is kept
+-- in fd; every write by anyone else (Blizzard's UpdateUsable / hover code)
+-- runs the texture post-hooks below and drops that cache, so a skipped write
+-- can never leave a stale color behind. Secret values are never compared.
+local iconWriting = false
+local ICON_SETTERS = { "SetVertexColor", "SetDesaturated", "SetDesaturation",
+                       "SetVertexColorFromBoolean", "SetDesaturationFromBoolean", "SetDesaturatedFromBoolean" }
+
+local function HookIconWrites(icon, fd)
+    fd.icHooked = true
+    local function Foreign()
+        if not iconWriting then fd.icR, fd.icD = nil, nil end
+    end
+    for _, m in ipairs(ICON_SETTERS) do
+        if type(icon[m]) == "function" then hooksecurefunc(icon, m, Foreign) end
+    end
+end
+
+local function IconColor(icon, fd, r, g, b)
+    if fd.icR == r and fd.icG == g and fd.icB == b then return end
+    iconWriting = true
+    icon:SetVertexColor(r, g, b)
+    iconWriting = false
+    fd.icR, fd.icG, fd.icB = r, g, b
+end
+
+-- fd.icD: true / false = SetDesaturated, a plain number = SetDesaturation
+local function IconDesat(icon, fd, on)
+    if fd.icD == on then return end
+    iconWriting = true
+    icon:SetDesaturated(on)
+    iconWriting = false
+    fd.icD = on
+end
+
+local function IconDesatValue(icon, fd, v)
+    if Secret(v) then
+        -- secret: passed straight to the setter, never compared or cached
+        iconWriting = true
+        icon:SetDesaturation(v)
+        iconWriting = false
+        fd.icD = nil
+        return
+    end
+    if fd.icD == v then return end
+    iconWriting = true
+    icon:SetDesaturation(v)
+    iconWriting = false
+    fd.icD = v
+end
+
+-- force: forget the write cache first (paths where Blizzard may have reset
+-- the icon through code we can't see)
+function AB:ApplyIconColor(btn, force)
     local fd = self:FD(btn)
     if not fd.own or not fd.barKey then return end
     if Hold() then return end
     local icon = btn.icon
     if not icon then return end
+    if not fd.icHooked then HookIconWrites(icon, fd) end
+    if force then fd.icR, fd.icD = nil, nil end
     local g = self:Global()
     if fd.empty then
-        icon:SetVertexColor(1, 1, 1)
-        icon:SetDesaturated(false)
+        IconColor(icon, fd, 1, 1, 1)
+        IconDesat(icon, fd, false)
         return
     end
     local desat = false
     if fd.rangeOut and g.rangeColoring then
         local c = g.rangeColor
-        icon:SetVertexColor(c[1], c[2], c[3])
+        IconColor(icon, fd, c[1], c[2], c[3])
     else
         local state = UsableState(btn:GetAttribute("action"))
         if state == nil then
             -- secret: leave Blizzard's own coloring
         elseif not g.usableColoring or state == "ok" then
-            icon:SetVertexColor(1, 1, 1)
+            IconColor(icon, fd, 1, 1, 1)
         elseif state == "mana" then
             local c = g.manaColor
-            icon:SetVertexColor(c[1], c[2], c[3])
+            IconColor(icon, fd, c[1], c[2], c[3])
         elseif state == "notlearned" then
             local c = g.notLearnedColor
-            icon:SetVertexColor(c[1], c[2], c[3])
+            IconColor(icon, fd, c[1], c[2], c[3])
             desat = true
         else
             local c = g.unusableColor
-            icon:SetVertexColor(c[1], c[2], c[3])
+            IconColor(icon, fd, c[1], c[2], c[3])
             desat = g.desaturateUnusable and true or false
         end
     end
     if desat then
-        icon:SetDesaturated(true)
+        IconDesat(icon, fd, true)
     elseif fd.cdDesatSet then
-        -- value may be secret: passed straight to the setter, never compared
-        icon:SetDesaturation(fd.cdDesatVal)
+        IconDesatValue(icon, fd, fd.cdDesatVal)
     else
-        icon:SetDesaturated(false)
+        IconDesat(icon, fd, false)
     end
 end
 
@@ -230,12 +293,23 @@ local function ChargeCooldown(btn)
     return fd.chargeCD
 end
 
+-- Per-slot "no charges" cache: GetActionCharges builds a table per call and
+-- most slots never have charges. A clean "no charges" answer is reused until
+-- a charge / content / icon event (chargeGen), a slot change (RefreshButton)
+-- or 1 s passes. Slots WITH charges are read on every pass as before.
+local chargeGen = 0
+local function InvalidateCharges() chargeGen = chargeGen + 1 end
+
 local function PaintCharges(btn, a)
     local fd = AB:FD(btn)
     if not CAB.GetActionCharges then return end
+    if fd.noChgSlot == a and fd.noChgGen == chargeGen and GetTime() < fd.noChgUntil then
+        return     -- chargeCD was cleared when the answer was cached
+    end
     local ok, ch = pcall(CAB.GetActionCharges, a)
     local max = ok and ch and ch.maxCharges
     if max and not Secret(max) and max > 1 then
+        fd.noChgSlot = nil
         local ccd = ChargeCooldown(btn)
         local dur = CAB.GetActionChargeDuration and CAB.GetActionChargeDuration(a)
         local active = ch.isActive
@@ -244,8 +318,13 @@ local function PaintCharges(btn, a)
         else
             pcall(ccd.Clear, ccd)
         end
-    elseif fd.chargeCD then
-        pcall(fd.chargeCD.Clear, fd.chargeCD)
+    else
+        if fd.chargeCD then pcall(fd.chargeCD.Clear, fd.chargeCD) end
+        if ok and not Secret(max) then
+            fd.noChgSlot, fd.noChgGen, fd.noChgUntil = a, chargeGen, GetTime() + 1
+        else
+            fd.noChgSlot = nil
+        end
     end
 end
 
@@ -310,6 +389,7 @@ function AB:RefreshButton(btn)
     if not a then return end
     local has = HasActionSafe(a)
     fd.empty = not has
+    fd.noChgSlot = nil          -- content changed: re-read the charges
     local icon = btn.icon
     if icon then
         if has then
@@ -342,8 +422,10 @@ function AB:UpdateBarContent(key)
     for _, btn in ipairs(self.buttons[key]) do self:RefreshButton(btn) end
 end
 
+local passSerial = 0          -- counts cooldown passes (cast kick skip)
 local function CooldownPass()
     if Hold() then return end
+    passSerial = passSerial + 1
     for _, btn in ipairs(AB.active) do
         if btn:IsVisible() and not AB:FD(btn).empty then
             local a = btn:GetAttribute("action")
@@ -352,6 +434,19 @@ local function CooldownPass()
     end
 end
 local RequestCooldownPass = Throttle(0.1, CooldownPass)
+
+-- "cast kick": one next-frame pass that bypasses the throttle. Skipped when a
+-- pass already ran AFTER the latest kick request (e.g. the leading edge of the
+-- same frame's SPELL_UPDATE_COOLDOWN): that pass read the same, current data.
+local kickSerial = -1
+local function CastKick()
+    if passSerial ~= kickSerial then return end
+    CooldownPass()
+end
+local function RequestCastKick()
+    kickSerial = passSerial
+    Later("castkick", CastKick)
+end
 
 local function CountPass()
     if Hold() then return end
@@ -704,6 +799,7 @@ function AB:RefreshGlowStyle()
     self:QueueGlowRescan()
 end
 
+local glowHideScratch = {}
 local function OnGlowEvent(event, spellID)
     if Secret(spellID) then AB:QueueGlowRescan() return end
     if event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
@@ -712,12 +808,13 @@ local function OnGlowEvent(event, spellID)
             if btn:IsVisible() and ButtonSpellID(btn) == spellID then ShowGlow(btn) end
         end
     else
-        local hide = {}
+        local hide = glowHideScratch
         for btn in pairs(glowing) do
             local id = ButtonSpellID(btn)
             if not id or id == spellID or not Overlayed(id) then hide[#hide + 1] = btn end
         end
         for _, btn in ipairs(hide) do HideGlow(btn) end
+        wipe(hide)
     end
 end
 
@@ -1105,19 +1202,20 @@ local function OnEvent(_, event, arg1, arg2, arg3)
         if FOREVER and event == "ACTIONBAR_UPDATE_COOLDOWN" then Later("stance", DoStance) end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_STOP"
         or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
-        -- "cast kick": one next-frame pass that bypasses the throttle
-        Later("castkick", CooldownPass)
+        RequestCastKick()
         QueueSyncChecked()
     elseif event == "CURRENT_SPELL_CAST_CHANGED" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL"
         or event == "PLAYER_ENTER_COMBAT" or event == "PLAYER_LEAVE_COMBAT" then
         Later("checked", SyncChecked)
         QueueSyncChecked()
     elseif event == "SPELL_UPDATE_CHARGES" then
+        InvalidateCharges()
         CountPass()
         RequestCooldownPass()
     elseif event == "BAG_UPDATE_DELAYED" then
         CountPass()
     elseif event == "SPELL_UPDATE_ICON" then
+        InvalidateCharges()     -- an override spell can bring other charges
         IconPass()
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
         OnSlotChanged(arg1)
@@ -1137,6 +1235,7 @@ local function OnEvent(_, event, arg1, arg2, arg3)
     end
 
     if CONTENT_EVENTS[event] then
+        InvalidateCharges()
         -- content events arrive before secure paging settles: one frame later
         Later("full", DoFull)
         if event == "SPELLS_CHANGED" or event == "PLAYER_ENTERING_WORLD" then AB:CheckStanceCount() end
@@ -1166,6 +1265,7 @@ local function OnControl(_, event, arg1)
     elseif event == "ACTIONBAR_HIDEGRID" then
         AB:QueueGrid(false)
     elseif event == "UPDATE_BINDINGS" then
+        AB:InvalidatePressKeys()
         if AB.housingOpen then return end
         Later("bindings", function()
             AB:UpdateKeybinds()
@@ -1194,6 +1294,7 @@ local function OnControl(_, event, arg1)
             AB:QueueAssist()
         end
     elseif event == "HOUSE_EDITOR_MODE_CHANGED" then
+        AB:InvalidatePressKeys()
         if AB:IsHousingEditorActive() then
             AB.housingOpen = true
             AB:ClearKeybinds()

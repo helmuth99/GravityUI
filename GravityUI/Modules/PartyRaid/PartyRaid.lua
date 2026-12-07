@@ -633,10 +633,17 @@ function PR:OnCombatStart()
     for frame in pairs(self.frames) do self:UpdateCombatIcons(frame) end
 end
 
+local function DeferredLayout()
+    GUI:RunOOC(function() PR:UpdateLayout() end, "pr-layout")
+end
+
 function PR:OnCombatEnd()
     if self.layoutDirty then
         self.layoutDirty = nil
-        GUI:RunOOC(function() PR:UpdateLayout() end, "pr-layout")
+        -- staggered off the PLAYER_REGEN_ENABLED frame (combat queue replay
+        -- + ~20 module handlers land there); RunOOC re-queues it if combat
+        -- starts again within the delay
+        C_Timer.After(0.15, DeferredLayout)
     end
     for frame in pairs(self.frames) do self:UpdateCombatIcons(frame) end
 end

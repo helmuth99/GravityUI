@@ -248,8 +248,14 @@ end
 -- Execute range: color curve on health percent (red below the threshold,
 -- black above; the overlay uses ADD blending so black adds nothing)
 -------------------------------------------------------------------------------
+-- the curve is a step at execT: below = execOn, above = black; with a plain
+-- health percent the same answer is found in Lua (no Color object per event)
+local execState = setmetatable({}, { __mode = "k" })   -- frame -> 1 (on) / 0 (off) applied
+local execAt = setmetatable({}, { __mode = "k" })      -- frame -> last curve evaluation
+
 function NP:RebuildExecuteCurve()
     self.execCurve = nil
+    wipe(execState)
     local e = self.db.colors.execute
     if not (e.enabled and C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor) then return end
     local curve = C_CurveUtil.CreateColorCurve()
@@ -261,22 +267,69 @@ function NP:RebuildExecuteCurve()
     curve:AddPoint(t + 0.0001, off)
     curve:AddPoint(1, off)
     self.execCurve = curve
+    self.execT = t
+    self.execOn = { on:GetRGBA() }
 end
+
+local EXEC_OFF = { 0, 0, 0, 1 }
+local EXEC_THROTTLE = 0.1
 
 local function ApplyExecute(tex, unit, curve)
     local col = UnitHealthPercent(unit, true, curve)
     tex:SetVertexColor(col:GetRGBA())
 end
 
-function NP:UpdateExecute(frame, unit)
+-- secret health: the curve path (a Color object per call) runs at most every
+-- EXEC_THROTTLE per plate; a skipped update is replayed once at the end, so
+-- the overlay always ends on the current state (at most 0.1 s late)
+local execPending, execQueued = {}, false
+local function FlushExecute()
+    execQueued = false
+    for frame, unit in pairs(execPending) do
+        execPending[frame] = nil
+        if frame.__unit == unit then NP:Step(NP.UpdateExecute, NP, frame, unit, true) end
+    end
+end
+
+-- force: no throttle (plate setup / replay)
+function NP:UpdateExecute(frame, unit, force)
     local tex = frame.GUIExecute
     if not tex then return end
     local d = self:FD(frame)
     local curve = self.execCurve
     if not (curve and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer")) then
+        execState[frame] = nil
         tex:Hide()
         return
     end
+    local okP, pct = pcall(UnitHealthPercent, unit, true)
+    if okP and type(pct) == "number" and not issecretvalue(pct) then
+        local t = self.execT
+        local state = (pct <= t and 1) or (pct >= t + 0.0001 and 0) or nil
+        if state then
+            if execState[frame] ~= state or not tex:IsShown() then
+                execState[frame] = state
+                local c = (state == 1) and self.execOn or EXEC_OFF
+                tex:SetVertexColor(c[1], c[2], c[3], c[4])
+                tex:Show()
+            end
+            return
+        end
+    end
+    execState[frame] = nil
+    local now = GetTime()
+    if not force then
+        local last = execAt[frame]
+        if last and now - last < EXEC_THROTTLE then
+            execPending[frame] = unit
+            if not execQueued then
+                execQueued = true
+                C_Timer.After(EXEC_THROTTLE, FlushExecute)
+            end
+            return
+        end
+    end
+    execAt[frame] = now
     if pcall(ApplyExecute, tex, unit, curve) then tex:Show() else tex:Hide() end
 end
 

@@ -525,16 +525,32 @@ function MM:SetupCatcher()
         C_Timer.After(5, function() MM:QueueScan(0) end)
     end)
     self:Listen("PLAYER_LOGIN", function() MM:QueueScan(1) end)
-    -- late / lazily created buttons: rescan when the map frames gain children
-    -- (unresolved include names wait for ADDON_LOADED / a rescan, not the poll)
-    self:Tick("catcher-poll", function()
-        if not CDB().enabled then return end
-        if ChildCountsChanged() then MM:QueueScan(0) end
-    end, 3)
+    self:SyncCatcherPoll()
+end
+
+-- late / lazily created buttons: rescan when the map frames gain children
+-- (unresolved include names wait for ADDON_LOADED / a rescan, not the poll);
+-- subscribed only while the catcher is enabled
+local function CatcherPoll()
+    if not CDB().enabled then return end
+    if ChildCountsChanged() then MM:QueueScan(0) end
+end
+
+function MM:SyncCatcherPoll()
+    if CDB().enabled then
+        if not self.catcherPolling then
+            self.catcherPolling = true
+            self:Tick("catcher-poll", CatcherPoll, 3)
+        end
+    elseif self.catcherPolling then
+        self.catcherPolling = false
+        self:Untick("catcher-poll")
+    end
 end
 
 function MM:RefreshCatcher()
     if not self.isSetup then return end
+    self:SyncCatcherPoll()
     local cfg = CDB()
     GUI:SetMoverEnabled(self.CATCHER_MOVER, cfg.enabled and true or false)
     if cfg.enabled then self:ScanButtons() end

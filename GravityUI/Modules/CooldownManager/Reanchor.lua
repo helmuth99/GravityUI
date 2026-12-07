@@ -29,8 +29,11 @@ local cleanSid = {}      -- cooldownID -> last clean live spell id
 -------------------------------------------------------------------------------
 -- Identity
 -------------------------------------------------------------------------------
+local function GetField(t, k) return t[k] end
+
+-- (hoisted getter: no closure per read)
 local function FieldRead(t, k)
-    local ok, v = pcall(function() return t[k] end)
+    local ok, v = pcall(GetField, t, k)
     if not ok or issecretvalue(v) then return nil end
     return v
 end
@@ -390,7 +393,40 @@ end
 
 -------------------------------------------------------------------------------
 -- The pass
+--   Scratch tables are reused. Everything published on CDM (barItems,
+--   layoutItems, claimed, nativeIDs / nativeSlots) and the item tables come
+--   from two alternating buffers: the previous pass's tables stay intact
+--   while the next pass builds (they are read during the pass), and readers
+--   always look the published tables up fresh.
 -------------------------------------------------------------------------------
+local buf = {
+    { lists = {}, layout = {}, native = {}, slots = {}, items = {} },
+    { lists = {}, layout = {}, native = {}, slots = {}, items = {} },
+}
+local bufIndex = 1
+local claimBuf = { CDM.claimed, {} }
+local scratch = { synced = {}, blizzOrder = {}, used = {}, overflowIn = {}, votes = {}, keySet = {} }
+local itemCount = 0
+
+-- every field is assigned, so a recycled item never carries stale data
+local function NewItem(b, frame, sid, ids, viewer, li, order, tie, own, entry)
+    itemCount = itemCount + 1
+    local it = b.items[itemCount]
+    if not it then
+        it = {}
+        b.items[itemCount] = it
+    end
+    it.frame, it.sid, it.ids, it.viewer, it.li = frame, sid, ids, viewer, li
+    it.order, it.tie, it.own, it.entry = order, tie, own, entry
+    return it
+end
+
+local function Fresh(t, key)
+    local v = t[key]
+    if v then wipe(v) else v = {} t[key] = v end
+    return v
+end
+
 function CDM:Reanchor()
     if not self.isSetup then return end
     -- (runs while Blizzard's settings window is open too: edits there show live;
@@ -401,23 +437,37 @@ function CDM:Reanchor()
     end
     self.passGen = self.passGen + 1
     local gen = self.passGen
+    bufIndex = 3 - bufIndex
+    local B = buf[bufIndex]
+    itemCount = 0
     local s = self:SpecDB(false)
     local hidden = s and s.hidden
     local keys = self:BarKeys()
-    local lists = {}
+    local lists = B.lists
+    local keySet = scratch.keySet
+    wipe(keySet)
     for _, key in ipairs(keys) do
-        lists[key] = {}
+        keySet[key] = true
+        Fresh(lists, key)
         if not self.containers[key] then self:EnsureBar(key) end
     end
-    local native, nativeSlots = {}, {}
+    -- recycled buffer: drop bars that no longer exist (lists[key] marks a live bar)
+    for k in pairs(lists) do
+        if not keySet[k] then lists[k] = nil end
+    end
+    local native, nativeSlots = B.native, B.slots
+    wipe(native); wipe(nativeSlots)
     local tie = 0
     -- built-in bars: synced with Blizzard's settings (order) or our own list (content)
-    local synced, blizzOrder = {}, {}
+    local synced, blizzOrder = scratch.synced, scratch.blizzOrder
+    wipe(synced)
     for _, key in ipairs(self.BUILTIN) do
         synced[key] = self:IsSynced(key)
         if synced[key] then
             local byCD, byID = BlizzardOrder(key)
-            blizzOrder[key] = { byCD = byCD, byID = byID }
+            local bo = blizzOrder[key]
+            if not bo then bo = {} blizzOrder[key] = bo end
+            bo.byCD, bo.byID = byCD, byID
         end
     end
 
@@ -474,10 +524,7 @@ function CDM:Reanchor()
                     if key then
                         tie = tie + 1
                         local list = lists[key]
-                        list[#list + 1] = {
-                            frame = f, sid = sid, ids = ids, viewer = info.name,
-                            li = LayoutIndex(f, d), order = order, tie = tie,
-                        }
+                        list[#list + 1] = NewItem(B, f, sid, ids, info.name, LayoutIndex(f, d), order, tie)
                         d.barKey = key
                     end
                 end
@@ -491,7 +538,8 @@ function CDM:Reanchor()
     self.nativeIDs, self.nativeSlots = native, nativeSlots
 
     -- 2. inject own frames -------------------------------------------------------
-    local used = {}
+    local used = scratch.used
+    wipe(used)
     local anyHideMissing = false
     if s then
         for _, key in ipairs(keys) do
@@ -505,15 +553,22 @@ function CDM:Reanchor()
                         if not used[token] then
                             used[token] = true
                             local f = self:AcquireOwn(token, key, e)
-                            f:SetParent(self.containers[key])
-                            f:SetFrameStrata("MEDIUM")
-                            f:SetFrameLevel(self.containers[key]:GetFrameLevel() + 2)
+                            -- own frame: only we parent / level it (re-checked against the live parent)
+                            local cont = self.containers[key]
+                            local lvl = cont:GetFrameLevel() + 2
+                            local od = self:FD(f)
+                            if od.ownParent ~= cont or od.ownLvl ~= lvl or f:GetParent() ~= cont then
+                                f:SetParent(cont)
+                                f:SetFrameStrata("MEDIUM")
+                                f:SetFrameLevel(lvl)
+                                od.ownParent, od.ownLvl = cont, lvl
+                            end
                             self:UpdateOwnFrame(f)
                             f:Show()
                             tie = tie + 1
                             local list = lists[key]
-                            list[#list + 1] = { frame = f, own = true, entry = e, sid = self:FD(f).sid,
-                                                order = synced[key] and (50000 + i) or i, tie = tie }
+                            list[#list + 1] = NewItem(B, f, self:FD(f).sid, nil, nil, nil,
+                                                      synced[key] and (50000 + i) or i, tie, true, e)
                         end
                     end
                 end
@@ -524,10 +579,14 @@ function CDM:Reanchor()
     self:ReleaseUnusedOwn(used)
 
     -- 3. sort + overflow -----------------------------------------------------------
-    local layout, overflowIn = {}, {}
+    local layout, overflowIn = B.layout, scratch.overflowIn
+    for _, l in pairs(overflowIn) do wipe(l) end
     for _, key in ipairs(keys) do
-        layout[key] = {}
+        Fresh(layout, key)
         table.sort(lists[key], Less)
+    end
+    for k in pairs(layout) do
+        if not keySet[k] then layout[k] = nil end
     end
     for _, key in ipairs(keys) do
         local bar = self:BarDB(key)
@@ -557,8 +616,10 @@ function CDM:Reanchor()
 
     -- 4. apply -----------------------------------------------------------------------
     local prev = self.claimed
-    local claimed = {}
-    local votes = {}
+    local claimed = (prev == claimBuf[1]) and claimBuf[2] or claimBuf[1]
+    wipe(claimed)
+    local votes = scratch.votes
+    wipe(votes)
     for _, key in ipairs(keys) do
         self.barItems[key] = lists[key]
         self.layoutItems[key] = layout[key]

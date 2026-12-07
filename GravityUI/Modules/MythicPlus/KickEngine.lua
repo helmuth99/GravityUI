@@ -303,33 +303,40 @@ local function SpecFromIcon(classID, icon)
     return map[icon]
 end
 
+-- one session's rows -> member specs (hoisted: no closure per session; the
+-- flag lives outside so updates before an error still count)
+local METER_KINDS = { TYPE_DMG, TYPE_HEAL, TYPE_INT }
+local METER_SESSIONS = { S_OVERALL, S_CURRENT }
+local learnChanged = false
+local function LearnFromSources(sources, byGuid)
+    for _, src in ipairs(sources) do
+        local guid = PlainString(src.sourceGUID)
+        local m = guid and byGuid[guid]
+        if m and not m.specID then
+            local spec = SpecFromIcon(m.classID, PlainNumber(src.specIconID))
+            if spec then
+                m.specID, m.specSrc = spec, "meter"
+                KE:UpdateKick(m)
+                learnChanged = true
+            end
+        end
+    end
+end
+
 function KE:LearnSpecsFromMeter()
     if not (C_DamageMeter and C_DamageMeter.GetCombatSessionFromType) then return end
     local byGuid = {}
     for _, m in pairs(self.members) do if m.guid then byGuid[m.guid] = m end end
-    local changed = false
-    for _, kind in ipairs({ TYPE_DMG, TYPE_HEAL, TYPE_INT }) do
-        for _, st in ipairs({ S_OVERALL, S_CURRENT }) do
+    learnChanged = false
+    for _, kind in ipairs(METER_KINDS) do
+        for _, st in ipairs(METER_SESSIONS) do
             local ok, s = pcall(C_DamageMeter.GetCombatSessionFromType, st, kind)
             if ok and type(s) == "table" and type(s.combatSources) == "table" then
-                pcall(function()
-                    for _, src in ipairs(s.combatSources) do
-                        local guid = PlainString(src.sourceGUID)
-                        local m = guid and byGuid[guid]
-                        if m and not m.specID then
-                            local spec = SpecFromIcon(m.classID, PlainNumber(src.specIconID))
-                            if spec then
-                                m.specID, m.specSrc = spec, "meter"
-                                self:UpdateKick(m)
-                                changed = true
-                            end
-                        end
-                    end
-                end)
+                pcall(LearnFromSources, s.combatSources, byGuid)
             end
         end
     end
-    if changed then self:Dispatch("roster", GetTime(), true) end
+    if learnChanged then self:Dispatch("roster", GetTime(), true) end
 end
 
 -------------------------------------------------------------------------------
@@ -403,6 +410,9 @@ end
 -------------------------------------------------------------------------------
 -- Nameplate interrupts
 -------------------------------------------------------------------------------
+-- hoisted timer callback (no closure per interrupted cast)
+local function FlushPlatesLater() KE:FlushPlates() end
+
 function KE:PlateStop(event, unit, ...)
     if type(unit) ~= "string" or not unit:find("^nameplate%d") then return end
     local spellID, by
@@ -429,7 +439,7 @@ function KE:PlateStop(event, unit, ...)
         return
     end
     self.pending[#self.pending + 1] = p
-    C_Timer.After(PAIR_WINDOW + 0.05, function() KE:FlushPlates() end)
+    C_Timer.After(PAIR_WINDOW + 0.05, FlushPlatesLater)
 end
 
 -- plate stops no meter update answered
@@ -596,11 +606,13 @@ function KE:OrderProof(rows, candidates)
     end
 end
 
+local function AttributeLater() KE:Attribute() end
+
 function KE:QueueAttribution()
     if self.attrQueued then return end
     self.attrQueued = true
     -- next frame: plate stops of this frame are collected first
-    C_Timer.After(0, function() KE:Attribute() end)
+    C_Timer.After(0, AttributeLater)
 end
 
 function KE:Attribute()
@@ -740,6 +752,11 @@ end
 local ev = CreateFrame("Frame")
 local own = CreateFrame("Frame")
 
+-- after combat: staggered so the meter reads (6 session pulls) and the next
+-- inspect do not land in the PLAYER_REGEN_ENABLED frame with every module
+local function LearnAfterCombat() if KE.running then KE:LearnSpecsFromMeter() end end
+local function InspectAfterCombat() if KE.running then KE:InspectNext() end end
+
 local EVENTS = {
     "DAMAGE_METER_COMBAT_SESSION_UPDATED", "DAMAGE_METER_CURRENT_SESSION_UPDATED", "DAMAGE_METER_RESET",
     "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_EMPOWER_STOP",
@@ -784,8 +801,8 @@ ev:SetScript("OnEvent", function(_, event, ...)
     elseif event == "INSPECT_READY" then
         KE:INSPECT_READY(...)
     elseif event == "PLAYER_REGEN_ENABLED" then
-        KE:LearnSpecsFromMeter()
-        KE:InspectNext()
+        C_Timer.After(1, LearnAfterCombat)
+        C_Timer.After(1.5, InspectAfterCombat)
     elseif event == "CHALLENGE_MODE_START" then
         local now = GetTime()
         for _, m in pairs(KE.members) do

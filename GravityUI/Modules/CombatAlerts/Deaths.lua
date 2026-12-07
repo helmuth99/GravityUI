@@ -359,7 +359,24 @@ function A:Announce(unit, key)
     self:Chat(plain, Plain(classFile))
 end
 
+-- token -> state key (GUID or token), rebuilt by Scan on roster changes, so
+-- the per-health-tick path needs no UnitGUID call
+local tokenKey = {}
+local rosterQueued = false
+
 function A:Process(unit, initial)
+    -- fast path (UNIT_HEALTH of 39 raid members): a member known alive who
+    -- is still not dead / ghost (plain false) changes nothing - the full
+    -- check below would also end in state = false. Only while the token map
+    -- is current (no roster scan pending); secret / nil / true answers and
+    -- unknown tokens take the full path.
+    if not initial and not rosterQueued then
+        local k = tokenKey[unit]
+        if k and self.state[k] == false then
+            local raw = UnitIsDeadOrGhost(unit)
+            if not issecretvalue(raw) and raw == false then return end
+        end
+    end
     local dead = DeadState(unit)
     if dead == nil then return end
     local key = UnitKey(unit)
@@ -423,10 +440,12 @@ function A:Scan(initial)
     local units = self:Units()
     self.scannedSelf = self:DB().includeSelf and true or false
     local seen = {}
+    wipe(tokenKey)
     for _, u in ipairs(units) do
         if Bool(UnitExists(u)) then
             local key = UnitKey(u)
             seen[key] = true
+            tokenKey[u] = key
             -- keyed by the token (secret GUID): the token may belong to someone
             -- else after a roster change, so only a fresh baseline is taken
             self:Process(u, initial or key == u)
@@ -439,7 +458,6 @@ function A:Scan(initial)
 end
 
 -- roster updates come in bursts: one scan for all of them
-local rosterQueued = false
 local function RosterScan()
     rosterQueued = false
     if A.running then A:Scan(false) end

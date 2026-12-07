@@ -51,7 +51,15 @@ local function KickReady(spell)
     return dur:IsZero()
 end
 
-function NP:ColorCastbar(cb)
+-- castbars that are casting right now (PostCastStart .. CastEnded) and the
+-- subset with a live interrupt marker: the recolor flush and the marker
+-- ticker walk these instead of every plate (entries are re-checked anyway)
+local castingBars = {}
+local kickBars = {}
+
+-- kickOk / kickReady: a KickReady result shared by a whole recolor pass
+-- (nil = look it up here)
+function NP:ColorCastbar(cb, kickOk, kickReady)
     local owner = cb.__owner
     if not owner then return end
     local d = self:FD(owner)
@@ -65,7 +73,8 @@ function NP:ColorCastbar(cb)
     end
     if cfg.kickTint and self.kickSpell and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer")
         and C_Spell and C_Spell.GetSpellCooldownDuration then
-        local ok, ready = pcall(KickReady, self.kickSpell)
+        local ok, ready = kickOk, kickReady
+        if ok == nil then ok, ready = pcall(KickReady, self.kickSpell) end
         if ok and type(ready) ~= "nil" then
             local k = col.kickOnCD
             r, g, b = Fold(ready, r, k[1]), Fold(ready, g, k[2]), Fold(ready, b, k[3])
@@ -76,18 +85,27 @@ function NP:ColorCastbar(cb)
     cb:SetStatusBarColor(r, g, b)
 end
 
--- interrupt cooldown ticks: recolor casting plates (coalesced)
+-- interrupt cooldown ticks: recolor casting plates (coalesced; one hoisted
+-- callback, the interrupt's cooldown state is read once per flush)
 local recolorPending = false
-function NP:QueueCastRecolor()
-    if recolorPending or not (self.db.castbar.kickTint and self.kickSpell) then return end
-    recolorPending = true
-    C_Timer.After(0.05, function()
-        recolorPending = false
-        for frame in pairs(NP.plates) do
-            local d = NP:FD(frame)
-            if d.casting and frame.Castbar then NP:ColorCastbar(frame.Castbar) end
+local function FlushCastRecolor()
+    recolorPending = false
+    if not next(castingBars) then return end
+    local spell = NP.kickSpell
+    local ok, ready = false, nil
+    if spell and C_Spell and C_Spell.GetSpellCooldownDuration then ok, ready = pcall(KickReady, spell) end
+    for cb in pairs(castingBars) do
+        local owner = cb.__owner
+        if owner and owner.Castbar == cb and NP:FD(owner).casting then
+            NP:ColorCastbar(cb, ok, ready)
         end
-    end)
+    end
+end
+
+function NP:QueueCastRecolor()
+    if recolorPending or not (self.db.castbar.kickTint and self.kickSpell) or not next(castingBars) then return end
+    recolorPending = true
+    C_Timer.After(0.05, FlushCastRecolor)
 end
 
 -------------------------------------------------------------------------------
@@ -201,9 +219,11 @@ local function CastMode(unit)
     return "channel"
 end
 
-local function SampleKick(k, unit, spell, notInt)
+-- cd: the interrupt's cooldown duration object, fetched once per ticker pass
+-- for all plates (nil = fetch here)
+local function SampleKick(k, unit, spell, notInt, cd)
     local dur = CastDuration(unit, k.mode)
-    local cd = C_Spell.GetSpellCooldownDuration(spell)
+    cd = cd or C_Spell.GetSpellCooldownDuration(spell)
     local total = dur:GetTotalDuration()
     k.pos:SetMinMaxValues(0, total)
     k.mark:SetMinMaxValues(0, total)
@@ -217,7 +237,7 @@ local function SampleKick(k, unit, spell, notInt)
     k.tick:SetAlpha(Fold(cd:IsZero(), 0, Fold(notInt, 0, 1)))
 end
 
-function NP:UpdateKick(cb)
+function NP:UpdateKick(cb, cd)
     local k = cb.GUIKick
     if not k then return false end
     local owner = cb.__owner
@@ -227,29 +247,46 @@ function NP:UpdateKick(cb)
         and (d.ptype == "enemyNPC" or d.ptype == "enemyPlayer")
         and C_Spell and C_Spell.GetSpellCooldownDuration) then
         k:Hide()
+        kickBars[cb] = nil
         return false
     end
-    local ok = pcall(SampleKick, k, d.unit, self.kickSpell, d.notInt)
+    local ok = pcall(SampleKick, k, d.unit, self.kickSpell, d.notInt, cd)
     k:SetShown(ok)
+    kickBars[cb] = ok or nil
     return ok
 end
 
+-- The marker's spot is (cast progress + interrupt cooldown left) on one time
+-- scale, which stays put while both run down together; the ticker mainly
+-- catches pushbacks and the moment the interrupt is ready (marker hides).
+-- 10 Hz is plenty for that; only plates with a live marker are visited and
+-- the interrupt's cooldown is read once per pass.
+local KICK_TICK = 0.1
 local kickTicker
+local function KickTick()
+    local spell = NP.kickSpell
+    local cd
+    if spell and C_Spell and C_Spell.GetSpellCooldownDuration then
+        local ok, v = pcall(C_Spell.GetSpellCooldownDuration, spell)
+        if ok then cd = v end
+    end
+    for cb in pairs(kickBars) do
+        local owner = cb.__owner
+        if not (owner and owner.Castbar == cb and cb.GUIKick:IsShown() and NP:FD(owner).casting) then
+            kickBars[cb] = nil
+        else
+            NP:UpdateKick(cb, cd)
+        end
+    end
+    if not next(kickBars) and kickTicker then
+        kickTicker:Cancel()
+        kickTicker = nil
+    end
+end
+
 function NP:StartKickTicker()
     if kickTicker then return end
-    kickTicker = C_Timer.NewTicker(0.05, function()
-        local any = false
-        for frame in pairs(NP.plates) do
-            local cb = frame.Castbar
-            if cb and cb.GUIKick and cb.GUIKick:IsShown() and NP:FD(frame).casting then
-                if NP:UpdateKick(cb) then any = true end
-            end
-        end
-        if not any then
-            kickTicker:Cancel()
-            kickTicker = nil
-        end
-    end)
+    kickTicker = C_Timer.NewTicker(KICK_TICK, KickTick)
 end
 
 -------------------------------------------------------------------------------
@@ -277,6 +314,7 @@ local function PostCastStart(cb, unit, spellID, notInterruptible, displayName)
     local d = NP:FD(owner)
     local cfg = NP.db.castbar
     d.casting = true
+    castingBars[cb] = true
     d.notInt = notInterruptible
     d.castImportant = nil
     if C_Spell and C_Spell.IsSpellImportant then
@@ -307,10 +345,12 @@ local function PostCastInterruptible(cb, _, _, notInterruptible)
     NP:FD(cb.__owner).notInt = notInterruptible
     UpdateLock(cb, notInterruptible)
     NP:ColorCastbar(cb)
-    NP:UpdateKick(cb)
+    if NP:UpdateKick(cb) then NP:StartKickTicker() end
 end
 
 local function CastEnded(cb)
+    castingBars[cb] = nil
+    kickBars[cb] = nil
     local owner = cb.__owner
     if not owner then return end
     local d = NP:FD(owner)

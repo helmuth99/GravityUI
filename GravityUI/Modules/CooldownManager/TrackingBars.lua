@@ -70,8 +70,10 @@ local function IsActive(item)
     return v and true or false
 end
 
+local function GetField(t, k) return t[k] end
+
 local function LayoutIndexOf(item)
-    local ok, v = pcall(function() return item.layoutIndex end)
+    local ok, v = pcall(GetField, item, "layoutIndex")   -- hoisted getter: no closure per read
     if ok and not issecretvalue(v) and type(v) == "number" then return v end
     return 999
 end
@@ -240,30 +242,68 @@ end
 
 -------------------------------------------------------------------------------
 -- Mirror
+--   bar values: up to 30 Hz (every frame before) - and only on content ticks
+--   (4 Hz) while a bar moves less than half a pixel per content tick (long
+--   buffs; measured from plain values only, secret values always count as
+--   moving); time text 10 Hz; name / icon / stacks / color on content ticks.
+--   A content tick (UNIT_AURA, viewer layout, rebinding, every 0.25 s)
+--   always mirrors everything at once.
 -------------------------------------------------------------------------------
-local function Mirror(b, item, content)
-    local r = Regions(item)
+local BAR_STEP, TEXT_STEP, CONTENT_STEP = 1 / 30, 0.1, 0.25
+
+local function SetColorFrom(sb, fill) sb:SetStatusBarColor(fill:GetVertexColor()) end
+
+local function MirrorBar(b, r, now)
     local src = r.bar
-    if src then
-        pcall(b.sb.SetMinMaxValues, b.sb, src:GetMinMaxValues())
-        pcall(b.sb.SetValue, b.sb, src:GetValue())
+    if not src then return end
+    local mn, mx = src:GetMinMaxValues()
+    local v = src:GetValue()
+    pcall(b.sb.SetMinMaxValues, b.sb, mn, mx)
+    pcall(b.sb.SetValue, b.sb, v)
+    -- movement speed (px / s) from plain samples at least 0.2 s apart (robust
+    -- against a source that itself updates in steps)
+    if issecretvalue(mn) or issecretvalue(mx) or issecretvalue(v) or type(v) ~= "number"
+        or type(mn) ~= "number" or type(mx) ~= "number" or mx <= mn then
+        b.slow, b.lastV = nil, nil
+        return
     end
+    local lv, lt = b.lastV, b.lastT
+    if not lv or now < lt then
+        b.lastV, b.lastT, b.slow = v, now, nil
+        return
+    end
+    if now - lt < 0.2 then return end
+    b.lastV, b.lastT = v, now
+    local pxPerSec = math.abs(v - lv) / (now - lt) / (mx - mn) * (DB().width or 200)
+    b.slow = pxPerSec * CONTENT_STEP < 0.5 or nil
+end
+
+local function MirrorText(b, r)
     if r.time and DB().timeText.show then pcall(b.time.SetText, b.time, r.time:GetText()) end
-    if content then
-        if r.name then pcall(b.name.SetText, b.name, r.name:GetText()) end
-        if r.icon then pcall(b.icon.SetTexture, b.icon, r.icon:GetTexture()) end
-        if r.stacks then pcall(b.stacks.SetText, b.stacks, r.stacks:GetText()) end
-        if DB().colorMode == "auto" and r.fill then
-            pcall(function() b.sb:SetStatusBarColor(r.fill:GetVertexColor()) end)
-        end
+end
+
+local function Mirror(b, item, now)
+    local r = Regions(item)
+    MirrorBar(b, r, now)
+    MirrorText(b, r)
+    if r.name then pcall(b.name.SetText, b.name, r.name:GetText()) end
+    if r.icon then pcall(b.icon.SetTexture, b.icon, r.icon:GetTexture()) end
+    if r.stacks then pcall(b.stacks.SetText, b.stacks, r.stacks:GetText()) end
+    if DB().colorMode == "auto" and r.fill then
+        pcall(SetColorFrom, b.sb, r.fill)
     end
 end
 
 local driver = CreateFrame("Frame")
 driver:Hide()
-local idle, contentT = 0, 0
+local idle, contentT, barT, textT = 0, 0, 0, 0
 
 local itemHooked = U.WeakTable()
+local function OnItemActiveChanged() CDM:WakeTracking() end
+
+-- sort keys read once per collect (not per comparison)
+local sortLI = setmetatable({}, { __mode = "k" })
+local function ByLayoutIndex(a, b) return sortLI[a] < sortLI[b] end
 
 local function Collect()
     local items = TB.items
@@ -277,41 +317,62 @@ local function Collect()
     for item in pool:EnumerateActive() do
         if not itemHooked[item] and item.OnActiveStateChanged then
             itemHooked[item] = true
-            hooksecurefunc(item, "OnActiveStateChanged", function() CDM:WakeTracking() end)
+            hooksecurefunc(item, "OnActiveStateChanged", OnItemActiveChanged)
         end
         local active = IsActive(item)
         if active then nActive = nActive + 1 end
         if showInactive or active then
             items[#items + 1] = item
+            sortLI[item] = LayoutIndexOf(item)
         end
     end
     TB.activeCount = nActive
-    table.sort(items, function(a, b) return LayoutIndexOf(a) < LayoutIndexOf(b) end)
+    table.sort(items, ByLayoutIndex)
     return items
 end
 
 local function Tick(_, elapsed)
     if not TB.container or not TB.container:IsShown() then driver:Hide() return end
     contentT = contentT + elapsed
-    local content = contentT >= 0.25 or TB.contentDirty
+    barT = barT + elapsed
+    textT = textT + elapsed
+    local content = contentT >= CONTENT_STEP or TB.contentDirty
     if content then
         contentT = 0
         TB.contentDirty = nil
         Collect()
     end
+    local doBar = content or barT >= BAR_STEP
+    local doText = content or textT >= TEXT_STEP
+    if doBar then barT = 0 end
+    if doText then textT = 0 end
     local items = TB.items
     local n = #items
-    for i = 1, n do
-        local b = Bar(i)
-        local item = items[i]
-        local rebound = TB.bound[i] ~= item
-        if rebound then TB.bound[i] = item end
-        if not b:IsShown() then b:Show() end
-        Mirror(b, item, content or rebound)
+    if doBar or doText then
+        local now = GetTime()
+        for i = 1, n do
+            local b = Bar(i)
+            local item = items[i]
+            local rebound = TB.bound[i] ~= item
+            if rebound then
+                TB.bound[i] = item
+                b.slow, b.lastV = nil, nil
+            end
+            if not b:IsShown() then b:Show() end
+            if content or rebound then
+                Mirror(b, item, now)
+            else
+                local r = Regions(item)
+                if doBar and not b.slow then MirrorBar(b, r, now) end
+                if doText then MirrorText(b, r) end
+            end
+        end
     end
-    for i = n + 1, #TB.bars do
-        if TB.bars[i]:IsShown() then TB.bars[i]:Hide() end
-        TB.bound[i] = nil
+    if content then
+        for i = n + 1, #TB.bars do
+            if TB.bars[i]:IsShown() then TB.bars[i]:Hide() end
+            TB.bound[i] = nil
+        end
     end
     if n ~= TB.shownCount or TB.layoutDirty then
         TB.shownCount = n

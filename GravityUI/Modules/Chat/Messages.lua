@@ -198,12 +198,29 @@ local function BuildRoster()
     AddUnit("player")
 end
 
+local function ColorWord(w)
+    local hex = roster[w]
+    if hex then return "|cff" .. hex .. w .. "|r" end
+    return nil
+end
+
+-- hoisted gsub callback (was a new closure per filtered message)
 local function ColorPlain(text)
-    return (text:gsub("[%a\128-\255]+", function(w)
-        local hex = roster[w]
-        if hex then return "|cff" .. hex .. w .. "|r" end
-        return nil
-    end))
+    return (text:gsub("[%a\128-\255]+", ColorWord))
+end
+
+-- roster storms (raid forming, many GROUP_ROSTER_UPDATE in a row): at most
+-- one rebuild per 0.5 s (coalesced)
+local rosterQueued = false
+local function RosterFlush()
+    rosterQueued = false
+    BuildRoster()
+end
+
+local function QueueRoster()
+    if rosterQueued then return end
+    rosterQueued = true
+    C_Timer.After(0.5, RosterFlush)
 end
 
 -------------------------------------------------------------------------------
@@ -414,12 +431,22 @@ local function ShortenPass()
     lastMsg, lastNew = nil, nil
 end
 
-CH:OnPoll("channels", function()
-    if shortDirty and GetTime() - shortLast > 0.1 then
-        shortLast = GetTime()
-        ShortenPass()
-    end
-end)
+-- short names: one pass right after the message (next frame), at most
+-- every 0.1 s (event driven; was a poll)
+local shortQueued = false
+local function ShortFlush()
+    shortQueued = false
+    if not shortDirty then return end
+    shortLast = GetTime()
+    ShortenPass()
+end
+
+local function QueueShort()
+    shortDirty = true
+    if shortQueued then return end
+    shortQueued = true
+    C_Timer.After(math.max(0, 0.1 - (GetTime() - shortLast)), ShortFlush)
+end
 
 -------------------------------------------------------------------------------
 -- Link tooltips
@@ -453,14 +480,16 @@ local function OnLinkLeave(frame)
     end
 end
 
+local function HookTooltipFrame(cf)
+    if tipHooked[cf] then return end
+    tipHooked[cf] = true
+    cf:HookScript("OnHyperlinkEnter", OnLinkEnter)
+    cf:HookScript("OnHyperlinkLeave", OnLinkLeave)
+end
+
 local function HookTooltips()
     if not DB().linkTooltips then return end
-    CH.EachFrame(function(cf)
-        if tipHooked[cf] then return end
-        tipHooked[cf] = true
-        cf:HookScript("OnHyperlinkEnter", OnLinkEnter)
-        cf:HookScript("OnHyperlinkLeave", OnLinkLeave)
-    end)
+    CH.EachFrame(HookTooltipFrame)     -- hoisted callback (runs on every scan)
 end
 
 -------------------------------------------------------------------------------
@@ -644,14 +673,14 @@ local evFrame
 local function OnEvent(_, event)
     if not CH:IsEnabled() then return end
     if event == "GROUP_ROSTER_UPDATE" then
-        BuildRoster()
+        QueueRoster()
         return
     elseif event == "PLAYER_LOGOUT" then
         SaveHistory()
         return
     end
     CH:Wake()
-    if SHORT[event] then shortDirty = true end
+    if SHORT[event] then QueueShort() end
     if event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER" then CH:PlayWhisperSound() end
 end
 
@@ -687,7 +716,7 @@ function CH:ApplyMessages()
     ApplyWhisperMute()
     BuildRoster()
     HookTooltips()
-    if d.channels.short then shortDirty = true end
+    if d.channels.short then QueueShort() end
 end
 
 CH:OnScan("messages", function()

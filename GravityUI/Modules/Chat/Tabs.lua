@@ -16,7 +16,14 @@
 -- relative to the main chat window and sizes it to its face. Tabs have no
 -- size scripts, so this runs no Blizzard code; Blizzard's own dock layout
 -- (on selection / docking) is simply corrected again a tick later, while
--- the tabs are invisible anyway. Nothing is hooked, no field is written.
+-- the tabs are invisible anyway. No field is written; the only hooks are
+-- HookScript on the tabs (hover / click / show / hide) that set a flag for
+-- the next fast tick. Work split (see the poll loop in Chat.lua):
+--   fast  dock watchdog (one anchor read: Blizzard's dock pass re-anchors
+--         the first docked tab too), alert line pulse, auto hide fade, full
+--         pass after a hook / watchdog hit
+--   slow  state check per tab (text, selection, unread, hover) + layout
+--   scan  full pass incl. Blizzard's art and text widths
 -- Whisper tabs carry secret names: their text is shown but never measured
 -- (fixed width, like Blizzard does).
 --
@@ -43,7 +50,11 @@ local faces = U.WeakTable()          -- Blizzard tab -> face
 local regionsHidden = U.WeakTable()  -- region -> true (alpha set to 0)
 local texCleared = U.WeakTable()     -- texture -> { file } | { atlas }
 local moved = U.WeakTable()          -- Blizzard tab -> { w = original width }
+local hooked = U.WeakTable()         -- Blizzard tab -> true (HookScript done)
+local pulsing = U.WeakTable()        -- face -> true (unread line pulses)
 local tabsAlpha, autoAlpha = 1, 1
+local rootAlpha                      -- last alpha set on root
+local tabsDirty = true               -- full pass (incl. art) on the next fast tick
 
 local function Style()
     if not CH:IsEnabled() or CH:Blocked() then return "blizzard" end
@@ -102,6 +113,7 @@ local function NewFace()
     f.text:SetJustifyH("CENTER")
     f.text:SetJustifyV("MIDDLE")
     f.text:SetWordWrap(false)
+    f.parentRef = root                -- parent we set (no GetParent per tick)
     return f
 end
 
@@ -132,6 +144,7 @@ local function Layout(face, tab)
     face.text:SetShadowColor(0, 0, 0, 0.9)
     face.text:SetShadowOffset(1, -1)
     face.state = nil
+    face.w = nil                      -- font changed: measure again
 end
 
 local function TabText(tab)
@@ -200,12 +213,15 @@ local function ActiveColor()
     return CH.ModeColor(d.activeColor, d.custom)
 end
 
+-- returns true when the face was repainted (state changed); the unread
+-- line pulse runs separately (Pulse) instead of repainting every tick
 local function Paint(face, selected, hover, alert, pulse)
     local d = DB().tabs
     local style = d.style
-    local key = (selected and "s" or "") .. (hover and "h" or "") .. (alert and "a" or "")
-    if face.state == key and not alert then return end
+    local key = (selected and 1 or 0) + (hover and 2 or 0) + (alert and 4 or 0)   -- number: no string concat
+    if face.state == key then return false end
     face.state = key
+    pulsing[face] = nil
 
     local ar, ag, ab = ActiveColor()
     local box = face.box
@@ -256,6 +272,10 @@ local function Paint(face, selected, hover, alert, pulse)
             if alert then
                 tr, tg, tb = ar, ag, ab
                 lineA = 0.25 + 0.45 * pulse
+                if d.line.show ~= false then
+                    pulsing[face] = true
+                    face.pr, face.pg, face.pb = ar, ag, ab
+                end
             end
         end
         if d.noBackground then bgA = 0 end
@@ -270,6 +290,16 @@ local function Paint(face, selected, hover, alert, pulse)
         face.line:Hide()
     end
     face.text:SetTextColor(tr, tg, tb, 1)
+    return true
+end
+
+-- unread line pulse (fast lane, only while a tab is alerting)
+local function Pulse()
+    if not next(pulsing) then return end
+    local a = 0.25 + 0.45 * (0.5 + 0.5 * math.sin(GetTime() * 4))
+    for face in pairs(pulsing) do
+        face.line:SetVertexColor(face.pr, face.pg, face.pb, a)
+    end
 end
 
 -------------------------------------------------------------------------------
@@ -284,31 +314,76 @@ local function IsAlerting(tab)
     return false
 end
 
+-- hover / click / show / hide on a Blizzard tab: full pass on the next fast
+-- tick (the hook itself only sets flags)
+local function MarkDirty()
+    tabsDirty = true
+    CH.InvalidateHover()
+    CH:Hot()
+end
+
+local TAB_SCRIPTS = { "OnEnter", "OnLeave", "OnClick", "OnShow", "OnHide", "OnDragStop" }
+local function HookTab(tab)
+    if hooked[tab] or not tab.HookScript then return end
+    hooked[tab] = true
+    for _, script in ipairs(TAB_SCRIPTS) do
+        if tab.HasScript and tab:HasScript(script) then pcall(tab.HookScript, tab, script, MarkDirty) end
+    end
+end
+
 local function FaceOf(tab)
     local face = faces[tab]
     if not face then
         face = NewFace()
         faces[tab] = face
         Layout(face, tab)
+        face.needArt = true
+        HookTab(tab)
     end
     return face
 end
 
-local function UpdateTab(cf, now)
+-- selected dock window, read once per pass (was once per tab)
+local function SelectedWindow()
+    local dock = CH.Dock()
+    if dock and FCFDock_GetSelectedWindow then
+        local ok, sel = pcall(FCFDock_GetSelectedWindow, dock)
+        if ok then return sel end
+    end
+    return SELECTED_CHAT_FRAME
+end
+
+-- art: also walk Blizzard's tab art (full passes); otherwise it is only
+-- re-hidden when the tab's state / visibility / parent changed
+local function UpdateTab(cf, selWin, art)
     local tab = CH.TabOf(cf)
     if not tab then return end
     local face = FaceOf(tab)
+    if face.needArt then
+        face.needArt = nil
+        art = true
+    end
     -- dynamic dock tabs scroll (clipped like Blizzard's), the rest is free
     local docked = CH.IsDocked(cf)
     local parent = (docked and not cf.isStaticDocked) and clip or root
-    if face:GetParent() ~= parent then
+    if face.parentRef ~= parent then
         face:SetParent(parent)
+        face.parentRef = parent
         Layout(face, tab)
+        art = true
     end
-    HideTabArt(tab)
 
-    if not tab:IsVisible() then
+    local visible = tab:IsVisible() and true or false
+    if face.wasVisible ~= visible then
+        face.wasVisible = visible
+        art = true
+    end
+    if art then HideTabArt(tab) end
+
+    if not visible then
         if face:IsShown() then face:Hide() end
+        face.state = nil              -- repaint (and pulse again) when shown
+        pulsing[face] = nil
         return
     end
     if not face:IsShown() then face:Show() end
@@ -324,23 +399,32 @@ local function UpdateTab(cf, now)
         if face.lastText ~= text then
             face.lastText = text
             face.text:SetText(text or "")
+            face.w = nil
         end
     end
 
-    local selected = CH.IsSelected(cf)
+    local selected = (not docked) or selWin == cf
     local hover = tab:IsMouseOver()
     local alert = (not selected) and (not DB().tabs.noFlash) and IsAlerting(tab)
-    local pulse = 0.5 + 0.5 * math.sin(now * 4)
-    Paint(face, selected, hover, alert, pulse)
+    local pulse = 0.5 + 0.5 * math.sin(GetTime() * 4)
+    -- a state change is also when Blizzard restyles its tab: art again
+    if Paint(face, selected, hover, alert, pulse) and not art then HideTabArt(tab) end
 end
 
--- width of a face: text + padding (fixed for secret names)
+-- width of a face: text + padding (fixed for secret names); cached until
+-- the text or font changes (the scan clears it too, in case the font file
+-- was not loaded at the first measure)
 local function FaceWidth(face)
     if face.secret then return SECRET_W end
-    local fs = face.text
-    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
-    w = CH.Num(w) or 0
-    return math.max(MIN_W, math.ceil(w + PAD * 2))
+    local w = face.w
+    if not w then
+        local fs = face.text
+        w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+        w = CH.Num(w) or 0
+        w = math.max(MIN_W, math.ceil(w + PAD * 2))
+        face.w = w
+    end
+    return w
 end
 
 -- docked tabs: compact, left aligned, flush on the chat box
@@ -406,10 +490,32 @@ local function RestoreLayout()
     wipe(moved)
 end
 
+-- Blizzard's dock pass (selection, docking, resize: deferred to the dock's
+-- OnUpdate) re-anchors every docked tab, the first one included: one anchor
+-- read on the first shown docked tab notices it
+local function DockMoved()
+    local dock, main = CH.Dock(), CH.Main()
+    local list = dock and dock.DOCKED_CHAT_FRAMES
+    if not (main and type(list) == "table") then return false end
+    for i = 1, #list do
+        local tab = CH.TabOf(list[i])
+        if tab and tab:IsShown() then
+            if tab:GetNumPoints() ~= 1 then return true end
+            local p, rel, rp = tab:GetPoint(1)
+            return p ~= "BOTTOMLEFT" or rel ~= main or rp ~= "TOPLEFT"
+        end
+    end
+    return false
+end
+
 local function ApplyRootAlpha()
     if not root then return end
     local a = tabsAlpha * autoAlpha
-    if math.abs(root:GetAlpha() - a) > 0.001 then root:SetAlpha(a) end
+    -- cached: only this file sets the root's alpha
+    if not rootAlpha or math.abs(rootAlpha - a) > 0.001 then
+        rootAlpha = a
+        root:SetAlpha(a)
+    end
 end
 
 function CH:SetTabsAlpha(a)
@@ -417,11 +523,11 @@ function CH:SetTabsAlpha(a)
     ApplyRootAlpha()
 end
 
-local updateNow          -- EachFrame callback argument (no closure per poll tick)
-local function UpdateEach(cf) UpdateTab(cf, updateNow) end
+local updateSel, updateArt   -- EachFrame callback arguments (no closure per tick)
+local function UpdateEach(cf) UpdateTab(cf, updateSel, updateArt) end
 
-local function UpdateAll()
-    updateNow = GetTime()
+local function UpdateAll(art)
+    updateSel, updateArt = SelectedWindow(), art and true or false
     CH.EachFrame(UpdateEach)
     LayoutDocked()
 end
@@ -434,8 +540,10 @@ function CH:SkinTabs()
     EnsureRoot()
     PlaceClip()
     root:Show()
+    rootAlpha = nil
     for tab, face in pairs(faces) do Layout(face, tab) end
-    UpdateAll()
+    UpdateAll(true)
+    tabsDirty = false
 end
 
 function CH:RestoreTabs()
@@ -445,11 +553,27 @@ function CH:RestoreTabs()
 end
 
 -------------------------------------------------------------------------------
--- Poll: state + layout of every tab, auto hide
+-- Poll: state + layout of every tab (slow), full pass after hooks / dock
+-- passes, unread pulse and auto hide (fast), art + widths (scan)
 -------------------------------------------------------------------------------
-CH:OnPoll("tabs", function(self, dt)
+CH:OnPoll("tabs", function()
+    if not Active() or not root or tabsDirty then return end   -- dirty: fast lane does a full pass
+    UpdateAll(false)
+end)
+
+CH:OnScan("tabs", function()
     if not Active() or not root then return end
-    UpdateAll()
+    for _, face in pairs(faces) do face.w = nil end
+    tabsDirty = true
+end)
+
+CH:OnFast("tabs", function(self, dt)
+    if not Active() or not root then return end
+    if tabsDirty or DockMoved() then
+        tabsDirty = false
+        UpdateAll(true)
+    end
+    Pulse()
     -- auto hide: tabs show while the mouse is over the chat
     local target = 1
     if DB().tabs.autoHide and not self:MouseOverChat() then target = 0 end

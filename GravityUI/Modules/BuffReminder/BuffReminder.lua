@@ -337,6 +337,7 @@ local function ReadAura(a)
     info.instance = Plain(a.auraInstanceID)
     local exp, dur = Plain(a.expirationTime), Plain(a.duration)
     if type(exp) == "number" and exp > 0 then
+        info.exp = exp            -- kept: cached unit reads refresh rem from it
         info.rem = exp - GetTime()
         info.dur = (type(dur) == "number" and dur > 0) and dur or nil
     end
@@ -369,7 +370,66 @@ local function ScanUnit(unit, filter)
     return { byId = byId, byIcon = byIcon }
 end
 
+-------------------------------------------------------------------------------
+-- Group member aura reads, kept across passes (the player is read fresh
+-- every pass). A raid used to be re-read completely (40 units, up to 80
+-- index reads or one pcall per spell ID each) on every group UNIT_AURA;
+-- now only the unit whose UNIT_AURA fired is read again. A unit's entry is
+-- dropped on its UNIT_AURA, all of them on roster changes / zoning / when
+-- the secret state flips, and after CACHE_AGE seconds (safety net: units
+-- coming back into visibility). Timers (rem) of reused reads are refreshed
+-- from the stored expiration time.
+-------------------------------------------------------------------------------
+local CACHE_AGE = 10
+local UNKNOWN = {}               -- cached state nil ("cannot tell")
+local WEAK_K = { __mode = "k" }
+local unitCache = {}             -- [unit] = { t, remAt, scan, mine, sets = { [set] = state }, infos = { [set] = info } }
+local cacheSecret                -- aurasSecret the cached reads were made with
+
+local function RefreshRem(map, now)
+    for _, info in pairs(map) do
+        if info.exp then info.rem = info.exp - now end
+    end
+end
+
+local function UnitEntry(unit, P)
+    local secret = P.aurasSecret and true or false
+    if cacheSecret ~= secret then
+        wipe(unitCache)
+        cacheSecret = secret
+    end
+    local now = GetTime()
+    local e = unitCache[unit]
+    if e and now - e.t > CACHE_AGE then e = nil end
+    if not e then
+        e = { t = now, remAt = now, sets = setmetatable({}, WEAK_K), infos = setmetatable({}, WEAK_K) }
+        unitCache[unit] = e
+    elseif e.remAt ~= now then
+        e.remAt = now
+        if e.scan then RefreshRem(e.scan.byId, now); RefreshRem(e.scan.byIcon, now) end
+        if e.mine then RefreshRem(e.mine.byId, now) end
+        RefreshRem(e.infos, now)
+    end
+    return e
+end
+
+-- full HELPFUL scan of a group member (false while auras are secret)
+local function UnitScan(unit, P)
+    local e = UnitEntry(unit, P)
+    local scan = e.scan
+    if scan == nil then
+        scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
+        e.scan = scan
+    end
+    return scan
+end
+
+function BR:DropUnitAuras(unit)
+    if unit then unitCache[unit] = nil else wipe(unitCache) end
+end
+
 -- start of an evaluation pass
+local itemsScratch = {}          -- item counts of the pass (wiped, not rebuilt)
 function BR:BeginPass()
     if GUI.isForever then self.role = GUI.Compat.GetRole() end   -- group role can change any time
     local P = {}
@@ -385,7 +445,7 @@ function BR:BeginPass()
     P.inRaid = IsInRaid() and true or false
     P.preKey = self.preKey and not P.activeKey
     P.bucket = self:Bucket(P)
-    P.units, P.unitScans, P.mine, P.items = nil, {}, {}, {}
+    P.units, P.items = nil, wipe(itemsScratch)
     if not P.aurasSecret then P.player = ScanUnit("player", "HELPFUL") end
     self.pass = P
     return P
@@ -449,11 +509,7 @@ function BR:UnitAura(unit, ids, set)
         return self:PlayerAura(ids)
     end
     local P = self.pass
-    local scan = P.unitScans[unit]
-    if scan == nil then
-        scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
-        P.unitScans[unit] = scan
-    end
+    local scan = UnitScan(unit, P)
     if scan then
         if set then
             for id, info in pairs(scan.byId) do if set[id] then return true, info end end
@@ -465,9 +521,24 @@ function BR:UnitAura(unit, ids, set)
         end
         return false
     end
-    -- restricted: targeted lookup for readable spell IDs where the client offers one
+    -- restricted: targeted lookup for readable spell IDs where the client
+    -- offers one; the outcome is cached per unit and set (see UnitEntry)
     local fn = C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID
     if not fn then return nil end
+    local key = set or ids
+    local e = UnitEntry(unit, P)
+    local cached = e.sets[key]
+    if cached ~= nil then
+        if cached == UNKNOWN then return nil end
+        return cached, e.infos[key]
+    end
+    local state, info = self:UnitAuraLookup(fn, unit, ids, set)
+    if state == nil then e.sets[key] = UNKNOWN else e.sets[key] = state end
+    e.infos[key] = info
+    return state, info
+end
+
+function BR:UnitAuraLookup(fn, unit, ids, set)
     local wl = Whitelist()
     local allReadable = true
     if set then
@@ -490,10 +561,11 @@ end
 -- is any aura in `set` mine on this unit? (nil = unknown)
 function BR:MyAuraOn(unit, set)
     local P = self.pass
-    local scan = P.mine[unit]
+    local e = UnitEntry(unit, P)
+    local scan = e.mine
     if scan == nil then
         scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL|PLAYER") or false
-        P.mine[unit] = scan
+        e.mine = scan
     end
     if not scan then return nil end
     for id, info in pairs(scan.byId) do
@@ -505,12 +577,7 @@ end
 -- icon shown in my aura list (Well Fed / eating) on another unit
 function BR:UnitAuraIcon(unit, icon)
     if UnitIsUnit(unit, "player") then return self:PlayerAuraIcon(icon) end
-    local P = self.pass
-    local scan = P.unitScans[unit]
-    if scan == nil then
-        scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
-        P.unitScans[unit] = scan
-    end
+    local scan = UnitScan(unit, self.pass)
     if not scan then return nil end
     local info = scan.byIcon[icon]
     if info then return true, info end
@@ -565,11 +632,7 @@ function BR:FamilyAura(unit, fam)
     if UnitIsUnit(unit, "player") then
         scan = P and P.player
     elseif P then
-        scan = P.unitScans[unit]
-        if scan == nil then
-            scan = (not P.aurasSecret) and ScanUnit(unit, "HELPFUL") or false
-            P.unitScans[unit] = scan
-        end
+        scan = UnitScan(unit, P)
     end
     if scan then
         for id, info in pairs(scan.byId) do
@@ -611,25 +674,36 @@ end
 -------------------------------------------------------------------------------
 -- Group
 -------------------------------------------------------------------------------
--- list of { unit, class, role, self } for every group member (me included)
+-- list of { unit, class, role, self } for every group member (me included);
+-- one list and its entry tables are reused pass after pass (no 40 tables +
+-- closure per pass)
+local unitList, unitPool = {}, {}
+local function AddUnit(unit)
+    if not UnitExists(unit) then return end
+    local _, class = UnitClass(unit)
+    local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+    local n = #unitList + 1
+    local e = unitPool[n]
+    if not e then
+        e = {}
+        unitPool[n] = e
+    end
+    e.unit, e.class, e.role, e.isPlayer = unit, Plain(class), Plain(role), UnitIsUnit(unit, "player")
+    unitList[n] = e
+end
+
 function BR:Units()
     local P = self.pass
     if P and P.units then return P.units end
-    local list = {}
-    local function Add(unit)
-        if not UnitExists(unit) then return end
-        local _, class = UnitClass(unit)
-        local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
-        list[#list + 1] = { unit = unit, class = Plain(class), role = Plain(role), isPlayer = UnitIsUnit(unit, "player") }
-    end
+    wipe(unitList)
     if IsInRaid() then
-        for i = 1, (GetNumGroupMembers() or 0) do Add("raid" .. i) end
+        for i = 1, (GetNumGroupMembers() or 0) do AddUnit("raid" .. i) end
     else
-        Add("player")
-        for i = 1, (GetNumSubgroupMembers() or 0) do Add("party" .. i) end
+        AddUnit("player")
+        for i = 1, (GetNumSubgroupMembers() or 0) do AddUnit("party" .. i) end
     end
-    if P then P.units = list end
-    return list
+    if P then P.units = unitList end
+    return unitList
 end
 
 -- connected, alive player
@@ -814,18 +888,28 @@ end
 -------------------------------------------------------------------------------
 -- Refresh scheduling
 -------------------------------------------------------------------------------
-local pending, expiryTimer, ticker = false, nil, nil
+local expiryTimer, ticker = nil, nil
+local refreshTimer, refreshDue = nil, nil
 
+local function RunRefresh()
+    refreshTimer, refreshDue = nil, nil
+    if not BR:IsEnabled() then return end
+    -- WoW Forever dual-spec switch: no spell queries now (OnTalentSwapDone refreshes)
+    if GUI.Compat.IsTalentSwapping() then return end
+    BR:Refresh()
+end
+
+-- one pending refresh; a request due earlier than the pending one moves it
+-- forward (a slow group request never delays a player aura change), later
+-- requests ride along
 function BR:RequestRefresh(delay)
-    if pending or not self:IsEnabled() then return end
-    pending = true
-    C_Timer.After(delay or 0.2, function()
-        pending = false
-        if not BR:IsEnabled() then return end
-        -- WoW Forever dual-spec switch: no spell queries now (OnTalentSwapDone refreshes)
-        if GUI.Compat.IsTalentSwapping() then return end
-        BR:Refresh()
-    end)
+    if not self:IsEnabled() then return end
+    delay = delay or 0.2
+    local due = GetTime() + delay
+    if refreshDue and refreshDue <= due + 0.01 then return end
+    if refreshTimer then refreshTimer:Cancel() end
+    refreshDue = due
+    refreshTimer = C_Timer.NewTimer(delay, RunRefresh)
 end
 
 function BR:Refresh()
@@ -882,6 +966,8 @@ BR.groupAuraWatch = false   -- set by Collect when group auras matter
 
 function E.PLAYER_ENTERING_WORLD()
     wipe(BR.dismissed)
+    BR:DropUnitAuras()
+    BR:WatchGroupAuras()
     BR.inCombat = InCombatLockdown() and true or false
     BR:UpdateSpec()
     BR:UpdatePreKey()
@@ -944,14 +1030,29 @@ end
 
 function BR:RecentlyDismounted() return GetTime() - lastDismount < 2 end
 
+-- group unit tokens (lookup instead of two pattern finds per event)
+local GROUP_UNITS = {}
+for i = 1, 4 do GROUP_UNITS["party" .. i] = true end
+for i = 1, 40 do GROUP_UNITS["raid" .. i] = true end
+BR.GROUP_UNITS = GROUP_UNITS
+
+-- Combat: auras of others come through targeted lookups (one pcall per
+-- spell ID); a raid's aura churn is coalesced to one pass per 1.5 s there
+-- (only the changed units are read again, see UnitEntry)
+local GROUP_DELAY, GROUP_DELAY_COMBAT = 0.4, 1.5
+
 function E.UNIT_AURA(unit)
     if unit == "player" then
+        unitCache.player = nil
         BR:RequestRefresh(0.2)
         if BR.UpdateReadyCheckFrame then BR:UpdateReadyCheckFrame(true) end
-    elseif type(unit) ~= "string" or issecretvalue(unit) or not (unit:find("^party%d") or unit:find("^raid%d")) then
+    elseif type(unit) ~= "string" or issecretvalue(unit) or not GROUP_UNITS[unit] then
         return      -- nameplates / target / boss units: nothing here reads them
-    elseif BR.groupAuraWatch then
-        BR:RequestRefresh(0.4)
+    else
+        unitCache[unit] = nil
+        if BR.groupAuraWatch then
+            BR:RequestRefresh(BR.inCombat and GROUP_DELAY_COMBAT or GROUP_DELAY)
+        end
     end
     if BR.RaidStatusAura then BR:RaidStatusAura(unit) end
 end
@@ -967,12 +1068,15 @@ function E.READY_CHECK_FINISHED(...)
 end
 
 local SIMPLE = {
-    "PLAYER_UPDATE_RESTING", "PLAYER_LEVEL_CHANGED", "GROUP_ROSTER_UPDATE", "UNIT_INVENTORY_CHANGED",
-    "WEAPON_ENCHANT_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE",
-    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "UNIT_PET", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORM",
+    "PLAYER_UPDATE_RESTING", "PLAYER_LEVEL_CHANGED", "GROUP_ROSTER_UPDATE",
+    "WEAPON_ENCHANT_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
+    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORM",
     "UPDATE_SHAPESHIFT_FORMS", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",
     "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", "PLAYER_MAP_CHANGED", "GROUP_JOINED", "GROUP_LEFT",
 }
+-- player-only unit events: registered for "player" (the engine filters, no
+-- dispatch for every other unit)
+local PLAYER_UNIT = { "UNIT_INVENTORY_CHANGED", "UNIT_PET", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }
 -- WoW Forever: roles come from the group role
 if GUI.isForever then SIMPLE[#SIMPLE + 1] = "PLAYER_ROLES_ASSIGNED" end
 
@@ -981,6 +1085,11 @@ function OnSimple(_, event, unit)
     if (event == "UNIT_INVENTORY_CHANGED" or event == "UNIT_PET" or event == "UNIT_ENTERED_VEHICLE"
         or event == "UNIT_EXITED_VEHICLE") and unit ~= "player" then return end
     if event == "SPELL_UPDATE_COOLDOWN" and not BR.cooldownWatch then return end
+    if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_JOINED" or event == "GROUP_LEFT" then
+        -- tokens may point at other people now
+        BR:DropUnitAuras()
+        BR:WatchGroupAuras()
+    end
     if event == "GROUP_ROSTER_UPDATE" and BR.RaidStatusRoster then BR:RaidStatusRoster() end
     BR:RequestRefresh(0.4)
     if (event == "UNIT_INVENTORY_CHANGED" or event == "WEAPON_ENCHANT_CHANGED") and BR.UpdateReadyCheckFrame then
@@ -997,16 +1106,71 @@ local function Valid(event)
     return true
 end
 
+-- UNIT_AURA: own frames, two units each (RegisterUnitEvent filters per
+-- frame), for the player and the current group tokens only - nameplate /
+-- target / boss aura events never reach this module
+local auraWatchers = {}
+local auraSig
+local auraUnits = {}
+
+local function OnUnitAura(_, _, unit)
+    E.UNIT_AURA(unit)
+end
+
+function BR:WatchGroupAuras()
+    wipe(auraUnits)
+    auraUnits[1] = "player"
+    if IsInRaid() then
+        for i = 1, (GetNumGroupMembers() or 0) do auraUnits[#auraUnits + 1] = "raid" .. i end
+    elseif IsInGroup() then
+        for i = 1, (GetNumSubgroupMembers() or 0) do auraUnits[#auraUnits + 1] = "party" .. i end
+    end
+    local sig = #auraUnits .. (IsInRaid() and "r" or "p")
+    if sig == auraSig then return end
+    auraSig = sig
+    local n = 0
+    for i = 1, #auraUnits, 2 do
+        n = n + 1
+        local f = auraWatchers[n]
+        if not f then
+            f = CreateFrame("Frame")
+            f:SetScript("OnEvent", OnUnitAura)
+            auraWatchers[n] = f
+        end
+        f:UnregisterAllEvents()
+        if auraUnits[i + 1] then
+            f:RegisterUnitEvent("UNIT_AURA", auraUnits[i], auraUnits[i + 1])
+        else
+            f:RegisterUnitEvent("UNIT_AURA", auraUnits[i])
+        end
+    end
+    for i = n + 1, #auraWatchers do auraWatchers[i]:UnregisterAllEvents() end
+end
+
+function BR:UnwatchGroupAuras()
+    auraSig = nil
+    for _, f in ipairs(auraWatchers) do f:UnregisterAllEvents() end
+end
+
+-- one shared dispatcher for the E handlers (was a wrapper closure per event)
+local function OnE(_, event, ...)
+    local f = E[event]
+    if f then f(...) end
+end
+
 function BR:RegisterAll()
     for ev, fn in pairs(E) do
-        if type(fn) == "function" and ev:match("^[A-Z_]+$") and Valid(ev) then
-            local f = fn
-            GUI:RegisterEvent(ev, self, function(_, _, ...) f(...) end)
+        if type(fn) == "function" and ev ~= "UNIT_AURA" and ev:match("^[A-Z_]+$") and Valid(ev) then
+            GUI:RegisterEvent(ev, self, OnE)
         end
     end
     for _, ev in ipairs(SIMPLE) do
         if not E[ev] and Valid(ev) then GUI:RegisterEvent(ev, self, OnSimple) end
     end
+    for _, ev in ipairs(PLAYER_UNIT) do
+        if Valid(ev) then GUI:RegisterUnitEvent(ev, self, OnSimple, "player") end
+    end
+    self:WatchGroupAuras()
 end
 
 -------------------------------------------------------------------------------
@@ -1082,7 +1246,11 @@ end
 
 function BR:OnDisable()
     GUI:UnregisterAllEvents(self)
+    GUI:UnregisterAllUnitEvents(self)
+    self:UnwatchGroupAuras()
+    self:DropUnitAuras()
     cooldownOn = false
+    if refreshTimer then refreshTimer:Cancel(); refreshTimer, refreshDue = nil, nil end
     if self.TeardownRaidStatus then self:TeardownRaidStatus() end
     if ticker then ticker:Cancel(); ticker = nil end
     if expiryTimer then expiryTimer:Cancel(); expiryTimer = nil end

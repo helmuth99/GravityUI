@@ -649,12 +649,22 @@ function MM:WantShown()
 end
 
 local hoverOut = 0
+-- The rect test only runs when the cursor moved (or once a second: the map
+-- may move under a resting cursor); a hidden container gets no OnEnter, so
+-- this stays a poll, but a resting cursor costs one GetCursorPosition.
+local curX, curY, curAt, overHolder = nil, nil, 0, false
 local function HoverPoll(elapsed)
     local d, box = MM.db, MM.box
     if not box or d.visibility ~= "mouseover" or not MM:WantShown() then return end
-    -- the holder keeps its rect while the container is hidden
-    local holder = GUI:GetMover(MM.MOVER)
-    local over = (holder and holder:IsMouseOver(4, -4, -4, 4)) or (MM.IsDrawerOpen and MM:IsDrawerOpen())
+    local x, y = GetCursorPosition()
+    local now = GetTime()
+    if x ~= curX or y ~= curY or now - curAt >= 1 then
+        curX, curY, curAt = x, y, now
+        -- the holder keeps its rect while the container is hidden
+        local holder = GUI:GetMover(MM.MOVER)
+        overHolder = (holder and holder:IsMouseOver(4, -4, -4, 4)) and true or false
+    end
+    local over = overHolder or (MM.IsDrawerOpen and MM:IsDrawerOpen())
     if over then
         hoverOut = 0
         if not box:IsShown() or box:GetAlpha() < 1 then FadeTo(1, d.fadeIn) end
@@ -676,6 +686,7 @@ function MM:UpdateVisibility()
         FadeTo(0, d.fadeOut)
     elseif d.visibility == "mouseover" then
         hoverOut = 0
+        curX = nil                       -- measure on the first poll
         self:Tick("hover", HoverPoll, 0.1)
         HoverPoll(0)
     else

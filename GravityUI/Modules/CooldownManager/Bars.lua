@@ -171,14 +171,16 @@ end)
 -------------------------------------------------------------------------------
 -- Layout (integer physical pixels; icons placed from TOPLEFT)
 -------------------------------------------------------------------------------
+local NO_ITEMS = {}
+local function Snap(v, px) return U.Round(v / px) * px end   -- hoisted: no closure per layout
+
 function CDM:LayoutBar(key)
     local c = self.containers[key]
     local d = self:BarDB(key)
     if not c or not d then return end
-    local items = self.layoutItems[key] or {}
+    local items = self.layoutItems[key] or NO_ITEMS
     local px = GUI:Pixel(UIParent)
-    local function Snap(v) return U.Round(v / px) * px end
-    local size, sp = Snap(d.iconSize), Snap(d.spacing)
+    local size, sp = Snap(d.iconSize, px), Snap(d.spacing, px)
     local n = #items
     local W, H
 
@@ -206,7 +208,7 @@ function CDM:LayoutBar(key)
             if grow == "LEFT" or grow == "UP" then
                 m = mainLen - size - pos * step
             elseif grow == "CENTER" then
-                m = Snap((mainLen - lineLen) / 2) + pos * step
+                m = Snap((mainLen - lineLen) / 2, px) + pos * step
             else
                 m = pos * step
             end
@@ -226,7 +228,11 @@ function CDM:LayoutBar(key)
     end
 
     W, H = max(W or size, px), max(H or size, px)
-    c:SetSize(W, H)
+    -- only we size the container: skip unchanged sizes
+    if c.sizeW ~= W or c.sizeH ~= H then
+        c.sizeW, c.sizeH = W, H
+        c:SetSize(W, H)
+    end
     c.sized = true
     if c.lastW ~= W or c.lastH ~= H then
         c.lastW, c.lastH = W, H

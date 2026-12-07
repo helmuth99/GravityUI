@@ -5,16 +5,89 @@
 --
 --   GUI:RunOOC(fn)              -- run now or after combat
 --   GUI:RunOOC(fn, "key")       -- same, but only the latest call per key is kept
+--
+-- Replay is time-budgeted: after combat the queue runs in order (keyed jobs
+-- first, then anonymous ones) but stops after BUDGET ms and continues on the
+-- next frame, so a long queue no longer lands in the single regen frame on
+-- top of every module's own PLAYER_REGEN_ENABLED handler. Nothing ever runs
+-- in combat: if combat starts again mid-replay, the rest waits for the next
+-- PLAYER_REGEN_ENABLED. A RunOOC call while a replay is still pending first
+-- finishes the queue synchronously, so the execution order stays exactly the
+-- same as before (queued jobs always run before newer out-of-combat calls).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 
 local InCombatLockdown, xpcall, geterrorhandler = InCombatLockdown, xpcall, geterrorhandler
+local debugprofilestop, wipe = debugprofilestop, wipe
 
+local BUDGET = 4                   -- ms of queued work per frame after combat
+
+-- order/queue are consumed through a head index (no table.remove shifting);
+-- both are wiped once fully drained
 local queue, keyed, order = {}, {}, {}
+local qHead, oHead = 1, 1
+local running = false              -- inside Drain (nested RunOOC runs directly)
+local scheduled = false            -- a next-frame continuation is pending
 local CQ = {}
+
+local function Pending()
+    return oHead <= #order or qHead <= #queue
+end
+
+-- Runs queued jobs in order. budgeted: stop once BUDGET ms are used (at least
+-- one job per call). Returns true when everything ran.
+local function Drain(budgeted)
+    running = true
+    local onError = geterrorhandler()
+    local stopAt = budgeted and (debugprofilestop() + BUDGET)
+    -- keyed first (positions etc.)
+    while oHead <= #order do
+        if InCombatLockdown() then running = false return false end
+        local key = order[oHead]
+        oHead = oHead + 1
+        local fn = keyed[key]
+        keyed[key] = nil
+        if fn then
+            xpcall(fn, onError)
+            if stopAt and debugprofilestop() >= stopAt and Pending() then
+                running = false
+                return false
+            end
+        end
+    end
+    wipe(order)
+    oHead = 1
+    -- then anonymous calls in order
+    while qHead <= #queue do
+        if InCombatLockdown() then running = false return false end
+        local fn = queue[qHead]
+        qHead = qHead + 1
+        xpcall(fn, onError)
+        if stopAt and debugprofilestop() >= stopAt and Pending() then
+            running = false
+            return false
+        end
+    end
+    wipe(queue)
+    qHead = 1
+    running = false
+    return true
+end
+
+local function Continue()
+    scheduled = false
+    if InCombatLockdown() or not Pending() then return end
+    if not Drain(true) and not InCombatLockdown() then
+        scheduled = true
+        C_Timer.After(0, Continue)
+    end
+end
 
 function GUI:RunOOC(fn, key)
     if not InCombatLockdown() then
+        -- a replay is still spread over the next frames: finish it first so
+        -- older queued jobs never run after (and override) this newer call
+        if not running and Pending() then Drain(false) end
         xpcall(fn, geterrorhandler())
         return true
     end
@@ -28,23 +101,10 @@ function GUI:RunOOC(fn, key)
 end
 
 function CQ:PLAYER_REGEN_ENABLED()
-    -- keyed first (positions etc.), then anonymous calls in order
-    local k = order
-    order = {}
-    for i = 1, #k do
-        if InCombatLockdown() then
-            -- combat started again: keep the rest for the next window
-            for j = i, #k do order[#order + 1] = k[j] end
-            return
-        end
-        local fn = keyed[k[i]]
-        keyed[k[i]] = nil
-        if fn then xpcall(fn, geterrorhandler()) end
-    end
-    local q = queue
-    queue = {}
-    for i = 1, #q do
-        xpcall(q[i], geterrorhandler())
+    if running or not Pending() then return end
+    if not Drain(true) and not scheduled and not InCombatLockdown() then
+        scheduled = true
+        C_Timer.After(0, Continue)
     end
 end
 

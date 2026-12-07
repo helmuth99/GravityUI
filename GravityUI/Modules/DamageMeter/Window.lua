@@ -154,6 +154,8 @@ end
 local function StyleRow(w, r)
     if r.style == DM.gen then return end
     r.style = DM.gen
+    -- restyle: the change-check caches of PaintRow / Paint start over
+    r.cr, r.lr, r.vr, r.kr, r.y = nil, nil, nil, nil, nil
     local db = DM:DB()
     local bars, text = db.bars, db.text
     local h = w.rowH
@@ -254,12 +256,12 @@ local function ValueGradient(t)
     return min(1, u), min(1, 2 - u), 0
 end
 
--- fills one row with a source of the session
+-- fills one row with a source of the session (values / names may be secret:
+-- always set; colors are plain numbers: only set when they changed)
 local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
     local db = DM:DB()
     local bars, text = db.bars, db.text
     r.src, r.rank, r.meter = src, rank, meter
-    local info = TYPE_INFO[meter] or {}
     if text.ranks then r.rankText:SetFormattedText("%d.", rank) end
     r.name:SetText(DM:SourceName(src))
     if meter == MT.Deaths then
@@ -282,7 +284,10 @@ local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
     if not cr then
         if bars.useAccent then cr, cg, cb = T:Accent() else cr, cg, cb = DM:ColorOf(bars.color) end
     end
-    r.bar:SetStatusBarColor(cr, cg, cb, 1)
+    if r.cr ~= cr or r.cg ~= cg or r.cb ~= cb then
+        r.cr, r.cg, r.cb = cr, cg, cb
+        r.bar:SetStatusBarColor(cr, cg, cb, 1)
+    end
     -- track
     if r.track:IsShown() and db.look ~= "blizzard" then
         local tr = bars.track
@@ -291,7 +296,11 @@ local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
             local xr, xg, xb = DM:ClassColor(class)
             if xr then kr, kg, kb = xr, xg, xb end
         end
-        r.track:SetVertexColor(kr, kg, kb, tr.alpha or 0)
+        local ka = tr.alpha or 0
+        if r.kr ~= kr or r.kg ~= kg or r.kb ~= kb or r.ka ~= ka then
+            r.kr, r.kg, r.kb, r.ka = kr, kg, kb, ka
+            r.track:SetVertexColor(kr, kg, kb, ka)
+        end
     end
     -- icon
     if w.iconW > 0 then
@@ -311,8 +320,11 @@ local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
         local xr, xg, xb = DM:ClassColor(class)
         if xr then lr, lg, lb = xr, xg, xb end
     end
-    r.name:SetTextColor(lr, lg, lb, 1)
-    r.rankText:SetTextColor(lr, lg, lb, 1)
+    if r.lr ~= lr or r.lg ~= lg or r.lb ~= lb then
+        r.lr, r.lg, r.lb = lr, lg, lb
+        r.name:SetTextColor(lr, lg, lb, 1)
+        r.rankText:SetTextColor(lr, lg, lb, 1)
+    end
     local vr, vg, vb = DM:ColorOf(rt.color)
     if rt.mode == "class" then
         local xr, xg, xb = DM:ClassColor(class)
@@ -327,7 +339,10 @@ local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
         end
         vr, vg, vb = ValueGradient(t)
     end
-    r.value:SetTextColor(vr, vg, vb, 1)
+    if r.vr ~= vr or r.vg ~= vg or r.vb ~= vb then
+        r.vr, r.vg, r.vb = vr, vg, vb
+        r.value:SetTextColor(vr, vg, vb, 1)
+    end
     r.marker:SetShown(db.playerMarker and src.isLocalPlayer == true)
     r:Show()
 end
@@ -838,15 +853,25 @@ end
 -- Visibility / hover
 -------------------------------------------------------------------------------
 local moTicker
+-- a hidden window takes no mouse (no OnEnter), so mouseover mode stays a
+-- poll; the rect tests only run when the cursor moved (or once a second:
+-- windows may move / show under a resting cursor)
+local moX, moY, moAt = nil, nil, 0
 local function MouseoverScan()
+    local x, y = GetCursorPosition()
+    local now = GetTime()
+    local still = x == moX and y == moY and now - moAt < 1
+    if not still then moX, moY, moAt = x, y, now end
     local any = false
     for _, w in pairs(DM.windows) do
         if w.active and w.mouseover then
             any = true
-            local over = w.root:IsMouseOver()
-            if over ~= w.frame:IsShown() then
-                w.frame:SetShown(over)
-                if over and w.pending then w.pending = nil; w:Refresh() end
+            if not still then
+                local over = w.root:IsMouseOver()
+                if over ~= w.frame:IsShown() then
+                    w.frame:SetShown(over)
+                    if over and w.pending then w.pending = nil; w:Refresh() end
+                end
             end
         end
     end
@@ -862,6 +887,7 @@ function Window:UpdateVisibility()
     self.mouseover = show and mo or false
     if self.mouseover then
         show = self.root:IsMouseOver()
+        moX = nil                        -- full check on the next scan
         if not moTicker then moTicker = C_Timer.NewTicker(0.15, MouseoverScan) end
     end
     self.frame:SetShown(show)
@@ -1084,6 +1110,19 @@ function Window:State()
     return { meter = wdb.meter, session = wdb.session, sessionID = self.sessionID, preview = self.editPreview }
 end
 
+-- Refresh only needs the state for the session lookup (GetSession keeps
+-- nothing): one reused table per window instead of a new one per tick
+function Window:RefreshState()
+    local wdb = self:DB()
+    local st = self.stateScratch
+    if not st then
+        st = {}
+        self.stateScratch = st
+    end
+    st.meter, st.session, st.sessionID, st.preview = wdb.meter, wdb.session, self.sessionID, nil
+    return st
+end
+
 -------------------------------------------------------------------------------
 -- Data -> rows
 -------------------------------------------------------------------------------
@@ -1134,8 +1173,7 @@ function Window:Refresh(fromTicker)
         return
     end
     local wdb = self:DB()
-    local state = self:State()
-    state.preview = nil
+    local state = self:RefreshState()
     local session = DM:GetSession(state)
     local meter = wdb.meter
     local list = self:BuildList(session, meter)
@@ -1215,7 +1253,11 @@ function Window:Paint()
             hi = (not hi or v > hi) and v or hi
             lo = (not lo or v < lo) and v or lo
         end
-        if plain then grad = { hi = hi, lo = lo } end
+        if plain then
+            grad = self.gradScratch or {}
+            self.gradScratch = grad
+            grad.hi, grad.lo, grad.v = hi, lo, nil
+        end
     end
     -- own row pinned when scrolled out of view
     local pin, pinTop
@@ -1236,22 +1278,32 @@ function Window:Paint()
         if pinTop then y0 = -(stride + 1) end
     end
     local used = 0
+    local mouse = not DM.preview and not self.editPreview
+    local body = self.body
     for k = 1, slots do
         local idx = first + k - 1
         if idx > count then break end
         local r = self.rows[k]
         if not r then
-            r = NewRow(self, self.body)
+            r = NewRow(self, body)
             self.rows[k] = r
         end
         StyleRow(self, r)
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", self.body, "TOPLEFT", 0, y0 - (k - 1) * stride)
-        r:SetPoint("TOPRIGHT", self.body, "TOPRIGHT", 0, y0 - (k - 1) * stride)
+        -- re-anchor / mouse only when they changed (was every row every tick)
+        local y = y0 - (k - 1) * stride
+        if r.y ~= y then
+            r.y = y
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", body, "TOPLEFT", 0, y)
+            r:SetPoint("TOPRIGHT", body, "TOPRIGHT", 0, y)
+        end
         local src = list[idx]
         if grad then grad.v = src.totalAmount end
         PaintRow(self, r, src, idx, maxV, meter, count, grad)
-        r:EnableMouse(not DM.preview and not self.editPreview)
+        if r.mouse ~= mouse then
+            r.mouse = mouse
+            r:EnableMouse(mouse)
+        end
         used = k
     end
     for k = used + 1, #self.rows do

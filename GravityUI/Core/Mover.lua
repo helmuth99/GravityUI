@@ -96,6 +96,34 @@ local function ResolveRel(m, pos)
     return UIParent, false
 end
 
+-- matchWidth: exactly ONE OnSizeChanged hook per anchor frame (HookScript
+-- can't be removed, so re-targeting A -> B -> A used to stack a new closure
+-- on A every time). The shared hook resizes every mover currently following
+-- that frame (m.sizeHooked == rf). Weak keys: no fields on Blizzard frames.
+local sizeHookedFrames = setmetatable({}, { __mode = "k" })   -- [relFrame] = { [m] = true }
+
+local function OnAnchorSizeChanged(rf)
+    local set = sizeHookedFrames[rf]
+    if not set then return end
+    for m in pairs(set) do
+        if m.sizeHooked == rf and m.onResize and GetPos(m).matchWidth then
+            local nw = rf:GetWidth()
+            if nw and nw > 1 then m.onResize(U.Round(nw)) end
+        end
+    end
+end
+
+local function HookAnchorSize(m, relFrame)
+    m.sizeHooked = relFrame
+    local set = sizeHookedFrames[relFrame]
+    if not set then
+        set = {}
+        sizeHookedFrames[relFrame] = set
+        relFrame:HookScript("OnSizeChanged", OnAnchorSizeChanged)
+    end
+    set[m] = true
+end
+
 local function ApplyPosition(m)
     local pos = GetPos(m)
     GUI:RunOOC(function()
@@ -107,16 +135,7 @@ local function ApplyPosition(m)
             if pos.matchWidth and m.onResize and relFrame ~= UIParent then
                 local w = relFrame:GetWidth()
                 if w and w > 1 then m.onResize(U.Round(w)) end
-                if not m.sizeHooked or m.sizeHooked ~= relFrame then
-                    m.sizeHooked = relFrame
-                    relFrame:HookScript("OnSizeChanged", function(rf)
-                        local p = GetPos(m)
-                        if p.matchWidth and m.onResize and m.sizeHooked == rf then
-                            local nw = rf:GetWidth()
-                            if nw and nw > 1 then m.onResize(U.Round(nw)) end
-                        end
-                    end)
-                end
+                if m.sizeHooked ~= relFrame then HookAnchorSize(m, relFrame) end
             end
         else
             -- target not available (yet): fall back to the screen but keep the setting

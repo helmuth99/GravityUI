@@ -57,20 +57,25 @@ end
 -------------------------------------------------------------------------------
 -- Active buffs (viewer frames first, plain aura read as fallback)
 -------------------------------------------------------------------------------
+local function GetField(t, k) return t[k] end
+
+-- (hoisted getter: no closures per read)
 local function FrameActive(item)
-    local ok, iid = pcall(function() return item.auraInstanceID end)
+    local ok, iid = pcall(GetField, item, "auraInstanceID")
     if ok then
         if issecretvalue(iid) then return true end
         if iid ~= nil then return true end
     end
-    local ok2, w = pcall(function() return item.wasSetFromAura end)
+    local ok2, w = pcall(GetField, item, "wasSetFromAura")
     if ok2 and not issecretvalue(w) and w == true then return true end
     return false
 end
 
+local activeViewers
 local function RebuildActive()
     wipe(activeCache)
-    for _, name in ipairs({ "BuffIconCooldownViewer", CDM.BUFFBAR_VIEWER }) do
+    activeViewers = activeViewers or { "BuffIconCooldownViewer", CDM.BUFFBAR_VIEWER }
+    for _, name in ipairs(activeViewers) do
         local v = CDM:Viewer(name)
         local pool = v and v.itemFramePool
         if pool and pool.EnumerateActive then
@@ -114,6 +119,32 @@ local function Targets()
     return out
 end
 
+local QueueEvaluate      -- forward (button show / hide hooks)
+local showHooked = U.WeakTable()
+local function OnButtonShown() QueueEvaluate() end
+
+-- glows only paint on visible buttons: re-evaluate when a mapped button shows
+-- / hides (replaces the 10 Hz poll's visibility pickup). Our action buttons
+-- are secure: hooked out of combat only (deferred otherwise).
+local hookQueued = false
+local function HookShow(btn)
+    if showHooked[btn] then return end
+    if InCombatLockdown() then
+        if not hookQueued then
+            hookQueued = true
+            GUI:RunOOC(function()
+                hookQueued = false
+                mapDirty = true
+                QueueEvaluate()
+            end, "cdm-barglow-hooks")
+        end
+        return
+    end
+    showHooked[btn] = true
+    btn:HookScript("OnShow", OnButtonShown)
+    btn:HookScript("OnHide", OnButtonShown)
+end
+
 local function RebuildButtonMap()
     mapDirty = false
     wipe(buttonMap)
@@ -130,6 +161,7 @@ local function RebuildButtonMap()
                     if SameSpell(sid, t) then
                         buttonMap[t] = buttonMap[t] or {}
                         table.insert(buttonMap[t], btn)
+                        HookShow(btn)
                     end
                 end
             end
@@ -186,18 +218,19 @@ local function SigOf(e)
     return s
 end
 
+local NO_LIST = {}
 local function Evaluate()
     if CDM.Swapping() then return end   -- Forever dual-spec switch: no action slot reads
     if mapDirty then RebuildButtonMap() end
     RebuildActive()
     wipe(want)
-    for _, e in ipairs(CDM:BarGlowList(false) or {}) do
+    for _, e in ipairs(CDM:BarGlowList(false) or NO_LIST) do
         local trig, t = ID(e.trigger), ID(e.target)
         if trig and t and (not e.combat or CDM.inCombat) then
             local active = BuffActive(trig)
             local on = (e.mode == "missing") and not active or (e.mode ~= "missing" and active)
             if on then
-                for _, btn in ipairs(buttonMap[t] or {}) do
+                for _, btn in ipairs(buttonMap[t] or NO_LIST) do
                     if btn:IsVisible() then
                         local o = Overlay(btn)
                         want[o] = want[o] or e
@@ -227,32 +260,50 @@ local function Evaluate()
     end
 end
 
-local ticker = CreateFrame("Frame")
-ticker:Hide()
-local acc = 0
-ticker:SetScript("OnUpdate", function(_, el)
-    acc = acc + el
-    if acc < 0.1 then return end
-    acc = 0
+-- Event driven (was a 10 Hz poll): one coalesced evaluation 0.1 s after
+-- any trigger - player auras, a reanchor pass (icons), slot / page changes
+-- (button map), mapped buttons showing / hiding, combat edges, settings.
+local canGlow = false     -- an entry with trigger + target can glow right now
+local evalPending = false
+local auraOn = false
+
+local function RunEvaluate()
+    evalPending = false
+    -- nothing can glow and nothing is lit: nothing to do
+    if not canGlow and not next(lit) then return end
     local ok, err = pcall(Evaluate)
     if not ok then geterrorhandler()(err) end
-end)
+end
 
--- the ticker only runs while an entry with trigger + target can glow now
+QueueEvaluate = function()
+    if evalPending then return end
+    if not canGlow and not next(lit) then return end
+    evalPending = true
+    C_Timer.After(0.1, RunEvaluate)
+end
+
+local function OnAura() QueueEvaluate() end
+
+-- evaluation follows whenever an entry can glow now (and once more to clear
+-- the glows of entries that stop applying, e.g. at the end of combat)
 local function UpdateTicker()
     local any, anyNow = false, false
-    for _, e in ipairs(CDM:BarGlowList(false) or {}) do
+    for _, e in ipairs(CDM:BarGlowList(false) or NO_LIST) do
         if ID(e.trigger) and ID(e.target) then
             any = true
             if not e.combat or CDM.inCombat then anyNow = true end
         end
     end
-    if not anyNow and ticker:IsShown() then
-        -- clear the glows of entries that stop applying (combat ended)
-        local ok, err = pcall(Evaluate)
-        if not ok then geterrorhandler()(err) end
+    canGlow = anyNow
+    if anyNow ~= auraOn then
+        auraOn = anyNow
+        if anyNow then
+            GUI:RegisterUnitEvent("UNIT_AURA", BG, OnAura, "player")
+        else
+            GUI:UnregisterUnitEvent("UNIT_AURA", BG)
+        end
     end
-    ticker:SetShown(anyNow)
+    QueueEvaluate()
     return any
 end
 
@@ -269,14 +320,36 @@ function CDM:RefreshBarGlows()
     UpdateTicker()
 end
 
+-- button map: rebuilt 0.2 s after the LAST slot / page change (trailing
+-- debounce, one timer); unchanged slot contents are ignored
+local dirtyPending, dirtyAt = false, 0
+local function DirtyFlush()
+    local rest = 0.2 - (GetTime() - dirtyAt)
+    if rest > 0.01 then C_Timer.After(rest, DirtyFlush) return end
+    dirtyPending = false
+    mapDirty = true
+    QueueEvaluate()
+end
+local function QueueDirty()
+    dirtyAt = GetTime()
+    if dirtyPending then return end
+    dirtyPending = true
+    C_Timer.After(0.2, DirtyFlush)
+end
+
 function CDM:SetupBarGlows()
-    local dirty = function() mapDirty = true end
-    for _, ev in ipairs({ "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+    local slots = CDM.NewSlotCache()
+    pcall(GUI.RegisterEvent, GUI, "ACTIONBAR_SLOT_CHANGED", BG, function(_, _, slot)
+        if CDM.SlotChanged(slots, slot) then QueueDirty() end
+    end)
+    for _, ev in ipairs({ "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
                           "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do
-        pcall(GUI.RegisterEvent, GUI, ev, BG, function() C_Timer.After(0.2, dirty) end)
+        pcall(GUI.RegisterEvent, GUI, ev, BG, QueueDirty)
     end
     GUI:On("CDM_SPEC_CHANGED", BG, function() CDM:RefreshBarGlows() end)
-    -- combat-only entries: ticker on / off at the combat edges
+    -- a reanchor pass changes which icons show an ability
+    GUI:On("CDM_UPDATED", BG, function() QueueEvaluate() end)
+    -- combat-only entries: re-evaluated at the combat edges
     self:AddHandler("PLAYER_REGEN_DISABLED", UpdateTicker)
     self:AddHandler("PLAYER_REGEN_ENABLED", UpdateTicker)
     self:RefreshBarGlows()

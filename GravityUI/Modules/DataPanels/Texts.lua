@@ -512,24 +512,37 @@ local function Latency()
     return H.Num(home) or 0, H.Num(world) or 0
 end
 
+-- UpdateAddOnMemoryUsage walks every addon's heap (slow): measured at most
+-- every 10 s, the tooltip reuses the last result in between (Shift presses)
+local MEM_CACHE = 10
+local memList, memTotal, memAt = {}, 0, nil
+local function MemSort(a, b) return a.kb > b.kb end
+local function Mem(kb) return kb > 1024 and format("%.1f MB", kb / 1024) or format("%.0f KB", kb) end
+
 local function MemoryTop(tt)
     if not (UpdateAddOnMemoryUsage and C_AddOns and C_AddOns.GetNumAddOns and GetAddOnMemoryUsage) then return end
     if InCombatLockdown() then
         tt:AddLine("Addon memory is not measured in combat.", unpack(H.GREY))
         return
     end
-    UpdateAddOnMemoryUsage()
-    local list, total = {}, 0
-    for i = 1, C_AddOns.GetNumAddOns() do
-        local kb = H.Num(GetAddOnMemoryUsage(i))
-        if kb and kb > 0 then
-            local name = C_AddOns.GetAddOnInfo(i)
-            list[#list + 1] = { name = name, kb = kb }
-            total = total + kb
+    local now = GetTime()
+    if not memAt or now - memAt >= MEM_CACHE then
+        memAt = now
+        UpdateAddOnMemoryUsage()
+        wipe(memList)
+        local total = 0
+        for i = 1, C_AddOns.GetNumAddOns() do
+            local kb = H.Num(GetAddOnMemoryUsage(i))
+            if kb and kb > 0 then
+                local name = C_AddOns.GetAddOnInfo(i)
+                memList[#memList + 1] = { name = name, kb = kb }
+                total = total + kb
+            end
         end
+        table.sort(memList, MemSort)
+        memTotal = total
     end
-    table.sort(list, function(a, b) return a.kb > b.kb end)
-    local function Mem(kb) return kb > 1024 and format("%.1f MB", kb / 1024) or format("%.0f KB", kb) end
+    local list, total = memList, memTotal
     H.Section(tt, "Addon Memory")
     for i = 1, min(10, #list) do H.Tooltip2(tt, list[i].name, Mem(list[i].kb)) end
     H.Tooltip2(tt, "Total", Mem(total))
@@ -932,6 +945,11 @@ end
 
 local MAP_CLICK = { button = "LeftButton", label = "World map", combat = false, fn = function() ToggleWorldMap() end }
 
+-- coordinates: format string per decimal count cached, and the text is only
+-- formatted again when the position (or decimals) changed (5 Hz text)
+local COORD_FMT = {}
+local coordX, coordY, coordD, coordText
+
 DP:RegisterText("coords", {
     label = "Coords", short = "C", category = "General",
     desc = "Your map coordinates (not available inside instances).",
@@ -941,7 +959,15 @@ DP:RegisterText("coords", {
         local x, y = PlayerXY()
         if not x then return "–", unpack(H.GREY) end
         local d = st.decimals or 1
-        return format("%." .. d .. "f, %." .. d .. "f", x, y)
+        if x ~= coordX or y ~= coordY or d ~= coordD or not coordText then
+            local fmt = COORD_FMT[d]
+            if not fmt then
+                fmt = "%." .. d .. "f, %." .. d .. "f"
+                COORD_FMT[d] = fmt
+            end
+            coordX, coordY, coordD, coordText = x, y, d, format(fmt, x, y)
+        end
+        return coordText
     end,
     tooltip = LocationTooltip,
     clicks = { MAP_CLICK },

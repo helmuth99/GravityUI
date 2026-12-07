@@ -17,8 +17,12 @@ local DEAD    = DEAD or "Dead"
 local GHOST   = "Ghost"
 local AFK     = AFK or "AFK"
 
+-- runs for every health text on every health tick (twice for "hp | %"):
+-- the common alive case costs 2 API calls (was 3); UnitIsDeadOrGhost covers
+-- both later checks, so the result is identical
 local function Status(u)
     if not UnitIsConnected(u) then return OFFLINE end
+    if not UnitIsDeadOrGhost(u) then return nil end
     if UnitIsGhost(u) then return GHOST end
     if UnitIsDead(u) then return DEAD end
 end

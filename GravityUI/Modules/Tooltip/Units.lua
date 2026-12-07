@@ -553,7 +553,11 @@ function Inspect:Request(unit, guid)
     if not PlainBool(Call(CanInspect, unit, false)) then return end
     local now = GetTime()
     if self.pending and now - self.pendingAt < TIMEOUT then return end
-    local wait = self.last + INTERVAL - now
+    -- one NotifyInspect at a time across modules (GUI.inspectOwner: Mythic+
+    -- kicks, healer mana, raid setup): wait for another owner's live request
+    local busyUntil = 0
+    if GUI.inspectOwner ~= nil and GUI.inspectOwner ~= "Tooltip" then busyUntil = GUI.inspectUntil or 0 end
+    local wait = math.max(self.last + INTERVAL, busyUntil) - now
     if wait > 0 then
         if not self.timer then
             self.timer = C_Timer.NewTimer(wait, function()
@@ -566,6 +570,7 @@ function Inspect:Request(unit, guid)
         return
     end
     self.pending, self.pendingAt, self.pendingUnit, self.last = guid, now, unit, now
+    GUI.inspectOwner, GUI.inspectUntil = "Tooltip", now + TIMEOUT
     pcall(NotifyInspect, unit)
 end
 
@@ -591,7 +596,10 @@ function Units:OnInspectReady(guid)
     elseif UnitTokenFromGUID then
         unit = PlainString(Call(UnitTokenFromGUID, guid))
     end
-    if guid == I.pending then I.pending, I.pendingUnit = nil, nil end
+    if guid == I.pending then
+        I.pending, I.pendingUnit = nil, nil
+        if GUI.inspectOwner == "Tooltip" then GUI.inspectOwner = nil end
+    end
     if not unit then return end
     local ilvl = C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel
         and PlainNumber(Call(C_PaperDollInfo.GetInspectItemLevel, unit)) or nil

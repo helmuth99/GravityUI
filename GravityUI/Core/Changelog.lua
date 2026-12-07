@@ -32,6 +32,8 @@ CL.entries = {
             { "fixed", "Nameplates: the Clickable Area settings are applied again." },
             { "improved", "Class resource shown twice (Unit Frames and Resources): hint and one-click switch on both pages; \"Cast on key down\" lives in Global Settings > Combat." },
             { "improved", "Clock formats (Minimap, Data Panels, AFK screen) can follow the game's 12/24h setting; no chat whisper sound while the AFK screen is shown; pet warnings no longer duplicate Buff Reminder's passive pet warning." },
+            { "improved", "Performance: raid frames, unit frame texts, action bars, Cooldown Manager, Aura Timers, Buff Reminder, chat, nameplates (interrupt marker, execute color), Mythic+ timer, damage meter and data texts do far less work per event and per frame - smoother raids and Mythic+, less idle CPU." },
+            { "improved", "No hitch after combat: queued work is spread over a few frames, after-combat inspects and scans are staggered." },
             { "new", "Nameplates: test mode - sample auras (every row and tracking group) and a looping sample cast on every visible nameplate. Switch on the Castbar and Auras tabs or with /gui nptest." },
         },
     },

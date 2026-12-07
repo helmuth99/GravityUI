@@ -533,16 +533,29 @@ local function EnsureBars()
         f.offset = min(maxOff, max(0, f.offset - d))
         DM:PaintBars()
     end)
-    f:SetScript("OnUpdate", function(self, elapsed)
-        if not SH.animating then return end
-        self.acc = (self.acc or 0) + elapsed
-        if self.acc < 0.03 then return end
-        self.acc = 0
-        DM:AnimateBars()
-    end)
+    -- OnUpdate only while a cast bar animates (SetAnimating)
     SH.barFrame = f
     if DM.SpellBarEditTabs then GUI:SetMoverSettings(BAR_MOVER, DM:SpellBarEditTabs()) end
     return f
+end
+
+local function BarsOnUpdate(self, elapsed)
+    self.acc = (self.acc or 0) + elapsed
+    if self.acc < 0.03 then return end
+    self.acc = 0
+    DM:AnimateBars()
+end
+
+-- the bar frame's OnUpdate is only attached while a cast bar animates (was
+-- an empty OnUpdate call every frame while the bars were shown)
+local function SetAnimating(on)
+    on = on and true or false
+    SH.animating = on
+    local f = SH.barFrame
+    if f and f.animScript ~= on then
+        f.animScript = on
+        f:SetScript("OnUpdate", on and BarsOnUpdate or nil)
+    end
 end
 
 local function NewBar(f)
@@ -570,7 +583,7 @@ end
 
 function DM:PaintBars()
     local f = SH.barFrame
-    if not (f and f:IsShown()) then SH.animating = false return end
+    if not (f and f:IsShown()) then SetAnimating(false) return end
     local db = SHDB()
     local h, n = db.barHeight, db.maxBars
     local list = DisplayList()
@@ -648,14 +661,14 @@ function DM:PaintBars()
         end
     end
     for i = n + 1, #f.rows do f.rows[i]:Hide() end
-    SH.animating = animating
+    SetAnimating(animating)
 end
 
 -- OnUpdate path: only fill and elapsed time of running casts (layout, fonts
 -- and colors come from PaintBars on events / settings changes)
 function DM:AnimateBars()
     local f = SH.barFrame
-    if not (f and f:IsShown()) then SH.animating = false return end
+    if not (f and f:IsShown()) then SetAnimating(false) return end
     local list = DisplayList()
     local now = GetTime()
     local animating = false
@@ -669,7 +682,7 @@ function DM:AnimateBars()
             animating = true
         end
     end
-    SH.animating = animating
+    SetAnimating(animating)
 end
 
 function DM:PaintSpellHistory(isNew)

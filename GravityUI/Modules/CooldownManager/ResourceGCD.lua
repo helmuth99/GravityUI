@@ -251,9 +251,17 @@ function RES:SetupGCD()
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", Events, Hard, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", Events, Hard, "player")
     pcall(GUI.RegisterUnitEvent, GUI, "UNIT_SPELLCAST_EMPOWER_START", Events, Hard, "player")
+    -- one frame later: channels report SUCCEEDED before CHANNEL_START
+    -- (hoisted callback + pending flag: no closure / timer per cast)
+    local succPending = false
+    local function DeferredCapture()
+        succPending = false
+        Capture(false)
+    end
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", Events, function()
-        -- one frame later: channels report SUCCEEDED before CHANNEL_START
-        C_Timer.After(0, function() Capture(false) end)
+        if succPending then return end
+        succPending = true
+        C_Timer.After(0, DeferredCapture)
     end, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_STOP", Events, Stop, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", Events, Stop, "player")

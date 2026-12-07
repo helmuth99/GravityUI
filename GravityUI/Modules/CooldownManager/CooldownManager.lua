@@ -416,7 +416,9 @@ CDM.inCombat = false
 local driver = CreateFrame("Frame")
 driver:Hide()
 local dirty, lastPass, nextAllowed = false, 0, 0
-local THROTTLE, FAST = 0.2, 0.05
+-- FAST (buff churn): 0.1 s between full passes keeps new buffs prompt while
+-- collapsing bursts (a lone change still runs on the next frame)
+local THROTTLE, FAST = 0.2, 0.1
 
 driver:SetScript("OnUpdate", function(self)
     if not dirty then self:Hide() return end
@@ -441,30 +443,31 @@ function CDM:QueueReanchor(fast)
 end
 
 local restyleQueue, restyleAll, restylePending = {}, false, false
+local function FlushRestyle()
+    restylePending = false
+    local all = restyleAll
+    restyleAll = false
+    local keys = {}
+    if all then
+        keys = CDM:BarKeys()
+    else
+        for k in pairs(restyleQueue) do keys[#keys + 1] = k end
+    end
+    wipe(restyleQueue)
+    for _, k in ipairs(keys) do
+        if CDM.RestyleBar then
+            local ok, err = pcall(CDM.RestyleBar, CDM, k)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+end
 function CDM:QueueRestyle(key)
     if not self.isSetup then return end
     self.styleGen = (self.styleGen or 0) + 1
     if key then restyleQueue[key] = true else restyleAll = true end
     if restylePending then return end
     restylePending = true
-    C_Timer.After(0, function()
-        restylePending = false
-        local all = restyleAll
-        restyleAll = false
-        local keys = {}
-        if all then
-            keys = CDM:BarKeys()
-        else
-            for k in pairs(restyleQueue) do keys[#keys + 1] = k end
-        end
-        wipe(restyleQueue)
-        for _, k in ipairs(keys) do
-            if CDM.RestyleBar then
-                local ok, err = pcall(CDM.RestyleBar, CDM, k)
-                if not ok then geterrorhandler()(err) end
-            end
-        end
-    end)
+    C_Timer.After(0, FlushRestyle)
 end
 
 -- Structural change by the user (entries, bars, routing): rebuild the route

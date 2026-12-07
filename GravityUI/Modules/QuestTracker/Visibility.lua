@@ -90,18 +90,29 @@ function QT:WantsHidden()
     return false
 end
 
+-- the faded tracker takes no mouse (no OnEnter), so hover stays a poll; the
+-- rect test only runs when the cursor moved (or once a second: the tracker
+-- may grow / move under a resting cursor)
 local hoverTicker
+local curX, curY, curAt = nil, nil, 0
+local function HoverTick()
+    local x, y = GetCursorPosition()
+    local now = GetTime()
+    if x == curX and y == curY and now - curAt < 1 then return end
+    curX, curY, curAt = x, y, now
+    local otf = QT.Frame()
+    local inside = otf and otf:IsVisible() and otf:IsMouseOver() and true or false
+    if inside ~= mouseInside then
+        mouseInside = inside
+        QT:UpdateVisibility()
+    end
+end
+
 local function UpdateHoverPoll()
     local want = QT:IsEnabled() and DB().visibility.mode == "mouseover"
     if want and not hoverTicker then
-        hoverTicker = C_Timer.NewTicker(0.15, function()
-            local otf = QT.Frame()
-            local inside = otf and otf:IsVisible() and otf:IsMouseOver() and true or false
-            if inside ~= mouseInside then
-                mouseInside = inside
-                QT:UpdateVisibility()
-            end
-        end)
+        curX = nil
+        hoverTicker = C_Timer.NewTicker(0.15, HoverTick)
     elseif not want and hoverTicker then
         hoverTicker:Cancel()
         hoverTicker = nil

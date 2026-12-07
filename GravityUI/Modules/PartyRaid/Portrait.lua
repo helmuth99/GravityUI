@@ -88,6 +88,10 @@ end
 -- 3D alpha mirror (models ignore the alpha of their parents)
 -------------------------------------------------------------------------------
 local models = setmetatable({}, { __mode = "k" })   -- [PlayerModel] = holder
+-- last alpha mirrored per model: the 5 Hz tick only calls the setter when it
+-- changed. Cleared on OnShow / OnModelLoaded (a (re)loaded model may come
+-- back at full alpha), so a fresh model always gets the alpha again.
+local modelAlpha = setmetatable({}, { __mode = "k" })
 local mirror
 
 local function MirrorAlpha()
@@ -96,7 +100,10 @@ local function MirrorAlpha()
         if model:IsVisible() then
             any = true
             local a = Plain(holder:GetEffectiveAlpha()) or 1
-            if model.SetModelAlpha then model:SetModelAlpha(a) else model:SetAlpha(a) end
+            if modelAlpha[model] ~= a then
+                modelAlpha[model] = a
+                if model.SetModelAlpha then model:SetModelAlpha(a) else model:SetAlpha(a) end
+            end
         end
     end
     if not any and mirror then
@@ -109,12 +116,20 @@ local function EnsureMirror()
     if not mirror then mirror = C_Timer.NewTicker(0.2, MirrorAlpha) end
 end
 
+local function ModelShown(m)
+    modelAlpha[m] = nil
+    EnsureMirror()
+end
+
+local function ModelLoaded(m) modelAlpha[m] = nil end
+
 local function Model(p)
     if p.model then return p.model end
     local m = CreateFrame("PlayerModel", nil, p.holder)
     m:Hide()
     -- the mirror stops while no model is visible; becoming visible restarts it
-    m:SetScript("OnShow", EnsureMirror)
+    m:SetScript("OnShow", ModelShown)
+    m:HookScript("OnModelLoaded", ModelLoaded)
     p.model = m
     models[m] = p.holder
     return m

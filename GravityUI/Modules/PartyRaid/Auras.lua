@@ -904,6 +904,11 @@ end
 -------------------------------------------------------------------------------
 -- Icon buttons (creation window only)
 -------------------------------------------------------------------------------
+-- glow fallback animation per glow frame (own frames, weak keys)
+local glowAnims = setmetatable({}, { __mode = "k" })
+local function GlowShown(gf) local ag = glowAnims[gf] if ag then ag:Play() end end
+local function GlowHidden(gf) local ag = glowAnims[gf] if ag then ag:Stop() end end
+
 local function StyleIconButton(button, st)
     if button.Icon then button.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
     if button.SetMouseClickEnabled then pcall(button.SetMouseClickEnabled, button, false) end
@@ -973,7 +978,14 @@ local function StyleIconButton(button, st)
         a:SetToAlpha(0.2)
         a:SetDuration(0.6)
         if not (button.AddAuraShownAnimation and pcall(button.AddAuraShownAnimation, button, ag)) then
-            ag:Play()
+            -- fallback (no client-driven animation): pulse only while the
+            -- glow is actually visible instead of a permanent BOUNCE loop on
+            -- every hidden aura button; Stop resets to the start (alpha 1),
+            -- which is also where a fresh Play begins, so it looks the same
+            glowAnims[gf] = ag
+            gf:SetScript("OnShow", GlowShown)
+            gf:SetScript("OnHide", GlowHidden)
+            if gf:IsVisible() then ag:Play() end
         end
     end
     local holder = (button.Count and button.Count:GetParent()) or (button.Time and button.Time:GetParent())
@@ -1727,6 +1739,9 @@ end
 -- the end of combat. A failed creation in combat is retried after combat.
 -------------------------------------------------------------------------------
 local BUDGET = 7
+-- in combat a 7 ms slice is a visible hitch on top of the fight's own load;
+-- first builds there (new member mid-fight) get 2.5 ms per frame instead
+local COMBAT_BUDGET = 2.5
 local queue, queued = {}, {}
 local sliceScheduled = false
 local combatPending = {}
@@ -1769,9 +1784,10 @@ local function RunSlice()
     sliceScheduled = false
     local st = AU.stats
     local start = Now()
+    local budget = InCombatLockdown() and COMBAT_BUDGET or BUDGET
     local n = 0
     while queue[1] do
-        if n > 0 and Now() - start >= BUDGET then break end
+        if n > 0 and Now() - start >= budget then break end
         local frame = table.remove(queue, 1)
         queued[frame] = nil
         local t0 = Now()
@@ -1878,12 +1894,13 @@ local function WantedBuffs(cfg)
         for _, b in ipairs(RAID_BUFFS) do
             if b.class == class then out[#out + 1] = b end
         end
-        return out
+        return out, class ~= nil
     end
     local present = {}
+    local complete = true
     local function Add(u)
         local _, c = UnitClass(u)
-        if c and not issecretvalue(c) then present[c] = true end
+        if c and not issecretvalue(c) then present[c] = true else complete = false end
     end
     Add("player")
     if IsInRaid() then
@@ -1894,7 +1911,7 @@ local function WantedBuffs(cfg)
     for _, b in ipairs(RAID_BUFFS) do
         if present[b.class] then out[#out + 1] = b end
     end
-    return out
+    return out, complete
 end
 
 -- true / false / nil (unknown)
@@ -1933,6 +1950,18 @@ local function BuildMissing(frame, d)
 end
 
 -- spells: list of buff spell IDs to show
+-- Perf: flushes repaint the same list most of the time (every UNIT_AURA of
+-- the unit) - the anchor / size / textures are only touched when the result
+-- or the settings differ from the last paint, or the holder was hidden
+local function SameMissing(m, cfg, spells, n)
+    if m.n ~= n or m.size ~= cfg.size or m.point ~= cfg.point or m.x ~= cfg.x or m.y ~= cfg.y then return false end
+    local last = m.last
+    for i = 1, n do
+        if last[i] ~= spells[i] then return false end
+    end
+    return m.holder:IsShown()
+end
+
 local function PaintMissing(d, cfg, spells)
     local m = d.missing
     if not m then return end
@@ -1941,6 +1970,7 @@ local function PaintMissing(d, cfg, spells)
         m.holder:Hide()
         return
     end
+    if m.last and SameMissing(m, cfg, spells, n) then return end
     local size = cfg.size
     local left = (cfg.point or ""):find("RIGHT") ~= nil
     local _, ph = SplitPoint(cfg.point)
@@ -1962,11 +1992,21 @@ local function PaintMissing(d, cfg, spells)
         end
     end
     m.holder:Show()
+    local last = m.last or {}
+    m.last = wipe(last)
+    for i = 1, n do last[i] = spells[i] end
+    m.n, m.size, m.point, m.x, m.y = n, size, cfg.point, cfg.x, cfg.y
 end
 
 local missingShow = {}       -- reused per frame (PaintMissing only reads it)
 local missingDirty = {}      -- [unit] = true: UNIT_AURA units since the last flush
 local missingFull = false    -- next flush scans every frame
+local NO_BUFFS = {}          -- shared empty list (never written)
+-- WantedBuffs depends on the roster classes + settings only: it is rebuilt on
+-- every full flush (roster, zoning, combat end, restriction or settings
+-- changes all queue a full scan) and reused by the per-unit UNIT_AURA
+-- flushes. Not cached while a member's class is still unknown.
+local wantedCache, wantedOnlyMine
 
 function AU:UpdateMissing(frame, wanted, secret)
     local d = PR:FD(frame)
@@ -1977,7 +2017,7 @@ function AU:UpdateMissing(frame, wanted, secret)
     if cfg.enabled and PR:IsEnabled() and not (cfg.outOfCombatOnly and InCombatLockdown()) and not secret then
         local unit = frame.__unit
         if frame:IsVisible() and UnitReady(unit) then
-            for _, b in ipairs(wanted or {}) do
+            for _, b in ipairs(wanted or NO_BUFFS) do
                 if HasBuff(unit, b) == false then show[#show + 1] = b.spell end
             end
         end
@@ -1991,7 +2031,17 @@ function AU:FlushMissing()
     missingFull = false
     local cfg = MissingCfg()
     local secret = AurasSecret()
-    local wanted = (cfg.enabled and not secret) and WantedBuffs(cfg) or {}
+    local wanted = NO_BUFFS
+    if cfg.enabled and not secret then
+        if full or not wantedCache or wantedOnlyMine ~= (cfg.onlyMine and true or false) then
+            local complete
+            wanted, complete = WantedBuffs(cfg)
+            wantedCache = complete and wanted or nil
+            wantedOnlyMine = cfg.onlyMine and true or false
+        else
+            wanted = wantedCache
+        end
+    end
     for frame in pairs(PR.frames) do
         local unit = frame.__unit
         if full or (unit and (missingDirty[unit] or (missingDirty.player and Plain(UnitIsUnit(unit, "player"))))) then
@@ -2001,16 +2051,23 @@ function AU:FlushMissing()
     wipe(missingDirty)
 end
 
+local function RunFlushMissing() AU:FlushMissing() end
+
 -- unit: only that unit's frames (UNIT_AURA); nil = full scan
 function AU:QueueMissing(delay, unit)
     if unit then missingDirty[unit] = true else missingFull = true end
     if missingTimer then return end
     missingTimer = true
-    C_Timer.After(delay or 0.5, function() AU:FlushMissing() end)
+    C_Timer.After(delay or 0.5, RunFlushMissing)
 end
 
 local function GroupUnit(unit)
     if type(unit) ~= "string" or issecretvalue(unit) then return false end
+    -- UNIT_AURA fires for every nameplate / target / boss unit as well: one
+    -- byte test drops those before any string is built (p = player / party,
+    -- r = raid; the original checks below decide as before)
+    local b = unit:byte(1)
+    if b ~= 112 and b ~= 114 then return false end
     return unit == "player" or unit:sub(1, 4) == "raid" or unit:sub(1, 5) == "party"
 end
 
@@ -2024,9 +2081,10 @@ end
 
 local MISSING_EVENTS = {
     UNIT_AURA = function(_, _, unit)
+        if not GroupUnit(unit) then return end
         local cfg = MissingCfg()
         if cfg.outOfCombatOnly and InCombatLockdown() then return end
-        if GroupUnit(unit) then AU:QueueMissing(nil, unit) end
+        AU:QueueMissing(nil, unit)
     end,
     GROUP_ROSTER_UPDATE = function() AU:QueueMissing() end,
     PLAYER_ENTERING_WORLD = function() AU:QueueMissing(1) end,

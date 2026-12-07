@@ -584,10 +584,23 @@ end)
 
 -- toggle fades out while unused (optional)
 local idle = 0
+-- hover rects only re-tested when the cursor moved (or once a second);
+-- a resting cursor cannot enter / leave them
+local curX, curY, curAt, inside = nil, nil, 0, false
+local function CachedInside()
+    local x, y = GetCursorPosition()
+    local now = GetTime()
+    if x ~= curX or y ~= curY or now - curAt >= 1 then
+        curX, curY, curAt = x, y, now
+        inside = MouseInside() and true or false
+    end
+    return inside
+end
+
 local function FadePoll(elapsed)
     if not toggle then return end
     local cfg = CDB()
-    if not cfg.fade or GUI:IsUnlocked() or MM:IsDrawerOpen() or MouseInside() then
+    if not cfg.fade or GUI:IsUnlocked() or MM:IsDrawerOpen() or CachedInside() then
         idle = 0
         if toggle:GetAlpha() < 1 then toggle:SetAlpha(1) end
         if row then row:SetAlpha(1) end

@@ -213,18 +213,45 @@ local function ScanUnit(unit, group)
     return m
 end
 
-function BR:ScanRaidStatus(quick)
+-- quick: coalesced (0.4 s). Aura changes only re-read the members whose
+-- UNIT_AURA fired (partial); roster / comms / show / ready check changes and
+-- partial scans older than FULL_AGE re-read everyone (timer texts of the
+-- untouched rows are minutes, refreshed by those full passes).
+local FULL_AGE = 30
+local dirtyUnits = {}
+local fullWanted = true
+local lastFull = 0
+local unitIndex = {}             -- unit -> index in RS.members
+
+local function QuickFlush()
+    RS.pending = false
+    if RS.frame:IsShown() then BR:ScanRaidStatus(false, not fullWanted) end
+end
+
+function BR:ScanRaidStatus(quick, partial)
     if not RS.frame then return end
+    if not partial then fullWanted = true end
     if quick then
         if RS.pending then return end
         RS.pending = true
-        C_Timer.After(0.4, function()
-            RS.pending = false
-            if RS.frame:IsShown() then BR:ScanRaidStatus() end
-        end)
+        C_Timer.After(0.4, QuickFlush)
         return
     end
     if RS.test or GUI:IsUnlocked() then self:RenderRaidStatus() return end
+    if partial and RS.members and next(unitIndex) and GetTime() - lastFull < FULL_AGE then
+        self:BeginPass()
+        for unit in pairs(dirtyUnits) do
+            local i = unitIndex[unit]
+            local old = i and RS.members[i]
+            if old and old.unit == unit and UnitExists(unit) then RS.members[i] = ScanUnit(unit, old.group) end
+        end
+        wipe(dirtyUnits)
+        self:RenderRaidStatus()
+        return
+    end
+    fullWanted = false
+    lastFull = GetTime()
+    wipe(dirtyUnits)
     self:BeginPass()
     local P = self.pass
     RS.vantus = P.instanceType == "raid" and self.Data.VANTUS_ITEMS[P.instanceID] ~= nil
@@ -248,6 +275,8 @@ function BR:ScanRaidStatus(quick)
         for _, m in ipairs(list) do if m.class == b.class then RS.providers[b.key] = true end end
     end
     RS.members = list
+    wipe(unitIndex)
+    for i, m in ipairs(list) do unitIndex[m.unit] = i end
     self:RenderRaidStatus()
 end
 
@@ -758,9 +787,19 @@ function BR:RaidStatusFinished()
 end
 
 function BR:RaidStatusAura(unit)
-    if RS.frame and RS.frame:IsShown() and not RS.test and type(unit) == "string" and not issecretvalue(unit)
-        and (unit:find("^raid") or unit:find("^party")) then
-        self:ScanRaidStatus(true)
+    -- unit: "player" or a group token (filtered by the caller)
+    if RS.frame and RS.frame:IsShown() and not RS.test then
+        local u = unit
+        -- the player's row is keyed by its group token in a raid
+        if u == "player" then
+            if not IsInRaid() then dirtyUnits.player = true end
+            for token, i in pairs(unitIndex) do
+                if RS.members[i] and RS.members[i].isPlayer then dirtyUnits[token] = true end
+            end
+        else
+            dirtyUnits[u] = true
+        end
+        self:ScanRaidStatus(true, true)
     end
 end
 

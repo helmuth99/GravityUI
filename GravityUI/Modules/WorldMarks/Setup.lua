@@ -103,6 +103,7 @@ end
 
 function Setup:StopScan()
     self.queue, self.pending = nil, nil
+    if GUI.inspectOwner == "WorldMarks" then GUI.inspectOwner = nil end
     GUI.Tick:Remove("worldmarks:inspect")
     GUI:UnregisterEvent("INSPECT_READY", Setup)
 end
@@ -110,12 +111,17 @@ end
 function Setup:InspectNext()
     if InCombatLockdown() or not WM:InRaid() then self:StopScan() return end
     if InspectFrame and InspectFrame:IsShown() then return end   -- the player inspects someone
+    -- one NotifyInspect at a time across modules (Mythic+ kicks, healer
+    -- mana, tooltip): another owner's live request waits for the next tick
+    local now = GetTime()
+    if GUI.inspectOwner ~= nil and GUI.inspectOwner ~= "WorldMarks" and now < (GUI.inspectUntil or 0) then return end
     local q = self.queue
     if not q or #q == 0 then self:StopScan() return end
     local unit = table.remove(q, 1)
     local guid = WM.PlainString(UnitGUID(unit))
     if guid and not self.specs[guid] and WM.Bool(CanInspect(unit)) then
         self.pending = { unit = unit, guid = guid }
+        GUI.inspectOwner, GUI.inspectUntil = "WorldMarks", now + 3
         NotifyInspect(unit)
     end
 end
@@ -127,7 +133,12 @@ function Setup:InspectReady(guid)
     self.pending = nil
     local id = WM.PlainNumber(GetInspectSpecialization(p.unit))
     if id and id > 0 then self.specs[guid] = id end
-    if not (InspectFrame and InspectFrame:IsShown()) and ClearInspectPlayer then ClearInspectPlayer() end
+    -- only clear the inspect data while the request is still ours: clearing
+    -- would cancel another module's request
+    if GUI.inspectOwner == "WorldMarks" then
+        GUI.inspectOwner = nil
+        if not (InspectFrame and InspectFrame:IsShown()) and ClearInspectPlayer then ClearInspectPlayer() end
+    end
 end
 
 -------------------------------------------------------------------------------
