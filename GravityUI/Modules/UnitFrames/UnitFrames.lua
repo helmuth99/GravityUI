@@ -183,7 +183,7 @@ local bossDefaults = UnitDefaults(200, 34, {
     debuffs = Auras(true, 24, 6, "LEFT", true),      -- your debuffs, left of the frame
     buffs = Auras(true, 20, 4, "RIGHT", false),      -- the boss's buffs, right of the frame
 })
-bossDefaults.enabled = false
+bossDefaults.enabled = true
 bossDefaults.debuffs.growth = "LEFT"
 bossDefaults.power.height = 5
 bossDefaults.role.enabled = false
@@ -351,6 +351,12 @@ function UF:OnInitialize()
         end
     end
     self.db.classColoredNames = nil
+    -- boss frames of the first 5.08 test builds were off by default: on once
+    local boss = self.db.units.boss
+    if type(boss) == "table" and not boss.defaultOn then
+        boss.defaultOn = true
+        boss.enabled = true
+    end
     self:AbsorbCfg()
 end
 

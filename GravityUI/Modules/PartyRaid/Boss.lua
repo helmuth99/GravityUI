@@ -113,7 +113,13 @@ do
         local b = type(self.db) == "table" and self.db.boss
         if type(b) == "table" then
             -- 5.08: enemy bosses moved to Unit Frames > Boss; these frames are the
-            -- healable encounter NPCs only (click casting + buff indicators)
+            -- healable encounter NPCs only (click casting + buff indicators).
+            -- Frames that showed every boss unit were used as enemy boss frames:
+            -- off once (Unit Frames > Boss takes over)
+            if not b.healableModel then
+                b.healableModel = 1
+                if b.display == "all" then b.enabled = false end
+            end
             b.display, b.hideBlizzard = "friendly", false
             if type(b.castbar) == "table" then b.castbar.enabled = false end
         end
