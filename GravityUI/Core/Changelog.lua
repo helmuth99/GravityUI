@@ -18,12 +18,12 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
-        version = "5.06",
+        version = "5.07",
         date    = "2026-12-07",
         title   = "BigWigs bar style",
         notes   = {
             { "new", "UI Styling: \"GravityUI\" bar style for BigWigs (/bw > Bars > Style) - flat bars in the accent color, pixel borders, cropped icons; abilities with their own color in BigWigs keep it." },
-            { "improved", "Community profile Cronix - DK updated." },
+            { "improved", "Community profile Cronix - DK updated (GravityUI and BigWigs strings - the BigWigs part uses the new bar style)." },
         },
     },
     {
