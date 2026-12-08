@@ -24,6 +24,7 @@ CL.entries = {
         notes   = {
             { "new", "New import window for every string and community profile: everything or only some modules (settings, on / off and frame positions), into your current profile or a new profile with its own name. Single-module exports now carry their frame positions and on / off state too." },
             { "new", "\"Undo last import\" on Import / Export: an overwritten profile comes back from its backup, a profile the import created is removed and your previous profile is active again. Every import now makes a backup first." },
+            { "improved", "Profile backups: the last 5 are kept (was 10) - smaller saved variables." },
         },
     },
     {

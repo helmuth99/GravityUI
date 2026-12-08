@@ -37,7 +37,7 @@ local U = GUI.Utils
 local P = {}
 GUI.Profiles = P
 
-local MAX_BACKUPS = 10
+local MAX_BACKUPS = 5
 local ACCENT = "|cff30d1ff"
 
 GUI:RegisterGlobalDefaults("profilesys", {
@@ -689,8 +689,14 @@ function P:Backup(name, reason)
 end
 
 function P:GetBackups()
-    return GUI.sv.profileBackups
+    local list = GUI.sv.profileBackups
+    -- older versions kept more: trimmed on the next read
+    if type(list) == "table" then
+        for i = #list, MAX_BACKUPS + 1, -1 do list[i] = nil end
+    end
+    return list
 end
+P.MAX_BACKUPS = MAX_BACKUPS
 
 -- Restore a backup (as its own name or asName); the profile it overwrites is
 -- backed up first, so a restore can be undone as well.

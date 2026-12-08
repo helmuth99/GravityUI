@@ -554,7 +554,7 @@ local function BuildManage(L)
             end
             return nil
         end, function(v) state.backup = v end,
-        "Profiles are backed up automatically before they are overwritten, imported into, deleted or reset (last 10).")
+        "Profiles are backed up automatically before they are overwritten, imported into, deleted or reset (last " .. (P.MAX_BACKUPS or 5) .. ").")
     S:Button(nil, "Restore", function()
         local b, index = state.backup, nil
         for i, entry in ipairs(P:GetBackups() or {}) do
