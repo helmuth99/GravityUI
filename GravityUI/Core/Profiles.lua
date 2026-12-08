@@ -466,6 +466,58 @@ function P:ForgetCharacter(key)
     return true
 end
 
+-- Bulk cleanup of the list (profiles are kept; a removed character shows up
+-- again after its next login). Never this character or the main.
+--   "unplayed": no login recorded by this version (carried over from older
+--               versions / other addons, or not logged in since)
+--   "old"     : not played for `days` days (unplayed ones included)
+--   "others"  : everyone else
+-- Returns the matching keys, sorted by name.
+function P:CleanupCandidates(mode, days)
+    local me, main = GUI.charKey, self:GetMain()
+    local cutoff = time() - (days or 90) * 86400
+    local out = {}
+    for key in pairs(GUI.sv.profileKeys) do
+        if key ~= me and key ~= main then
+            local r = Rec(key)
+            local seen = r and tonumber(r.lastSeen) or 0
+            if mode == "others" or (mode == "unplayed" and seen == 0) or (mode == "old" and seen < cutoff) then
+                out[#out + 1] = key
+            end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+function P:ForgetCharacters(keys)
+    local n = 0
+    for _, key in ipairs(keys or {}) do
+        if key ~= GUI.charKey and GUI.sv.profileKeys[key] ~= nil then
+            GUI.sv.profileKeys[key] = nil
+            local c = GUI.sv.char[key]
+            if type(c) == "table" then c.profilesys = nil end
+            if Opts().main == key then Opts().main = nil end
+            n = n + 1
+        end
+    end
+    if n > 0 then GUI:Fire("PROFILE_LIST_CHANGED") end
+    return n
+end
+
+-- "today" / "yesterday" / "12 days ago" / "5 months ago" / nil (never recorded)
+function P:LastPlayedText(key)
+    local r = Rec(key)
+    local seen = r and tonumber(r.lastSeen) or 0
+    if seen <= 0 then return nil end
+    local days = math.floor((time() - seen) / 86400)
+    if days <= 0 then return "today" end
+    if days == 1 then return "yesterday" end
+    if days < 60 then return days .. " days ago" end
+    if days < 730 then return math.floor(days / 30) .. " months ago" end
+    return math.floor(days / 365) .. " years ago"
+end
+
 -------------------------------------------------------------------------------
 -- Assigning profiles to any character (Characters tab). The logged-in
 -- character changes live; other characters pick it up at their next login.

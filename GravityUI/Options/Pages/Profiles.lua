@@ -318,7 +318,13 @@ local function CharRow(parent, width, e, relayout)
     toggle:SetPoint("TOPLEFT", 14, -32)
     local hint = W:Text(row, 10, "textDim")
     hint:SetPoint("LEFT", toggle, "RIGHT", 14, 0)
-    hint:SetText(isSelf and "Changes apply right away." or "Changes apply at its next login.")
+    if isSelf then
+        hint:SetText("Changes apply right away.")
+    else
+        local last = P:LastPlayedText(key)
+        hint:SetText((last and ("Last played " .. last) or "Not played with GravityUI 2 yet")
+            .. "  ·  changes apply at its next login.")
+    end
     hint:SetAlpha(0.8)
 
     -- right: profile dropdown, Copy…, forget
@@ -466,7 +472,7 @@ local function BuildCharacters(content, width)
     L:Add(list)
     local _, _, _, _, listY = list:GetPoint(1)
 
-    local S = L:Section("New Characters")
+    local S = L:Section("New Characters & Cleanup")
     S:Dropdown("Main character", MainItems,
         function() return P:GetMain() or "" end,
         function(v) P:SetMain(v) GUI:Fire("PROFILE_LIST_CHANGED") end,
@@ -476,6 +482,33 @@ local function BuildCharacters(content, width)
         function(v) GUI.db.global.profilesys.suggest = v and true or false end,
         "First login of a new character: a small window offers the main character's profile "
             .. "(use it, copy it as own profile, or keep the default).")
+    -- cleanup: this character and the main always stay; profiles are kept
+    local function Cleanup(keys, what)
+        if #keys == 0 then
+            GUI:Print("No characters to remove (" .. what .. ").")
+            return
+        end
+        local names = {}
+        for i = 1, math.min(#keys, 8) do names[i] = P:CharLabel(keys[i], true) end
+        if #keys > 8 then names[#names + 1] = ("... and %d more"):format(#keys - 8) end
+        W:Confirm(("Remove %d characters from this list?\n\n%s\n\nTheir profiles are kept. A character shows up "
+            .. "again after its next login."):format(#keys, table.concat(names, "\n")), function()
+            local n = P:ForgetCharacters(keys)
+            GUI:Printf("Removed %d characters from the list.", n)
+        end)
+    end
+    S:Button("Not played for 3 months", "Remove", function()
+        Cleanup(P:CleanupCandidates("old", 90), "not played for 3 months")
+    end, nil, "Removes characters you haven't played with GravityUI 2 for 3 months (and those never played with it). "
+        .. "This character and the main stay. Profiles are kept.")
+    S:Button("Never played with GravityUI 2", "Remove", function()
+        Cleanup(P:CleanupCandidates("unplayed"), "never played with GravityUI 2")
+    end, nil, "Characters carried over from older versions or other addons that never logged in with GravityUI 2. "
+        .. "Profiles are kept.")
+    S:Button("All except this character and the main", "Remove", function()
+        Cleanup(P:CleanupCandidates("others"), "no other characters")
+    end, nil, "Keeps only this character and the main character in the list. Profiles are kept; the others "
+        .. "show up again at their next login.")
     L:CloseSection()
     -- the section follows the list, which grows when specs are expanded
     S:ClearAllPoints()

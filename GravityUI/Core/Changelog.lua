@@ -28,6 +28,7 @@ CL.entries = {
             { "fixed", "Unit frame status texts: Lua errors in instances (AFK / DND are secret there)." },
             { "fixed", "Buffs & Debuffs: long durations like \"28 h\" stayed yellow with a custom duration color." },
             { "new", "Nameplates > Advanced: \"NPC names\" - show the names of all NPCs, also on the game's own friendly plates in dungeons and raids (otherwise only on target / mouseover)." },
+            { "improved", "Profiles & Sharing > Characters: every character shows when you last played it, and the list can be cleaned up in one go - characters not played for 3 months, never played with GravityUI 2, or all except this character and the main (profiles are kept)." },
         },
     },
     {
