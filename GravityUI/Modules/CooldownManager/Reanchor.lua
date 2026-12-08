@@ -429,6 +429,13 @@ end
 
 function CDM:Reanchor()
     if not self.isSetup then return end
+    -- 12.2: the pass reads every viewer's items: while they refuse our calls it
+    -- does not run (what it placed stays, Blizzard draws the contents); the
+    -- lift runs it again
+    if self.is122 and self:ItemsLocked() then
+        self:OweLift()
+        return
+    end
     -- (runs while Blizzard's settings window is open too: edits there show live;
     -- every write happens from our own deferred driver, never inside their code)
     if not self.specID then self.specID = self:LiveSpecID() end

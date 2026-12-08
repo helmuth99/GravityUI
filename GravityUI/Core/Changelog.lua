@@ -28,6 +28,7 @@ CL.entries = {
             { "fixed", "Unit frame status texts: Lua errors in instances (AFK / DND are secret there)." },
             { "fixed", "Buffs & Debuffs: long durations like \"28 h\" stayed yellow with a custom duration color." },
             { "new", "Nameplates > Advanced: \"NPC names\" - show the names of all NPCs, also on the game's own friendly plates in dungeons and raids (otherwise only on target / mouseover)." },
+            { "improved", "Prepared for patch 12.2 (PTR): loads on the test realm; Cooldown Manager, action bars, Damage Meter, Mythic+ timer, resource bars and boss frames follow 12.2's new rules (Blizzard's cooldown icons can't be changed by addons in combat - GravityUI leaves them as they are then and restyles them right after). Live servers are unchanged." },
         },
     },
     {

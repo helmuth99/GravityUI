@@ -263,7 +263,8 @@ function AB:LayoutBar(key)
         local ox, oy = xMul * col * (w + sp), yMul * row * (h + sp)
         btn:SetPoint(corner, frame, corner, ox, oy)
         btn:SetSize(w, h)
-        if btn.SpellActivationAlert then
+        -- 12.2: the alert refuses our calls while auras are secret (left as is)
+        if btn.SpellActivationAlert and GUI.Compat.CanAccess(btn.SpellActivationAlert) then
             btn.SpellActivationAlert:ClearAllPoints()
             btn.SpellActivationAlert:SetAllPoints(btn)
             btn.SpellActivationAlert:SetScale(1)

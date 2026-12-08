@@ -404,6 +404,13 @@ end
 -- tremove, which would shift and rewrite Blizzard's later entries as tainted.
 function AB:RemoveFromBroadcaster(btn)
     local abef = _G.ActionBarButtonEventsFrame
+    -- 12.2: the "shown" lists (keyed by frame) of both broadcasters
+    if GUI.is122 then
+        for _, b in ipairs({ abef, _G.ActionBarActionEventsFrame }) do
+            local shown = b and b.shownFrames
+            if type(shown) == "table" and shown[btn] ~= nil then shown[btn] = nil end
+        end
+    end
     local list = abef and abef.frames
     if type(list) ~= "table" then return end
     local tail = #list

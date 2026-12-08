@@ -407,6 +407,105 @@ end
 CDM.inCombat = false
 
 -------------------------------------------------------------------------------
+-- 12.2: Blizzard's viewer items refuse every call from addon code while the
+-- data they show is secret (Essential / Utility: cooldowns, Buff Icon / Buff
+-- Bar: auras) - their regions, Cooldown and the frames we hang on them too.
+--   CDM:Skip(f)        true = leave this item as it is now (a refresh is owed)
+--   CDM:ItemsLocked()  any viewer's items refuse (one state per viewer)
+--   CDM.onLockStart    run inside the restriction's "activating" dispatch: the
+--                      last moment our calls still reach the items (takes down
+--                      what would sit stale through the lock)
+--   CDM.onLift         run a frame after the lock ended, then a full restyle /
+--                      pass / visibility / proc glow refresh
+-- Before 12.2 and on Forever: Skip is always false, nothing is registered.
+-------------------------------------------------------------------------------
+local IS122 = GUI.is122 and true or false
+CDM.is122 = IS122
+CDM.onLockStart, CDM.onLift = {}, {}
+
+function CDM:Skip() return false end
+function CDM:ItemsLocked() return false end
+function CDM:OweLift() end
+
+if IS122 then
+    local CanAccess = GUI.Compat.CanAccess
+    local LOCK_VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer",
+                           "BuffIconCooldownViewer", "BuffBarCooldownViewer" }
+    local owed = false
+    local lift = CreateFrame("Frame")
+    lift:Hide()
+
+    function CDM:ItemsLocked()
+        for i = 1, #LOCK_VIEWERS do
+            local v = _G[LOCK_VIEWERS[i]]
+            local pool = type(v) == "table" and v.itemFramePool
+            if pool and pool.EnumerateActive then
+                for item in pool:EnumerateActive() do
+                    if not CanAccess(item) then return true end
+                    break
+                end
+            end
+        end
+        return false
+    end
+
+    function CDM:OweLift()
+        if owed then return end
+        owed = true
+        lift:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+        lift:RegisterEvent("PLAYER_REGEN_ENABLED")
+    end
+
+    function CDM:Skip(f)
+        if CanAccess(f) then return false end
+        self:OweLift()
+        return true
+    end
+
+    local function RunList(list, ...)
+        for i = 1, #list do
+            local ok, err = pcall(list[i], ...)
+            if not ok then geterrorhandler()(err) end
+        end
+    end
+
+    lift:SetScript("OnEvent", function(self, event, _, state)
+        -- a restriction about to start: not a lift
+        if event == "ADDON_RESTRICTION_STATE_CHANGED" and Enum.AddOnRestrictionState
+            and state == Enum.AddOnRestrictionState.Activating then
+            return
+        end
+        self:Show()
+    end)
+    lift:SetScript("OnUpdate", function(self)
+        self:Hide()
+        if not owed or CDM:ItemsLocked() then return end   -- still locked: the next event retries
+        owed = false
+        self:UnregisterAllEvents()
+        if not CDM.isSetup then return end
+        RunList(CDM.onLift)
+        CDM:QueueRestyle()
+        CDM:QueueReanchor(true)
+        CDM:ApplyVisibility()
+        if CDM.RefreshProcGlows then CDM:RefreshProcGlows() end
+        if CDM.WakeTracking then CDM:WakeTracking() end
+    end)
+
+    local start = CreateFrame("Frame")
+    start:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
+    start:SetScript("OnEvent", function(_, _, rtype, state)
+        local E = Enum
+        if not CDM.isSetup or not (E and E.AddOnRestrictionState) then return end
+        if state ~= E.AddOnRestrictionState.Activating then return end
+        -- combat starts: the combat-only bars show now, while the items still listen
+        if E.AddOnRestrictionType and rtype == E.AddOnRestrictionType.Combat then CDM.inCombat = true end
+        CDM:OweLift()
+        RunList(CDM.onLockStart, rtype)
+        CDM:ApplyVisibility()
+    end)
+end
+
+-------------------------------------------------------------------------------
 -- Queues
 --   QueueReanchor(fast)  structure (route / collect / layout), throttled
 --   QueueRestyle(key)    appearance of one bar (or all), next frame
@@ -443,6 +542,13 @@ end
 local restyleQueue, restyleAll, restylePending = {}, false, false
 local function FlushRestyle()
     restylePending = false
+    -- 12.2: items refusing our calls: the lift restyles every bar
+    if IS122 and CDM:ItemsLocked() then
+        CDM:OweLift()
+        wipe(restyleQueue)
+        restyleAll = false
+        return
+    end
     local all = restyleAll
     restyleAll = false
     local keys = {}

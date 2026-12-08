@@ -222,6 +222,24 @@ local function BarValue(v)
 end
 DM.IsSecret, DM.Plain, DM.PlainString, DM.BarValue = IsSecret, Plain, PlainString, BarValue
 
+-- min / max / value of a row bar. 12.2: bars take only plain values or secrets
+-- tagged as a quantity, and the meter's amounts (and death recap health) are
+-- untagged: while secret (combat) the row shows full, its text carries the
+-- amount. Before 12.2 / Forever: straight through.
+local CBarValue = GUI.Compat.BarValue
+local function Untagged(v)
+    return v ~= nil and issecretvalue(v) and CBarValue(v) == nil
+end
+function DM.FillBar(bar, maxV, v)
+    if GUI.is122 and (Untagged(maxV) or Untagged(v)) then
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(1)
+        return
+    end
+    bar:SetMinMaxValues(0, maxV)
+    bar:SetValue(BarValue(v))
+end
+
 -- plain number or the fallback (widget geometry can turn secret once a region
 -- in its anchor chain received a secret value - even out of combat)
 function DM.Num(v, d)

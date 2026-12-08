@@ -137,7 +137,10 @@ local function UpdateHighlight(spell)
                 if SameSpell(id, spell) then want = true break end
             end
         end
-        if want and not lit[f] then
+        if d.blizz and CDM:Skip(f) then
+            -- 12.2: refusing item: left as it is, the next update after the lift retries
+            lastSpell = nil
+        elseif want and not lit[f] then
             if not d.assist then
                 d.assist = CreateFrame("Frame", nil, f)
                 d.assist:SetAllPoints(f)
@@ -154,11 +157,29 @@ local function UpdateHighlight(spell)
     -- frames that left our bars
     for f in pairs(lit) do
         if not (CDM.claimed and CDM.claimed[f]) then
-            lit[f] = nil
             local d = CDM:PeekFD(f)
-            if d and d.assist then CDM:StopGlow(d.assist, "gcdmassist") end
+            if not (d and d.blizz and CDM:Skip(f)) then
+                lit[f] = nil
+                if d and d.assist then CDM:StopGlow(d.assist, "gcdmassist") end
+            end
         end
     end
+end
+
+-- 12.2: a lock starts (the last dispatch our calls reach the items): the
+-- highlight on Cooldown Manager items goes down until the lift
+if CDM.is122 then
+    table.insert(CDM.onLockStart, function()
+        for f in pairs(lit) do
+            local d = CDM:PeekFD(f)
+            if d and d.blizz then
+                lit[f] = nil
+                if d.assist then CDM:StopGlow(d.assist, "gcdmassist") end
+            end
+        end
+        lastSpell = nil
+    end)
+    table.insert(CDM.onLift, function() lastSpell = nil end)
 end
 
 -------------------------------------------------------------------------------

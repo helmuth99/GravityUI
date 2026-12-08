@@ -268,8 +268,7 @@ local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
         r.bar:SetMinMaxValues(0, 1)
         r.bar:SetValue(1)
     else
-        r.bar:SetMinMaxValues(0, maxV)
-        r.bar:SetValue(BarValue(src.totalAmount))
+        DM.FillBar(r.bar, maxV, src.totalAmount)   -- 12.2: untagged amounts -> full
     end
     -- fill color
     local class = PlainString(src.classFilename)

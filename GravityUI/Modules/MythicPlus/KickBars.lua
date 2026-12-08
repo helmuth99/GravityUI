@@ -416,10 +416,14 @@ function handlers.kick(plate, kicker, raid, _, t)
 end
 
 function handlers.gate(t, units, before, after)
+    -- 12.2: the meter's counts are untagged secrets a bar refuses: such an
+    -- unattributed kick can't be decided on screen (skipped)
+    local BV = GUI.is122 and GUI.Compat.BarValue
     for _, u in ipairs(units) do
         local r = KB.rowByUnit[u]
         local m = KE:Member(u)
-        if r and r.entry and m and before[u] ~= nil and after[u] ~= nil then
+        if r and r.entry and m and before[u] ~= nil and after[u] ~= nil
+            and not (BV and (BV(before[u]) == nil or BV(after[u]) == nil)) then
             local L = KB:AcquireLayer(r)
             L.guid, L.start, L.dur = m.guid, t, KE:KickDuration(u) or 15
             StyleVisual(L.vis, r.entry, BDB().width, BDB().height)
