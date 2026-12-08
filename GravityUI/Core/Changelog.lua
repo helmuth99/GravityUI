@@ -18,6 +18,24 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.13",
+        date    = "2026-12-09",
+        title   = "Import window and undo",
+        notes   = {
+            { "new", "New import window for every string and community profile: everything or only some modules (settings, on / off and frame positions), into your current profile or a new profile with its own name. Single-module exports now carry their frame positions and on / off state too." },
+            { "new", "\"Undo last import\" on Import / Export: an overwritten profile comes back from its backup, a profile the import created is removed and your previous profile is active again. Every import now makes a backup first." },
+        },
+    },
+    {
+        version = "5.12",
+        date    = "2026-12-09",
+        title   = "Character list cleanup",
+        notes   = {
+            { "improved", "Profiles & Sharing > Characters: every character shows when you last played it, and the list can be cleaned up in one go - characters not played for 3 months, never played with GravityUI 2, or all except this character and the main (profiles are kept)." },
+            { "improved", "Loads on the 12.2 test realm (PTR). Adjustments for 12.2 follow once Blizzard's changes there are final." },
+        },
+    },
+    {
         version = "5.11",
         date    = "2026-12-08",
         title   = "Fixes",
@@ -28,9 +46,6 @@ CL.entries = {
             { "fixed", "Unit frame status texts: Lua errors in instances (AFK / DND are secret there)." },
             { "fixed", "Buffs & Debuffs: long durations like \"28 h\" stayed yellow with a custom duration color." },
             { "new", "Nameplates > Advanced: \"NPC names\" - show the names of all NPCs, also on the game's own friendly plates in dungeons and raids (otherwise only on target / mouseover)." },
-            { "improved", "Profiles & Sharing > Characters: every character shows when you last played it, and the list can be cleaned up in one go - characters not played for 3 months, never played with GravityUI 2, or all except this character and the main (profiles are kept)." },
-            { "new", "New import window for every string and community profile: everything or only some modules (settings, on / off and frame positions), into your current profile or a new profile with its own name. Single-module exports now carry their frame positions and on / off state too." },
-            { "new", "\"Undo last import\" on Import / Export: an overwritten profile comes back from its backup, a profile the import created is removed and your previous profile is active again. Every import now makes a backup first." },
         },
     },
     {
