@@ -41,6 +41,19 @@ GUI.isForever = (toc >= 16000 and toc < 20000)
 if GUI.isForever then GUI.isRetail = false end
 GUI.game = GUI.isForever and "forever" or "retail"
 
+-------------------------------------------------------------------------------
+-- Patch 12.2 (PTR: toc 120200 and up, not WoW Forever). Every 12.2 change is
+-- gated on GUI.is122, so live 12.1 and Forever run the code they ran before.
+-- Grep "12.2:" for the guarded places. At 12.2's live launch the gates go.
+--   * Blizzard's Cooldown Manager items and the proc alerts on action buttons
+--     refuse every call from addon code while the data they show is secret
+--     (combat in instances): C.CanAccess(obj) before touching them.
+--   * StatusBar:SetValue / SetMinMaxValues, Texture:SetTexCoord / SetRotation /
+--     SetDesaturation take secrets only when tagged "Quantity" (unit health /
+--     power / absorbs are); Texture:SetDesaturated takes no secrets at all.
+-------------------------------------------------------------------------------
+GUI.is122 = (not GUI.isForever) and toc >= 120200 or false
+
 GUI.UNSUPPORTED_TEXT = "Not available in WoW Forever"
 
 -------------------------------------------------------------------------------
@@ -59,6 +72,34 @@ local function SafeCall(fn, ...)
     return nil
 end
 C.SafeCall = SafeCall
+
+-- 12.2: may addon code call this Blizzard object right now? (Cooldown Manager
+-- items, action button spell alerts refuse calls while their data is secret.)
+-- Before 12.2 / on Forever: always true.
+function C.CanAccess(obj)
+    if not GUI.is122 then return true end
+    if type(obj) ~= "table" then return false end
+    local fn = obj.CanBeAccessedInContext
+    if type(fn) ~= "function" then return true end
+    local ok, v = pcall(fn, obj)
+    if not ok or (issecretvalue and issecretvalue(v)) then return false end
+    return v == true
+end
+
+-- 12.2: a value a StatusBar / Texture setter takes (plain, or a secret tagged
+-- "Quantity"); untagged secrets return nil so callers can skip / fall back
+function C.BarValue(v)
+    if v == nil or not (issecretvalue and issecretvalue(v)) then return v end
+    if not GUI.is122 then return v end
+    local hasTag = rawget(_G, "hassecrettag")
+    local E = rawget(_G, "Enum")
+    local tag = E and E.SecretTag and E.SecretTag.Quantity
+    if type(hasTag) == "function" and tag ~= nil then
+        local ok, yes = pcall(hasTag, v, tag)
+        if ok and yes == true then return v end
+    end
+    return nil
+end
 
 -------------------------------------------------------------------------------
 -- Client gating (modules, skins, sub-features, migrators)
