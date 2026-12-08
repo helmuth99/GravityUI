@@ -322,7 +322,7 @@ local function CharRow(parent, width, e, relayout)
         hint:SetText("Changes apply right away.")
     else
         local last = P:LastPlayedText(key)
-        hint:SetText((last and ("Last played " .. last) or "Not played with GravityUI 2 yet")
+        hint:SetText((last and ("Last played " .. last) or "Last played: unknown")
             .. "  ·  changes apply at its next login.")
     end
     hint:SetAlpha(0.8)
@@ -499,12 +499,8 @@ local function BuildCharacters(content, width)
     end
     S:Button("Not played for 3 months", "Remove", function()
         Cleanup(P:CleanupCandidates("old", 90), "not played for 3 months")
-    end, nil, "Removes characters you haven't played with GravityUI 2 for 3 months (and those never played with it). "
+    end, nil, "Removes characters you haven't played for 3 months (also those without a recorded login). "
         .. "This character and the main stay. Profiles are kept.")
-    S:Button("Never played with GravityUI 2", "Remove", function()
-        Cleanup(P:CleanupCandidates("unplayed"), "never played with GravityUI 2")
-    end, nil, "Characters carried over from older versions or other addons that never logged in with GravityUI 2. "
-        .. "Profiles are kept.")
     S:Button("All except this character and the main", "Remove", function()
         Cleanup(P:CleanupCandidates("others"), "no other characters")
     end, nil, "Keeps only this character and the main character in the list. Profiles are kept; the others "
