@@ -285,6 +285,12 @@ function A:StyleButton(btn, frameKind)
                 if colorGuard then return end
                 A:ColorDuration(fs, r, g)
             end)
+            -- some durations (e.g. hours: "28 h") get their yellow through
+            -- SetTextColor instead: same treatment
+            hooksecurefunc(dur, "SetTextColor", function(fs, r, g)
+                if colorGuard then return end
+                A:ColorDuration(fs, r, g)
+            end)
             if _G.SMALLER_AURA_DURATION_FONT_MIN_THRESHOLD then
                 hooksecurefunc(dur, "SetPoint", function()
                     if not placeGuard and d.durPlaced then A:PlaceDuration(btn, d) end
