@@ -60,18 +60,21 @@ function GUI:ExportSection(key)
     local section = self.db.profile[key]
     if type(section) ~= "table" then return nil, "Unknown section: " .. tostring(key) end
     local data = U.StripDefaults(section, self.defaults.profile[key])
-    -- module sections may carry their mover positions along
-    local movers
+    -- modules carry their frame positions (default positions are not stored:
+    -- an empty list means "all default") and their on / off state along
+    local movers, enabled
     local mod = self:GetModuleByKey(key)
-    if mod and mod.info.movers then
+    if mod then
         movers = {}
-        for _, mk in ipairs(mod.info.movers) do
-            movers[mk] = self.db.profile.movers[mk]
+        local owner = self.Profiles and self.Profiles.MoverOwner
+        for mk, pos in pairs(self.db.profile.movers or {}) do
+            if owner and owner(mk) == key then movers[mk] = U.DeepCopy(pos) end
         end
+        enabled = mod:IsEnabledInProfile() and true or false
     end
     return Encode({
-        v = FORMAT, kind = "module", key = key,
-        addon = self.version, data = data, movers = movers,
+        v = FORMAT, kind = "module", key = key, name = self.db.profileName,
+        addon = self.version, data = data, movers = movers, enabled = enabled,
     })
 end
 

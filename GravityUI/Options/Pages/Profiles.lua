@@ -587,10 +587,15 @@ local function BuildProfiles(content, width)
 end
 
 -------------------------------------------------------------------------------
--- Module picker for a partial import (Import / Export tab, community profiles)
+-- Import dialog (every import: Import / Export tab and community profiles)
 --   P:ShowImportPicker(payload, opts)
---     opts.title    window title       opts.what   "the string" / profile name (info text)
---     opts.onImport function(keys, target, name) -> ok, result|err
+--     payload        decoded string: a complete profile or a single module
+--     opts.title     window title      opts.what   "the string" / profile name (info text)
+--     opts.onImport  function(keys, target, name, isFull) -> ok, result|err
+--                    (default: the string import below)
+-- Complete profiles: every part is selected at first; all selected = the
+-- complete profile, fewer = only those modules. Target: the current profile
+-- (backed up first) or a new profile with a name.
 -------------------------------------------------------------------------------
 local PICK_W, PICK_H, PICK_ROW = 560, 640, 28
 local picker
@@ -599,50 +604,98 @@ local function UndoHint()
     return "Undo: Profiles & Sharing > Import / Export > Undo last import."
 end
 
+-- default import of a decoded string
+local function ImportDecoded(payload, keys, target, name, isFull)
+    if payload.kind == "module" then
+        return P:ImportSection(payload, { target = target, name = name })
+    end
+    if isFull then
+        if target == "new" then
+            return P:ImportProfileString(name, payload, { overwrite = false })
+        end
+        return P:ImportProfileString(GUI:GetProfileName(), payload, { overwrite = true })
+    end
+    return P:ImportPartial(payload, keys, { target = target, name = name })
+end
+
 local function Picker()
     if picker then return picker end
-    local d = W:Window("GravityUIImportPicker", PICK_W, PICK_H, "Import modules")
+    local d = W:Window("GravityUIImportPicker", PICK_W, PICK_H, "Import")
     d:SetFrameStrata("DIALOG")
     d:SetFrameLevel(200)
-    d.sel, d.rows, d.target, d.name = {}, {}, "current", ""
+    d.sel, d.rows, d.target = {}, {}, "current"
 
     d.info = W:Label(d, "", 12, "text", PICK_W - 40)
     d.info:SetPoint("TOPLEFT", 20, -56)
-    local all = W:Button(d, "Select all", 110, nil, function() d:SetAll(true) end)
-    all:SetPoint("TOPLEFT", d.info, "BOTTOMLEFT", 0, -10)
-    local none = W:Button(d, "Select none", 110, nil, function() d:SetAll(false) end)
-    none:SetPoint("LEFT", all, "RIGHT", 8, 0)
+    d.all = W:Button(d, "Select all", 110, nil, function() d:SetAll(true) end)
+    d.all:SetPoint("TOPLEFT", d.info, "BOTTOMLEFT", 0, -10)
+    d.none = W:Button(d, "Select none", 110, nil, function() d:SetAll(false) end)
+    d.none:SetPoint("LEFT", d.all, "RIGHT", 8, 0)
     d.count = W:Text(d, 11, "textDim")
-    d.count:SetPoint("LEFT", none, "RIGHT", 12, 0)
+    d.count:SetPoint("LEFT", d.none, "RIGHT", 12, 0)
 
     local sa = W:ScrollArea(d)
-    sa:SetPoint("TOPLEFT", all, "BOTTOMLEFT", 0, -10)
+    sa:SetPoint("TOPLEFT", d.all, "BOTTOMLEFT", 0, -10)
     sa:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -20, 150)
     d.scroll = sa
 
     d.targetDD = W:Dropdown(d, "Import into", 250, function()
         return { { value = "current", text = "The current profile" },
-                 { value = "new", text = "A new profile (copy of the current)" } }
+                 { value = "new", text = "A new profile" } }
     end, function() return d.target end, function(v) d.target = v d:Update() end)
     d.targetDD:SetPoint("BOTTOMLEFT", 20, 92)
-    d.nameEdit = W:EditBox(d, "Name of the new profile", 250, function() return d.name end, function(v) d.name = v end)
+    d.nameEdit = W:EditBox(d, "Name of the new profile", 250, function() return d.autoName or "" end, function() end)
     d.nameEdit:SetPoint("LEFT", d.targetDD, "RIGHT", 16, 0)
     d.hint = W:Label(d, "", 11, "textDim", PICK_W - 40)
     d.hint:SetPoint("BOTTOMLEFT", 20, 54)
 
-    d.ok = W:Button(d, "Import selected", 150, nil, function()
+    function d:Selected()
         local keys = {}
-        for _, part in ipairs(d.parts or {}) do
-            if d.sel[part.key] then keys[#keys + 1] = part.key end
+        for _, part in ipairs(self.parts or {}) do
+            if self.sel[part.key] then keys[#keys + 1] = part.key end
         end
-        if #keys == 0 then return GUI:Print("Select at least one module.") end
-        local target, name = d.target, d.nameEdit.editBox and d.nameEdit.editBox:GetText() or d.name
-        W:Confirm(("Import %d part(s) into %s?\n\nA backup is made first - %s"):format(#keys,
-            target == "new" and "a new profile" or ("|cff30d1ff" .. GUI:GetProfileName() .. "|r"), UndoHint()), function()
-            local ok, res = d.onImport(keys, target, name)
+        return keys, #keys == #(self.parts or {})
+    end
+
+    -- name proposal for the new profile (replaced while the user has not typed one)
+    function d:AutoName()
+        local cur = GUI:GetProfileName()
+        local _, all = self:Selected()
+        local n
+        if self.payload.kind == "module" then
+            n = cur .. " + " .. (self.parts[1] and self.parts[1].label or "module")
+        elseif all then
+            n = self.srcName ~= "" and self.srcName or "Imported"
+        else
+            n = cur .. " + " .. (self.srcName ~= "" and self.srcName or "import")
+        end
+        return P:UniqueName(n)
+    end
+
+    function d:CurrentName()
+        local eb = self.nameEdit.editBox
+        local t = eb and U.Trim(eb:GetText() or "") or ""
+        return t ~= "" and t or self:AutoName()
+    end
+
+    d.ok = W:Button(d, "Import", 150, nil, function()
+        local keys, all = d:Selected()
+        if #keys == 0 then return GUI:Print("Select at least one part.") end
+        local isFull = d.payload.kind == "profile" and all
+        local target = d.target
+        local name = target == "new" and d:CurrentName() or nil
+        local cur = GUI:GetProfileName()
+        local what = isFull and "the complete profile"
+            or (d.payload.kind == "module" and ("the module " .. ACCENT .. (d.parts[1] and d.parts[1].label or "?") .. "|r"))
+            or (("%d part(s)"):format(#keys))
+        local into = target == "new" and ("the new profile " .. ACCENT .. name .. "|r")
+            or ("your current profile " .. ACCENT .. cur .. "|r" .. (isFull and " (|cffff5555replaced completely|r)" or ""))
+        W:Confirm(("Import %s into %s?\n\n%s"):format(what, into,
+            target == "new" and "Your current profile stays as it is." or ("A backup is made first - " .. UndoHint())), function()
+            local ok, res = d.onImport(keys, target, name, isFull)
             if ok then
                 d:Hide()
-                GUI:Printf("Imported %d part(s) into %s%s|r. %s", #keys, ACCENT, tostring(res), UndoHint())
+                GUI:Printf("Imported into %s%s|r. %s", ACCENT, tostring(res), UndoHint())
             else
                 GUI:Print("|cffff5555Import failed:|r", res)
             end
@@ -658,15 +711,28 @@ local function Picker()
     end
 
     function d:Update()
-        local n = 0
-        for _, part in ipairs(self.parts or {}) do if self.sel[part.key] then n = n + 1 end end
-        self.count:SetText(("%d of %d selected"):format(n, #(self.parts or {})))
+        local keys, all = self:Selected()
+        local n, isModule = #keys, self.payload.kind == "module"
+        local isFull = not isModule and all
+        self.count:SetText(isModule and "" or (("%d of %d selected%s"):format(n, #self.parts,
+            isFull and "  -  |cff30d1ffcomplete profile|r" or "")))
         for _, r in ipairs(self.rows) do if r:IsShown() then r:Refresh() end end
         self.targetDD:Refresh()
+        -- the name proposal follows the choice until the user typed an own one
+        local eb = self.nameEdit.editBox
+        local auto = self:AutoName()
+        if eb and (U.Trim(eb:GetText() or "") == "" or eb:GetText() == self.autoName) then eb:SetText(auto) end
+        self.autoName = auto
         self.nameEdit:SetShown(self.target == "new")
-        self.hint:SetText(self.target == "new"
-            and "Your current profile stays as it is; the new profile gets the chosen modules and becomes active."
-            or "Only the chosen modules (settings, on / off and frame positions) are replaced - everything else stays.")
+        local hint
+        if self.target == "new" then
+            hint = isFull and "A new profile with everything from the string; it becomes active. Your current profile stays as it is."
+                or "A new profile: a copy of your current one plus the chosen modules; it becomes active. Your current profile stays as it is."
+        else
+            hint = isFull and "Your current profile is replaced completely by the string (a backup is made first)."
+                or "Only the chosen modules (settings, on / off and frame positions) are replaced - everything else stays (a backup is made first)."
+        end
+        self.hint.text:SetText(hint)
         W:SetEnabled(self.ok, n > 0)
     end
 
@@ -689,8 +755,11 @@ local function Picker()
             local col, line = (i - 1) % 2, math.floor((i - 1) / 2)
             r:SetPoint("TOPLEFT", col * colW, -line * PICK_ROW)
             r:Show()
+            W:SetEnabled(r, self.payload.kind ~= "module")
         end
         child:SetHeight(math.ceil(#self.parts / 2) * PICK_ROW + 4)
+        self.all:SetShown(self.payload.kind ~= "module")
+        self.none:SetShown(self.payload.kind ~= "module")
     end
     picker = d
     return d
@@ -699,17 +768,32 @@ end
 function P:ShowImportPicker(payload, opts)
     opts = opts or {}
     local d = Picker()
-    d.parts = self:ImportParts(payload)
-    d.onImport = opts.onImport or function(keys, target, name)
-        return P:ImportPartial(payload, keys, { target = target, name = name })
+    d.payload = payload
+    d.srcName = type(payload.name) == "string" and U.Trim(payload.name) or ""
+    if payload.kind == "module" then
+        local mod = GUI:GetModuleByKey(payload.key)
+        local label = mod and mod.info.label or (payload.key == "theme" and "Theme") or tostring(payload.key)
+        d.parts = { { key = payload.key, label = label, present = true } }
+    else
+        d.parts = self:ImportParts(payload)
+    end
+    d.onImport = opts.onImport or function(keys, target, name, isFull)
+        return ImportDecoded(payload, keys, target, name, isFull)
     end
     wipe(d.sel)
-    d.target, d.name = "current", ""
-    if d.title then d.title:SetText(opts.title or "Import modules") end
-    d.info.text:SetText(("Choose what to take over from %s. Modules marked |cff808080(defaults)|r use the default "
-        .. "settings in it."):format(opts.what or "the string"))
+    for _, part in ipairs(d.parts) do d.sel[part.key] = true end
+    d.target, d.autoName = "current", nil
+    if d.nameEdit.editBox then d.nameEdit.editBox:SetText("") end
+    if d.title then d.title:SetText(opts.title or "Import") end
+    local what = opts.what or (d.srcName ~= "" and (ACCENT .. d.srcName .. "|r")) or "the string"
+    if payload.kind == "module" then
+        d.info.text:SetText(("Module settings from %s - with frame positions and on / off state "
+            .. "(strings made before 5.11: settings only)."):format(what))
+    else
+        d.info.text:SetText(("Choose what to take over from %s. Everything selected = the complete profile. "
+            .. "Modules marked |cff808080(defaults)|r use the default settings in it."):format(what))
+    end
     d:Build()
-    d.nameEdit:Refresh()
     d:Update()
     d:Show()
 end
@@ -723,7 +807,7 @@ local function BuildSharing(content, width)
     local S = L:Section("Export")
     S:Dropdown("What to export", ScopeItems,
         function() return state.scope end, function(v) state.scope = v end,
-        "Export the whole profile or only one module - e.g. just your unit frames.")
+        "Export the whole profile or only one module - e.g. just your unit frames (with its frame positions).")
     local exportBox = W:MultiLineBox(content, width - 28, 90)
     S:Button(nil, "Generate export string", function()
         local str, err
@@ -735,43 +819,13 @@ local function BuildSharing(content, width)
     L:Add(exportBox)
 
     S = L:Section("Import")
-    S:Edit("Profile name (full profiles only)", function() return state.importName end,
-        function(v) state.importName = v end, false,
-        "Empty = use the name stored in the string. An existing profile with that name is overwritten (a backup is kept).")
     local importBox = W:MultiLineBox(content, width - 28, 90)
-    S:Button(nil, "Import", function()
-        local text = importBox:GetText()
-        local payload, err = GUI:DecodeString(text)
-        if not payload then return GUI:Print("|cffff5555Import failed:|r", err) end
-        if payload.kind == "profile" then
-            local n = U.Trim(state.importName or "")
-            if n == "" then n = type(payload.name) == "string" and U.Trim(payload.name) or "" end
-            if n == "" then n = "Imported" end
-            local what = ("the profile |cff30d1ff%s|r%s"):format(n,
-                GUI:ProfileExists(n) and " (|cffff5555overwrites existing|r, a backup is kept)" or "")
-            W:Confirm("Import " .. what .. "?", function()
-                local ok, e = P:ImportProfileString(n, text, { overwrite = true })
-                if ok then GUI:Print("Imported profile:", e, "-", UndoHint()) else GUI:Print("|cffff5555Import failed:|r", e) end
-            end)
-        else
-            local mod = GUI:GetModuleByKey(payload.key)
-            local what = ("module settings |cff30d1ff%s|r into the current profile"):format(mod and mod.info.label or tostring(payload.key))
-            W:Confirm("Import " .. what .. "?", function()
-                local ok, e = GUI:ImportPayload(payload)
-                if ok then GUI:Print(e == "queued" and "Will be imported after combat:" or "Imported", what, "-", UndoHint()) else GUI:Print("|cffff5555Import failed:|r", e) end
-            end)
-        end
-    end, "primary")
-    S:Button(nil, "Choose modules...", function()
+    S:Button(nil, "Import...", function()
         local payload, err = GUI:DecodeString(importBox:GetText())
         if not payload then return GUI:Print("|cffff5555Import failed:|r", err) end
-        if payload.kind ~= "profile" then
-            return GUI:Print("This string holds only one module - use Import.")
-        end
-        local n = type(payload.name) == "string" and U.Trim(payload.name) or ""
-        P:ShowImportPicker(payload, { what = n ~= "" and (ACCENT .. n .. "|r") or "the string" })
-    end, nil, "Complete profile strings: import only some modules (e.g. just the unit frames and the action bars) "
-        .. "into your current profile or a new one.")
+        P:ShowImportPicker(payload)
+    end, "primary", "Opens the import window: everything or only some modules, into your current profile "
+        .. "or a new profile with its own name.")
     S:DependsOn(S:Button(nil, "Undo last import", function()
         local li = P:GetLastImport()
         if not li then return end
@@ -786,7 +840,7 @@ local function BuildSharing(content, width)
     end, nil, "Reverts the last import of any kind: the overwritten profile comes back from its backup, a profile "
         .. "the import created is removed and your previous profile is active again. Older states: Profiles tab > Restore backup."),
         function() return P:GetLastImport() ~= nil end)
-    L:Text("Paste a GravityUI string below, then click Import.")
+    L:Text("Paste a GravityUI string below (a complete profile or a single module), then click Import...")
     L:Add(importBox)
     return L
 end

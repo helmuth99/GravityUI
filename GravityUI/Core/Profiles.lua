@@ -717,7 +717,8 @@ end
 -- opts.source / opts.sourceKey / opts.version   stored in profileMeta
 function P:ImportProfileString(name, str, opts)
     opts = opts or {}
-    local payload, err = GUI:DecodeString(str)
+    local payload, err = str, nil
+    if type(str) ~= "table" then payload, err = GUI:DecodeString(str) end
     if not payload then return false, err end
     if payload.kind ~= "profile" then return false, "Not a complete profile" end
     name = U.Trim(name or "")
@@ -795,6 +796,9 @@ end
 --               | "new" (a copy of the active profile plus the parts, activated)
 -- opts.name     name of the new profile ("new")
 -- opts.source / opts.sourceKey / opts.version   stored in profileMeta ("new")
+-- opts.keepMovers / opts.keepEnabled   leave positions / on-off state as they
+--               are (single-module strings made before they carried them)
+-- keys may also name plain sections ("theme") of single-section strings.
 function P:ImportPartial(str, keys, opts)
     opts = opts or {}
     local payload, err = str, nil
@@ -820,16 +824,26 @@ function P:ImportPartial(str, keys, opts)
     if want[self.LOOK] then
         for _, s in ipairs(LOOK_SECTIONS) do Take(s) end
     end
+    local isModule = {}
     for _, m in GUI:IterateModules() do
+        isModule[m.key] = true
         if want[m.key] then
             Take(m.key)
-            data.modules[m.name] = srcMods[m.name]   -- nil = the module's default state
+            -- nil = the module's default state
+            if not opts.keepEnabled then data.modules[m.name] = srcMods[m.name] end
+        end
+    end
+    for k in pairs(want) do
+        if k ~= self.LOOK and not isModule[k] and k ~= "movers" and k ~= "modules" and GUI.defaults.profile[k] then
+            Take(k)
         end
     end
     -- frame positions of the chosen modules (missing in the string = default position)
     local mkeys = {}
-    for mk in pairs(data.movers) do mkeys[mk] = true end
-    for mk in pairs(srcMovers) do mkeys[mk] = true end
+    if not opts.keepMovers then
+        for mk in pairs(data.movers) do mkeys[mk] = true end
+        for mk in pairs(srcMovers) do mkeys[mk] = true end
+    end
     for mk in pairs(mkeys) do
         local owner = P.MoverOwner(mk)
         if owner and want[owner] then
@@ -856,6 +870,28 @@ function P:ImportPartial(str, keys, opts)
     end
     GUI:Fire("PROFILE_LIST_CHANGED")
     return true, name
+end
+
+-------------------------------------------------------------------------------
+-- Single-module / single-section strings (GUI:ExportSection), into the active
+-- profile or a new one (a copy of the active profile plus the module)
+-- opts.target "current" | "new", opts.name
+-------------------------------------------------------------------------------
+function P:ImportSection(payload, opts)
+    opts = opts or {}
+    if type(payload) ~= "table" or payload.kind ~= "module" then return false, "Not a module string" end
+    local key = payload.key
+    if type(key) ~= "string" or not GUI.defaults.profile[key] then
+        return false, "This module does not exist in your GravityUI version"
+    end
+    local mod = GUI:GetModuleByKey(key)
+    local data = { [key] = payload.data, modules = {}, movers = type(payload.movers) == "table" and payload.movers or {} }
+    if mod and payload.enabled ~= nil then data.modules[mod.name] = payload.enabled end
+    return self:ImportPartial({ kind = "profile", name = payload.name, addon = payload.addon, data = data }, { key }, {
+        target = opts.target, name = opts.name, source = opts.source or "string",
+        keepMovers = type(payload.movers) ~= "table",          -- strings from before 5.11
+        keepEnabled = payload.enabled == nil,
+    })
 end
 
 -------------------------------------------------------------------------------
@@ -1007,6 +1043,11 @@ function P:ImportCommunityProfile(key, opts)
     if not def then return false, "Unknown community profile" end
     if def.supported == false then return false, "This profile is made for " .. def.clientLabel end
     if not self:IsCommunityAvailable(def) then return false, "This profile is not available yet" end
+    -- everything into the active profile (opts.target "current", backed up first)
+    if type(opts) == "table" and opts.target == "current" and type(opts.parts) ~= "table" then
+        return self:ImportProfileString(GUI:GetProfileName(), def.string, { overwrite = true,
+            source = "community", sourceKey = key, version = def.version })
+    end
     -- only some modules (opts.parts, opts.target "current" | "new", opts.name)
     if type(opts) == "table" and type(opts.parts) == "table" then
         return self:ImportPartial(def.string, opts.parts, { target = opts.target, name = opts.name,

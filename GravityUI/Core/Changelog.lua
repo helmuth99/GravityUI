@@ -29,8 +29,8 @@ CL.entries = {
             { "fixed", "Buffs & Debuffs: long durations like \"28 h\" stayed yellow with a custom duration color." },
             { "new", "Nameplates > Advanced: \"NPC names\" - show the names of all NPCs, also on the game's own friendly plates in dungeons and raids (otherwise only on target / mouseover)." },
             { "improved", "Profiles & Sharing > Characters: every character shows when you last played it, and the list can be cleaned up in one go - characters not played for 3 months, never played with GravityUI 2, or all except this character and the main (profiles are kept)." },
-            { "new", "Import only some modules: \"Choose modules...\" on Import / Export and \"Only some modules...\" on community profiles - pick e.g. just unit frames and action bars (settings, on / off and frame positions), into your current profile or a new one." },
-            { "new", "\"Undo last import\" on Import / Export: brings the overwritten profile back from its backup, removes a profile the import created and switches back to your previous profile. Every import now makes a backup first (also single-module strings)." },
+            { "new", "New import window for every string and community profile: everything or only some modules (settings, on / off and frame positions), into your current profile or a new profile with its own name. Single-module exports now carry their frame positions and on / off state too." },
+            { "new", "\"Undo last import\" on Import / Export: an overwritten profile comes back from its backup, a profile the import created is removed and your previous profile is active again. Every import now makes a backup first." },
         },
     },
     {
