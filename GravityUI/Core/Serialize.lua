@@ -97,6 +97,11 @@ function GUI:ImportPayload(payload)
             self:RunOOC(function() self:ImportPayload(payload) end, "profile-import-module:" .. key)
             return true, "queued"
         end
+        -- undo: Profiles & Sharing > Profiles > Restore backup
+        if self.Profiles and self.Profiles.Backup then
+            self.Profiles:Backup(self.db.profileName, "before import")
+            self.Profiles:RememberImport(nil, self.db.profileName)
+        end
         local section = U.DeepCopy(payload.data)
         U.MergeDefaults(section, self.defaults.profile[key])
         self.db.profile[key] = section

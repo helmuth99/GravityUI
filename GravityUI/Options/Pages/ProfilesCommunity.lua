@@ -389,8 +389,20 @@ local function BuildDetail(view, def, width, onBack)
             GUI:Print("|cffff5555Import failed:|r", res)
         end
     end, "primary")
+    local partBtn = S:Button(nil, "Only some modules...", function()
+        local payload, perr = GUI:DecodeString(def.string)
+        if not payload then return GUI:Print("|cffff5555Import failed:|r", perr) end
+        P:ShowImportPicker(payload, {
+            title = "Import modules - " .. def.name,
+            what = ACCENT .. def.name .. "|r",
+            onImport = function(keys, target, name)
+                return P:ImportCommunityProfile(def.key, { parts = keys, target = target, name = name })
+            end,
+        })
+    end, nil, "Take over only some modules of this profile (e.g. just the unit frames) - into your current profile "
+        .. "(backed up first) or a new one.")
     if not available then
-        for _, w in ipairs({ nameEdit, act, spec, btn }) do W:SetEnabled(w, false) end
+        for _, w in ipairs({ nameEdit, act, spec, btn, partBtn }) do W:SetEnabled(w, false) end
     else
         S:DependsOn(act, function() return st.spec == "" end)
     end

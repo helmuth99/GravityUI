@@ -725,7 +725,9 @@ function P:ImportProfileString(name, str, opts)
     if name == "" then name = "Imported" end
     local sv = GUI.sv
     if sv.profiles[name] and not opts.overwrite then name = self:UniqueName(name) end
-    if sv.profiles[name] and opts.backup ~= false then self:Backup(name, opts.source or "import") end
+    local existed = sv.profiles[name] ~= nil
+    if existed and opts.backup ~= false then self:Backup(name, opts.source or "import") end
+    self:RememberImport(existed and nil or name, existed and name or nil)
 
     local data = U.DeepCopy(payload.data)
     U.MergeDefaults(data, GUI.defaults.profile)
@@ -741,6 +743,162 @@ function P:ImportProfileString(name, str, opts)
     end
     GUI:Fire("PROFILE_LIST_CHANGED")
     return true, name
+end
+
+-------------------------------------------------------------------------------
+-- Partial import: only some parts of a complete profile string
+--   P:ImportParts(payload)                 -> { { key, label, present }, ... }
+--   P:ImportPartial(str|payload, keys, opts) -> ok, profileName | err
+-- Parts: "__look" (theme + colors) and every module (its section, its on / off
+-- state and the positions of its frames). A part missing in the string means
+-- "defaults" there (exports strip defaults) and is imported as such.
+-------------------------------------------------------------------------------
+P.LOOK = "__look"
+local LOOK_SECTIONS = { "theme", "colors" }
+
+-- mover key -> module key owning it (unknown movers are never touched)
+local MOVER_PREFIX = {
+    { "AB_", "actionbars" }, { "Auras_", "auras" }, { "BR_", "buffreminder" }, { "CA_", "combatalerts" },
+    { "Castbar_", "unitframes" }, { "UF_", "unitframes" }, { "CDM_", "cooldownmanager" },
+    { "RES_", "cooldownmanager" }, { "DM_", "damagemeter" }, { "DP_", "datapanels" }, { "EX_", "extras" },
+    { "GT_", "grouptrackers" }, { "MP_", "mythicplus" }, { "PR_", "partyraid" }, { "QoL_", "qol" },
+    { "WM_", "worldmarks" }, { "Blizz", "uistyling" }, { "Widget", "uistyling" },
+}
+local MOVER_EXACT = {
+    Bags = "bags", Bank = "bags", Chat = "chat", Minimap = "minimap", MinimapIconCatcher = "minimap",
+    QuestTracker = "questtracker", Skyriding = "skyriding", Tooltip = "tooltip", Alerts = "uistyling",
+    Toasts = "uistyling", LootRolls = "uistyling", XPRep = "uistyling", EncounterPowerBar = "uistyling",
+}
+function P.MoverOwner(mk)
+    if type(mk) ~= "string" then return nil end
+    if MOVER_EXACT[mk] then return MOVER_EXACT[mk] end
+    for _, p in ipairs(MOVER_PREFIX) do
+        if mk:sub(1, #p[1]) == p[1] then return p[2] end
+    end
+    return nil
+end
+
+function P:ImportParts(payload)
+    local data = type(payload) == "table" and type(payload.data) == "table" and payload.data or {}
+    local mods = type(data.modules) == "table" and data.modules or {}
+    local out = { { key = self.LOOK, label = "Look (theme & colors)", present = data.theme ~= nil or data.colors ~= nil } }
+    for _, m in GUI:IterateModules() do
+        if m.info.defaults and m:IsSupported() then
+            out[#out + 1] = { key = m.key, name = m.name, label = m.info.label,
+                              present = data[m.key] ~= nil or mods[m.name] ~= nil }
+        end
+    end
+    return out
+end
+
+-- opts.target   "current" (default: into the active profile, backed up first)
+--               | "new" (a copy of the active profile plus the parts, activated)
+-- opts.name     name of the new profile ("new")
+-- opts.source / opts.sourceKey / opts.version   stored in profileMeta ("new")
+function P:ImportPartial(str, keys, opts)
+    opts = opts or {}
+    local payload, err = str, nil
+    if type(str) ~= "table" then payload, err = GUI:DecodeString(str) end
+    if not payload then return false, err end
+    if payload.kind ~= "profile" then return false, "Not a complete profile" end
+    local want, n = {}, 0
+    for _, k in ipairs(keys or {}) do
+        if not want[k] then want[k] = true n = n + 1 end
+    end
+    if n == 0 then return false, "Nothing selected" end
+
+    local src = payload.data
+    local srcMods = type(src.modules) == "table" and src.modules or {}
+    local srcMovers = type(src.movers) == "table" and src.movers or {}
+    local cur = GUI:GetProfileName()
+    local data = U.DeepCopy(GUI.sv.profiles[cur] or {})
+    data.modules = type(data.modules) == "table" and data.modules or {}
+    data.movers = type(data.movers) == "table" and data.movers or {}
+    local function Take(section)
+        data[section] = src[section] ~= nil and U.DeepCopy(src[section]) or nil   -- nil = defaults
+    end
+    if want[self.LOOK] then
+        for _, s in ipairs(LOOK_SECTIONS) do Take(s) end
+    end
+    for _, m in GUI:IterateModules() do
+        if want[m.key] then
+            Take(m.key)
+            data.modules[m.name] = srcMods[m.name]   -- nil = the module's default state
+        end
+    end
+    -- frame positions of the chosen modules (missing in the string = default position)
+    local mkeys = {}
+    for mk in pairs(data.movers) do mkeys[mk] = true end
+    for mk in pairs(srcMovers) do mkeys[mk] = true end
+    for mk in pairs(mkeys) do
+        local owner = P.MoverOwner(mk)
+        if owner and want[owner] then
+            data.movers[mk] = srcMovers[mk] ~= nil and U.DeepCopy(srcMovers[mk]) or nil
+        end
+    end
+
+    local name = cur
+    self:RememberImport(nil, nil)
+    if opts.target == "new" then
+        local base = opts.name and U.Trim(opts.name) or ""
+        if base == "" then base = cur .. " + " .. ((type(payload.name) == "string" and U.Trim(payload.name) ~= "") and payload.name or "import") end
+        name = self:UniqueName(base)
+        U.MergeDefaults(data, GUI.defaults.profile)
+        GUI.sv.profiles[name] = data
+        GUI.sv.profileMeta[name] = { source = opts.source or "string", key = opts.sourceKey, version = opts.version,
+                                     imported = time(), addon = payload.addon, partial = true }
+        Opts().lastImport.created = name
+        GUI:SetProfile(name, "import")
+    else
+        self:Backup(cur, "before import")
+        Opts().lastImport.replaced = cur
+        GUI:ReplaceProfile(cur, data, "import")
+    end
+    GUI:Fire("PROFILE_LIST_CHANGED")
+    return true, name
+end
+
+-------------------------------------------------------------------------------
+-- Undo of the last import (any kind): the profile it overwrote comes back from
+-- its backup, a profile it created is removed (backed up first) and the
+-- profile active before is active again.
+-------------------------------------------------------------------------------
+function P:RememberImport(created, replaced)
+    Opts().lastImport = { time = time(), prev = GUI:GetProfileName(), created = created, replaced = replaced }
+end
+
+-- the last import, while it can still be undone (nil otherwise)
+function P:GetLastImport()
+    local li = Opts().lastImport
+    if type(li) ~= "table" or not li.prev then return nil end
+    if not (li.created and GUI.sv.profiles[li.created]) and not li.replaced and li.prev == GUI:GetProfileName() then
+        return nil   -- nothing left to undo
+    end
+    return li
+end
+
+function P:UndoLastImport()
+    local li = self:GetLastImport()
+    if not li then return false, "Nothing to undo" end
+    if InCombatLockdown() then return false, "Not possible in combat" end
+    local sv = GUI.sv
+    if li.replaced then
+        local index
+        for i, b in ipairs(self:GetBackups() or {}) do
+            if b.name == li.replaced and (b.time or 0) >= (li.time or 0) - 2 then index = i break end
+        end
+        if not index then return false, "The backup of " .. li.replaced .. " is gone (only the last " .. MAX_BACKUPS .. " are kept)" end
+        local ok, err = self:RestoreBackup(index)
+        if not ok then return false, err end
+    end
+    if sv.profiles[li.prev] and GUI:GetProfileName() ~= li.prev then GUI:SetProfile(li.prev, "undo") end
+    if li.created and sv.profiles[li.created] and li.created ~= GUI:GetProfileName() then
+        self:Backup(li.created, "undone import")
+        GUI:DeleteProfile(li.created)
+    end
+    Opts().lastImport = nil
+    GUI:Fire("PROFILE_LIST_CHANGED")
+    return true, li.prev
 end
 
 -- Shipped profiles (Profiles\<key>\profile.lua, see Profiles\README.md):
@@ -849,6 +1007,11 @@ function P:ImportCommunityProfile(key, opts)
     if not def then return false, "Unknown community profile" end
     if def.supported == false then return false, "This profile is made for " .. def.clientLabel end
     if not self:IsCommunityAvailable(def) then return false, "This profile is not available yet" end
+    -- only some modules (opts.parts, opts.target "current" | "new", opts.name)
+    if type(opts) == "table" and type(opts.parts) == "table" then
+        return self:ImportPartial(def.string, opts.parts, { target = opts.target, name = opts.name,
+            source = "community", sourceKey = key, version = def.version })
+    end
     local o = {}
     for k, v in pairs(opts or {}) do o[k] = v end
     o.source, o.sourceKey, o.version = "community", key, def.version
