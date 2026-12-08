@@ -112,7 +112,6 @@ local function SwipeStyle(cd, r, _, _, a)
     if not f then return end
     local bar, d = BarOf(f)
     if not bar or d.busy then return end
-    if CDM:Skip(f) then return end   -- 12.2: Blizzard's look until the lift
     if d.cdFontPending then CDM:StyleCountdown(f) end
     if issecretvalue(r) or issecretvalue(a) then return end
     d.busy = true
@@ -134,7 +133,7 @@ local function CountdownHidden(cd)
     local f = cdOwner[cd]
     if not f then return end
     local bar, d = BarOf(f)
-    if not bar or d.busy or CDM:Skip(f) then return end
+    if not bar or d.busy then return end
     d.busy = true
     cd:SetHideCountdownNumbers(not bar.cooldownText.show)
     d.busy = nil
@@ -144,7 +143,7 @@ local function EdgeStyle(cd)
     local f = cdOwner[cd]
     if not f then return end
     local bar, d = BarOf(f)
-    if not bar or d.busy or CDM:Skip(f) then return end
+    if not bar or d.busy then return end
     d.busy = true
     cd:SetDrawEdge(bar.swipeEdge and true or false)
     d.busy = nil
@@ -154,7 +153,7 @@ local function KeepColored(tex)
     local f = texOwner[tex]
     if not f then return end
     local bar, d = BarOf(f)
-    if not bar or d.busy or bar.desaturate ~= false or CDM:Skip(f) then return end
+    if not bar or d.busy or bar.desaturate ~= false then return end
     d.busy = true
     tex:SetDesaturation(0)
     d.busy = nil
@@ -233,7 +232,6 @@ end
 function CDM:SkinIcon(f, key)
     local bar = self:BarDB(key)
     if not bar then return end
-    if self:Skip(f) then return end   -- 12.2: refusing item: the lift restyles it
     local d = self:FD(f)
     local scale = d.scale or 1
 
@@ -365,9 +363,6 @@ end
 function CDM:UpdateProcGlow(f)
     local d = self:PeekFD(f)
     if not d or not d.glow then return end
-    -- 12.2: our glow hangs on the item and refuses with it; procOn keeps the
-    -- state, the lift applies it (the lock start handed the alert to Blizzard)
-    if self:Skip(f) then return end
     local bar = d.barKey and d.anchor and self:BarDB(d.barKey)
     local on = self.procOn[f] and bar and bar.procGlow and true or false
     local g = self.db.procGlow
@@ -394,32 +389,12 @@ end
 
 function CDM:RefreshProcGlows()
     for f, d in pairs(self.claimed or {}) do
-        if not self:Skip(f) then
-            if d.procSig then
-                self:StopGlow(d.glow, "gcdmproc")
-                d.procSig = nil
-            end
-            self:UpdateProcGlow(f)
+        if d.procSig then
+            self:StopGlow(d.glow, "gcdmproc")
+            d.procSig = nil
         end
+        self:UpdateProcGlow(f)
     end
-end
-
--- 12.2: a lock starts (our calls still reach the items for this one
--- dispatch): our proc glows can't be stopped inside the lock, so Blizzard's
--- own alert takes over until the lift
-if CDM.is122 then
-    table.insert(CDM.onLockStart, function()
-        for f, d in pairs(CDM.claimed or {}) do
-            if d.blizz then
-                if d.procSig then
-                    CDM:StopGlow(d.glow, "gcdmproc")
-                    d.procSig = nil
-                end
-                local a = f.SpellActivationAlert
-                if a and a.SetAlpha then pcall(a.SetAlpha, a, 1) end
-            end
-        end
-    end)
 end
 
 -------------------------------------------------------------------------------
@@ -677,7 +652,7 @@ end
 function CDM:RefreshKeybindTexts()
     for f, d in pairs(self.claimed or {}) do
         local bar = d.barKey and self:BarDB(d.barKey)
-        if bar and d.keyText and bar.keybind.show and not self:Skip(f) then
+        if bar and d.keyText and bar.keybind.show then
             self:SetKeyText(d, self:KeyForFrame(d) or "")
         end
     end

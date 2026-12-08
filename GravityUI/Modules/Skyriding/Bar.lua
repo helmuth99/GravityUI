@@ -257,17 +257,10 @@ local function PaintRowValue(row, d, smooth, sound)
     if row.n == 0 then return end
     if d and d.secret then
         local cur = d.cur   -- secret: only handed to the status bars
-        -- 12.2: charges are an untagged secret, bars refuse them: full pips
-        local untagged = GUI.is122 and GUI.Compat.BarValue(cur) == nil
         for i = 1, row.n do
             local p = row.pips[i]
-            if untagged then
-                p.sb:SetValue(i)
-                p.rc:SetValue(0)
-            else
-                p.sb:SetValue(cur)
-                p.rc:SetValue(cur)
-            end
+            p.sb:SetValue(cur)
+            p.rc:SetValue(cur)
         end
         row.lastCur, row.lastRc = nil, nil
         return

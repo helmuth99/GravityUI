@@ -312,8 +312,7 @@ function CDM:ApplyBarAlpha(key)
     local a = self:BarAlpha(key)
     self.barAlpha[key] = a
     for _, it in ipairs(self.layoutItems[key] or {}) do
-        -- 12.2: a refusing item keeps its alpha until the lift
-        if it.own or not self:Skip(it.frame) then pcall(it.frame.SetAlpha, it.frame, a) end
+        pcall(it.frame.SetAlpha, it.frame, a)
     end
     local c = self.containers[key]
     if c then

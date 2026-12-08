@@ -258,14 +258,6 @@ local function MirrorBar(b, r, now)
     if not src then return end
     local mn, mx = src:GetMinMaxValues()
     local v = src:GetValue()
-    -- 12.2: a bar takes only plain values or tagged secrets: anything else full
-    local BV = GUI.Compat.BarValue
-    if BV(mn) == nil or BV(mx) == nil or BV(v) == nil then
-        b.sb:SetMinMaxValues(0, 1)
-        b.sb:SetValue(1)
-        b.slow, b.lastV = nil, nil
-        return
-    end
     pcall(b.sb.SetMinMaxValues, b.sb, mn, mx)
     pcall(b.sb.SetValue, b.sb, v)
     -- movement speed (px / s) from plain samples at least 0.2 s apart (robust
@@ -341,23 +333,6 @@ end
 
 local function Tick(_, elapsed)
     if not TB.container or not TB.container:IsShown() then driver:Hide() return end
-    -- 12.2: Blizzard's bars refuse our reads while auras are secret: ours keep
-    -- what they show, full and without a timer, and sleep until the lift
-    if CDM.is122 and CDM:ItemsLocked() then
-        CDM:OweLift()
-        for i = 1, (TB.shownCount or 0) do
-            local b = TB.bars[i]
-            if b then
-                b.sb:SetMinMaxValues(0, 1)
-                b.sb:SetValue(1)
-                b.time:SetText("")
-                b.slow, b.lastV = nil, nil
-            end
-        end
-        wipe(TB.bound)
-        driver:Hide()
-        return
-    end
     contentT = contentT + elapsed
     barT = barT + elapsed
     textT = textT + elapsed

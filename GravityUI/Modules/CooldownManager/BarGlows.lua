@@ -73,12 +73,6 @@ end
 
 local activeViewers
 local function RebuildActive()
-    -- 12.2: the buff items refuse our reads while auras are secret: the last
-    -- clean state stays, the aura lookup below fills in
-    if CDM.is122 and CDM:ItemsLocked() then
-        CDM:OweLift()
-        return
-    end
     wipe(activeCache)
     activeViewers = activeViewers or { "BuffIconCooldownViewer", CDM.BUFFBAR_VIEWER }
     for _, name in ipairs(activeViewers) do
@@ -187,20 +181,6 @@ local function Overlay(owner)
     return o
 end
 
--- 12.2: a lock starts (the last dispatch our calls reach the items): glows on
--- Cooldown Manager items go down, they could not be stopped inside the lock
-if CDM.is122 then
-    table.insert(CDM.onLockStart, function()
-        for owner, o in pairs(overlays) do
-            local d = lit[o] and CDM:PeekFD(owner)
-            if d and d.blizz then
-                CDM:StopGlow(o, "gcdmbg")
-                lit[o] = nil
-            end
-        end
-    end)
-end
-
 -- our icons showing an ability (cached per reanchor pass)
 local iconMap, iconGen = {}, -1
 local function IconsFor(t)
@@ -257,8 +237,7 @@ local function Evaluate()
                     end
                 end
                 for _, f in ipairs(IconsFor(t)) do
-                    -- 12.2: no glow on a refusing item (could not be taken down)
-                    if CDM.claimed[f] and not CDM:Skip(f) then
+                    if CDM.claimed[f] then
                         local o = Overlay(f)
                         want[o] = want[o] or e
                     end

@@ -111,11 +111,6 @@ function oUF:DisableBlizzard(unit)
 			-- for now I'll just reparent it, but more might be needed in the
 			-- future, watch it
 			handleFrame(BossTargetFrameContainer)
-			-- GravityUI (12.2): the new CompactUnitFrame based boss frames
-			-- (BossFrameContainer, unless the useLegacyBossFrames CVar is set)
-			if(ns.is122 and _G.BossFrameContainer) then
-				handleFrame(_G.BossFrameContainer)
-			end
 
 			for i = 1, MAX_BOSS_FRAMES do
 				handleFrame('Boss' .. i .. 'TargetFrame')

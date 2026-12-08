@@ -49,11 +49,6 @@ end
 local function ApplyAnchor(f, d)
     local a = d.anchor
     if not a then return end
-    -- 12.2: a refusing item stays put; the next pass writes again
-    if d.blizz and CDM:Skip(f) then
-        d.moved = true
-        return
-    end
     d.writing = true
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", a.rel, "TOPLEFT", a.x, a.y)
@@ -83,7 +78,6 @@ end
 
 function CDM:ParkFrame(f)
     local d = self:FD(f)
-    if d.blizz and self:Skip(f) then return end   -- 12.2: the lift's pass parks it
     d.anchor = nil
     pcall(f.SetAlpha, f, 0)
     if d.parked then return end
@@ -271,8 +265,7 @@ local function HookViewer(info)
     -- new buff frames never flash at Blizzard's position (only after the first pass)
     if info.family == "buff" and v.OnAcquireItemFrame then
         hooksecurefunc(v, "OnAcquireItemFrame", function(_, item)
-            if CDM.initialPassDone and item and item.SetAlpha and not CDM:IsSettingsOpen()
-                and not CDM:Skip(item) then
+            if CDM.initialPassDone and item and item.SetAlpha and not CDM:IsSettingsOpen() then
                 pcall(item.SetAlpha, item, 0)
                 CDM:QueueReanchor(true)
             end

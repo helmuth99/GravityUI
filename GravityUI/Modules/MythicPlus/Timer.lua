@@ -376,10 +376,7 @@ function TM:ReadPull(r)
         if UnitExists(unit) and Bool(UnitCanAttack("player", unit)) and Bool(UnitAffectingCombat(unit))
             and not Bool(UnitIsDead(unit), true) then
             local v = C_ScenarioInfo.GetUnitCriteriaProgressValues(unit)
-            -- 12.2: an untagged secret is refused by the pull bar: skipped
-            if type(v) == "number" and not (GUI.is122 and GUI.Compat.BarValue(v) == nil) then
-                out[#out + 1] = v
-            end
+            if type(v) == "number" then out[#out + 1] = v end
         end
     end
     return PullChanged(old, out)

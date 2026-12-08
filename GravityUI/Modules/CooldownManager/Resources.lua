@@ -647,24 +647,8 @@ function RES:FillColor(w, r, g, b)
 end
 
 -- bar mode: min / max / value (all may be secret)
--- 12.2: bars take plain values or secrets tagged as a quantity (unit power /
--- health are; aura stacks, charges and cast counts are not yet): untagged
--- ones show a full bar (the text still shows the number)
-local BarValue = GUI.Compat.BarValue
-local function Untagged(v)
-    return GUI.is122 and v ~= nil and issecretvalue(v) and BarValue(v) == nil
-end
-RES.Untagged = Untagged
-
 function RES:SetBar(w, cur, maxv)
     local sb = w.sb
-    if Untagged(cur) or Untagged(maxv) then
-        sb:SetMinMaxValues(0, 1)
-        sb:SetValue(1)
-        w.lastMax = nil
-        w.snap = true
-        return
-    end
     if RES.Has(maxv) then
         if issecretvalue(maxv) or maxv ~= w.lastMax then
             sb:SetMinMaxValues(0, maxv)
@@ -682,19 +666,6 @@ end
 -- pip mode: every pip i covers (i-1 .. i) of the same value -> the game
 -- fills them, secret or not; overlays reuse the same trick for colors
 function RES:SetPips(w, cur)
-    if Untagged(cur) then
-        -- 12.2: untagged secret count: every pip full, threshold overlays off
-        for i = 1, w.n do
-            local p = w.pips[i]
-            if p then
-                p.sb:SetValue(i)
-                for _, o in pairs(p.ov) do
-                    if o:IsShown() then o:SetValue((o:GetMinMaxValues())) end
-                end
-            end
-        end
-        return
-    end
     for i = 1, w.n do
         local p = w.pips[i]
         if p then

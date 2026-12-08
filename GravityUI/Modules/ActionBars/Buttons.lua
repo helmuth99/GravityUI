@@ -172,16 +172,6 @@ function AB:CreateActionButton(info, index, parent)
         -- right after secure page swaps and the per-button events keep checked
         -- and usable state live. We never call them ourselves.
         btn.UpdateButtonArt = NOOP
-        if GUI.is122 then
-            -- 12.2: Blizzard's proc alert refuses our calls while auras are
-            -- secret (its alpha could no longer be held at 0 under our glow):
-            -- our buttons never request it, the glow is ours alone.
-            btn.RefreshSpellAlert = NOOP
-            -- 12.2: the broadcasters' "shown" lists (filled on every OnShow)
-            -- would dispatch to our buttons tainted; the dispatcher serves them
-            btn.RegisterShownEvents = NOOP
-            btn.UnregisterShownEvents = NOOP
-        end
 
         -- the central dispatcher owns slot changes and cooldowns
         btn:UnregisterEvent("ACTIONBAR_SLOT_CHANGED")

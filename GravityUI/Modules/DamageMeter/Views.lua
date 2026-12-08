@@ -394,7 +394,8 @@ local function PaintEntry(r, e)
     local m, v = e.max, e.val
     if not issecretvalue(m) and m == nil then m = 1 end
     if not issecretvalue(v) and v == nil then v = 0 end
-    DM.FillBar(r.bar, m, v)   -- 12.2: untagged amounts / recap health -> full
+    r.bar:SetMinMaxValues(0, m)
+    r.bar:SetValue(v)
     local c = e.color or { 0.5, 0.5, 0.5 }
     r.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
     Fmt(r.label, e.label)
