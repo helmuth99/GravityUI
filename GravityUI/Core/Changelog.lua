@@ -19,7 +19,7 @@ GUI.Changelog = CL
 CL.entries = {
     {
         version = "5.08",
-        date    = "2026-12-07",
+        date    = "2026-12-08",
         title   = "WoW Forever: full UI",
         notes   = {
             { "improved", "WoW Forever: Action Bars, Bags, Cooldown Manager and Buff Reminder are now on by default like on Retail - no more /gui forever opt-in. Modules you turned off yourself stay off." },
@@ -28,6 +28,15 @@ CL.entries = {
             { "improved", "Party & Raid reorganized: Portrait and Party Targets on the Party tab, Portrait and Group Label on the Raid tab, new tab Extra Frames (Pets, Healable NPCs, Extra Frames). The old boss frames are now \"Healable NPCs\" (friendly encounter NPCs with click casting and buff indicators, own mover, off by default; frames that showed all boss units are turned off once); buff indicators no longer show on party targets." },
             { "improved", "Unit frames: the debuff type highlight (e.g. bleed) looks like on the party frames by default - overlay, opacity and border come from Party & Raid (Unit Frames > Auras > \"Same look as Party & Raid\")." },
             { "new", "Cooldown Manager > Resources > Swing Timer (WoW Forever): main hand, off hand and ranged bars (Auto Shot, wands) from the game's own swing timer - own mover, dims out of range, can hide Blizzard's swing timer. Not shown on Retail (no swing data for addons there)." },
+            { "new", "Nameplates > Advanced: \"NPC names\" - show the names of all NPCs, also on the game's own friendly plates in dungeons and raids (otherwise only on target / mouseover)." },
+            { "improved", "Options search: no more freeze of several seconds on the first search (pages are indexed in the background), the search field clears after picking a result and when the window closes." },
+            { "fixed", "Options: scrollbars could often not be grabbed (rows covered them); wider grab area, click on the bar jumps there." },
+            { "fixed", "Proc glows on action bars, Cooldown Manager and Buff Reminder: some buttons showed a thick, static yellow frame instead of the animated glow." },
+            { "fixed", "Right-click menus of NPCs in instances looked greyed out / half transparent (especially after a player menu)." },
+            { "fixed", "Unit frame status texts: Lua errors in instances (AFK / DND are secret there)." },
+            { "fixed", "Buffs & Debuffs: long durations like \"28 h\" stayed yellow with a custom duration color." },
+            { "fixed", "AFK screen: minimap icons no longer float on the screen." },
+            { "improved", "Community profile Cronix - DK updated." },
         },
     },
     {
