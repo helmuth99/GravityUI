@@ -18,7 +18,13 @@ local data = U.WeakTable()   -- frame -> { bg, border = {t,b,l,r}, shadow }
 
 function GUI:Pixel(frame)
     local h = select(2, GetPhysicalScreenSize())
-    local scale = frame and frame:GetEffectiveScale()
+    local scale
+    if frame then
+        -- forbidden frames (Blizzard's embedded tooltips inside widget tooltips
+        -- in instances) refuse the call: fall back to UIParent
+        local ok, s = pcall(frame.GetEffectiveScale, frame)
+        if ok then scale = s end
+    end
     -- frames inside restricted trees (nameplates) may report a secret scale
     if (issecretvalue and issecretvalue(scale)) or type(scale) ~= "number" then
         scale = UIParent:GetEffectiveScale()
@@ -36,6 +42,9 @@ local function NewTex(frame, layer, sub)
 end
 
 local function LayoutBorder(frame, d)
+    -- a frame that became forbidden (Blizzard tooltips in restricted content)
+    -- refuses every call, its border included: leave it as it is
+    if frame.IsForbidden and frame:IsForbidden() then return end
     local px = GUI:Pixel(frame) * (d.borderSize or 1)
     local b = d.border
     b.t:ClearAllPoints(); b.t:SetPoint("TOPLEFT"); b.t:SetPoint("TOPRIGHT"); b.t:SetHeight(px)
@@ -74,7 +83,7 @@ function GUI:CreateBackdrop(frame, opts)
 
     data[frame] = d
     -- keep 1px borders crisp when the UI scale changes
-    frame:HookScript("OnSizeChanged", function() LayoutBorder(frame, d) end)
+    frame:HookScript("OnSizeChanged", function() pcall(LayoutBorder, frame, d) end)
     return d
 end
 
@@ -101,7 +110,7 @@ end
 -- frames get no OnSizeChanged, so every border is laid out again here.
 function GUI:RefreshPixels()
     for frame, d in pairs(data) do
-        if (d.borderSize or 1) > 0 then LayoutBorder(frame, d) end
+        if (d.borderSize or 1) > 0 then pcall(LayoutBorder, frame, d) end
     end
     self:Fire("PIXEL_SCALE_CHANGED")
 end

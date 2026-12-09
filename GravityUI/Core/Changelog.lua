@@ -18,12 +18,28 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
-        version = "5.14",
+        version = "5.16",
+        date    = "2026-12-09",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "Quest tracker: Lua error \"Cannot set tex coords when texture has mask\" on bonus objective progress bars with a round reward icon." },
+            { "fixed", "Lua error \"Attempt to access forbidden object\" (Pixel.lua) when hovering some widgets with an item tooltip in instances." },
+        },
+    },
+    {
+        version = "5.15",
         date    = "2026-12-09",
         title   = "Fixes",
         notes   = {
             { "fixed", "Bags: items from the guild bank (and other item sources) can be dropped on the \"Free Slots\" tile; a tile whose slot was just filled uses the next free slot." },
-            { "fixed", "Quest tracker: Lua error \"Cannot set tex coords when texture has mask\" on bonus objective progress bars with a round reward icon." },
+        },
+    },
+    {
+        version = "5.14",
+        date    = "2026-12-09",
+        title   = "Maintenance",
+        notes   = {
+            { "improved", "Internal: libraries in the same state as in the released package (no changes in game)." },
         },
     },
     {
