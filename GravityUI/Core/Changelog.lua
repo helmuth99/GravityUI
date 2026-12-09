@@ -26,7 +26,8 @@ CL.entries = {
             { "fixed", "Lua error \"Attempt to access forbidden object\" (Pixel.lua) when hovering some widgets with an item tooltip in instances." },
             { "improved", "Buff Reminder > Ready Check: the consumables bar closes together with Blizzard's ready check window once you answered (new option \"Hide once you answered\", on by default)." },
             { "fixed", "Buff Reminder > Ready Check: time left and bag count no longer overlap (\"5149\") - with the time inside the icon the count sits top left." },
-            { "improved", "Nameplates > Absorbs: new \"Shield display\" - the whole shield over the health bar (measured against the max health, shrinks with every hit until it breaks) or as before only in the missing health. Default on nameplates: whole shield." },
+            { "improved", "Nameplates > Absorbs: new \"Shield display\" - whole shield (measured against the max health; what does not fit into the missing health is drawn back over the health from its edge, so it shrinks with every hit until it breaks) or as before only in the missing health. Default on nameplates: whole shield." },
+            { "fixed", "Nameplates: shields did not update while they were being hit (only with the next health change) - the bar now follows every absorb change." },
         },
     },
     {

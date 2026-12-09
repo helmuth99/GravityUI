@@ -254,6 +254,18 @@ function NP:NewBaseKit()
     local absorb = CreateFrame("StatusBar", nil, health)
     absorb:SetStatusBarTexture(WHITE)
     kit.absorb = absorb
+    -- "whole shield": the part of the shield beyond the missing health, drawn
+    -- back over the health from its fill edge (a clip frame over the filled
+    -- part shows only that excess of a bar filling left from the bar's end)
+    local overClip = CreateFrame("Frame", nil, health)
+    overClip:SetClipsChildren(true)
+    overClip:Hide()
+    local absorbOver = CreateFrame("StatusBar", nil, overClip)
+    absorbOver:SetStatusBarTexture(WHITE)
+    absorbOver:SetReverseFill(true)
+    absorbOver:SetMinMaxValues(0, 1)
+    absorbOver:SetValue(0)
+    kit.overClip, kit.absorbOver = overClip, absorbOver
     local healAbsorb = CreateFrame("StatusBar", nil, health)
     healAbsorb:SetStatusBarTexture(WHITE)
     kit.healAbsorb = healAbsorb
@@ -309,11 +321,22 @@ function NP:AttachBaseKit(frame)
     root:SetFrameLevel(level)
     health:SetFrameLevel(level + 2)
     kit.absorb:SetFrameLevel(level + 3)
+    kit.overClip:SetFrameLevel(level + 3)
+    kit.absorbOver:SetFrameLevel(level + 3)
     kit.healAbsorb:SetFrameLevel(level + 3)
     kit.layer:SetFrameLevel(level + 8)
     root:Show()
     frame.Health = health
+    -- the absorb widgets must exist before oUF enables the health element: it
+    -- registers UNIT_ABSORB_AMOUNT_CHANGED / UNIT_HEAL_ABSORB_AMOUNT_CHANGED
+    -- only for widgets present then (without them a shield only redrew with
+    -- the next health change - hits on the shield showed nothing). The layout
+    -- takes them off again where switched off.
+    health.DamageAbsorb = kit.absorb
+    health.HealAbsorb = kit.healAbsorb
+    health.OverDamageAbsorbIndicator = kit.over
     frame.GUIAbsorb = kit.absorb
+    frame.GUIAbsorbClip, frame.GUIAbsorbOver = kit.overClip, kit.absorbOver
     frame.GUIHealAbsorb, frame.GUIOverAbsorb = kit.healAbsorb, kit.over
     frame.GUILayer = kit.layer
     frame.GUIName, frame.GUIHealthText, frame.GUILevel = kit.name, kit.healthText, kit.level
@@ -435,19 +458,30 @@ local function LayoutBase(self, frame, d, db, tdb)
     local sh, ha = ab.shield, ab.healAbsorb
     local abs = frame.GUIAbsorb
     abs:ClearAllPoints()
-    -- "full": the whole shield over the health bar from its right end back,
-    -- scaled to the max health (shrinks with every hit); default: it fills
-    -- the missing health only (stays full while it is bigger than that)
+    -- the shield starts at the health fill edge and runs into the missing
+    -- health (the bar clips what passes its end). "full" (whole shield): the
+    -- shield is measured against the max health, and what does not fit into
+    -- the missing health is drawn back over the health, ending at the fill
+    -- edge - the striped part shrinks with every hit until it breaks.
+    -- "missing": only the part that fits into the missing health.
     local full = sh.mode == "full"
-    if full then
-        abs:SetAllPoints(health)
-        abs:SetReverseFill(true)
-    else
-        abs:SetPoint("TOPLEFT", fill, "TOPRIGHT")
-        abs:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
-        abs:SetWidth(w)
-        abs:SetReverseFill(false)
-    end
+    abs:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+    abs:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+    abs:SetWidth(w)
+    abs:SetReverseFill(false)
+    local clip, absOver = frame.GUIAbsorbClip, frame.GUIAbsorbOver
+    clip:ClearAllPoints()
+    clip:SetPoint("TOPLEFT", health, "TOPLEFT")
+    clip:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+    absOver:ClearAllPoints()
+    absOver:SetPoint("TOPRIGHT", health, "TOPRIGHT")
+    absOver:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT")
+    absOver:SetWidth(w)
+    absOver:SetStatusBarTexture(A.ShieldTexture(sh, tex))
+    absOver:SetStatusBarColor(sh.color[1], sh.color[2], sh.color[3], sh.alpha)
+    local overOn = full and sh.enabled and true or false
+    d.absorbOver = overOn or nil
+    clip:SetShown(overOn)
     local CM = Enum and Enum.UnitDamageAbsorbClampMode
     local clamp = CM and (full and CM.MaximumHealth or CM.MissingHealth)
     if clamp and health.damageAbsorbClampMode ~= clamp then
@@ -656,9 +690,20 @@ function NP:UpdateHealthText(frame, unit)
     if not ok then fs:SetText("") end
 end
 
+-- "whole shield": the excess over the missing health, from the calculator
+-- oUF just filled (values may be secret: straight into the bar)
+local function UpdateAbsorbOver(frame)
+    local calc = frame.Health and frame.Health.values
+    local bar = frame.GUIAbsorbOver
+    if not (calc and bar and calc.GetDamageAbsorbs) then return end
+    bar:SetMinMaxValues(0, calc:GetMaximumHealth())
+    bar:SetValue((calc:GetDamageAbsorbs()))
+end
+
 -- oUF Health PostUpdate (after every health / max / absorb change)
 function NP:HealthPostUpdate(frame, unit)
     if not unit or frame.__unit ~= unit then return end
+    if self:FD(frame).absorbOver then pcall(UpdateAbsorbOver, frame) end
     self:UpdateHealthText(frame, unit)
     if self.UpdateExecute then self:Step(self.UpdateExecute, self, frame, unit) end
 end
