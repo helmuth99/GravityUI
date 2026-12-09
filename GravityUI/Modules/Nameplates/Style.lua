@@ -435,9 +435,27 @@ local function LayoutBase(self, frame, d, db, tdb)
     local sh, ha = ab.shield, ab.healAbsorb
     local abs = frame.GUIAbsorb
     abs:ClearAllPoints()
-    abs:SetPoint("TOPLEFT", fill, "TOPRIGHT")
-    abs:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
-    abs:SetWidth(w)
+    -- "full": the whole shield over the health bar from its right end back,
+    -- scaled to the max health (shrinks with every hit); default: it fills
+    -- the missing health only (stays full while it is bigger than that)
+    local full = sh.mode == "full"
+    if full then
+        abs:SetAllPoints(health)
+        abs:SetReverseFill(true)
+    else
+        abs:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+        abs:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+        abs:SetWidth(w)
+        abs:SetReverseFill(false)
+    end
+    local CM = Enum and Enum.UnitDamageAbsorbClampMode
+    local clamp = CM and (full and CM.MaximumHealth or CM.MissingHealth)
+    if clamp and health.damageAbsorbClampMode ~= clamp then
+        health.damageAbsorbClampMode = clamp
+        -- the calculator is made once when oUF enables the element
+        local calc = health.values
+        if calc and calc.SetDamageAbsorbClampMode then pcall(calc.SetDamageAbsorbClampMode, calc, clamp) end
+    end
     abs:SetStatusBarTexture(A.ShieldTexture(sh, tex))
     abs:SetStatusBarColor(sh.color[1], sh.color[2], sh.color[3], sh.alpha)
     if sh.enabled then

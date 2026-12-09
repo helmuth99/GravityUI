@@ -198,7 +198,7 @@ function G.Look(L)
 
     -- shared builder (Core\Absorbs.lua): same options as Party & Raid / Unit Frames;
     -- nameplates draw the shield (+ overshield) and heal absorbs
-    GUI.Absorbs.BuildOptions(L, ab, R, {})
+    GUI.Absorbs.BuildOptions(L, ab, R, { shieldMode = true })
 
     S = L:Section("Font")
     S:Dropdown("Nameplate font", FontItems, Get(db, "font"), Set(db, "font", RA),

@@ -36,7 +36,7 @@ local issecret = issecretvalue or function() return false end
 
 local DEFAULTS = {
     shield        = { enabled = true, style = "stripes", texture = "", color = { 1, 1, 1 }, alpha = 0.9,
-                      overshield = true, overshieldStyle = "glow" },
+                      overshield = true, overshieldStyle = "glow", mode = "missing" },
     healAbsorb    = { enabled = true, texture = "", color = { 0.8, 0.15, 0.15 }, alpha = 0.75 },
     prediction    = { enabled = false, texture = "", color = { 0.4, 0.95, 0.4 }, alpha = 0.75 },
     maxHealthLoss = { enabled = true, texture = "", color = { 0.7, 0.1, 0.1 }, alpha = 0.8 },
@@ -217,18 +217,34 @@ A.STRIP_POS = {
 A.OVERSHIELD_STYLES = {
     { value = "glow", text = "Glow (Blizzard)" }, { value = "line", text = "Line (shield color)" },
 }
+A.SHIELD_MODES = {
+    { value = "missing", text = "Fill the missing health" },
+    { value = "full", text = "Whole shield over the health bar" },
+}
 
 -- features: which parts the frame group supports (default: all)
---   { prediction = true, maxHealthLoss = true, strips = true }
+--   { prediction = true, maxHealthLoss = true, strips = true, shieldMode = true }
 function A.BuildOptions(L, ref, after, features)
     features = features or { prediction = true, maxHealthLoss = true, strips = true }
     local sh, ha = Sub(ref, "shield"), Sub(ref, "healAbsorb")
 
     local S = L:Section("Absorb Shields")
     S:Toggle("Show absorb shields", Get(sh, "enabled"), Set(sh, "enabled", after),
-        "Shields fill the missing health from the end of the health bar.")
+        features.shieldMode and "How the shield shows: see \"Shield display\"."
+            or "Shields fill the missing health from the end of the health bar.")
+    if features.shieldMode then
+        S:Dropdown("Shield display", A.SHIELD_MODES, function()
+            local t = sh()
+            return t and t.mode or "missing"
+        end, Set(sh, "mode", after),
+            "Fill the missing health: the shield sits after the health and stays full while it is bigger than the "
+                .. "missing health. Whole shield: over the health bar from its right end, measured against the max "
+                .. "health - it shrinks with every hit until it breaks.")
+    end
     S:Toggle("Overshield glow", Get(sh, "overshield"), Set(sh, "overshield", after),
-        "Marks the end of the bar when the shield is larger than the missing health (e.g. at full health).")
+        features.shieldMode and "Marks the end of the bar when the shield does not fit (larger than the missing health, "
+            .. "or with \"Whole shield\" larger than the max health)."
+            or "Marks the end of the bar when the shield is larger than the missing health (e.g. at full health).")
     S:Dropdown("Overshield style", A.OVERSHIELD_STYLES, Get(sh, "overshieldStyle"), Set(sh, "overshieldStyle", after))
     S:Dropdown("Texture", TextureItems("Stripes (default)"), Get(sh, "texture"), function(v)
         local t = sh()

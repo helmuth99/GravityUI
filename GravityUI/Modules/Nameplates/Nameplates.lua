@@ -103,7 +103,11 @@ local DEFAULTS = {
     smooth      = true,
     -- absorbs: the shared schema of Party & Raid / Unit Frames (Core\Absorbs.lua);
     -- older profiles stored { show, color, alpha } (converted in OnInitialize)
-    absorbs     = GUI.Absorbs.Defaults(),
+    absorbs     = (function()
+        local t = GUI.Absorbs.Defaults()
+        t.shield.mode = "full"   -- plates: the whole shield, shrinking with every hit
+        return t
+    end)(),
     offsetY     = 0,
     types = {
         enemyNPC = enemyNPC, enemyPlayer = enemyPlayer,
