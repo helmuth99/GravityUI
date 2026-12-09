@@ -385,6 +385,14 @@ function BR:UpdateReadyCheckFrame(quick)
             else o.time:SetTextColor(1, 1, 1) end
             T:ApplyTextFont(o.count, db.count, db.count.size, "OUTLINE")
             o.count:SetText((db.showCount and st.count) and tostring(st.count) or "")
+            -- the time inside sits bottom center: the count moves to the top left
+            -- (bottom right both ran into each other, e.g. "51" + "49" = "5149")
+            o.count:ClearAllPoints()
+            if timeText ~= "" and (db.time.pos or "inside") == "inside" then
+                o.count:SetPoint("TOPLEFT", o.frame, "TOPLEFT", 1, -1)
+            else
+                o.count:SetPoint("BOTTOMRIGHT", o.frame, "BOTTOMRIGHT", 1, 1)
+            end
             if st.count == 0 then o.count:SetTextColor(1, 0.25, 0.25) else o.count:SetTextColor(1, 1, 1) end
             local markSize = math.floor(db.size * (center and 0.38 or 0.55))
             o.mark:SetSize(markSize, markSize)
