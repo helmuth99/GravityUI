@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.14",
+        date    = "2026-12-09",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "Bags: items from the guild bank (and other item sources) can be dropped on the \"Free Slots\" tile; a tile whose slot was just filled uses the next free slot." },
+        },
+    },
+    {
         version = "5.13",
         date    = "2026-12-09",
         title   = "Import window and undo",

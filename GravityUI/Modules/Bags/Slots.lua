@@ -277,11 +277,37 @@ local function FreeTooltip(hit)
     GameTooltip:Show()
 end
 
+-- anything item-like on the cursor: from the bags, the bank, the warband bank,
+-- the guild bank or a merchant (CursorHasItem() misses some of these)
+local function CursorItem()
+    if CursorHasItem() then return true end
+    local kind = GetCursorInfo()
+    return type(kind) == "string" and (kind == "merchant" or kind:find("item") ~= nil)
+end
+
+-- the tile's slot was filled since the last redraw: the next free slot of the
+-- same kind (regular bags / reagent bag), else nil
+local function TargetSlot(w)
+    if not C_Container.GetContainerItemInfo(w.bag, w.slot) then return w.bag, w.slot end
+    local D = B.Data
+    if not (D and D.FirstFree) then return nil end
+    if w.freeKind == "reagent" then return D:FirstFree({ B.REAGENT }) end
+    if w.freeKind == "bags" then
+        local list = {}
+        for _, bag in ipairs(B.INVENTORY) do
+            if bag ~= B.REAGENT and not (GUI.isForever and B.IsSpecialBag and B.IsSpecialBag(bag)) then list[#list + 1] = bag end
+        end
+        return D:FirstFree(list)
+    end
+    return D:FirstFree({ w.bag })
+end
+
 local function FreeDrop(hit)
     local w = hit.widget
     if not w then return end
-    if CursorHasItem() then
-        C_Container.PickupContainerItem(w.bag, w.slot)
+    if CursorItem() then
+        local bag, slot = TargetSlot(w)
+        if bag then C_Container.PickupContainerItem(bag, slot) end
     end
 end
 
