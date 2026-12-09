@@ -413,6 +413,9 @@ function B.RCGeneral(L)
     S:DependAll(function() return ref().enabled end,
         S:Toggle("Attach to the ready check window", Get(ref, "attach"), Set(ref, "attach"),
             "On top of Blizzard's ready check window; once you answered (or started the check) the bar uses its Edit Mode position."),
+        S:Toggle("Hide once you answered", function() return ref().hideOnAnswer ~= false end, Set(ref, "hideOnAnswer"),
+            "The bar closes together with Blizzard's ready check window. Off: it stays (at its Edit Mode position) until the check ends. "
+                .. "Whoever started the check gets no window: the bar stays until the end."),
         S:Toggle("Click to use", Get(ref, "clickable"), Set(ref, "clickable"), "Flask, food, rune and weapon items (out of combat)."),
         S:Slider("Icon size", 20, 72, 1, Get(ref, "size"), Set(ref, "size")),
         S:Slider("Spacing", 0, 20, 1, Get(ref, "spacing"), Set(ref, "spacing"), nil, W.PX),

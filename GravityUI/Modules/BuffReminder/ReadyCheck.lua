@@ -456,6 +456,7 @@ end
 
 function BR:HideReadyCheck()
     RC.active = false
+    RC.sawListener, RC.test = nil, nil
     if RC.hideTimer then RC.hideTimer:Cancel(); RC.hideTimer = nil end
     if RC.frame then
         RC.frame:Hide()
@@ -534,6 +535,7 @@ function BR:OnReadyCheck(initiator, timeLeft)
     timeLeft = Plain(timeLeft) or 35
     if db.enabled and RC.frame then
         RC.active = true
+        RC.sawListener, RC.test = nil, nil
         self:UpdateReadyCheckFrame()
         if RC.hideTimer then RC.hideTimer:Cancel() end
         RC.hideTimer = C_Timer.NewTimer(math.max(5, timeLeft + 1), function()
@@ -594,13 +596,23 @@ function BR:SetupReadyCheck()
     RC.clickLayer:SetAllPoints(f)
     RC.clicksAnchored = true
     RC.clickLayer:Hide()
-    -- follow Blizzard's window; stay where we are once it closes
+    -- follow Blizzard's window; once it closes (you answered) close with it
+    -- (option) or stay at the Edit Mode position
     local acc = 0
     f:SetScript("OnUpdate", function(_, e)
         acc = acc + e
         if acc < 0.25 then return end
         acc = 0
-        if RC.attached and not Listener() and not InCombatLockdown() then Anchor() end
+        local l = Listener()
+        if RC.active and not RC.test and not GUI:IsUnlocked() then
+            if l then
+                RC.sawListener = true
+            elseif RC.sawListener and DB().hideOnAnswer ~= false then
+                BR:HideReadyCheck()
+                return
+            end
+        end
+        if RC.attached and not l and not InCombatLockdown() then Anchor() end
     end)
     if self.EditTabs then GUI:SetMoverSettings(MOVER, self:EditTabs("readycheck")) end
 end
@@ -626,6 +638,7 @@ end
 function BR:TestReadyCheck()
     if not self:IsEnabled() then return end
     RC.active = true
+    RC.test = true
     self:UpdateReadyCheckFrame()
     if RC.hideTimer then RC.hideTimer:Cancel() end
     RC.hideTimer = C_Timer.NewTimer(20, function()

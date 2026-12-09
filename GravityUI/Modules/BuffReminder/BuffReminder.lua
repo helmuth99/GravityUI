@@ -115,6 +115,7 @@ local BR = GUI:NewModule("BuffReminder", {
         readycheck = {
             enabled = true,
             attach = true,            -- sit on top of Blizzard's ready check window
+            hideOnAnswer = true,      -- close together with Blizzard's window (after you answered)
             size = 36, spacing = 3,
             clickable = true,
             showTime = true, showCount = true, showMarks = true,

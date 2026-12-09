@@ -24,6 +24,7 @@ CL.entries = {
         notes   = {
             { "fixed", "Quest tracker: Lua error \"Cannot set tex coords when texture has mask\" on bonus objective progress bars with a round reward icon." },
             { "fixed", "Lua error \"Attempt to access forbidden object\" (Pixel.lua) when hovering some widgets with an item tooltip in instances." },
+            { "improved", "Buff Reminder > Ready Check: the consumables bar closes together with Blizzard's ready check window once you answered (new option \"Hide once you answered\", on by default)." },
         },
     },
     {
