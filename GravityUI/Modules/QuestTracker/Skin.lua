@@ -477,6 +477,24 @@ local function TypeIcon(block, on)
 end
 
 -------------------------------------------------------------------------------
+-- Icon zoom. Blizzard gives some icons a mask (e.g. the round reward icon of
+-- some bonus objectives) and a masked texture refuses SetTexCoord with an
+-- error: those keep Blizzard's look.
+-------------------------------------------------------------------------------
+local function IconCrop(icon, on)
+    if not (icon and icon.SetTexCoord) then return end
+    if icon.GetNumMaskTextures then
+        local ok, n = pcall(icon.GetNumMaskTextures, icon)
+        if not ok or (type(n) == "number" and n > 0) then return end
+    end
+    if on then
+        pcall(icon.SetTexCoord, icon, 0.08, 0.92, 0.08, 0.92)
+    else
+        pcall(icon.SetTexCoord, icon, 0, 1, 0, 1)
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Right-edge frames (quest item buttons, group finder buttons)
 -------------------------------------------------------------------------------
 local itemGen = U.WeakTable()     -- button -> gen (styled) | false
@@ -488,7 +506,7 @@ local function StyleItemButton(btn, on)
     if want then
         if itemGen[btn] == gen then return end
         itemGen[btn] = gen
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        IconCrop(icon, true)
         HideArt(btn:GetNormalTexture(), true)
         HideArt(btn:GetPushedTexture(), true)
         GUI:CreateBackdrop(btn)
@@ -500,7 +518,7 @@ local function StyleItemButton(btn, on)
         if btn.Count then StyleFont(btn.Count, "bar") end
     elseif itemGen[btn] then
         itemGen[btn] = nil
-        icon:SetTexCoord(0, 1, 0, 1)
+        IconCrop(icon, false)
         HideArt(btn:GetNormalTexture(), false)
         HideArt(btn:GetPushedTexture(), false)
         local d = GUI:GetBackdrop(btn)
@@ -582,7 +600,7 @@ local function StyleBar(holder, on, isTimer)
         GUI:SetBackdropColor(bar, QT.Color(cfg.bg))
         GUI:SetBorderSize(bar, cfg.border or 0)
         GUI:SetBorderColor(bar, 0, 0, 0, 1)
-        if bar.Icon and bar.Icon.SetTexCoord then bar.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        IconCrop(bar.Icon, true)
     elseif barOrig[bar] then
         local o = barOrig[bar]
         barOrig[bar] = nil
@@ -594,7 +612,7 @@ local function StyleBar(holder, on, isTimer)
             d.bg:Hide()
             GUI:SetBorderSize(bar, 0)
         end
-        if bar.Icon and bar.Icon.SetTexCoord then bar.Icon:SetTexCoord(0, 1, 0, 1) end
+        IconCrop(bar.Icon, false)
     end
 end
 

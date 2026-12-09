@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Fixes",
         notes   = {
             { "fixed", "Bags: items from the guild bank (and other item sources) can be dropped on the \"Free Slots\" tile; a tile whose slot was just filled uses the next free slot." },
+            { "fixed", "Quest tracker: Lua error \"Cannot set tex coords when texture has mask\" on bonus objective progress bars with a round reward icon." },
         },
     },
     {
