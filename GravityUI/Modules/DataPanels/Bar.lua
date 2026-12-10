@@ -87,6 +87,7 @@ local BAR_DEFAULTS = {
     line           = { pos = "TOP", mode = "accent", color = { 1, 1, 1 }, alpha = 0.9, size = 1 },  -- pos: TOP | BOTTOM | BOTH | NONE
     iconSize       = 16,
     showIcons      = true,            -- icons in front of the modules (per module: item.noIcon)
+    labels         = "none",          -- none | short | full: "Guild: 15" (per module: item.label)
     iconColor      = "white",         -- white | accent | class | custom
     iconCustom     = { 1, 1, 1 },
     valueColor     = "white",         -- white | accent | class | custom | panels (Data Panels value color)
@@ -569,6 +570,19 @@ function Inst:Fill(obj)
                 r, g, b = ModeColor(db.valueColor, db.valueCustom)
             end
             text = Hex(r, g, b) .. c.text .. "|r"
+            -- label in front ("Friends: 4") like on the panels
+            local mode = obj.labelMode
+            if mode == "full" or mode == "short" then
+                local def = DP:GetText(key)
+                local label
+                if def and not def.noLabel then
+                    if mode == "full" then label = c.label or def.label else label = def.short or c.label or def.label end
+                end
+                if type(label) == "string" and label ~= "" then
+                    local lr, lg, lb = DP:LabelColor()
+                    text = Hex(lr, lg, lb) .. label .. ":|r " .. text
+                end
+            end
         end
     end
     if obj.lastText ~= text then
@@ -731,6 +745,9 @@ function Inst:Layout()
                 obj.shown = true
                 -- (the game menu consists of icons: always shown)
                 obj.iconOff = it.key ~= "menu" and (db.showIcons == false or it.noIcon) and true or false
+                local lm = it.label
+                if lm ~= "none" and lm ~= "short" and lm ~= "full" then lm = db.labels end
+                obj.labelMode = lm or "none"
                 table.insert(sections[it.section] or sections.RIGHT, obj)
             end
         end

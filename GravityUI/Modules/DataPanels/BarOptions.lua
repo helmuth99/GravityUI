@@ -25,6 +25,8 @@ local ICON_COLORS = Items({ { "white", "White" }, { "accent", "Accent color" }, 
 local VALUE_COLORS = Items({ { "white", "White" }, { "accent", "Accent color" }, { "class", "Class color" },
                              { "panels", "Data Panels value color" }, { "custom", "Custom" } })
 local LINE_POS = Items({ { "TOP", "Top" }, { "BOTTOM", "Bottom" }, { "BOTH", "Top and bottom" }, { "NONE", "None" } })
+local LABEL_ITEMS = Items({ { "none", "No label" }, { "short", "Short label" }, { "full", "Full label" } })
+local ITEM_LABEL_ITEMS = Items({ { "bar", "Label: bar" }, { "none", "No label" }, { "short", "Short label" }, { "full", "Full label" } })
 local LINE_COLORS = Items({ { "accent", "Accent color" }, { "class", "Class color" }, { "theme", "Theme border" }, { "custom", "Custom" } })
 local GRADIENT_ITEMS = Items({ { "VERTICAL", "Vertical (bottom to top)" }, { "HORIZONTAL", "Horizontal (left to right)" } })
 local STRATA_ITEMS = Items({ { "BACKGROUND", "Background" }, { "LOW", "Low" }, { "MEDIUM", "Medium" }, { "HIGH", "High" }, { "DIALOG", "Dialog" } })
@@ -101,6 +103,8 @@ function B.Look(L, id)
         "Icons in front of the modules. Off: text only (the game menu keeps its icons). Single modules: the Icon switch in the module list.")
     S:DependsOn(S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColor"), Set(ref, "iconColor", RS(id)),
         "Hovered modules always light up in the accent color."), function() return ref().showIcons ~= false end)
+    S:Dropdown("Labels", LABEL_ITEMS, Get(ref, "labels"), Set(ref, "labels", RL),
+        "Label in front of the value like on the panels (\"Friends: 4\", \"<guild name>: 15\"), in the Data Panels label color (Style tab). Single modules: the label list in the module list.")
     S:DependsOn(S:Color("Custom icon color", CGet(ref, "iconCustom"), CSet(ref, "iconCustom", RS(id))),
         function() return ref().iconColor == "custom" end)
     S:Dropdown("Value color", VALUE_COLORS, Get(ref, "valueColor"), Set(ref, "valueColor", RL),
@@ -189,7 +193,19 @@ local function ModuleRow(S, id, sec, j)
     local iconLbl = W:Text(row, 11, "textDim")
     iconLbl:SetPoint("RIGHT", iconSw, "LEFT", -6, 0)
     iconLbl:SetText("Icon")
-    fs:SetPoint("RIGHT", iconLbl, "LEFT", -8, 0)
+    -- label of this module (bar setting / none / short / full)
+    local lblDD = W:Dropdown(row, nil, 116, ITEM_LABEL_ITEMS, function()
+        local it = Cur()
+        local m = it and it.label
+        return (m == "none" or m == "short" or m == "full") and m or "bar"
+    end, function(v)
+        local it = Cur()
+        if not it then return end
+        it.label = (v ~= "bar") and v or nil
+        BAR:Layout()
+    end)
+    lblDD:SetPoint("RIGHT", iconLbl, "LEFT", -12, 0)
+    fs:SetPoint("RIGHT", lblDD, "LEFT", -8, 0)
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
         local it = Cur()
@@ -213,6 +229,9 @@ local function ModuleRow(S, id, sec, j)
         fs:SetText(BAR:Label(it.key))
         W:Refresh(dd)
         W:Refresh(iconSw)
+        W:Refresh(lblDD)
+        local def = DP:GetText(it.key)
+        W:SetEnabled(lblDD, not BAR.SPECIAL[it.key] and not (def and def.noLabel))
         local canIcon = it.key ~= "menu" and (BAR:BarDB(id) or FALLBACK).showIcons ~= false
         W:SetEnabled(iconSw, canIcon)
         iconLbl:SetAlpha(canIcon and 1 or 0.4)

@@ -777,7 +777,7 @@ local function EnsurePopup()
 end
 
 DP:RegisterText("teleports", {
-    label = "Teleports", short = "Teleports", category = "Travel", barOnly = true,
+    label = "Teleports", short = "Teleports", category = "Travel", barOnly = true, noLabel = true,
     desc = "Your teleports by category: current season dungeons, older dungeons per expansion, raids, class and race spells, toys and items. Hover a category to unfold it.",
     events = { "PLAYER_ENTERING_WORLD" },
     value = function() return "Teleports" end,
