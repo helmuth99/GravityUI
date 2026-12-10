@@ -1208,9 +1208,12 @@ function NP:RegisterEvents()
     self:RegisterEvent("PLAYER_TARGET_CHANGED", function() NP:RefreshStates() end)
     self:RegisterEvent("PLAYER_FOCUS_CHANGED", function() NP:RefreshStates() end)
     self:RegisterEvent("UPDATE_MOUSEOVER_UNIT", function() NP:UpdateMouseover() end)
+    -- combat start: the visibility CVars must go out now (before the
+    -- lockdown); the plate states a moment later, not in the busy pull frame
+    local function RefreshInCombat() NP:RefreshStates(true) end
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function()
         NP:ApplyCombatVisibility(true)
-        NP:RefreshStates(true)
+        C_Timer.After(0.05, RefreshInCombat)
     end)
     -- after combat: states 0.2 s later, the (budgeted) kit prewarm 1 s later,
     -- so neither lands in the PLAYER_REGEN_ENABLED frame with everything else
