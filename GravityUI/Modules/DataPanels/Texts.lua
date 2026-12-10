@@ -946,7 +946,9 @@ end
 local MAP_CLICK = { button = "LeftButton", label = "World map", combat = false, fn = function() ToggleWorldMap() end }
 
 -- coordinates: format string per decimal count cached, and the text is only
--- formatted again when the position (or decimals) changed (5 Hz text)
+-- formatted again when the position (or decimals) changed (5 Hz text; the
+-- ticker only runs it while a coords slot is visible, see KeyVisible in
+-- DataPanels.lua)
 local COORD_FMT = {}
 local coordX, coordY, coordD, coordText
 

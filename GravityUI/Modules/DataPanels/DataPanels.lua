@@ -680,6 +680,90 @@ local dirty, flushPending = {}, false
 local eventKeys = {}       -- [event] = { [key] = true }
 local tickKeys = {}        -- [key] = true (subscribed to GUI.Tick)
 
+-- interval texts only tick while one of their slots is visible: panels
+-- hidden by their visibility (combat, pet battle, vehicle ...) or with the
+-- UI skip the evaluation. A text whose slots can't all be located (bar not
+-- built yet ...) keeps ticking. Skipped texts render once when one of the
+-- panels / designed bars is shown again (OnShow on our own frames).
+local skipped = {}         -- [key] = true (last tick skipped)
+local tickFns = {}         -- [key] = ticker callback (built once per key)
+local showHooked = setmetatable({}, { __mode = "k" })   -- our frames with the OnShow hook
+local showPending = false
+local KeyVisible
+
+local function RenderSkipped()
+    showPending = false
+    for key in pairs(skipped) do
+        if not tickKeys[key] then
+            skipped[key] = nil
+        elseif KeyVisible(key) then
+            skipped[key] = nil
+            DP:RenderKey(key)
+        end
+    end
+end
+
+local function OnFrameShow()
+    if showPending or not next(skipped) then return end
+    showPending = true
+    C_Timer.After(0, RenderSkipped)
+end
+
+local function HookShow(f)
+    if showHooked[f] then return end
+    showHooked[f] = true
+    f:HookScript("OnShow", OnFrameShow)
+end
+
+function KeyVisible(key)
+    local found = false
+    local panels = DP:DB().panels
+    for id, obj in pairs(DP.objects) do
+        local p = obj.active and panels and panels[id]
+        if p and p.enabled and obj.frame then
+            for i = 1, p.numSlots or 0 do
+                local s = p.slots[i]
+                if s and s.text == key then
+                    HookShow(obj.frame)
+                    if obj.frame:IsVisible() then return true end
+                    found = true
+                    break
+                end
+            end
+        end
+    end
+    local BAR = DP.Bar
+    if BAR and BAR.inst and BAR.IsActive and BAR:IsActive() then
+        for _, o in pairs(BAR.inst) do
+            local m = o.modules and o.modules[key]
+            if m and m.shown then
+                local f = o.frame
+                if not f then return true end          -- unsure: keep ticking
+                HookShow(f)
+                if f:IsVisible() then return true end
+                found = true
+            end
+        end
+    end
+    return not found
+end
+
+local function TickFn(key)
+    local fn = tickFns[key]
+    if not fn then
+        fn = function()
+            if KeyVisible(key) then
+                skipped[key] = nil
+                DP:RenderKey(key)
+            else
+                skipped[key] = true
+            end
+        end
+        tickFns[key] = fn
+    end
+    return fn
+end
+
 local function Flush()
     flushPending = false
     for key in pairs(dirty) do
@@ -754,13 +838,14 @@ function DP:Subscribe()
         if not used[key] or not (def and def.interval) then
             GUI.Tick:Remove("datapanels:" .. key)
             tickKeys[key] = nil
+            skipped[key] = nil
         end
     end
     for key in pairs(used) do
         local def = self:GetText(key)
         if def and def.interval then
             tickKeys[key] = true
-            GUI.Tick:Add("datapanels:" .. key, function() DP:RenderKey(key) end, def.interval)
+            GUI.Tick:Add("datapanels:" .. key, TickFn(key), def.interval)
         end
     end
 end
@@ -780,6 +865,7 @@ function DP:Unsubscribe()
     wipe(eventKeys)
     for key in pairs(tickKeys) do GUI.Tick:Remove("datapanels:" .. key) end
     wipe(tickKeys)
+    wipe(skipped)
 end
 
 -------------------------------------------------------------------------------

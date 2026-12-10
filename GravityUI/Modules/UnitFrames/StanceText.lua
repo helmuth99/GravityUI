@@ -148,15 +148,19 @@ end
 
 -- UTF-8 aware uppercase for Latin-1 accents and Cyrillic (string.upper only
 -- knows a-z, which would turn "Bärengestalt" into "BäRENGESTALT")
+local function UpperLatin1(c)
+    local b = c:byte()
+    if b == 183 then return nil end            -- division sign
+    return "\195" .. string.char(b - 32)
+end
+local function UpperCyrA(c) return "\208" .. string.char(c:byte() - 32) end
+local function UpperCyrB(c) return "\208" .. string.char(c:byte() + 32) end
+
 local function Upper(s)
     s = s:upper()
-    s = s:gsub("\195([\160-\190])", function(c)
-        local b = c:byte()
-        if b == 183 then return nil end            -- division sign
-        return "\195" .. string.char(b - 32)
-    end)
-    s = s:gsub("\208([\176-\191])", function(c) return "\208" .. string.char(c:byte() - 32) end)
-    s = s:gsub("\209([\128-\143])", function(c) return "\208" .. string.char(c:byte() + 32) end)
+    s = s:gsub("\195([\160-\190])", UpperLatin1)
+    s = s:gsub("\208([\176-\191])", UpperCyrA)
+    s = s:gsub("\209([\128-\143])", UpperCyrB)
     s = s:gsub("\209\145", "\208\129")
     return s
 end
@@ -170,11 +174,29 @@ local function Shorten(s)
     return s
 end
 
+-- formatted names memoized per option combo (UNIT_AURA re-renders every 0.1 s);
+-- wiped on settings changes (LayoutStanceText) and when it grows too large
+local processCache = { {}, {}, {}, {} }
+local processCount = 0
+local function WipeProcessCache()
+    for i = 1, 4 do wipe(processCache[i]) end
+    processCount = 0
+end
+
 local function Process(name, cfg)
     if Secret(name) or type(name) ~= "string" then return name end
-    if cfg.shortNames then name = Shorten(name) end
-    if cfg.upper then name = Upper(name) end
-    return name
+    local short, up = cfg.shortNames and true or false, cfg.upper and true or false
+    if not short and not up then return name end
+    local bucket = processCache[(short and 1 or 0) + (up and 2 or 0)]
+    local out = bucket[name]
+    if out then return out end
+    out = name
+    if short then out = Shorten(out) end
+    if up then out = Upper(out) end
+    if processCount >= 64 then WipeProcessCache() end
+    bucket[name] = out
+    processCount = processCount + 1
+    return out
 end
 
 local function Cfg()
@@ -269,6 +291,7 @@ function UF:LayoutStanceText(frame)
     local holder = self.stanceHolder
     local detached = cfg.detached and holder ~= nil
     SyncEvents(cfg.enabled)
+    WipeProcessCache()
 
     GUI:SetMoverEnabled(MOVER_KEY, (cfg.enabled and detached and self:StanceSupported()) and true or false)
     GUI:SetMoverSize(MOVER_KEY, math.max(60, U.Round(cfg.size * 8)), cfg.size + 8)

@@ -376,6 +376,10 @@ function Bar:Create()
     GUI:CreateBackdrop(f)
     f:HookScript("OnEnter", HoverEnter)
     f:HookScript("OnLeave", HoverLeave)
+    -- the 1 Hz marker tick only runs while the bar is visible (the [combat]
+    -- hide state driver hides it without ApplyVisibility)
+    f:HookScript("OnShow", function() Bar:SyncActiveTick(true) end)
+    f:HookScript("OnHide", function() Bar:SyncActiveTick() end)
     self.frame = f
 
     for i = 1, 8 do self:CreateMarker(i) end
@@ -694,8 +698,17 @@ function Bar:ApplyVisibility()
         f:SetShown(want)
     end
     GUI:SetMoverEnabled(WM.BAR_MOVER, DB().enabled and WM:IsEnabled())
-    if want and DB().activeHighlight then
-        GUI.Tick:Add("worldmarks:active", function() Bar:UpdateActive() end, 1)
+    self.activeWanted = (want and DB().activeHighlight) and true or false
+    self:SyncActiveTick()
+end
+
+-- tick on while wanted and the bar is visible; on show one update right away
+local function ActiveTick() Bar:UpdateActive() end
+function Bar:SyncActiveTick(shown)
+    local f = self.frame
+    if self.activeWanted and f and f:IsVisible() then
+        GUI.Tick:Add("worldmarks:active", ActiveTick, 1)
+        if shown then self:UpdateActive() end
     else
         GUI.Tick:Remove("worldmarks:active")
     end
@@ -734,6 +747,7 @@ end
 
 function Bar:Disable()
     GUI:UnregisterAllEvents(Bar)
+    self.activeWanted = false
     GUI.Tick:Remove("worldmarks:active")
     if not self.frame then return end
     GUI:SetMoverEnabled(WM.BAR_MOVER, false)

@@ -412,17 +412,25 @@ local function UpdateTab(cf, selWin, art)
 end
 
 -- width of a face: text + padding (fixed for secret names); cached until
--- the text or font changes (the scan clears it too, in case the font file
--- was not loaded at the first measure)
+-- the text or font changes. The scan re-checks a fresh measure a few times
+-- (the font file may not have been loaded at the first measure), then
+-- leaves it alone until the text or font changes again
+local WIDTH_CHECKS = 3
+
+local function MeasureFace(face)
+    local fs = face.text
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    w = CH.Num(w) or 0
+    return math.max(MIN_W, math.ceil(w + PAD * 2))
+end
+
 local function FaceWidth(face)
     if face.secret then return SECRET_W end
     local w = face.w
     if not w then
-        local fs = face.text
-        w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
-        w = CH.Num(w) or 0
-        w = math.max(MIN_W, math.ceil(w + PAD * 2))
+        w = MeasureFace(face)
         face.w = w
+        face.wChecks = 0
     end
     return w
 end
@@ -561,10 +569,34 @@ CH:OnPoll("tabs", function()
     UpdateAll(false)
 end)
 
+-- scan: full pass only when something actually changed - a fresh width
+-- measured differently now (late font load) or Blizzard showed hidden art
+-- again (regions back above alpha 0)
 CH:OnScan("tabs", function()
-    if not Active() or not root then return end
-    for _, face in pairs(faces) do face.w = nil end
-    tabsDirty = true
+    if not Active() or not root or tabsDirty then return end
+    local dirty = false
+    for _, face in pairs(faces) do
+        local checks = face.wChecks
+        if face.w and not face.secret and checks and checks < WIDTH_CHECKS and face:IsShown() then
+            local w = MeasureFace(face)
+            if w ~= face.w then
+                face.w = w
+                face.wChecks = 0
+                dirty = true
+            else
+                face.wChecks = checks + 1
+            end
+        end
+    end
+    if not dirty then
+        for r in pairs(regionsHidden) do
+            if r:GetAlpha() > 0 then
+                dirty = true
+                break
+            end
+        end
+    end
+    if dirty then tabsDirty = true end
 end)
 
 CH:OnFast("tabs", function(self, dt)

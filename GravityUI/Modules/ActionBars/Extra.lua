@@ -443,7 +443,11 @@ function AB:SetupBlizzBar(key)
     end
     HookHover(frame, 0)
 
-    local function Recapture() AB.Later("capture-" .. key, function() AB:CaptureBlizzBar(key) end) end
+    -- (built once per key: these hooks fire on every SetPoint / size change)
+    local captureKey, visKey = "capture-" .. key, "blizzvis-" .. key
+    local function Capture() AB:CaptureBlizzBar(key) end
+    local function ApplyVis() AB:ApplyBlizzBarVisibility(key) end
+    local function Recapture() AB.Later(captureKey, Capture) end
     if frame.ApplySystemAnchor then hooksecurefunc(frame, "ApplySystemAnchor", Recapture) end
     if frame.UpdateSystemSettingSize then hooksecurefunc(frame, "UpdateSystemSettingSize", Recapture) end
     hooksecurefunc(frame, "SetPoint", function()
@@ -452,7 +456,7 @@ function AB:SetupBlizzBar(key)
     frame:HookScript("OnSizeChanged", Recapture)
     hooksecurefunc(frame, "Show", function()
         if AB.db[key].visibility == "hidden" and not GUI:IsUnlocked() then
-            AB.Later("blizzvis-" .. key, function() AB:ApplyBlizzBarVisibility(key) end)
+            AB.Later(visKey, ApplyVis)
         end
     end)
     -- the bag bar is re-shown by Blizzard on every loading screen
