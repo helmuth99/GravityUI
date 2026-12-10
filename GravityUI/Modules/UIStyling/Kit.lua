@@ -816,6 +816,24 @@ function Skin:CloseButton(btn, opts)
         end)
     end
     Mark(self, x[1], x[2])
+    -- clickable where the "x" is drawn (a few pixels around it) and above the
+    -- window's other parts (title / header frames on the same level must not
+    -- take the top half of the button)
+    if not (InCombatLockdown() and btn.IsProtected and btn:IsProtected()) then
+        pcall(btn.SetHitRectInsets, btn, -4, -4, -4, -4)
+        local parent = btn:GetParent()
+        local okP, pl = pcall(function() return parent and parent:GetFrameLevel() end)
+        local okB, bl = pcall(btn.GetFrameLevel, btn)
+        if okP and okB and type(pl) == "number" and type(bl) == "number" then
+            local want = math.max(bl, pl + 20)
+            local tc = parent and parent.TitleContainer
+            if type(tc) == "table" and tc.GetFrameLevel then
+                local okT, tl = pcall(tc.GetFrameLevel, tc)
+                if okT and type(tl) == "number" then want = math.max(want, tl + 2) end
+            end
+            if want ~= bl then pcall(btn.SetFrameLevel, btn, want) end
+        end
+    end
     local s = opts.size or 12
     local px = GUI:Pixel(btn)
     for _, tex in ipairs(x) do
