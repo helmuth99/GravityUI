@@ -116,7 +116,7 @@ DP.DEFAULTS.bar = {
     hideBlizzMicro = true,            -- the game menu module hides Blizzard's micro menu (Action Bars)
     menuHidden     = {},              -- [micro button name] = true: not shown in the game menu module
     hearth         = { item = 0, random = false },   -- 0 = automatic
-    teleports      = { season = true, dungeons = true, raids = true, class = true, toys = true, openFirst = true },
+    teleports      = { season = true, dungeons = true, hearths = true, raids = true, class = true, toys = true, openFirst = true },
 }
 
 local function Root() return DP:DB().bar end

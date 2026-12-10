@@ -75,7 +75,9 @@ local function SpellInfo(id)
     return name or ("Spell " .. id), icon or 134400
 end
 
-local pendingItems = false
+-- items whose name the client has not loaded yet (GET_ITEM_INFO_RECEIVED
+-- rebuilds the teleport list once per such item)
+local pendingIDs = {}
 local function ItemInfo(id)
     if C_ToyBox and C_ToyBox.GetToyInfo then
         local _, name, icon = H.Try(C_ToyBox.GetToyInfo, id)
@@ -84,7 +86,7 @@ local function ItemInfo(id)
     local name = C_Item and C_Item.GetItemNameByID and H.Str(H.Try(C_Item.GetItemNameByID, id))
     local icon = C_Item and C_Item.GetItemIconByID and H.Try(C_Item.GetItemIconByID, id)
     if not name then
-        pendingItems = true
+        pendingIDs[id] = true
         if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
     end
     return name or ("Item " .. id), icon or 134400
@@ -387,6 +389,14 @@ function BAR:TeleportCategories()
         if byExp[0] then Add("Dungeons", "Other", byExp[0], true) end
     end
     -- more
+    if cfg.hearths then
+        local list = {}
+        for _, e in ipairs(self:HearthList()) do
+            local name, icon = ItemInfo(e.id)
+            list[#list + 1] = { kind = e.kind, id = e.id, name = name, icon = icon }
+        end
+        Add("More", "Hearthstones", list, true)
+    end
     if cfg.raids then
         local list = {}
         for _, r in ipairs(RAIDS) do
@@ -524,7 +534,8 @@ local function Panel(i)
     T:ApplyFont(p.title, 12)
     p.title:SetPoint("TOPLEFT", PAD + 4, -PAD - 3)
     p.entries = {}
-    p:SetScript("OnShow", UpdateCooldowns)
+    p:SetScript("OnShow", function() UpdateCooldowns(); if BAR.RefreshCats then BAR.RefreshCats() end end)
+    p:SetScript("OnHide", function() if BAR.RefreshCats then BAR.RefreshCats() end end)
     panels[i] = p
     return p
 end
@@ -564,8 +575,8 @@ local function CatButton(i)
     c.text:SetJustifyH("LEFT")
     c.text:SetWordWrap(false)
     c:SetAttribute("_onenter", ENTER)
-    c:HookScript("OnEnter", function(self) self.hover = true end)
-    c:HookScript("OnLeave", function(self) self.hover = false end)
+    c:HookScript("OnEnter", function(self) self.hover = true; BAR.RefreshCats() end)
+    c:HookScript("OnLeave", function(self) self.hover = false; BAR.RefreshCats() end)
     cats[i] = c
     return c
 end
@@ -646,7 +657,7 @@ function BAR:BuildTeleports()
         return
     end
     self.tpDirty = false
-    pendingItems = false
+    wipe(pendingIDs)
     local list = self:TeleportCategories()
     for _, c in ipairs(cats) do c:Hide() end
     for _, p in ipairs(panels) do p:Hide() end
@@ -707,6 +718,19 @@ function BAR:BuildTeleports()
     self:ApplyLock()
 end
 
+-- category highlight: right away on hover and whenever a list opens / closes
+function BAR.RefreshCats()
+    local ar, ag, ab = T:Accent()
+    for _, c in ipairs(cats) do
+        if c:IsShown() then
+            local open = c.panel and c.panel:IsShown()
+            c.hl:SetVertexColor(ar, ag, ab, open and 0.22 or 0.12)
+            c.hl:SetShown(open or c.hover or false)
+            c.arrow:SetTextColor(open and ar or 0.55, open and ag or 0.55, open and ab or 0.6)
+        end
+    end
+end
+
 local function EnsurePopup()
     if popup then return popup end
     popup = CreateFrame("Frame", "GravityUI_DesignedBarTeleports", UIParent, "SecureHandlerBaseTemplate")
@@ -719,23 +743,25 @@ local function EnsurePopup()
     local elapsed, away = 0, 0
     popup:SetScript("OnShow", function()
         elapsed, away = 0, 0
-        if (BAR.tpDirty or pendingItems) and not InCombatLockdown() then BAR:BuildTeleports() end
+        if BAR.tpDirty and not InCombatLockdown() then BAR:BuildTeleports() end
         UpdateCooldowns()
+        BAR.RefreshCats()
+    end)
+    -- changes while the list was open: rebuilt once it is closed
+    popup:SetScript("OnHide", function()
+        if BAR.tpDirty then
+            C_Timer.After(0, function()
+                if BAR.tpDirty and not InCombatLockdown() and not popup:IsShown() then BAR:BuildTeleports() end
+            end)
+        end
     end)
     popup:SetScript("OnUpdate", function(self, dt)
         elapsed = elapsed + dt
-        if elapsed < 0.2 then return end
+        if elapsed < 0.25 then return end
         UpdateCooldowns()
-        local ar, ag, ab = T:Accent()
         local over = self:IsMouseOver()
         for _, c in ipairs(cats) do
-            if c:IsShown() then
-                local open = c.panel and c.panel:IsShown()
-                c.hl:SetVertexColor(ar, ag, ab, open and 0.22 or 0.12)
-                c.hl:SetShown(open or c.hover or false)
-                c.arrow:SetTextColor(open and ar or 0.55, open and ag or 0.55, open and ab or 0.6)
-                if open and c.panel:IsMouseOver() then over = true end
-            end
+            if c:IsShown() and c.panel and c.panel:IsShown() and c.panel:IsMouseOver() then over = true end
         end
         -- out of combat: closes 1.5 s after the mouse left everything
         local obj = BAR.modules.teleports
@@ -970,7 +996,10 @@ local function QueueRebuild()
         rebuildQueued = false
         if not BAR:IsActive() then return end
         GUI:RunOOC(function()
-            if BAR.modules.teleports then BAR:BuildTeleports() end
+            -- (no rebuild under the mouse: an open list is rebuilt when it closes)
+            if BAR.modules.teleports then
+                if popup and popup:IsShown() then BAR.tpDirty = true else BAR:BuildTeleports() end
+            end
             BAR:ApplyHearth()
         end, "dp-bar-travel")
     end)
@@ -1023,8 +1052,11 @@ function BAR:EnableTravel()
     for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BAG_UPDATE_DELAYED" }) do
         GUI:RegisterEvent(ev, TEV, QueueRebuild)
     end
-    GUI:RegisterEvent("GET_ITEM_INFO_RECEIVED", TEV, function()
-        if pendingItems then QueueRebuild() end
+    GUI:RegisterEvent("GET_ITEM_INFO_RECEIVED", TEV, function(_, _, itemID)
+        if itemID and pendingIDs[itemID] then
+            pendingIDs[itemID] = nil
+            QueueRebuild()
+        end
     end)
 end
 

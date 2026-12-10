@@ -277,6 +277,8 @@ function B.Teleports(L)
     S:Toggle("Current season", Get(tp, "season"), Set(tp, "season", RB), "Teleports of the current Mythic+ season dungeons.")
     S:Toggle("Dungeons by expansion", Get(tp, "dungeons"), Set(tp, "dungeons", RB),
         "Every other dungeon teleport you earned, one category per expansion.")
+    S:Toggle("Hearthstones", Get(tp, "hearths"), Set(tp, "hearths", RB),
+        "The Hearthstone and every hearthstone toy you own - pick a specific one right from the list.")
     S:Toggle("Raids", Get(tp, "raids"), Set(tp, "raids", RB), "Raid teleports (achievement rewards).")
     S:Toggle("Class & race", Get(tp, "class"), Set(tp, "class", RB),
         "Mage teleports (in expansion order), Death Gate, Dreamwalk, Zen Pilgrimage, Astral Recall, racials.")
