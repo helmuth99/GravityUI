@@ -174,12 +174,9 @@ local function UpdateEntry(entry)
     if main then parts[#parts + 1] = "|cff8a8a8aM|r " .. ScoreText(main) end
     fs = Label(entry)
     fs:ClearAllPoints()
-    local anchor = entry.DataDisplay
-    if anchor then
-        fs:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
-    else
-        fs:SetPoint("RIGHT", entry, "RIGHT", -120, 0)
-    end
+    -- top right corner of the row (title line): free space, nothing of
+    -- Blizzard's (activity name, role icons) underneath
+    fs:SetPoint("TOPRIGHT", entry, "TOPRIGHT", -8, -5)
     fs:SetText(table.concat(parts, "  "))
     fs:Show()
 end
