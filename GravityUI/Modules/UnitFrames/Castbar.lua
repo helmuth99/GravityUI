@@ -473,3 +473,36 @@ function UF:EnableFocusSound()
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", soundOwner, OnFocusCast, "focus")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_EMPOWER_START", soundOwner, OnFocusCast, "focus")
 end
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: castbars with their own element can be switched
+-- on / off there (also while they are off); boss / arena castbars hang below
+-- their frames (no element)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    for _, unit in ipairs({ "player", "target", "focus", "pet" }) do
+        local label = UF.INFO[unit].label
+        local function CDB()
+            local udb = UF.db and UF:UnitDB(unit)
+            return udb and udb.castbar
+        end
+        GUI:RegisterOptionalMover({
+            key = "Castbar_" .. unit, label = label .. " Castbar", category = "Unit Frames",
+            desc = "Castbar of the " .. label .. " frame.",
+            page = "unitframes", tab = unit,
+            isEnabled = function() local c = GUI.db and CDB() return c and c.enabled and true or false end,
+            setEnabled = function(on)
+                local c = CDB()
+                if not c then return end
+                c.enabled = on and true or false
+                UF:Refresh(unit)
+            end,
+            isAvailable = function()
+                if not UF:IsEnabled() then return false, "Module Unit Frames is off" end
+                local udb = UF.db and UF:UnitDB(unit)
+                if not (udb and udb.enabled) then return false, label .. " frame is off" end
+                return true
+            end,
+        })
+    end
+end

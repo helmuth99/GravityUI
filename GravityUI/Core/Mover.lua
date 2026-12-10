@@ -1396,13 +1396,26 @@ local function BuildPanel(bar)
     hideBtn:SetPoint("RIGHT", collapse, "LEFT", -6, 0)
     W:SetTooltip(hideBtn, "Hide in Edit Mode",
         "Hides this element (frame and preview) while editing. The element itself stays unchanged in the game. Show it again under \"Show\" > Elements.")
-    -- optional elements ("Custom position" etc.): switch moving off again
+    -- optional elements: "Custom position" ones switch moving off again,
+    -- feature elements (low mana warning, timers ...) switch off completely
     local offBtn = W:Button(p, "Disable moving", 110, 22, function()
         if selected then GUI:SetOptionalMoverEnabled(selected.key, false) end
     end, "danger")
     offBtn:SetPoint("RIGHT", hideBtn, "LEFT", -6, 0)
-    W:SetTooltip(offBtn, "Disable moving",
-        "Turns the element's own position off: the frame goes back to its default (Blizzard) position. Enable it again under \"Show\" > Elements.")
+    offBtn:HookScript("OnEnter", function(self)
+        local o = selected and optional[selected.key]
+        if not o then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        if o.position then
+            GameTooltip:AddLine("Disable moving", 1, 1, 1)
+            GameTooltip:AddLine("Turns the element's own position off: the frame goes back to its default (Blizzard) position. Enable it again under \"Show\" > Elements.", 0.75, 0.77, 0.8, true)
+        else
+            GameTooltip:AddLine("Turn off", 1, 1, 1)
+            GameTooltip:AddLine("Switches " .. (o.label or "the element") .. " off (same as its option). Turn it on again under \"Show\" > Elements.", 0.75, 0.77, 0.8, true)
+        end
+        GameTooltip:Show()
+    end)
+    offBtn:HookScript("OnLeave", GameTooltip_Hide)
     offBtn:Hide()
     local info = W:Text(p, 11, "textDim")
     info:SetPoint("LEFT", picker, "RIGHT", 12, 0)
@@ -1532,6 +1545,9 @@ local function BuildPanel(bar)
         collapse:Show()
         hideBtn:Show()
         offBtn:SetShown(optional[m.key] ~= nil)
+        if optional[m.key] then
+            offBtn.text:SetText(optional[m.key].position and "Disable moving" or "Turn off")
+        end
         local collapsed = GUI.db.global.editPanelCollapsed
         collapse.text:SetText(collapsed and "Settings +" or "Settings -")
         if collapsed then
@@ -1845,7 +1861,11 @@ local function BuildBar()
                 if o then
                     r.btn.text:SetText("Off")
                     r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
-                    r.tipTitle, r.tipText = "Disable moving", "Back to the default position. " .. (o.desc or "")
+                    if o.position then
+                        r.tipTitle, r.tipText = "Disable moving", "Back to the default position. " .. (o.desc or "")
+                    else
+                        r.tipTitle, r.tipText = "Turn off", (o.desc or "")
+                    end
                     r.btn:Show()
                 else
                     r.btn:Hide()
@@ -1865,12 +1885,12 @@ local function BuildBar()
             elseif it.on then
                 r.note:SetText("on, not shown now")
                 r.btn.text:SetText("Off")
-                r.tipTitle = "Disable moving"
+                r.tipTitle = o.position and "Disable moving" or "Turn off"
                 r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
                 r.btn:Show()
             else
                 r.btn.text:SetText("Enable")
-                r.tipTitle = "Move " .. it.label .. " with GravityUI"
+                r.tipTitle = o.position and ("Move " .. it.label .. " with GravityUI") or ("Turn " .. it.label .. " on")
                 r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, true) end
                 r.btn:Show()
             end

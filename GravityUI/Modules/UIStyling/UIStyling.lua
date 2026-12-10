@@ -308,7 +308,7 @@ function US:OptionalElement(skinKey, def)
     if not GUI.RegisterOptionalMover then return end
     local function S() return US.skins[skinKey] end
     GUI:RegisterOptionalMover({
-        key = def.key, label = def.label, desc = def.desc, page = "uistyling",
+        position = true, key = def.key, label = def.label, desc = def.desc, page = "uistyling",
         isEnabled = function()
             local skin = S()
             return skin and def.get(skin:DB()) and true or false

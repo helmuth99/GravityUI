@@ -710,7 +710,7 @@ if GUI.RegisterOptionalMover then
     for _, k in ipairs(RES.BAR_KEYS) do
         local ref = BarRef(k)
         GUI:RegisterOptionalMover({
-            key = RES:MoverKey(k), label = "Resources: " .. RES.BAR_LABEL[k], page = "cooldownmanager", tab = "resources",
+            position = true, key = RES:MoverKey(k), label = "Resources: " .. RES.BAR_LABEL[k], page = "cooldownmanager", tab = "resources",
             desc = "The bar leaves the bar stack and gets its own position, width and orientation (Resources > Own position).",
             isEnabled = function() return ref().ownPosition and true or false end,
             setEnabled = function(on) ref().ownPosition = on and true or false; RR() end,
@@ -720,5 +720,29 @@ if GUI.RegisterOptionalMover then
                 return true
             end,
         })
+    end
+end
+
+-- Edit Mode "Elements" list: GCD bar, totems and swing timer can be switched
+-- on / off there (also while they are off)
+if GUI.RegisterOptionalMover then
+    local function Optional(key, label, desc, ref, apply)
+        GUI:RegisterOptionalMover({
+            key = key, label = label, page = "cooldownmanager", tab = "resources",
+            desc = desc,
+            isEnabled = function() return RES:DB() and ref().enabled and true or false end,
+            setEnabled = function(on) ref().enabled = on and true or false; apply() end,
+            isAvailable = function()
+                if not CDM:IsEnabled() then return false, "Module Cooldown Manager is off" end
+                return true
+            end,
+        })
+    end
+    Optional("RES_GCD", "Resources: GCD", "A bar that runs with the global cooldown.", SecRef("gcd"), RG)
+    Optional("RES_Totems", "Resources: Totems", "Your active totems as icons with their time left.",
+        SecRef("totems"), RT)
+    -- swing timer: only where the game has swing data (WoW Forever)
+    if RES.SwingAvailable and RES.SwingAvailable() then
+        Optional("RES_Swing", "Resources: Swing Timer", "Bars that run with your auto attack.", SecRef("swing"), RS)
     end
 end

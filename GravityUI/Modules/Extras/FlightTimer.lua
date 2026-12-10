@@ -76,6 +76,7 @@ local FT = EX:RegisterExtra({
     },
     mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 18,
               default = { "TOP", "TOP", 0, -140 } },
+    ownOptionalMover = true,   -- Edit Mode list entry registered below
 })
 
 FT.flight = nil      -- { name, key, start, eta, learned, geo, mult, hop, early, seenTaxi, resumed }

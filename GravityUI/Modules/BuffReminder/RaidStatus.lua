@@ -950,3 +950,24 @@ function BR:ApplyRaidStatus()
         if not db.enabled then self:HideRaidStatus() end
     end
 end
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the raid status window on / off there
+-- (also while it is off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    GUI:RegisterOptionalMover({
+        key = MOVER, label = "Raid Status", category = "Buff Reminder",
+        desc = "Raid window with buffs, consumables, durability and ready check state of every member.",
+        page = "buffreminder", tab = "raidstatus",
+        isEnabled = function() return GUI.db and DB().enabled and true or false end,
+        setEnabled = function(on)
+            DB().enabled = on and true or false
+            BR:Apply()
+        end,
+        isAvailable = function()
+            if not BR:IsEnabled() then return false, "Module Buff Reminder is off" end
+            return true
+        end,
+    })
+end

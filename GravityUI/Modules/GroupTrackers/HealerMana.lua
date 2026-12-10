@@ -750,3 +750,24 @@ function HM:Disable()
     if self.frame then self.frame:Hide() end
     if self.holder then GUI:SetMoverEnabled(MOVER, false) end
 end
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the tracker on / off there (also while
+-- it is off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    GUI:RegisterOptionalMover({
+        key = MOVER, label = LABEL, category = "Group Trackers",
+        desc = "Mana of the healers in your group or raid.",
+        page = "grouptrackers", tab = "healermana",
+        isEnabled = function() return GUI.db and C().enabled and true or false end,
+        setEnabled = function(on)
+            C().enabled = on and true or false
+            GT:Refresh()
+        end,
+        isAvailable = function()
+            if not GT:IsEnabled() then return false, "Module Group Trackers is off" end
+            return true
+        end,
+    })
+end

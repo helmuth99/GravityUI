@@ -582,3 +582,31 @@ GUI.Options:RegisterPage({
         { key = "visibility", label = "Visibility", build = Tab(B.Visibility) },
     },
 })
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the elements on / off there (also while
+-- they are off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    local function Optional(key, label, tab, desc, ref)
+        GUI:RegisterOptionalMover({
+            key = key, label = label, category = "World Marks",
+            desc = desc, page = "worldmarks", tab = tab,
+            isEnabled = function() return GUI.db and ref().enabled and true or false end,
+            setEnabled = function(on)
+                ref().enabled = on and true or false
+                R()
+            end,
+            isAvailable = function()
+                if not WM:IsEnabled() then return false, "Module World Marks is off" end
+                return true
+            end,
+        })
+    end
+    Optional(WM.BAR_MOVER, "World Marks", "bar",
+        "Bar with world marker buttons, pull and break timers.", Ref("bar"))
+    Optional(WM.MARKS_MOVER, "Set Marks Button", "marks",
+        "\"Set Marks\" button on a ready check that marks your group as set up.", Ref("marks"))
+    Optional(WM.BREAK_MOVER, "Break Timer", "timers",
+        "Break bar of a running break.", Ref("breakTimer", "bar"))
+end

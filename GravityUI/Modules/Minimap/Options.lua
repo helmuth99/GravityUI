@@ -494,3 +494,23 @@ GUI.Options:RegisterPage({
         } },
     },
 })
+
+-- Edit Mode "Elements" list: the Icon Catcher can be switched on / off there
+-- (also while it is off)
+if GUI.RegisterOptionalMover then
+    local catcher = DBRef("catcher")
+    GUI:RegisterOptionalMover({
+        key = MM.CATCHER_MOVER, label = "Icon Catcher", category = "Minimap",
+        desc = "Collects addon minimap buttons into a drawer. Off: every button goes back to the minimap.",
+        page = "minimap", tab = "catcher",
+        isEnabled = function() return MM.db and catcher().enabled and true or false end,
+        setEnabled = function(on)
+            catcher().enabled = on and true or false
+            RCatcher()
+        end,
+        isAvailable = function()
+            if not MM:IsEnabled() then return false, "Module Minimap is off" end
+            return true
+        end,
+    })
+end

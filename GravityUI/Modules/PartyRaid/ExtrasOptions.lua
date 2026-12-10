@@ -533,3 +533,41 @@ table.insert(PR.extraEditTabs, function(kind)
         return { key = "portrait", label = "Portrait", build = Tab(kind, XB.Portrait) }
     end
 end)
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: extra groups with their own switch can be turned
+-- on / off there (also while they are off). Attached groups have no element
+-- of their own (they follow the party / raid frames).
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    local function Optional(key, label, kind, tab, desc, attachedReason, apply)
+        local l = LRef(kind)
+        GUI:RegisterOptionalMover({
+            key = key, label = label, category = "Party & Raid",
+            desc = desc, page = "partyraid", tab = tab,
+            isEnabled = function() local t = GUI.db and l() return t and t.enabled and true or false end,
+            setEnabled = function(on)
+                local t = l()
+                if not t then return end
+                t.enabled = on and true or false
+                apply()
+            end,
+            isAvailable = function()
+                if not PR:IsEnabled() then return false, "Module Party & Raid is off" end
+                local reason = attachedReason and attachedReason(l())
+                if reason then return false, reason end
+                return true
+            end,
+        })
+    end
+    Optional("PR_boss", "Healable NPCs", "boss", "extras",
+        "Encounter NPCs you have to heal (escort / heal-the-NPC fights).",
+        function(t) return t and t.position == "attached" and "Attached to the party / raid frames" or nil end, RL)
+    Optional("PR_extra", "Extra Frames", "extra", "extras",
+        "A second frame for the tanks and chosen players.", nil, RL)
+    Optional("PR_targets", "Party Target Frames", "targets", "party",
+        "A small frame with the target of every party member.",
+        function(t) return t and t.mode ~= "free" and "Attached to the party frames" or nil end, RL)
+    Optional("PR_playergroup", "Player Group", "playerGroup", "raid",
+        "Your raid subgroup number (raids only).", nil, TD)
+end

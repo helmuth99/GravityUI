@@ -245,6 +245,23 @@ function CA:RegisterAlert(def)
     self.byKey[def.key] = def
     self.alerts[#self.alerts + 1] = def
     table.sort(self.alerts, function(a, b) return a.order < b.order end)
+    -- Edit Mode "Elements" list: the alert can be switched on / off there
+    -- (also while it is off)
+    if GUI.RegisterOptionalMover then
+        GUI:RegisterOptionalMover({
+            key = def.mover.key, label = def.mover.label or def.label or def.key, category = "Combat Alerts",
+            desc = def.desc, page = "combatalerts", tab = def.key,
+            isEnabled = function() return GUI.db and def:DB().enabled and true or false end,
+            setEnabled = function(on)
+                def:DB().enabled = on and true or false
+                def:Refresh()
+            end,
+            isAvailable = function()
+                if not CA:IsEnabled() then return false, "Module Combat Alerts is off" end
+                return true
+            end,
+        })
+    end
     return def
 end
 

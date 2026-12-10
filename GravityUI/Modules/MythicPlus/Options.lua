@@ -638,3 +638,47 @@ GUI.Options:RegisterPage({
         { key = "groupfinder", label = "Group Finder", build = Tab(B.GroupFinder) },
     },
 })
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the elements on / off there (also while
+-- they are off). Retail only, like the module.
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover and GUI:ClientSupports({ retailOnly = true }) then
+    local function Available()
+        if not MP:IsEnabled() then return false, "Module Mythic+ is off" end
+        return true
+    end
+    local function Optional(key, label, tab, desc, ref)
+        GUI:RegisterOptionalMover({
+            key = key, label = label, category = "Mythic+",
+            desc = desc, page = "mythicplus", tab = tab,
+            isEnabled = function() return GUI.db and ref().enabled and true or false end,
+            setEnabled = function(on)
+                ref().enabled = on and true or false
+                R()
+            end,
+            isAvailable = Available,
+        })
+    end
+    Optional(MP.TIMER_MOVER, "Mythic+ Timer", "timer",
+        "Key timer with chest thresholds, deaths, enemy forces and bosses.", Ref("timer"))
+    Optional(MP.KEYS_MOVER, "Group Keys", "teleports",
+        "Keystones of your group (with teleport buttons).", Ref("keys"))
+    Optional(MP.REMINDER_MOVER, "Teleport Reminder", "teleports",
+        "Teleport button for the dungeon of a joined Group Finder group.", Ref("reminder"))
+    -- kick bars: on = kick tracker + its bars, off = bars only (the tracker
+    -- keeps feeding the nameplate icons)
+    local kick, bars = Ref("kick"), Ref("kick", "bars")
+    GUI:RegisterOptionalMover({
+        key = MP.KICK_MOVER, label = "Kick Tracker", category = "Mythic+",
+        desc = "Interrupt cooldowns of your group as bars.",
+        page = "mythicplus", tab = "kick",
+        isEnabled = function() return GUI.db and kick().enabled and bars().show and true or false end,
+        setEnabled = function(on)
+            if on then kick().enabled = true end
+            bars().show = on and true or false
+            R()
+        end,
+        isAvailable = Available,
+    })
+end

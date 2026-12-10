@@ -568,3 +568,39 @@ GUI.Options:RegisterPage({
         { key = "special",  label = "Special", subtabs = SPECIAL_TABS },
     },
 })
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: bars and the vehicle leave button can be switched
+-- on / off there (also while they are off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    local function Available()
+        if not AB:IsEnabled() then return false, "Module Action Bars is off" end
+        return true
+    end
+    local TAB_OF = { PetBar = "petstance", StanceBar = "petstance",
+                     Bar6 = "bars2", Bar7 = "bars2", Bar8 = "bars2", Bar9 = "bars2", Bar10 = "bars2" }
+    for _, info in ipairs(AB.BARS) do
+        local key = info.key
+        GUI:RegisterOptionalMover({
+            key = "AB_" .. key, label = info.label, category = "Action Bars",
+            desc = "Disabled bars release their key bindings and are hidden.",
+            page = "actionbars", tab = TAB_OF[key] or "bars1",
+            isEnabled = function() return AB.db and AB:BarDB(key).enabled and true or false end,
+            setEnabled = function(on) AB:SetBarEnabled(key, on) end,
+            isAvailable = Available,
+        })
+    end
+    local vehicle = DBRef("vehicle")
+    GUI:RegisterOptionalMover({
+        key = "AB_VehicleLeave", label = "Vehicle Leave Button", category = "Action Bars",
+        desc = "Shown while you can leave a vehicle, taxi or possess.",
+        page = "actionbars", tab = "special",
+        isEnabled = function() return AB.db and vehicle().enabled and true or false end,
+        setEnabled = function(on)
+            vehicle().enabled = on and true or false
+            AB:RefreshSpecial("vehicle")
+        end,
+        isAvailable = Available,
+    })
+end

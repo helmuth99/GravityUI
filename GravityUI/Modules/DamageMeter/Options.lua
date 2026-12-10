@@ -643,3 +643,45 @@ GUI.Options:RegisterPage({
 for i, w in pairs(DM.windows) do
     if w.active then GUI:SetMoverSettings(w.key, DM:EditTabs(i)) end
 end
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: combat timer and spell history switch on / off
+-- there (also while they are off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    local function Available()
+        if not DM:IsEnabled() then return false, "Module Damage Meter is off" end
+        return true
+    end
+    local t, s = DBRef("timer"), DBRef("spellHistory")
+    GUI:RegisterOptionalMover({
+        key = "DM_Timer", label = "Combat Timer", category = "Damage Meter",
+        desc = "A separate frame with the fight duration.",
+        page = "damagemeter", tab = "timer",
+        isEnabled = function() return GUI.db and t().enabled and true or false end,
+        setEnabled = function(on) t().enabled = on and true or false; RT() end,
+        isAvailable = function()
+            local ok, reason = Available()
+            if not ok then return ok, reason end
+            -- attached to the meter windows: no element of its own
+            if (t().anchor or "free") ~= "free" then return false, "Attached to the meter windows" end
+            return true
+        end,
+    })
+    GUI:RegisterOptionalMover({
+        key = "DM_SpellIcons", label = "Spell History: Icons", category = "Damage Meter",
+        desc = "Your last casts as icons.",
+        page = "damagemeter", tab = "spellhistory",
+        isEnabled = function() return GUI.db and s().iconEnabled and true or false end,
+        setEnabled = function(on) s().iconEnabled = on and true or false; RS() end,
+        isAvailable = Available,
+    })
+    GUI:RegisterOptionalMover({
+        key = "DM_SpellBars", label = "Spell History: Bars", category = "Damage Meter",
+        desc = "Your last casts as bars.",
+        page = "damagemeter", tab = "spellhistory",
+        isEnabled = function() return GUI.db and s().barEnabled and true or false end,
+        setEnabled = function(on) s().barEnabled = on and true or false; RS() end,
+        isAvailable = Available,
+    })
+end

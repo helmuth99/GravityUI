@@ -715,3 +715,29 @@ function BL:Disable()
     if self.o then self.o.frame:Hide() end
     if self.holder then GUI:SetMoverEnabled(self.MOVER, false) end
 end
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the icons on / off there (also while
+-- they are off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    -- WoW Forever: no battle res / bloodlust trackers (not listed)
+    local function Optional(part, key, label, tab, desc, ref)
+        if not GT:PartSupported(key) then return end
+        GUI:RegisterOptionalMover({
+            key = part.MOVER, label = label, category = "Group Trackers",
+            desc = desc, page = "grouptrackers", tab = tab,
+            isEnabled = function() return GUI.db and ref().enabled and true or false end,
+            setEnabled = function(on)
+                ref().enabled = on and true or false
+                GT:Refresh()
+            end,
+            isAvailable = function()
+                if not GT:IsEnabled() then return false, "Module Group Trackers is off" end
+                return true
+            end,
+        })
+    end
+    Optional(BR, "battleRes", "Battle Res", "battleres", "Shared battle res charges and the recharge timer.", BRDB)
+    Optional(BL, "bloodlust", "Bloodlust", "bloodlust", "Bloodlust / Heroism buff and the Sated debuff.", BLDB)
+end

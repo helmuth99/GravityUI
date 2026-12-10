@@ -1026,3 +1026,42 @@ GUI:On("PROFILE_CHANGED", groupsTab, function() C_Timer.After(0, function() CDM:
 GUI:On("GUI_READY", groupsTab, function() CDM:RefreshOptionsBars() end)
 
 CDM.broken = nil
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the single elements on / off there (also
+-- while they are off). The icon groups stay in the group options.
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    local function Available()
+        if not CDM:IsEnabled() then return false, "Module Cooldown Manager is off" end
+        return true
+    end
+    local function Optional(key, label, tab, desc, ref, apply)
+        GUI:RegisterOptionalMover({
+            key = key, label = label, category = "Cooldown Manager",
+            desc = desc, page = "cooldownmanager", tab = tab,
+            isEnabled = function() return CDM.db and ref().enabled and true or false end,
+            setEnabled = function(on)
+                ref().enabled = on and true or false
+                apply(on)
+            end,
+            isAvailable = Available,
+        })
+    end
+    Optional("CDM_Movement", "Mobility", "mobility",
+        "Your mobility abilities while they are on cooldown.", DBRef("movement"), MV)
+    if not GUI.isForever then
+        Optional("CDM_FreeMovement", "Free Movement Alert", "mobility",
+            "\"FREE MOVEMENT\" while Time Spiral grants a free movement cast, \"SPATIAL PARADOX\" while you can cast on the move.",
+            DBRef("movement", "freeMove"), FMR)
+    end
+    if GUI:HasFeature("assistedCombat") then
+        Optional("CDM_RotationIcon", "Rotation Helper", "rotation",
+            "Blizzard's suggested next spell (Assisted Combat).", DBRef("rotation"), RR)
+    end
+    -- aura timers: switching them off gives Blizzard's tracked bars back (reload)
+    Optional("CDM_TrackingBars", "Aura Timers", "auratimers",
+        "Blizzard's \"Tracked Bars\" as GravityUI timer bars.", DBRef("tracking"), function(on)
+            if on then CDM:RefreshTracking() else GUI:RequestReload() end
+        end)
+end

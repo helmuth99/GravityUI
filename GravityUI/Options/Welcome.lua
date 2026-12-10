@@ -341,16 +341,35 @@ end
 -------------------------------------------------------------------------------
 local setup = {}   -- { scale, accent = {r,g,b}, classAccent, start, modules = { [name] = bool } }
 
--- selectable card: accent border while selected
-local function OptionCard(parent, width, height, title, desc, isSelected, onClick)
+-- selectable card: accent border while selected. The height grows with the
+-- text (height = minimum); opts.thumb = image path shown on the left
+-- (opts.aspect = width / height, default 2)
+local function OptionCard(parent, width, height, title, desc, isSelected, onClick, opts)
+    opts = opts or {}
     local c = CreateFrame("Button", nil, parent)
-    c:SetSize(width, height)
     GUI:Style(c, "panel")
+    local left, thumbH = 14, 0
+    if opts.thumb then
+        thumbH = 54
+        local tw = math.floor(thumbH * (opts.aspect or 2) + 0.5)
+        local holder = CreateFrame("Frame", nil, c)
+        holder:SetSize(tw, thumbH)
+        holder:SetPoint("TOPLEFT", 10, -10)
+        GUI:CreateBackdrop(holder)
+        GUI:SetBorderColor(holder, 0, 0, 0, 1)
+        local img = holder:CreateTexture(nil, "ARTWORK")
+        img:SetPoint("TOPLEFT", 1, -1)
+        img:SetPoint("BOTTOMRIGHT", -1, 1)
+        img:SetTexture(opts.thumb)
+        left = 10 + tw + 12
+    end
     local t = W:Text(c, 14)
     t:SetText(title)
-    t:SetPoint("TOPLEFT", 14, -12)
-    local d = Para(c, desc, 11, "textDim", width - 28)
+    t:SetPoint("TOPLEFT", left, -12)
+    local d = Para(c, desc, 11, "textDim", width - left - 14)
     d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -6)
+    local textH = 12 + 16 + 6 + TextHeight(d) + 12
+    c:SetSize(width, math.max(height or 0, textH, thumbH + 20))
     function c:Refresh()
         if isSelected() then
             GUI:SetBorderColor(c, T:Accent())
@@ -466,7 +485,7 @@ local function BuildScalePage()
                 function() ApplyScaleChoice(ch.key) RefreshAll(cards) end)
         end
         cards[#cards + 1] = c
-        p:Place(c, 64, GAP)
+        p:Place(c, c:GetHeight(), GAP)
     end
     local w, h = GetPhysicalScreenSize()
     local info = Para(p, ("Your screen: %d x %d."):format(w or 0, h or 0), 11, "textDim", INNER)
@@ -604,10 +623,10 @@ local function BuildStartPage()
         setup.start = key
         RefreshAll(cards)
     end
-    local function Add(key, title, desc, h)
-        local c = OptionCard(p, INNER, h or 58, title, desc, function() return setup.start == key end, function() Pick(key) end)
+    local function Add(key, title, desc, h, opts)
+        local c = OptionCard(p, INNER, h or 58, title, desc, function() return setup.start == key end, function() Pick(key) end, opts)
         cards[#cards + 1] = c
-        p:Place(c, h or 58, GAP)
+        p:Place(c, c:GetHeight(), GAP)
     end
     if hasStd then
         Add("standard", "Fresh start - GravityUI Standard  (recommended)",
@@ -625,7 +644,7 @@ local function BuildStartPage()
                 any = true
             end
             Add(def.key, def.name .. (def.author and ("  |cff808080by " .. def.author .. "|r") or ""),
-                def.short or def.desc or "", 52)
+                def.short or def.desc or "", 52, { thumb = def.thumbPath, aspect = def.imageAspect })
         end
     end
     p:Footer({

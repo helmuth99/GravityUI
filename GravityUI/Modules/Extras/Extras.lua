@@ -13,6 +13,7 @@
 --       mover = { key = "EX_LiquidLuster", label = "Liquid Luster Bar", w = 260, h = 20,
 --                 default = { "CENTER", "CENTER", 0, -200 } },   -- optional
 --       retailOnly = true,                              -- optional, see GUI:ClientSupports
+--       ownOptionalMover = true,                        -- optional: no generic Edit Mode list entry
 --   })
 --   function X:Start() end      -- switched on (module + own toggle): events, frames
 --   function X:Stop() end       -- switched off: events off, frames hidden
@@ -107,6 +108,24 @@ function EX:RegisterExtra(def)
     self.byKey[def.key] = def
     self.extras[#self.extras + 1] = def
     table.sort(self.extras, function(a, b) return a.order < b.order end)
+    -- Edit Mode "Elements" list: an extra with an element can be switched on /
+    -- off there (also while it is off); not listed where the client lacks it.
+    -- ownOptionalMover = true: the extra registers its own entry (Flight Timer).
+    if def.mover and not def.ownOptionalMover and GUI.RegisterOptionalMover and def:IsSupported() then
+        GUI:RegisterOptionalMover({
+            key = def.mover.key, label = def.mover.label or def.label, category = "Extras",
+            desc = def.desc, page = "extras", tab = def.key,
+            isEnabled = function() return GUI.db and def:DB().enabled and true or false end,
+            setEnabled = function(on)
+                def:DB().enabled = on and true or false
+                def:Refresh()
+            end,
+            isAvailable = function()
+                if not EX:IsEnabled() then return false, "Module Extras is off" end
+                return true
+            end,
+        })
+    end
     return def
 end
 
