@@ -643,7 +643,7 @@ end
 -- false = the map must not be shown at all right now
 function MM:WantShown()
     local d = self.db
-    if d.visibility == "nocombat" and InCombatLockdown() then return false end
+    if d.visibility == "nocombat" and (self.inCombat or InCombatLockdown()) then return false end
     if d.hideInHousing and self.InHousing and self:InHousing() then return false end
     return true
 end
@@ -750,8 +750,8 @@ function MM:Setup()
     if self.SetupCatcher then self:SetupCatcher() end
     self:UpdateVisibility()
 
-    self:Listen("PLAYER_REGEN_DISABLED", function() MM:UpdateVisibility() end)
-    self:Listen("PLAYER_REGEN_ENABLED", function() MM:UpdateVisibility() end)
+    self:Listen("PLAYER_REGEN_DISABLED", function() MM.inCombat = true; MM:UpdateVisibility() end)
+    self:Listen("PLAYER_REGEN_ENABLED", function() MM.inCombat = false; MM:UpdateVisibility() end)
     self:Listen("PLAYER_ENTERING_WORLD", function()
         MM.Later("pew-art", function() MM:ApplyArt(); MM:ApplyShape(); MM:CaptureMap() end, 0.5)
     end)

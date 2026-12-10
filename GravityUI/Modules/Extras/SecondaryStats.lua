@@ -429,7 +429,7 @@ function SS:ShouldShow()
     if self:InEditMode() then return true end
     local db = self:DB()
     local vis = db.visibility
-    local combat = InCombatLockdown() or Flag(UnitAffectingCombat("player"))
+    local combat = SS.inCombat or InCombatLockdown() or Flag(UnitAffectingCombat("player"))
     if vis == "combat" and not combat then return false end
     if vis == "nocombat" and combat then return false end
     if vis == "group" and not Flag(IsInGroup()) then return false end
@@ -449,7 +449,7 @@ function SS:UpdateShown()
         local db = self:DB()
         local a
         if self:InEditMode() then a = 1
-        elseif InCombatLockdown() then a = db.alpha or 1
+        elseif SS.inCombat or InCombatLockdown() then a = db.alpha or 1
         else a = db.oocAlpha or 1 end
         f:SetAlpha(a)
         if not GUI.Tick:Has(TICK_KEY) then GUI.Tick:Add(TICK_KEY, OnTick, INTERVAL) end
@@ -498,7 +498,12 @@ end
 -------------------------------------------------------------------------------
 function SS:Start()
     self:Build()
-    local function Vis() SS:UpdateShown() end
+    -- (InCombatLockdown is still false inside PLAYER_REGEN_DISABLED)
+    local function Vis(_, ev)
+        if ev == "PLAYER_REGEN_DISABLED" then SS.inCombat = true
+        elseif ev == "PLAYER_REGEN_ENABLED" then SS.inCombat = false end
+        SS:UpdateShown()
+    end
     local function Relayout() SS_primaryCache = nil; SS:Apply() end
     for _, ev in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
                           "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do

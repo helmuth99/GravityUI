@@ -629,6 +629,7 @@ function PR:RegisterEvents()
 end
 
 function PR:OnCombatStart()
+    self.inCombat = true
     if self.HidePreviewForCombat then self:HidePreviewForCombat() end
     for frame in pairs(self.frames) do self:UpdateCombatIcons(frame) end
 end
@@ -638,6 +639,7 @@ local function DeferredLayout()
 end
 
 function PR:OnCombatEnd()
+    self.inCombat = false
     if self.layoutDirty then
         self.layoutDirty = nil
         -- staggered off the PLAYER_REGEN_ENABLED frame (combat queue replay

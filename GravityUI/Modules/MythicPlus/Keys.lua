@@ -519,7 +519,14 @@ function K:OnEvent(event, ...)
         if not Bool(IsInGroup()) then wipe(self.keys) end
         self:Request()
         self:Queue()
-        C_Timer.After(2, function() K:Queue() end)
+        -- roster events come in bursts (raids): one delayed re-check per burst
+        if not self.rosterLater then
+            self.rosterLater = true
+            C_Timer.After(2, function()
+                K.rosterLater = false
+                K:Queue()
+            end)
+        end
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
         if self.postRun and not Bool(IsInInstance()) then self.postRun = false end
         self:HookLib()

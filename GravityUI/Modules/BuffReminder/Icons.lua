@@ -328,12 +328,16 @@ function BR:SetupReminders()
     R.cursor:SetFrameStrata("TOOLTIP")
     R.cursor:SetFrameLevel(90)
     R.cursor:Hide()
+    local lastX, lastY
     R.cursor:SetScript("OnUpdate", function(self)
         local x, y = GetCursorPosition()
+        if x == lastX and y == lastY then return end   -- resting cursor: nothing to move
+        lastX, lastY = x, y
         local s = UIParent:GetEffectiveScale()
         self:ClearAllPoints()
         self:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x / s, y / s + 34)
     end)
+    R.cursor:HookScript("OnShow", function() lastX, lastY = nil, nil end)
     if self.EditTabs then GUI:SetMoverSettings(MOVER, self:EditTabs("reminders")) end
 end
 

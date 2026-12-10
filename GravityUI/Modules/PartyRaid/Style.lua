@@ -1032,7 +1032,8 @@ function PR:UpdateCombatIcons(frame)
     local d = self:FD(frame)
     if not d.built then return end
     local ic = self:L(d.kind).icons
-    local inCombat = InCombatLockdown()
+    -- (InCombatLockdown is still false inside PLAYER_REGEN_DISABLED)
+    local inCombat = self.inCombat or InCombatLockdown()
     local ra = (ic.role.hideInCombat and inCombat) and 0 or 1
     -- UNIT_FLAGS fires often: the role / leader alphas (plain numbers, set
     -- only here) are change-checked; the combat icon stays per call (secret)
