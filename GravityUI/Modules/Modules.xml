@@ -85,6 +85,7 @@
     <Script file="MythicPlus\Teleports.lua"/>
     <Script file="MythicPlus\Keys.lua"/>
     <Script file="MythicPlus\Reminder.lua"/>
+    <Script file="MythicPlus\GroupFinder.lua"/>
     <Script file="MythicPlus\Options.lua"/>
     <!-- Group Trackers (healer mana, battle res, bloodlust) -->
     <Script file="GroupTrackers\GroupTrackers.lua"/>

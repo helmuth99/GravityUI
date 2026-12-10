@@ -125,6 +125,14 @@ local MP = GUI:NewModule("MythicPlus", {
             scale = 1, width = 220, buttonHeight = 52,
             title = Text(11), name = Text(13), button = Text(12),
         },
+        groupfinder = {
+            enabled = true,                -- Premade Groups: ratings, sorting, applicant tools
+            leaderScore = true, leaderKey = true,
+            sortGroups = true, sortAscending = false,
+            applicantKey = true, sortApplicants = true, hideFinished = true,
+            applicantNote = true, wrongRole = true,
+            raiderio = true,               -- Raider.IO main rating (when the addon is loaded)
+        },
     },
 })
 
@@ -415,7 +423,7 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
-local parts = { "Timer", "KE", "KB", "KP", "Teleporter", "Keys", "Reminder" }
+local parts = { "Timer", "KE", "KB", "KP", "Teleporter", "Keys", "Reminder", "GroupFinder" }
 
 local function Each(method, ...)
     for _, k in ipairs(parts) do

@@ -110,6 +110,7 @@ local kickOn = Get(Ref("kick"), "enabled")
 local teleOn = Get(Ref("teleports"), "enabled")
 local keysOn = Get(Ref("keys"), "enabled")
 local reminderOn = Get(Ref("reminder"), "enabled")
+local gfOn = Get(Ref("groupfinder"), "enabled")
 
 local function Note(S, text)
     S:Custom(nil, W:Label(S, text, 11, "textDim", S:GetWidth() - 28), true)
@@ -545,6 +546,42 @@ function B.Reminder(L)
     Note(S, "It closes when you enter the dungeon, leave the group, cast the teleport or close it; combat hides it until the fight ends.")
 end
 
+function B.GroupFinder(L)
+    local g = Ref("groupfinder")
+    local S = L:Section("Group Finder")
+    S:Toggle("Group Finder tools", Get(g, "enabled"), Set(g, "enabled"),
+        "Premade Groups > Dungeons: ratings and sorting in the search, extra info and sorting for the applicants to your Mythic+ listing.")
+    S:Toggle("Raider.IO main rating", Get(g, "raiderio"), Set(g, "raiderio"),
+        "When the Raider.IO addon is installed: the rating of the player's main when it is higher (search rows, applicant tooltip, sorting).")
+    Sweep(S, gfOn, 2)
+
+    S = L:Section("Search Results")
+    S:Toggle("Leader rating", Get(g, "leaderScore"), Set(g, "leaderScore"),
+        "The leader's Mythic+ rating in its rating color on every row.")
+    Need(S, S:Toggle("Leader's best key", Get(g, "leaderKey"), Set(g, "leaderKey"),
+        "The leader's best run on the listed dungeon next to the rating (+15 = timed with one upgrade, grey = not timed)."),
+        All(gfOn, Get(g, "leaderScore")))
+    S:Toggle("Sort by rating", Get(g, "sortGroups"), Set(g, "sortGroups"),
+        "Groups sorted by the leader's rating. Groups that declined you stay at the bottom.")
+    Need(S, S:Toggle("Lowest rating first", Get(g, "sortAscending"), Set(g, "sortAscending"), "Off: highest rating first."),
+        All(gfOn, Get(g, "sortGroups")))
+    Sweep(S, gfOn)
+
+    S = L:Section("Applicants")
+    S:Toggle("Best key for the dungeon", Get(g, "applicantKey"), Set(g, "applicantKey"),
+        "Each applicant's best run on your listed dungeon, right of the rating.")
+    S:Toggle("Sort by rating", Get(g, "sortApplicants"), Set(g, "sortApplicants"),
+        "Highest rating first (groups: their best member); invited applicants stay on top.")
+    S:Toggle("Hide finished applications", Get(g, "hideFinished"), Set(g, "hideFinished"),
+        "Declined, cancelled, timed out and failed applications leave the list right away.")
+    S:Toggle("Note icon", Get(g, "applicantNote"), Set(g, "applicantNote"),
+        "An icon when the applicant wrote a note; hover it to read the note.")
+    S:Toggle("Highlight taken roles", Get(g, "wrongRole"), Set(g, "wrongRole"),
+        "Red row when the role the applicant applied as is already taken in your group.")
+    Sweep(S, gfOn)
+    Note(S, "Works out of combat only. The ratings are Blizzard's Mythic+ ratings (the same as in the tooltip); Raider.IO only adds the main rating.")
+end
+
 -------------------------------------------------------------------------------
 -- Edit Mode panels ("Position" is added by the panel)
 -------------------------------------------------------------------------------
@@ -579,7 +616,7 @@ GUI.Options:RegisterPage({
     key = "mythicplus", label = "Mythic+", order = 45, group = "Modules",
     module = "MythicPlus",
     desc = "Mythic+ timer, party kick tracker, dungeon teleports, group keys and the Group Finder teleport reminder.",
-    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker teleport port portal group keys !keys score great vault reminder lfg group finder arena preview",
+    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker teleport port portal group keys !keys score great vault reminder lfg group finder premade groups rating score sort applicants raider.io rio arena preview",
     tabs = {
         { key = "timer", label = "Timer", subtabs = {
             { key = "general", label = "General", build = Tab(B.TimerGeneral, B.Title, B.Deaths) },
@@ -598,5 +635,6 @@ GUI.Options:RegisterPage({
             { key = "keys", label = "Group List", build = Tab(B.GroupList) },
             { key = "reminder", label = "Reminder", build = Tab(B.Reminder) },
         } },
+        { key = "groupfinder", label = "Group Finder", build = Tab(B.GroupFinder) },
     },
 })
