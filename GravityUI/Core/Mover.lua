@@ -388,13 +388,15 @@ local function Nudge(m, dx, dy)
     Moved(m)
 end
 
--- while the options window is open in Edit Mode the overlays sit below it
--- (HIGH, low level) instead of above everything (DIALOG)
+-- while the options window (HIGH) is open in Edit Mode the overlays sit one
+-- strata below it (MEDIUM, high level: still above most elements) instead of
+-- above everything (DIALOG). (Same strata + low level was not reliable: the
+-- window's own level is not fixed.)
 local overlaysBehind = false
 local function OverlayLayer(o)
     if overlaysBehind then
-        o:SetFrameStrata("HIGH")
-        o:SetFrameLevel(2)
+        o:SetFrameStrata("MEDIUM")
+        o:SetFrameLevel(100)
     else
         o:SetFrameStrata("DIALOG")
         o:SetFrameLevel(100)
