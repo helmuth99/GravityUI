@@ -31,6 +31,7 @@ CL.entries = {
             { "new", "Unit Frames > Auras (player, target, focus, boss ...): \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row; beside the frame the rows grow down or up (\"Rows grow\"). 0 = automatic as before." },
             { "fixed", "Edit Mode: the options window (e.g. opened with \"Options\" in the elements list) is no longer covered by the element boxes." },
             { "fixed", "Party frames with \"Your own frame: Hide myself\": the Edit Mode box (and centering) counts 4 frames instead of 5." },
+            { "fixed", "Nameplates: bigger automatic clickable area (the wider enemy bar + 20, height with castbar room, bar and the name above it - before 170 x 40). The size is put back when the game sets its own (e.g. on the first login when nameplate settings get written). New on Advanced > Clickable Area: \"Show clickable area\" tints the area of every plate."  },
         },
     },
     {

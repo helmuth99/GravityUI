@@ -222,8 +222,8 @@ local DEFAULTS = {
         },
     },
     click = {
-        width = 0,                             -- 0 = enemy NPC width + 10
-        height = 0,                            -- 0 = enemy NPC height + 24
+        width = 0,                             -- 0 = wider enemy bar + 20
+        height = 0,                            -- 0 = castbar room + bar + name above it
         friendlyClickThrough = false,
         enemyClickThrough = false,
     },
@@ -591,6 +591,8 @@ function NP:OnPlateAdded(frame, unit)
     self:UpdateStates(frame, stTarget, stFocus, stMouse)
     self:SetupPlate(frame, unit)
     if d.isTarget and self.UpdateClassPower then self:UpdateClassPower() end
+    if self.clickAreaUsed then self:UpdateClickArea(frame) end
+    self:CheckSize()
     -- second look shortly after: hostility data can arrive after the plate
     typeCheck[frame] = unit
     if not typeCheckPending then
@@ -697,11 +699,22 @@ end
 -------------------------------------------------------------------------------
 -- Nameplate size (= clickable area; also what Blizzard's stacking uses)
 -------------------------------------------------------------------------------
+-- automatic size: the wider enemy bar + a margin on both sides; the height
+-- covers castbar room, bar and a name above the bar (the game clamps clicks
+-- to this frame, which grows from its center)
 function NP:PlateSize()
     local c = self.db.click
-    local e = self:TypeDB("enemyNPC")
-    local w = (c.width and c.width > 0) and c.width or (e.width + 10)
-    local h = (c.height and c.height > 0) and c.height or (self:BarBaseline() + e.height + 16)
+    local e, p = self:TypeDB("enemyNPC"), self:TypeDB("enemyPlayer")
+    local w = (c.width and c.width > 0) and c.width or (math.max(e.width, p.width or 0) + 20)
+    local h = c.height and c.height > 0 and c.height
+    if not h then
+        local nc = e.name or {}
+        local nameRoom = 4
+        if nc.show ~= false and (nc.position == "TOP" or nc.position == "TOPLEFT" or nc.position == "TOPRIGHT") then
+            nameRoom = math.max(4, (nc.size or 11) + math.max(0, nc.y or 0) + 4)
+        end
+        h = self:BarBaseline() + e.height + nameRoom + 4
+    end
     return math.max(20, w), math.max(8, h)
 end
 
@@ -714,7 +727,47 @@ function NP:ApplySize()
         driver:SetFriendlyInteractible(not c.friendlyClickThrough)
         driver:SetEnemyInteractible(not c.enemyClickThrough)
         driver:SetSize(w, h)
+        NP.sizeCheckAt = GetTime()
     end, "np-size")
+end
+
+-- the game sets its own plate size again on some option / CVar changes (e.g.
+-- the first login, when nameplate CVars get written): a plate that shows up
+-- with a different size puts ours back (out of combat, at most every 2 s)
+function NP:CheckSize()
+    if not (IsLoggedIn() and C_NamePlate and C_NamePlate.GetNamePlateSize) or InCombatLockdown() then return end
+    local now = GetTime()
+    if self.sizeCheckAt and now - self.sizeCheckAt < 2 then return end
+    self.sizeCheckAt = now
+    local ok, cw, ch = pcall(C_NamePlate.GetNamePlateSize)
+    if not ok or type(cw) ~= "number" or type(ch) ~= "number" then return end
+    if issecretvalue and (issecretvalue(cw) or issecretvalue(ch)) then return end
+    local w, h = self:PlateSize()
+    if math.abs(cw - w) > 1 or math.abs(ch - h) > 1 then self:ApplySize() end
+end
+
+-- debug view: tints the clickable area of every plate (not saved)
+local clickArea = U.WeakTable()
+function NP:UpdateClickArea(frame)
+    local t = clickArea[frame]
+    if not self.showClickArea then
+        if t then t:Hide() end
+        return
+    end
+    if not t then
+        t = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+        t:SetAllPoints(frame)
+        clickArea[frame] = t
+    end
+    local r, g, b = GUI.Theme:Accent()
+    t:SetColorTexture(r or 0, g or 0.6, b or 1, 0.25)
+    t:Show()
+end
+
+function NP:SetShowClickArea(on)
+    self.showClickArea = on and true or false
+    self.clickAreaUsed = true
+    for frame in pairs(self.plates) do self:UpdateClickArea(frame) end
 end
 
 -------------------------------------------------------------------------------
@@ -1183,8 +1236,24 @@ function NP:RegisterEvents()
     self:RegisterEvent("SPELL_UPDATE_COOLDOWN", function()
         if NP.QueueCastRecolor then NP:QueueCastRecolor() end
     end)
+    -- nameplate CVars written (first login, game options): the game may set
+    -- its own plate size again - put ours back shortly after
+    local sizePending = false
+    local function SizeAgain()
+        sizePending = false
+        NP:ApplySize()
+    end
+    self:RegisterEvent("CVAR_UPDATE", function(_, _, name)
+        if sizePending or type(name) ~= "string" or not name:lower():find("nameplate", 1, true) then return end
+        sizePending = true
+        C_Timer.After(0.2, SizeAgain)
+    end)
     self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
         NP.tanksDirty, NP.roleDirty = true, true
+        if not sizePending then
+            sizePending = true
+            C_Timer.After(1, SizeAgain)
+        end
         NP.inInstance = IsInInstance() and true or false
         NP:StartPrewarm()
         C_Timer.After(0.5, function()

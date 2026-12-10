@@ -959,11 +959,15 @@ local function BuildAdvanced(L)
     local cv, ck = DBRef("cvars"), DBRef("click")
     local S = L:Section("Clickable Area")
     S:Slider("Width", 0, 400, 1, Get(ck, "width"), Set(ck, "width", RS),
-        "0 = automatic (enemy NPC bar width + 10). Also the area the game uses to stack plates.", AutoPx)
+        "0 = automatic (the wider enemy bar + 20). Also the area the game uses to stack plates.", AutoPx)
     S:Slider("Height", 0, 100, 1, Get(ck, "height"), Set(ck, "height", RS),
-        "0 = automatic (enemy NPC bar height + 24: room for name and castbar).", AutoPx)
+        "0 = automatic (castbar room, bar and the name above it).", AutoPx)
     S:Toggle("Click through friendly plates", Get(ck, "friendlyClickThrough"), Set(ck, "friendlyClickThrough", RS))
     S:Toggle("Click through enemy plates", Get(ck, "enemyClickThrough"), Set(ck, "enemyClickThrough", RS))
+    S:Toggle("Show clickable area", function() return NP.showClickArea end,
+        function(v) NP:SetShowClickArea(v) end,
+        "Tints the clickable area of every plate in the accent color, to check the size. Not saved: off after a reload.")
+    S:Skip()
 
     local managed = Is(cv, "manage")
     S = L:Section("Game Settings")
