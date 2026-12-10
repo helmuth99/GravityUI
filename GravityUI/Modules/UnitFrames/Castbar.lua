@@ -206,10 +206,10 @@ end
 function UF:CreateCastbar(frame, unit)
     local cdb = self:UnitDB(unit).castbar
     local label = self.INFO[unit].label
-    local boss = self.IS_BOSS and self.IS_BOSS[unit]
+    local boss = self.GROUP_OF and self.GROUP_OF[unit]
     local holder
     if boss then
-        -- boss castbars hang below their frame (no own mover)
+        -- boss / arena castbars hang below their frame (no own mover)
         holder = CreateFrame("Frame", nil, frame)
     else
         holder = GUI:CreateMover("Castbar_" .. unit, label .. " Castbar", cdb.width, cdb.height, self.CASTBAR_POS[unit])
@@ -291,9 +291,9 @@ function UF:LayoutCastbar(cb, unit, frame)
     local px = GUI:Pixel(cb)
 
     -- size / position: always through the mover (Edit Mode handles anchoring,
-    -- e.g. "below the Target Frame, same width"); boss castbars sit below their frame
+    -- e.g. "below the Target Frame, same width"); boss / arena castbars sit below their frame
     local width = cdb.width
-    if self.IS_BOSS and self.IS_BOSS[unit] and frame then
+    if self.GROUP_OF and self.GROUP_OF[unit] and frame then
         width = udb.width
         local h = cb.guiHolder
         local gap = tonumber(cdb.gap) or 3

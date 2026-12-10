@@ -298,6 +298,8 @@ function UF:Style(frame, unit)
     self:CreateAuras(frame, unit)
     self:CreateDispel(frame, unit)
     if udb.castbar then self:CreateCastbar(frame, unit) end
+    -- arena: spec icon, PvP trinket, arena prep text (Arena.lua)
+    if self.IS_ARENA and self.IS_ARENA[unit] and self.CreateArenaExtras then self:CreateArenaExtras(frame, unit) end
 
     self:Layout(frame, unit)
     frame.guiStyled = true
@@ -544,4 +546,5 @@ function UF:Layout(frame, unit)
     if frame.GUIClassPower then self:LayoutClassPower(frame) end
     self:LayoutAuras(frame, unit)
     self:LayoutDispel(frame, unit)
+    if frame.GUIArena and self.LayoutArenaExtras then self:LayoutArenaExtras(frame, unit) end
 end

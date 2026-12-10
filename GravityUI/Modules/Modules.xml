@@ -7,6 +7,7 @@
     <Script file="UnitFrames\Castbar.lua"/>
     <Script file="UnitFrames\StanceText.lua"/>
     <Script file="UnitFrames\Options.lua"/>
+    <Script file="UnitFrames\Arena.lua"/>
     <!-- Party & Raid -->
     <Script file="PartyRaid\PartyRaid.lua"/>
     <Script file="PartyRaid\Tags.lua"/>

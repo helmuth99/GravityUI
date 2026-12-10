@@ -416,8 +416,9 @@ end
 -- Aura settings change live: debounced rebuild (no reload needed)
 local rebuildTimers = {}
 function UF:QueueAuraRebuild(unit)
-    if unit == "boss" then
-        for _, u in ipairs(self.BOSS_UNITS or {}) do self:QueueAuraRebuild(u) end
+    local grp = self.GROUPS and self.GROUPS[unit]
+    if grp then
+        for _, u in ipairs(grp.units) do self:QueueAuraRebuild(u) end
         return
     end
     if rebuildTimers[unit] then rebuildTimers[unit]:Cancel() end
@@ -458,7 +459,7 @@ function UF.AuraLineSize(cfg, frameWidth)
     return frameWidth
 end
 
-local function PlaceAuras(auras, frame, cfg, width)
+local function PlaceAuras(auras, frame, cfg, width, side)
     if not auras then return end
     auras:ClearAllPoints()
     local line = UF.AuraLineSize(cfg, width)
@@ -467,10 +468,12 @@ local function PlaceAuras(auras, frame, cfg, width)
         if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(w) end
         -- rows downwards: the first row at the frame's top; upwards: at its bottom
         local v = cfg.rowGrow == "UP" and "BOTTOM" or "TOP"
+        -- room taken by icons on that side of the frame (arena spec / trinket)
+        local dx = side and side[cfg.anchor] or 0
         if cfg.anchor == "LEFT" then
-            auras:SetPoint(v .. "RIGHT", frame, v .. "LEFT", -4 + cfg.x, cfg.y)
+            auras:SetPoint(v .. "RIGHT", frame, v .. "LEFT", -4 - dx + cfg.x, cfg.y)
         else
-            auras:SetPoint(v .. "LEFT", frame, v .. "RIGHT", 4 + cfg.x, cfg.y)
+            auras:SetPoint(v .. "LEFT", frame, v .. "RIGHT", 4 + dx + cfg.x, cfg.y)
         end
         auras:SetSize(math.max(w, 1), cfg.size)
         return
@@ -490,8 +493,9 @@ end
 
 function UF:LayoutAuras(frame, unit)
     local udb = self:UnitDB(unit)
-    PlaceAuras(frame.GUIDebuffs, frame, udb.debuffs, udb.width)
-    PlaceAuras(frame.GUIBuffs, frame, udb.buffs, udb.width)
+    local side = self.ArenaSideRoom and self:ArenaSideRoom(unit) or nil
+    PlaceAuras(frame.GUIDebuffs, frame, udb.debuffs, udb.width, side)
+    PlaceAuras(frame.GUIBuffs, frame, udb.buffs, udb.width, side)
 end
 
 -------------------------------------------------------------------------------

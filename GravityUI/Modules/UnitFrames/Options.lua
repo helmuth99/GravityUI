@@ -152,7 +152,7 @@ local function BuildGeneral(content, width)
 
     local S = L:Section("Preview")
     S:Toggle("Preview", function() return UF.testMode end, function(v) UF:SetTestMode(v) end,
-        "Test mode: shows Target, Target of Target and Focus with your character plus test casts until you turn it off. Also active in Edit Mode.")
+        "Test mode: shows Target, Target of Target, Focus, Focus Target, Boss and Arena frames with your character plus test casts until you turn it off. Also active in Edit Mode.")
     S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary")
     L:Text("Hiding the unit frames in vehicles and pet battles: Quality of Life > Autohide > \"Hide UI in minigames\".")
 
@@ -271,13 +271,15 @@ function B.Frame(L, unit)
     else
         S:Slider("Out of range opacity", 0.1, 1, 0.05, Get(udb, "rangeAlpha"), Set(udb, "rangeAlpha", R), nil, W.PCT)
     end
-    if unit == "boss" then
-        S = L:Section("Boss Frames")
+    local grp = UF.GROUPS[unit]
+    if grp then
+        local w = grp.word
+        S = L:Section(grp.label)
         S:Dropdown("Growth direction", Items({ { "DOWN", "Down" }, { "UP", "Up" } }), Get(udb, "growth"), Set(udb, "growth", R),
-            "boss1 sits at the top (down) or at the bottom (up). All five share these settings.")
-        S:Slider("Spacing", 0, 60, 1, Get(udb, "spacing"), Set(udb, "spacing", R), "Space between a castbar and the next boss frame.", W.PX)
+            w .. "1 sits at the top (down) or at the bottom (up). All five share these settings.")
+        S:Slider("Spacing", 0, 60, 1, Get(udb, "spacing"), Set(udb, "spacing", R), "Space between a castbar and the next " .. w .. " frame.", W.PX)
         S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, nil,
-            "Edit Mode shows all five boss frames (with your character as sample) and lets you move them.")
+            "Edit Mode shows all five " .. w .. " frames (with your character as sample) and lets you move them.")
     end
 
     local b = udb.border
@@ -336,11 +338,11 @@ function B.Icons(L, unit)
 
     S = L:Section("Raid Marker")
     IndicatorRows(S, udb.raidMarker, R, "Raid marker")
-    if udb.leader and unit ~= "targettarget" and unit ~= "pet" and unit ~= "boss" then
+    if udb.leader and unit ~= "targettarget" and unit ~= "focustarget" and unit ~= "pet" and not UF.GROUPS[unit] then
         S = L:Section("Leader Icon")
         IndicatorRows(S, udb.leader, R, "Leader icon")
     end
-    if udb.role and unit ~= "pet" and unit ~= "boss" then
+    if udb.role and unit ~= "pet" and not UF.GROUPS[unit] then
         local rc = udb.role
         S = L:Section("Role Icon")
         local on = IndicatorRows(S, rc, R, "Role icon")
@@ -405,6 +407,42 @@ function B.Icons(L, unit)
         L:Text("Cooldown Manager > Resources can show the class resource too (next to the cooldown icons). " ..
             "Use one of the two to avoid seeing it twice.")
     end
+    if unit == "arena" then B.ArenaIcons(L, unit) end
+end
+
+-- arena: spec icon, PvP trinket, arena preparation (Arena.lua)
+function B.ArenaIcons(L, unit)
+    local udb = UF:UnitDB(unit)
+    local sc, tc, pc = udb.specIcon, udb.trinket, udb.prep
+    if not (sc and tc and pc) then return end
+    local function R() UF:Refresh(unit) end
+
+    local S = L:Section("Specialization Icon")
+    S:Toggle("Show specialization icon", Get(sc, "enabled"), Set(sc, "enabled", R),
+        "The opponent's specialization icon, already known before the gates open.")
+    S:DependAll(function() return sc.enabled end,
+        S:Dropdown("Side", LEFT_RIGHT, Get(sc, "side"), Set(sc, "side", R),
+            "Auras on the same side of the frame move outwards to make room."),
+        S:Slider("Gap to frame", -10, 20, 1, Get(sc, "gap"), Set(sc, "gap", R), nil, W.PX),
+        S:Toggle("Class icon as fallback", function() return sc.classFallback ~= false end, Set(sc, "classFallback", R),
+            "Shows the class icon while the specialization is unknown."))
+
+    S = L:Section("PvP Trinket")
+    S:Toggle("Show trinket cooldown", Get(tc, "enabled"), Set(tc, "enabled", R),
+        "The opponent's PvP trinket / crowd control breaker with its cooldown, as far as the game reports it. "
+        .. "Stays hidden while the game keeps these values hidden (secret).")
+    S:DependAll(function() return tc.enabled end,
+        S:Dropdown("Side", LEFT_RIGHT, Get(tc, "side"), Set(tc, "side", R),
+            "Next to the specialization icon when both are on the same side."),
+        S:Slider("Gap", -10, 20, 1, Get(tc, "gap"), Set(tc, "gap", R), nil, W.PX))
+    if not UF:ArenaTrinketSupported() then
+        L:Text("|cffffaa33This client has no arena trinket information|r - the trinket icon stays hidden.")
+    end
+
+    S = L:Section("Arena Preparation")
+    S:Toggle("Show specializations before the gates open", Get(pc, "enabled"), Set(pc, "enabled", R),
+        "While waiting for the gates the frames show the opponents' specialization names in class color.")
+    S:DependsOn(S:Slider("Font size", 6, 24, 1, Get(pc, "size"), Set(pc, "size", R)), function() return pc.enabled end)
 end
 
 function B.Castbar(L, unit)
@@ -423,8 +461,8 @@ function B.Castbar(L, unit)
     local cbOn = function() return cb.enabled end
     local S = L:Section("Castbar")
     S:Toggle("Enable castbar", Get(cb, "enabled"), Set(cb, "enabled", R))
-    if unit == "boss" then
-        -- boss castbars hang below their frame, as wide as the frame
+    if UF.GROUPS[unit] then
+        -- boss / arena castbars hang below their frame, as wide as the frame
         S:DependsOn(S:Slider("Gap to frame", 0, 30, 1, function() return cb.gap or 3 end, Set(cb, "gap", R), nil, W.PX), cbOn)
     else
     S:Toggle("Attach below " .. info.label .. " frame", function() return Attached() end,
@@ -667,7 +705,7 @@ local function UnitSubtabs(unit)
         list[#list + 1] = { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) }
     end
     list[#list + 1] = { key = "auras", label = "Auras", build = Tab(unit, B.Auras) }
-    if unit == "boss" then
+    if UF.GROUPS[unit] then
         list[#list + 1] = { key = "copy", label = "Copy", build = Tab(unit, B.Copy) }
     else
         list[#list + 1] = { key = "copy", label = "Copy & Aliases", build = Tab(unit, B.Copy, B.Aliases) }
@@ -688,7 +726,7 @@ function UF:EditTabs(unit)
     if unit == "player" then
         table.insert(tabs, 4, { key = "stance", label = "Stance", build = Tab(unit, B.StanceText) })
     end
-    if unit == "boss" then
+    if UF.GROUPS[unit] then
         table.insert(tabs, 4, { key = "castbar", label = "Castbar", build = Tab(unit, B.Castbar) })
     end
     return tabs
@@ -707,18 +745,25 @@ function UF:CastbarEditTabs(unit)
     }
 end
 
+local PAGE_TABS = {
+    { key = "general",      label = "General",          build = BuildGeneral },
+    { key = "player",       label = "Player",           subtabs = UnitSubtabs("player") },
+    { key = "target",       label = "Target",           subtabs = UnitSubtabs("target") },
+    { key = "targettarget", label = "Target of Target", subtabs = UnitSubtabs("targettarget") },
+    { key = "focus",        label = "Focus",            subtabs = UnitSubtabs("focus") },
+    { key = "focustarget",  label = "Focus Target",     subtabs = UnitSubtabs("focustarget") },
+    { key = "pet",          label = "Pet",              subtabs = UnitSubtabs("pet") },
+    { key = "boss",         label = "Boss",             subtabs = UnitSubtabs("boss") },
+}
+if UF.ARENA_SUPPORTED then   -- WoW Forever: no arenas
+    PAGE_TABS[#PAGE_TABS + 1] = { key = "arena", label = "Arena", subtabs = UnitSubtabs("arena") }
+end
+
 GUI.Options:RegisterPage({
     key = "unitframes", label = "Unit Frames", order = 10, group = "Modules",
     module = "UnitFrames",
-    desc = "Player, Target, Target of Target, Focus, Pet and Boss frames with castbars.",
-    keywords = "player target focus boss encounter castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura test mode preview class resource vehicle pet battle",
-    tabs = {
-        { key = "general",      label = "General",          build = BuildGeneral },
-        { key = "player",       label = "Player",           subtabs = UnitSubtabs("player") },
-        { key = "target",       label = "Target",           subtabs = UnitSubtabs("target") },
-        { key = "targettarget", label = "Target of Target", subtabs = UnitSubtabs("targettarget") },
-        { key = "focus",        label = "Focus",            subtabs = UnitSubtabs("focus") },
-        { key = "pet",          label = "Pet",              subtabs = UnitSubtabs("pet") },
-        { key = "boss",         label = "Boss",             subtabs = UnitSubtabs("boss") },
-    },
+    desc = UF.ARENA_SUPPORTED and "Player, Target, Target of Target, Focus, Focus Target, Pet, Boss and Arena frames with castbars."
+        or "Player, Target, Target of Target, Focus, Focus Target, Pet and Boss frames with castbars.",
+    keywords = "player target focus focustarget boss encounter arena pvp trinket spec castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura test mode preview class resource vehicle pet battle",
+    tabs = PAGE_TABS,
 })

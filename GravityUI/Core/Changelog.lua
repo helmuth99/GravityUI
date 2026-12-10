@@ -33,6 +33,8 @@ CL.entries = {
             { "new", "Unit Frames > Auras (player, target, focus, boss ...): \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row; beside the frame the rows grow down or up (\"Rows grow\"). 0 = automatic as before." },
             { "fixed", "Edit Mode: the options window (e.g. opened with \"Options\" in the elements list) is no longer covered by the element boxes." },
             { "fixed", "Party frames with \"Your own frame: Hide myself\": the Edit Mode box (and centering) counts 4 frames instead of 5." },
+            { "new", "Unit Frames: Arena enemy frames (Retail, off by default) - like the boss frames with castbar, debuffs, spec / class icon, arena preparation (spec before the gates open) and a PvP trinket icon where the game provides it. Own Edit Mode element and options tab." },
+            { "new", "Unit Frames: Focus Target frame (off by default), styled like Target of Target, own Edit Mode element and options tab." },
             { "new", "Setup for new installs: UI scale (GravityUI layout / pixel perfect / game scale), accent color, how to start (Fresh start with GravityUI Standard, plain defaults or a community profile) and which modules to use (recommended ones on), then one reload. Existing GravityUI users don't get it." },
             { "new", "GravityUI Standard: the shipped setup. \"Reset module\" now offers GravityUI Standard (settings, on / off and positions), your own starting point or the plain defaults - always with a backup first. Profiles > Reset to GravityUI Standard for the whole profile." },
             { "new", "Profiles & Sharing > Starting Point: save your profile as it is now and go back to it later - the whole profile, or single modules with \"Reset module\"." },
