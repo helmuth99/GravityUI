@@ -97,8 +97,10 @@ function B.Look(L, id)
         function() return lineOn() and ref().line.mode == "custom" end)
 
     S = L:Section("Icons and Values")
-    S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColor"), Set(ref, "iconColor", RS(id)),
-        "Hovered modules always light up in the accent color.")
+    S:Toggle("Show icons", function() return ref().showIcons ~= false end, Set(ref, "showIcons", RL),
+        "Icons in front of the modules. Off: text only (the game menu keeps its icons). Single modules: the Icon switch in the module list.")
+    S:DependsOn(S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColor"), Set(ref, "iconColor", RS(id)),
+        "Hovered modules always light up in the accent color."), function() return ref().showIcons ~= false end)
     S:DependsOn(S:Color("Custom icon color", CGet(ref, "iconCustom"), CSet(ref, "iconCustom", RS(id))),
         function() return ref().iconColor == "custom" end)
     S:Dropdown("Value color", VALUE_COLORS, Get(ref, "valueColor"), Set(ref, "valueColor", RL),
@@ -172,7 +174,22 @@ local function ModuleRow(S, id, sec, j)
         function() local it = Cur() return it and it.section or "OFF" end,
         function(v) local it = Cur() if it then BAR:PlaceItem(id, it.key, v) end end)
     dd:SetPoint("RIGHT", up, "LEFT", -10, 0)
-    fs:SetPoint("RIGHT", dd, "LEFT", -8, 0)
+    -- icon of this module on / off
+    local iconSw = W:Toggle(row, nil, function()
+        local it = Cur()
+        return it and not it.noIcon
+    end, function(v)
+        local it = Cur()
+        if not it then return end
+        it.noIcon = (not v) or nil
+        BAR:Layout()
+    end)
+    iconSw:SetPoint("RIGHT", dd, "LEFT", -10, 0)
+    W:SetTooltip(iconSw, "Icon", "Show the icon in front of this module.")
+    local iconLbl = W:Text(row, 11, "textDim")
+    iconLbl:SetPoint("RIGHT", iconSw, "LEFT", -6, 0)
+    iconLbl:SetText("Icon")
+    fs:SetPoint("RIGHT", iconLbl, "LEFT", -8, 0)
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
         local it = Cur()
@@ -195,6 +212,11 @@ local function ModuleRow(S, id, sec, j)
         icon:Show()
         fs:SetText(BAR:Label(it.key))
         W:Refresh(dd)
+        W:Refresh(iconSw)
+        local canIcon = it.key ~= "menu" and (BAR:BarDB(id) or FALLBACK).showIcons ~= false
+        W:SetEnabled(iconSw, canIcon)
+        iconLbl:SetAlpha(canIcon and 1 or 0.4)
+        icon:SetAlpha((canIcon and it.noIcon) and 0.35 or 1)
         W:SetEnabled(up, j > 1)
         W:SetEnabled(down, j < #SectionItems(id, sec))
     end

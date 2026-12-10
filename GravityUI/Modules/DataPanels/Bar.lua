@@ -86,6 +86,7 @@ local BAR_DEFAULTS = {
                        color2 = { 0, 0, 0, 0 }, gradientDir = "VERTICAL" },
     line           = { pos = "TOP", mode = "accent", color = { 1, 1, 1 }, alpha = 0.9, size = 1 },  -- pos: TOP | BOTTOM | BOTH | NONE
     iconSize       = 16,
+    showIcons      = true,            -- icons in front of the modules (per module: item.noIcon)
     iconColor      = "white",         -- white | accent | class | custom
     iconCustom     = { 1, 1, 1 },
     valueColor     = "white",         -- white | accent | class | custom | panels (Data Panels value color)
@@ -583,10 +584,11 @@ end
 -- width a module takes on the bar
 function Inst:Measure(obj, db)
     if obj.Measure then return obj:Measure(db) end
-    local icon = db.iconSize or 16
+    local icon = obj.iconOff and 0 or (db.iconSize or 16)
     local tw = self:Fill(obj)
     obj.textW = tw
-    return icon + (tw > 0 and (5 + tw) or 0) + (db.spacing or 14)
+    local gap = (icon > 0 and tw > 0) and 5 or 0
+    return icon + gap + tw + (db.spacing or 14)
 end
 
 function Inst:QueueLayout()
@@ -677,14 +679,20 @@ local function PlaceDecor(obj, db, h)
     local btn = obj.btn
     local icon = db.iconSize or 16
     local half = floor((db.spacing or 14) / 2)
+    local withIcon = obj.icon and not obj.iconOff
     if obj.icon then
         obj.icon:ClearAllPoints()
         obj.icon:SetSize(icon, icon)
         obj.icon:SetPoint("LEFT", btn, "LEFT", half, 0)
+        obj.icon:SetShown(withIcon and true or false)
     end
     if obj.fs then
         obj.fs:ClearAllPoints()
-        obj.fs:SetPoint("LEFT", obj.icon or btn, obj.icon and "RIGHT" or "LEFT", obj.icon and 5 or half, 0)
+        if withIcon then
+            obj.fs:SetPoint("LEFT", obj.icon, "RIGHT", 5, 0)
+        else
+            obj.fs:SetPoint("LEFT", btn, "LEFT", half, 0)
+        end
     end
     if obj.ul then
         local px = GUI:Pixel(btn)
@@ -721,6 +729,8 @@ function Inst:Layout()
             local obj = self:Module(it.key)
             if obj then
                 obj.shown = true
+                -- (the game menu consists of icons: always shown)
+                obj.iconOff = it.key ~= "menu" and (db.showIcons == false or it.noIcon) and true or false
                 table.insert(sections[it.section] or sections.RIGHT, obj)
             end
         end
