@@ -1000,6 +1000,17 @@ end
 local TEV = {}
 local rebuildQueued = false
 
+-- which teleport items (and the hearthstone) are in the bags, as one number
+-- (count + id sum: no strings / tables per bag update)
+local function BagSignature()
+    local n, sum = 0, 0
+    if ItemCount(HEARTH_ITEM) > 0 then n, sum = 1, HEARTH_ITEM end
+    for _, id in ipairs(TP_ITEMS) do
+        if ItemCount(id) > 0 then n, sum = n + 1, sum + id end
+    end
+    return n * 100000000 + sum
+end
+
 local function QueueRebuild()
     if rebuildQueued then return end
     rebuildQueued = true
@@ -1060,9 +1071,18 @@ function BAR:EnableTravel()
     GUI:RegisterEvent("PLAYER_REGEN_ENABLED", TEV, function()
         if BAR.tpDirty then QueueRebuild() end
     end)
-    for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BAG_UPDATE_DELAYED" }) do
+    for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED" }) do
         GUI:RegisterEvent(ev, TEV, QueueRebuild)
     end
+    -- bags change all the time (loot, consumables): rebuild only when the set
+    -- of teleport items / the hearthstone in the bags changed
+    BAR.tpBagSig = BagSignature()
+    GUI:RegisterEvent("BAG_UPDATE_DELAYED", TEV, function()
+        local sig = BagSignature()
+        if sig == BAR.tpBagSig then return end
+        BAR.tpBagSig = sig
+        QueueRebuild()
+    end)
     GUI:RegisterEvent("GET_ITEM_INFO_RECEIVED", TEV, function(_, _, itemID)
         if itemID and pendingIDs[itemID] then
             pendingIDs[itemID] = nil

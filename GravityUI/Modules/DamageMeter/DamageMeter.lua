@@ -957,11 +957,15 @@ function DM:OnCombatStart()
         GUI:NotifySettingsChanged()
     end
     if self.Menu then self.Menu:Close() end
-    NewFight()
+    -- boss pull: ENCOUNTER_START and combat start come together - one new
+    -- fight, and the redraw one frame later (not in the busy pull frame)
+    if not (S.inEncounter and S.inCombat and GetTime() - (S.startTime or 0) < 2) then
+        NewFight()
+        self:AutoCurrent()
+    end
     self:StartTicker()
-    self:AutoCurrent()
     self:UpdateVisibility()
-    self:RefreshAll()
+    self:QueueRefresh(0.05)
 end
 
 function DM:OnCombatEnd()
@@ -974,7 +978,7 @@ function DM:OnCombatEnd()
         if S.endTime == 0 then self:Freeze(S.regenTime) end
         S.needsFinal = false
         local gen = S.gen
-        self:RefreshAll()
+        self:QueueRefresh(0.1)   -- not in the busy PLAYER_REGEN_ENABLED frame
         C_Timer.After(self:RefreshRate(), function()
             if gen == S.gen and not DM:IsLive() then DM:StopTicker() end
         end)
@@ -988,11 +992,13 @@ end
 
 function DM:OnEncounterStart()
     S.inEncounter = true
-    NewFight()
+    if not (S.inCombat and GetTime() - (S.startTime or 0) < 2) then
+        NewFight()
+        self:AutoCurrent()
+    end
     self:StartTicker()
-    self:AutoCurrent()
     self:UpdateVisibility()
-    self:RefreshAll()
+    self:QueueRefresh(0.05)
 end
 
 function DM:OnEncounterEnd(success)

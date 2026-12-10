@@ -32,6 +32,8 @@ CL.entries = {
             { "fixed", "Edit Mode: the options window (e.g. opened with \"Options\" in the elements list) is no longer covered by the element boxes." },
             { "fixed", "Party frames with \"Your own frame: Hide myself\": the Edit Mode box (and centering) counts 4 frames instead of 5." },
             { "fixed", "Nameplates: bigger automatic clickable area (the wider enemy bar + 20, height with castbar room, bar and the name above it - before 170 x 40). The size is put back when the game sets its own (e.g. on the first login when nameplate settings get written). New on Advanced > Clickable Area: \"Show clickable area\" tints the area of every plate."  },
+            { "fixed", "Performance on boss pulls: the Damage Meter starts one new fight when ENCOUNTER_START and combat start come together (was two) and redraws one frame later instead of inside the busy pull frame; the same after combat ends." },
+            { "fixed", "Performance: the Designed Bar teleport list is only rebuilt on bag changes when a teleport item or the hearthstone came or went (not on every loot / consumable); Secondary Stats builds its number formats once and caches the spec." },
         },
     },
     {

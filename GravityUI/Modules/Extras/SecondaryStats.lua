@@ -119,14 +119,18 @@ local function Call(fn, ...)
     return Pass(pcall(fn, ...))
 end
 
+local SS_primaryCache   -- { primary, role } of the current spec (reset on spec / role change)
 local function PrimaryStat()
+    if SS_primaryCache then return SS_primaryCache[1], SS_primaryCache[2] end
     local CS = C_SpecializationInfo or {}
     local getSpec = CS.GetSpecialization or GetSpecialization
     local getInfo = CS.GetSpecializationInfo or GetSpecializationInfo
     local idx = Call(getSpec)
     if not (Plain(idx) and idx) then return nil, nil end
     local _, _, _, _, role, primary = Call(getInfo, idx)
-    return Plain(primary) and primary or nil, Plain(role) and role or nil
+    primary, role = Plain(primary) and primary or nil, Plain(role) and role or nil
+    if primary or role then SS_primaryCache = { primary, role } end
+    return primary, role
 end
 
 local function IsTank()
@@ -362,7 +366,8 @@ function SS:Paint()
     local f, db = self.frame, self:DB()
     if not (f and f:IsShown() and self.active) then return end
     local dec = db.decimals or 1
-    local pctFmt = "%." .. dec .. "f%%"
+    local F = self:Formats(dec)
+    local pctFmt = F.pct
     for i, s in ipairs(self.active) do
         local r = self.rows[i]
         local rating, pct = READ[s.key]()
@@ -377,9 +382,9 @@ function SS:Paint()
         local rPlain, pPlain = Plain(rating), Plain(pct)
         if showR and showP then
             if rPlain and pPlain then
-                r.value:SetFormattedText("%s (" .. pctFmt .. ")", Thousands(rating), pct)
+                r.value:SetFormattedText(F.both, Thousands(rating), pct)
             else
-                r.value:SetFormattedText("%d (" .. pctFmt .. ")", rating, pct)
+                r.value:SetFormattedText(F.bothSecret, rating, pct)
             end
         elseif showR then
             if rPlain then r.value:SetText(Thousands(rating)) else r.value:SetFormattedText("%d", rating) end
@@ -399,6 +404,18 @@ function SS:Paint()
 end
 
 local function OnTick() SS:Paint() end
+
+-- format strings per decimals setting, built once (no concat per tick)
+local FMT = {}
+function SS:Formats(dec)
+    local f = FMT[dec]
+    if not f then
+        local p = "%." .. dec .. "f%%"
+        f = { pct = p, both = "%s (" .. p .. ")", bothSecret = "%d (" .. p .. ")" }
+        FMT[dec] = f
+    end
+    return f
+end
 
 -------------------------------------------------------------------------------
 -- Visibility
@@ -479,7 +496,7 @@ end
 function SS:Start()
     self:Build()
     local function Vis() SS:UpdateShown() end
-    local function Relayout() SS:Apply() end
+    local function Relayout() SS_primaryCache = nil; SS:Apply() end
     for _, ev in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
                           "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD" }) do
         GUI:RegisterEvent(ev, self, Vis)
