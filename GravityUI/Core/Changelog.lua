@@ -38,7 +38,6 @@ CL.entries = {
             { "fixed", "Performance: the Designed Bar teleport list is only rebuilt on bag changes when a teleport item or the hearthstone came or went (not on every loot / consumable); Secondary Stats builds its number formats once and caches the spec." },
             { "fixed", "Performance (less work in combat and while questing): Quest Tracker only restyles the tracker part that changed and skips styling that is already in place (throttled in combat); Bloodlust / Battle Res read and repaint only on real changes and no longer restyle on boss pulls; the pet alert no longer re-evaluates on every pet health change; tooltips are styled once per show; Cooldown Manager GCD bars, rotation helper, movement and resource bars, and the cursor ring GCD do far fewer updates; M+ key checks and the Buff Reminder cursor icon are lighter." },
             { "fixed", "Combat start: \"hide role / leader icons in combat\" (party / raid), \"Minimap: out of combat only\" and the Secondary Stats combat opacity now apply right at the pull (the game reports the lockdown a moment later)." },
-            { "new", "Edit Mode: \"Reset all\" button in the bar (asks first; layers stay)." },
         },
     },
     {

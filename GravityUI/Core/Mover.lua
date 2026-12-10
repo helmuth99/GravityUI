@@ -1656,7 +1656,7 @@ end
 local function BuildBar()
     local W = GUI.Widgets
     bar = CreateFrame("Frame", "GravityUI_EditModeBar", UIParent)
-    bar:SetSize(740, 44)
+    bar:SetSize(640, 44)
     bar:SetPoint("TOP", 0, -30)
     bar:SetFrameStrata("FULLSCREEN_DIALOG")
     bar:SetClampedToScreen(true)
@@ -1680,14 +1680,6 @@ local function BuildBar()
     local title = W:AccentText(bar, 14)
     title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
     title:SetText("Edit Mode")
-
-    local resetAll = W:Button(bar, "Reset all", 84, 22, function()
-        W:Confirm("Move every GravityUI element back to its default position? (Layers you set stay.)", function()
-            GUI:ResetAllMovers()
-        end)
-    end, "danger")
-    resetAll:SetPoint("LEFT", title, "RIGHT", 14, 0)
-    W:SetTooltip(resetAll, "Reset all positions", "Every element of the current profile back to its default position (asks first).")
 
     local done = W:Button(bar, "Done", 86, 26, function() GUI:SetUnlocked(false) end, "primary")
     done:SetPoint("RIGHT", -10, 0)
