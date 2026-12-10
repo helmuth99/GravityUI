@@ -138,6 +138,9 @@ function B.Visibility(L)
     S:DependAll(visible,
         S:Toggle("Hide in pet battles", Get(Root, "hidePetBattle"), Set(Root, "hidePetBattle", RV)),
         S:Toggle("Hide in vehicles", Get(Root, "hideVehicle"), Set(Root, "hideVehicle", RV)))
+    S:Toggle("Lock in combat", Get(Root, "combatLock"), Set(Root, "combatLock", function()
+        if BAR.ApplyLock then BAR:ApplyLock() end
+    end), "In combat clicks on the bar do nothing: no game menu, hearthstone, teleport or data text click by accident. An open teleport list closes when combat starts. Tooltips: Data Texts > Tooltips in combat.")
 end
 
 -------------------------------------------------------------------------------

@@ -85,6 +85,7 @@ DP.DEFAULTS.bar = {
     mouseoverAlpha = 0,
     hidePetBattle  = true,
     hideVehicle    = false,
+    combatLock     = false,           -- in combat clicks on the bar do nothing
     hideBlizzMicro = true,            -- the game menu module hides Blizzard's micro menu (Action Bars)
     menuHidden     = {},              -- [micro button name] = true: not shown in the game menu module
     hearth         = { item = 0, random = false },   -- 0 = automatic
@@ -266,8 +267,12 @@ local function NewTextModule(key)
         DP:HideTooltip(self, key)
         Hover(false)
     end)
-    btn:SetScript("OnClick", function(self, button) DP:Click(self, key, button) end)
+    btn:SetScript("OnClick", function(self, button)
+        if DB().combatLock and InCombatLockdown() then return end
+        DP:Click(self, key, button)
+    end)
     btn:SetScript("OnMouseWheel", function(_, delta)
+        if DB().combatLock and InCombatLockdown() then return end
         local def = DP:GetText(key)
         if def and def.wheel then
             local ok, err = pcall(def.wheel, delta, DP:TextDB(key), def)
@@ -530,6 +535,7 @@ function BAR:Layout()
         Place(obj, x, i == 1)
     end
     self:UpdateMicroHide()
+    if self.ApplyLock then self:ApplyLock() end
     self:UpdateVisibility()
 end
 

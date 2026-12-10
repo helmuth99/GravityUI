@@ -239,6 +239,7 @@ function BAR:NewHearthModule()
     local obj = { key = "hearth" }
     local btn = CreateFrame("Button", nil, self.frame, "SecureActionButtonTemplate")
     btn:RegisterForClicks("AnyUp", "AnyDown")
+    BAR.WrapLock(btn)
     self:Decorate(obj, btn)
     btn:SetScript("OnEnter", function(b)
         BAR.SetHot(obj, true)
@@ -252,6 +253,7 @@ function BAR:NewHearthModule()
     end)
     btn:SetScript("PostClick", function(b, button, down)
         if down then return end
+        if DB().combatLock and InCombatLockdown() then return end
         if button == "RightButton" then
             BAR:HearthMenu(b)
         elseif button == "LeftButton" and DB().hearth.random then
@@ -402,7 +404,11 @@ local function NewEntry()
         if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
     -- the popup closes after the click (on the button-up, after the action)
-    popup:WrapScript(b, "OnClick", [=[ if not down then return nil, "close" end ]=],
+    -- ("Lock in combat": the click is dropped)
+    popup:WrapScript(b, "OnClick", [=[
+        if self:GetAttribute("gui-lock") and PlayerInCombat() then return false end
+        if not down then return nil, "close" end
+    ]=],
         [=[ if message == "close" then self:GetParent():Hide() end ]=])
     entries[#entries + 1] = b
     return b
@@ -478,6 +484,7 @@ function BAR:BuildTeleports()
         end
     end
     self.tpCount = nE
+    self:ApplyLock()
     popup:SetSize(PAD + cols * (COL_W + PAD), PAD * 2 + perCol * ROW_H)
     UpdateCooldowns()
 end
@@ -534,7 +541,8 @@ function BAR:NewTeleportModule()
     btn:SetFrameRef("popup", popup)
     btn:SetAttribute("_onclick", [=[
         local p = self:GetFrameRef("popup")
-        if p:IsShown() then p:Hide() else p:Show() end
+        if p:IsShown() then p:Hide()
+        elseif not (self:GetAttribute("gui-lock") and PlayerInCombat()) then p:Show() end
     ]=])
     btn:SetScript("OnEnter", function(b)
         BAR.SetHot(obj, true)
@@ -628,6 +636,7 @@ function BAR:NewMenuModule()
         b:RegisterForClicks("AnyUp", "AnyDown")
         b:SetAttribute("type", "click")
         b:SetAttribute("clickbutton", _G[name])
+        BAR.WrapLock(b)
         local sub = { key = name, name = name, btn = b }
         sub.icon = b:CreateTexture(nil, "ARTWORK")
         local info = MICRO_INFO[name]
@@ -725,7 +734,39 @@ local function QueueRebuild()
     end)
 end
 
+-------------------------------------------------------------------------------
+-- Lock in combat: every secure button of the bar drops clicks in combat
+-- (checked in the secure snippets; the attribute is set out of combat)
+-------------------------------------------------------------------------------
+local lockHeader
+local LOCK_PRE = [=[ if self:GetAttribute("gui-lock") and PlayerInCombat() then return false end ]=]
+
+local function WrapLock(b)
+    if not lockHeader then lockHeader = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate") end
+    lockHeader:WrapScript(b, "OnClick", LOCK_PRE)
+end
+BAR.WrapLock = WrapLock
+
+function BAR:ApplyLock()
+    if InCombatLockdown() then
+        GUI:RunOOC(function() BAR:ApplyLock() end, "dp-bar-lock")
+        return
+    end
+    local on = DB().combatLock and true or false
+    local function Set(b) if b then b:SetAttribute("gui-lock", on) end end
+    local m = self.modules
+    if m.hearth then Set(m.hearth.btn) end
+    if m.teleports then Set(m.teleports.btn) end
+    if m.menu then for _, s in ipairs(m.menu.subs) do Set(s.btn) end end
+    for _, b in ipairs(entries) do Set(b) end
+end
+
 function BAR:EnableTravel()
+    -- locked: the open teleport list closes when combat starts (still allowed
+    -- in this event)
+    GUI:RegisterEvent("PLAYER_REGEN_DISABLED", TEV, function()
+        if DB().combatLock and popup and popup:IsShown() then pcall(popup.Hide, popup) end
+    end)
     for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BAG_UPDATE_DELAYED" }) do
         GUI:RegisterEvent(ev, TEV, QueueRebuild)
     end
