@@ -417,7 +417,7 @@ function XB.BossCastbar(L, kind)
     local c = LRef(kind, "castbar")
     local function On() local t = c() return t and t.enabled end
     local S = L:Section("Castbar")
-    S:Toggle("Show castbar", Get(c, "enabled"), Set(c, "enabled", RL), "The boss's casts under (or above) its frame. Red = interrupted, grey = can't be interrupted.")
+    S:Toggle("Show castbar", Get(c, "enabled"), Set(c, "enabled", RL), "The boss's casts under (or above) its frame. Red = interrupted, gray = can't be interrupted.")
     S:DependAll(On,
         S:Dropdown("Position", CAST_POS, Get(c, "position"), Set(c, "position", RL)),
         S:Slider("Height", 4, 30, 1, Get(c, "height"), Set(c, "height", RL), nil, W.PX),

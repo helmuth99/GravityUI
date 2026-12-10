@@ -269,7 +269,7 @@ GUI:On("PROFILE_SECTION_RESET", C, function(_, _, key) if key == "colors" then C
 -- color = that color * f, the same result).
 -------------------------------------------------------------------------------
 C.HEALTH_MODES = {
-    { "darkgrey", "Dark - grey missing health" },
+    { "darkgrey", "Dark - gray missing health" },
     { "dark",     "Dark - class color missing health" },
     { "class",    "Class / reaction color" },
     { "custom",   "Custom color" },

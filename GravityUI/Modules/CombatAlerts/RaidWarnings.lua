@@ -587,7 +587,7 @@ function A:Sections(L, O, edit, D)
     S:Toggle("Tell GravityUI users about my casts", O.Get(r, "broadcast"), O.Set(self, r, "broadcast"),
         "Sends a short addon message to your group when you cast one of these spells.")
     S:Toggle("Show messages of GravityUI users", O.Get(r, "receive"), O.Set(self, r, "receive"),
-        "Also from GravityUI v1 and from the macro below.")
+        "Also from older GravityUI versions and from the macro below.")
     if not edit then
         S:Edit("Macro for players without GravityUI", function() return MACRO end, function() end, true,
             "Replace SPELL_ID with the spell's ID. Addon messages are blocked while the game locks addon chat "

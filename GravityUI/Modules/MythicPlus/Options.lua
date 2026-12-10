@@ -258,7 +258,7 @@ end
 
 function B.Thresholds(L)
     local S = L:Section("Chest Thresholds")
-    Note(S, "+3 / +2: countdown until that chest is lost (its own time in grey once lost). +1: time left on the key.")
+    Note(S, "+3 / +2: countdown until that chest is lost (its own time in gray once lost). +1: time left on the key.")
     for _, e in ipairs({ { "plus3", "+3" }, { "plus2", "+2" }, { "plus1", "+1" } }) do
         local ref = Ref("timer", "thresholds", e[1])
         local on = All(timerOn, Get(ref, "show"))
@@ -559,7 +559,7 @@ function B.GroupFinder(L)
     S:Toggle("Leader rating", Get(g, "leaderScore"), Set(g, "leaderScore"),
         "The leader's Mythic+ rating in its rating color on every row.")
     Need(S, S:Toggle("Leader's best key", Get(g, "leaderKey"), Set(g, "leaderKey"),
-        "The leader's best run on the listed dungeon next to the rating (+15 = timed with one upgrade, grey = not timed)."),
+        "The leader's best run on the listed dungeon next to the rating (+15 = timed with one upgrade, gray = not timed)."),
         All(gfOn, Get(g, "leaderScore")))
     S:Toggle("Sort by rating", Get(g, "sortGroups"), Set(g, "sortGroups"),
         "Groups sorted by the leader's rating. Groups that declined you stay at the bottom.")

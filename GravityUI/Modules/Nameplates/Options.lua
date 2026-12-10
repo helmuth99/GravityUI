@@ -832,7 +832,7 @@ function K.Health(L)
 
     local tp = DBRef("colors", "tapped")
     S = L:Section("Tapped Units")
-    S:Toggle("Grey when tapped by others", Get(tp, "enabled"), Set(tp, "enabled", RColors))
+    S:Toggle("Gray when tapped by others", Get(tp, "enabled"), Set(tp, "enabled", RColors))
     S:DependsOn(S:Color("Tapped color", function() return NP:TappedColor() end, function(r, g, b)
         local t = NP.db.colors.tapped
         t.own, t.color = true, { r, g, b }

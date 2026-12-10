@@ -135,12 +135,12 @@ function O.General(L)
     Note(S, "The bag key (B), the bag buttons of the menu bar and Blizzard's open / close calls all toggle this window.")
 
     S = L:Section("Junk")
-    Note(S, "Grey items count as junk. Use the coin button in the window to mark more items as junk or to unmark grey ones "
+    Note(S, "Gray items count as junk. Use the coin button in the window to mark more items as junk or to unmark gray ones "
         .. "(account-wide). At a merchant the \"Sell junk\" button sells all of them, never items of equipment sets or "
         .. "refundable items. While this module is on, the automatic \"Sell junk\" of Quality of Life (General tab) "
-        .. "sells the same list: your marked items too, unmarked grey items are kept.")
+        .. "sells the same list: your marked items too, unmarked gray items are kept.")
     S:Toggle("Coin icon on junk", Get(DB, "junkCoin"), Set(DB, "junkCoin", "items"))
-    S:Toggle("Grey out junk", Get(DB, "junkDesaturate"), Set(DB, "junkDesaturate", "items"))
+    S:Toggle("Gray out junk", Get(DB, "junkDesaturate"), Set(DB, "junkDesaturate", "items"))
     S:DangerButton(nil, "Clear junk marks", function()
         wipe(B.G().junk)
         wipe(B.G().notJunk)

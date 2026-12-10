@@ -1122,7 +1122,20 @@ function GUI:ResetMover(key)
 end
 
 function GUI:ResetAllMovers()
+    -- positions back to default, layers (Edit Mode > Layer) stay
+    local keep = {}
+    for key, pos in pairs(GUI.db.profile.movers) do
+        if type(pos) == "table" and (pos.strata or pos.level) then keep[key] = pos end
+    end
     wipe(GUI.db.profile.movers)
+    for key, old in pairs(keep) do
+        local m = movers[key]
+        if m then
+            local pos = U.DeepCopy(Normalize(m.default))
+            pos.strata, pos.level = old.strata, old.level
+            GUI.db.profile.movers[key] = pos
+        end
+    end
     for _, m in ipairs(moverOrder) do
         ApplyPosition(m)
         GUI:Fire("MOVER_MOVED", m.key)
@@ -1643,7 +1656,7 @@ end
 local function BuildBar()
     local W = GUI.Widgets
     bar = CreateFrame("Frame", "GravityUI_EditModeBar", UIParent)
-    bar:SetSize(640, 44)
+    bar:SetSize(740, 44)
     bar:SetPoint("TOP", 0, -30)
     bar:SetFrameStrata("FULLSCREEN_DIALOG")
     bar:SetClampedToScreen(true)
@@ -1667,6 +1680,14 @@ local function BuildBar()
     local title = W:AccentText(bar, 14)
     title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
     title:SetText("Edit Mode")
+
+    local resetAll = W:Button(bar, "Reset all", 84, 22, function()
+        W:Confirm("Move every GravityUI element back to its default position? (Layers you set stay.)", function()
+            GUI:ResetAllMovers()
+        end)
+    end, "danger")
+    resetAll:SetPoint("LEFT", title, "RIGHT", 14, 0)
+    W:SetTooltip(resetAll, "Reset all positions", "Every element of the current profile back to its default position (asks first).")
 
     local done = W:Button(bar, "Done", 86, 26, function() GUI:SetUnlocked(false) end, "primary")
     done:SetPoint("RIGHT", -10, 0)

@@ -468,7 +468,7 @@ local function BuildGeneral(content, width)
     S:Toggle("Desaturate unusable", Get(g, "desaturateUnusable"), Set(g, "desaturateUnusable", RG))
     S:Skip()
     S:Toggle("Desaturate on cooldown", Get(g, "cooldownDesaturate"), Set(g, "cooldownDesaturate", RG),
-        "Grey icons while on a real cooldown (not the global cooldown).")
+        "Gray icons while on a real cooldown (not the global cooldown).")
 
     local function Feedback(title, sub)
         local ref = GlobalRef(sub)

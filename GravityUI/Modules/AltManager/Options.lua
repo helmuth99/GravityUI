@@ -95,7 +95,7 @@ local function BuildGeneral(content, width)
 
     S_ = L:Section("Window")
     S_:Dropdown("Layout", LAYOUT, Get(P, "layout"), Set(P, "layout"),
-        "Characters as columns: characters side by side at the top, the data as rows below (v1 style; drag a character to reorder).\nCharacters as rows: one row per character, the data as sortable columns.")
+        "Characters as columns: characters side by side at the top, the data as rows below (classic layout; drag a character to reorder).\nCharacters as rows: one row per character, the data as sortable columns.")
     S_:Dropdown("Row density", DENSITY, Get(P, "density"), Set(P, "density"))
     S_:Slider("Scale", 0.6, 1.5, 0.05, Get(P, "scale"), Set(P, "scale", WindowChanged), nil, W.PCT)
     S_:Toggle("Logged-in character on top", Get(P, "pinCurrent"), Set(P, "pinCurrent"))

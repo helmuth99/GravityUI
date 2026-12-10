@@ -375,7 +375,7 @@ function B.Health(L, kind)
         "The first four modes are the same as on the Unit Frames and look identical.")
     local darkC = S:Color("Dark bar color", CGet(h, "darkColor"), CSet(h, "darkColor", R), false, "Fill color in the dark modes.")
     local missC = S:Color("Missing health color", CGet(h, "missingColor"), CSet(h, "missingColor", R), false,
-        "Missing part in \"Dark - grey missing health\".")
+        "Missing part in \"Dark - gray missing health\".")
     local custC = S:Color("Custom color", CGet(h, "customColor"), CSet(h, "customColor", R), false, "Used by \"Custom color\".")
     S:Dropdown("Bar texture", StatusbarItems("Module texture"), Get(h, "texture"), Set(h, "texture", R),
         "\"Module texture\" uses the texture from General > Style & Colors.")

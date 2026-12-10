@@ -542,7 +542,7 @@ function B:CreateInventory()
             GUI:NotifySettingsChanged()
         end)
     win.junkButton = win:AddHeaderButton("junk", "Mark junk",
-        "Click items to mark or unmark them as junk (account-wide). Grey items can be unmarked. \"Sell junk\" at a merchant sells all of them.",
+        "Click items to mark or unmark them as junk (account-wide). Gray items can be unmarked. \"Sell junk\" at a merchant sells all of them.",
         function(btn)
             local on = not win.markMode
             win:SetMarkMode(on)
@@ -551,7 +551,7 @@ function B:CreateInventory()
         end)
     win.sellButton = win:AddFooterButton("Sell junk", function() B:SellJunk() end, 78)
     win.freeText:SetJustifyH("RIGHT")
-    B.Tip(win.sellButton, "Sell junk", "Sells grey items and items you marked as junk (not: items of equipment sets, refundable items). Unmarked grey items are kept.")
+    B.Tip(win.sellButton, "Sell junk", "Sells gray items and items you marked as junk (not: items of equipment sets, refundable items). Unmarked gray items are kept.")
 
     -- built a few slots per frame (no hitch after login); stops in combat,
     -- the rest is built on first open as before

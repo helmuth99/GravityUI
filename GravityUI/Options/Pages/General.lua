@@ -274,7 +274,8 @@ local function BuildTheme(content, width)
     S:Dropdown("Font", function() return W:MediaItems("font") end,
         function() return db().font end, function(v) db().font = v; T:Changed() end)
     S:Slider("Font size", 8, 20, 1, function() return db().fontSize end,
-        function(v) db().fontSize = v; T:QueueChanged() end)
+        function(v) db().fontSize = v; T:QueueChanged() end,
+        "Base size for texts without their own size setting (e.g. the options window). Modules with a font size option keep theirs.")
     S:Dropdown("Font outline", OUTLINES,
         function() return db().fontOutline end, function(v) db().fontOutline = v; T:Changed() end)
     S:Toggle("Font shadow", function() return db().fontShadow end,

@@ -244,7 +244,7 @@ local function SpecialsForever(L)
     end
     Toggles(S, list)
     WhereSection(L, "rogue", "Rogue: Where to Show")
-    S = L:Section("Shaman Imbues & Shield")
+    S = L:Section("Shaman Imbues & Shields")
     list = {}
     for _, im in ipairs(D.FV_IMBUES) do
         list[#list + 1] = { key = im.key, label = BR:SpellName(im.spells[1]), tip = "Main hand; the first enabled one you know is cast." }

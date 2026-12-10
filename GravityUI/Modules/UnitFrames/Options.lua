@@ -169,7 +169,7 @@ local function BuildGeneral(content, width)
     S:DependsOn(S:Color("Dark bar color", CGet(db, "darkHealthColor"), CSet(db, "darkHealthColor", RA), false, "Fill color in the dark modes."),
         function() return db.healthColorMode == "dark" or db.healthColorMode == "darkgrey" end)
     S:DependsOn(S:Color("Missing health color", CGet(db, "missingHealthColor"), CSet(db, "missingHealthColor", RA), false,
-        "Missing part in \"Dark - grey missing health\"."), function() return db.healthColorMode == "darkgrey" end)
+        "Missing part in \"Dark - gray missing health\"."), function() return db.healthColorMode == "darkgrey" end)
     S:DependsOn(S:Color("Custom health color", CGet(db, "customHealthColor"), CSet(db, "customHealthColor", RA), false,
         "Used when Health color is set to Custom color."), function() return db.healthColorMode == "custom" end)
 
