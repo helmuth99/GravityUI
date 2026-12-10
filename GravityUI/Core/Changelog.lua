@@ -27,6 +27,7 @@ CL.entries = {
             { "new", "Designed Bars: icons can be switched off for a whole bar (\"Show icons\") or per module (Icon switch in the module list) - text only where you want it. Labels in front of the values like on the panels (\"Friends: 4\"), per bar or per module (Style button: icon, label, value color). Warning colors (FPS, latency ...) can be switched off per bar, own label color per bar; \"Like Data Panels (Style)\" shows where a bar takes over the panel look." },
             { "new", "Designed Bars > Visibility: \"Lock in combat\" (per bar) - clicks on the bar do nothing in combat (no game menu, hearthstone or teleport by accident)." },
             { "new", "Unit Frames > Auras (player, target, focus, boss ...): \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row; beside the frame the rows grow down or up (\"Rows grow\"). 0 = automatic as before." },
+            { "fixed", "Edit Mode: the options window (e.g. opened with \"Options\" in the elements list) is no longer covered by the element boxes." },
             { "fixed", "Party frames with \"Your own frame: Hide myself\": the Edit Mode box (and centering) counts 4 frames instead of 5." },
         },
     },

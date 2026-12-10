@@ -894,6 +894,18 @@ function O:Build()
     if self.frame then return end
     local f = W:Window("GravityUI_Options", WIDTH, HEIGHT)
     self.frame = f
+    -- Edit Mode: the element overlays go below this window while it is open
+    -- (otherwise they cover it, e.g. after "Options" in the elements list)
+    local layerOwner = {}
+    local function Layer()
+        GUI:SetMoverOverlaysBehind(f:IsShown() and GUI:IsUnlocked())
+    end
+    f:HookScript("OnShow", function()
+        Layer()
+        f:Raise()
+    end)
+    f:HookScript("OnHide", Layer)
+    GUI:On("UNLOCK_CHANGED", layerOwner, Layer)
     f.titleBar:SetHeight(TITLE_H)
 
     -- brand

@@ -388,11 +388,32 @@ local function Nudge(m, dx, dy)
     Moved(m)
 end
 
+-- while the options window is open in Edit Mode the overlays sit below it
+-- (HIGH, low level) instead of above everything (DIALOG)
+local overlaysBehind = false
+local function OverlayLayer(o)
+    if overlaysBehind then
+        o:SetFrameStrata("HIGH")
+        o:SetFrameLevel(2)
+    else
+        o:SetFrameStrata("DIALOG")
+        o:SetFrameLevel(100)
+    end
+end
+
+function GUI:SetMoverOverlaysBehind(on)
+    on = on and true or false
+    if overlaysBehind == on then return end
+    overlaysBehind = on
+    for _, m in ipairs(moverOrder) do
+        if m.overlay then OverlayLayer(m.overlay) end
+    end
+end
+
 local function CreateOverlay(m)
     local o = CreateFrame("Button", nil, m.holder)
     o:SetAllPoints(m.holder)
-    o:SetFrameStrata("DIALOG")
-    o:SetFrameLevel(100)
+    OverlayLayer(o)
     o:RegisterForClicks("AnyUp")
     o:RegisterForDrag("LeftButton")
     GUI:CreateBackdrop(o)
