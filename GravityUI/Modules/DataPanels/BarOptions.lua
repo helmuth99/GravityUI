@@ -23,7 +23,16 @@ local PLACE_ITEMS = Items({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT
 local ADD_ITEMS = Items({ { "OFF", "Not on the bar" }, { "LEFT", "Add left" }, { "CENTER", "Add center" }, { "RIGHT", "Add right" } })
 local ICON_COLORS = Items({ { "white", "White" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" } })
 local VALUE_COLORS = Items({ { "white", "White" }, { "accent", "Accent color" }, { "class", "Class color" },
-                             { "panels", "Data Panels value color" }, { "custom", "Custom" } })
+                             { "panels", "Like Data Panels (Style)" }, { "custom", "Custom" } })
+local LABEL_COLORS = Items({ { "panels", "Like Data Panels (Style)" }, { "white", "White" }, { "accent", "Accent color" },
+                             { "class", "Class color" }, { "custom", "Custom" } })
+local WARN_ITEMS = Items({ { "texts", "Like Data Texts" }, { "off", "Off on this bar" } })
+local OUTLINE_ITEMS = Items({ { "global", "Like Data Panels (Style)" }, { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } })
+local function FontItems()
+    local out = { { value = "", text = "Like Data Panels (Style)" } }
+    for _, it in ipairs(W:MediaItems("font")) do out[#out + 1] = it end
+    return out
+end
 local LINE_POS = Items({ { "TOP", "Top" }, { "BOTTOM", "Bottom" }, { "BOTH", "Top and bottom" }, { "NONE", "None" } })
 local LABEL_ITEMS = Items({ { "none", "No label" }, { "short", "Short label" }, { "full", "Full label" } })
 local ITEM_LABEL_ITEMS = Items({ { "bar", "Label: bar" }, { "none", "No label" }, { "short", "Short label" }, { "full", "Full label" } })
@@ -104,22 +113,29 @@ function B.Look(L, id)
     S:DependsOn(S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColor"), Set(ref, "iconColor", RS(id)),
         "Hovered modules always light up in the accent color."), function() return ref().showIcons ~= false end)
     S:Dropdown("Labels", LABEL_ITEMS, Get(ref, "labels"), Set(ref, "labels", RL),
-        "Label in front of the value like on the panels (\"Friends: 4\", \"<guild name>: 15\"), in the Data Panels label color (Style tab). Single modules: the Style button in the module list.")
+        "Label in front of the value like on the panels (\"Friends: 4\", \"<guild name>: 15\"). Single modules: the Style button in the module list.")
+    S:Dropdown("Label color", LABEL_COLORS, function() return ref().labelColor or "panels" end, Set(ref, "labelColor", RL),
+        "Color of the labels and of the units inside texts (\"fps\", \"ms\"). Like Data Panels = the label color of the Style tab.")
+    S:DependsOn(S:Color("Custom label color", CGet(ref, "labelCustom"), CSet(ref, "labelCustom", RL)),
+        function() return ref().labelColor == "custom" end)
     S:DependsOn(S:Color("Custom icon color", CGet(ref, "iconCustom"), CSet(ref, "iconCustom", RS(id))),
         function() return ref().iconColor == "custom" end)
     S:Dropdown("Value color", VALUE_COLORS, Get(ref, "valueColor"), Set(ref, "valueColor", RL),
         "Color of the values (time, numbers ...). Single modules: the Style button in the module list.")
     S:DependsOn(S:Color("Custom value color", CGet(ref, "valueCustom"), CSet(ref, "valueCustom", RL)),
         function() return ref().valueColor == "custom" end)
-    S:Toggle("Warning colors", function() return ref().warnings ~= false end, Set(ref, "warnings", RL),
-        "Low FPS, high latency, low durability, full bags ... turn yellow / red. Off: this bar keeps its value colors. (Needs Data Texts > Warning colors on as well.)")
+    S:Dropdown("Warning colors", WARN_ITEMS, function()
+        local w = ref().warnings
+        return (w == false or w == "off") and "off" or "texts"
+    end, Set(ref, "warnings", RL),
+        "Low FPS, high latency, low durability, full bags ... turn yellow / red. Like Data Texts: as switched on the Data Texts tab (Warning colors). Off: this bar always keeps its value colors.")
     S:Toggle("Underline on hover", Get(ref, "underline"), Set(ref, "underline", RS(id)), "An accent line under the hovered module.")
 
     S = L:Section("Font")
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", RL),
-        "Global font = the Data Panels font.")
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RL))
-    S:Slider("Font size", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", RL), "0 = the Data Panels font size.")
+    S:Dropdown("Font", FontItems, Get(ref, "font"), Set(ref, "font", RL),
+        "Like Data Panels = the font of the Style tab.")
+    S:Dropdown("Outline", OUTLINE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RL))
+    S:Slider("Font size", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", RL), "0 = like Data Panels (font size of the Style tab).")
     S:Slider("Clock size", 8, 40, 1, Get(ref, "clockSize"), Set(ref, "clockSize", RL),
         "Font size of the time when it sits in the center section (elsewhere it uses the font size).")
 end
@@ -158,7 +174,7 @@ end
 
 -- per-module style menu: icon, label, value color
 local COLOR_CHOICES = { { "bar", "Bar setting" }, { "white", "White" }, { "accent", "Accent color" },
-                        { "class", "Class color" }, { "panels", "Data Panels value color" }, { "custom", "Custom (bar's custom color)" } }
+                        { "class", "Class color" }, { "panels", "Like Data Panels (Style)" }, { "custom", "Custom (bar's custom color)" } }
 local LABEL_CHOICES = { { "bar", "Bar setting" }, { "none", "No label" }, { "short", "Short label" }, { "full", "Full label" } }
 
 local function StyleMenu(owner, id, it)

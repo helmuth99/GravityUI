@@ -87,8 +87,10 @@ local BAR_DEFAULTS = {
     line           = { pos = "TOP", mode = "accent", color = { 1, 1, 1 }, alpha = 0.9, size = 1 },  -- pos: TOP | BOTTOM | BOTH | NONE
     iconSize       = 16,
     showIcons      = true,            -- icons in front of the modules (per module: item.noIcon)
-    warnings       = true,            -- warning colors (low FPS, high latency ...) when on in the Data Texts too
+    warnings       = "texts",         -- texts: warning colors as set on the Data Texts tab | off
     labels         = "none",          -- none | short | full: "Guild: 15" (per module: item.label)
+    labelColor     = "panels",        -- panels (Style tab) | white | accent | class | custom
+    labelCustom    = { 1, 1, 1 },
     iconColor      = "white",         -- white | accent | class | custom
     iconCustom     = { 1, 1, 1 },
     valueColor     = "white",         -- white | accent | class | custom | panels (Data Panels value color)
@@ -248,6 +250,7 @@ function BAR:Normalize()
             root.nextId = root.nextId + 1
         end
         U.MergeDefaults(b, BAR_DEFAULTS)
+        if b.warnings == true then b.warnings = "texts" elseif b.warnings == false then b.warnings = "off" end
         NormalizeItems(b)
         for _, it in ipairs(b.items) do
             if it.on and self.SECURE[it.key] then
@@ -443,6 +446,14 @@ end
 
 function Inst:DB() return BAR:BarDB(self.id) end
 
+-- label color of the bar ("panels": the Data Panels label color, Style tab)
+function Inst:LabelColor()
+    local db = self:DB() or BAR_DEFAULTS
+    local mode = db.labelColor
+    if mode == nil or mode == "panels" then return DP:LabelColor() end
+    return ModeColor(mode, db.labelCustom)
+end
+
 function Inst:IsActive()
     local db = self:DB()
     return BAR:IsActive() and db and db.enabled and true or false
@@ -583,7 +594,7 @@ function Inst:Fill(obj)
         if c and type(c.text) == "string" and c.text ~= "" then
             local db = self:DB() or BAR_DEFAULTS
             local vr, vg, vb = ModeColor(obj.colorMode or db.valueColor, db.valueCustom)
-            local warn = db.warnings ~= false
+            local warn = db.warnings ~= false and db.warnings ~= "off"
             local r, g, b = c.r, c.g, c.b
             if r and not warn and IsWarnColor(r, g, b) then r = nil end
             if not r then r, g, b = vr, vg, vb end
@@ -593,6 +604,7 @@ function Inst:Fill(obj)
             if body:find("|c", 1, true) then
                 local own = Hex(vr, vg, vb)
                 body = Replace(body, Hex(DP:ValueColor()), own)
+                body = Replace(body, Hex(DP:LabelColor()), Hex(self:LabelColor()))
                 if not warn and DP.H then
                     body = Replace(body, Hex(unpack(DP.H.RED)), own)
                     body = Replace(body, Hex(unpack(DP.H.YELLOW)), own)
@@ -608,7 +620,7 @@ function Inst:Fill(obj)
                     if mode == "full" then label = c.label or def.label else label = def.short or c.label or def.label end
                 end
                 if type(label) == "string" and label ~= "" then
-                    local lr, lg, lb = DP:LabelColor()
+                    local lr, lg, lb = self:LabelColor()
                     text = Hex(lr, lg, lb) .. label .. ":|r " .. text
                 end
             end

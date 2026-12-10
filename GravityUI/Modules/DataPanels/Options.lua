@@ -535,9 +535,10 @@ end
 local function BuildTextsTab(content, width)
     local L = W:Layout(content, width)
     local g = DBRef()
+    L:Text("These settings belong to the data texts themselves (what they show, how they behave) and apply to every panel and every Designed Bar.")
     local S = L:Section("Behavior")
     S:Toggle("Warning colors", Get(g, "thresholds"), Set(g, "thresholds", function() DP:RenderAll() end),
-        "Low durability, high latency, low FPS, full bags ... turn yellow / red.")
+        "Low durability, high latency, low FPS, full bags ... turn yellow / red. Panels and Designed Bars (a bar can switch them off for itself).")
     S:Toggle("Click hints in tooltips", Get(g, "tooltipHints"), Set(g, "tooltipHints"))
     S:Toggle("Tooltips in combat", Get(g, "tooltipCombat"), Set(g, "tooltipCombat"), "Off: hovering a slot shows nothing while you are in combat.")
 
@@ -601,6 +602,7 @@ end
 local function BuildStyleTab(content, width)
     local L = W:Layout(content, width)
     local g = DBRef()
+    L:Text("Font and colors of the panels. Designed Bars have their own look; where a bar is set to \"Like Data Panels (Style)\" it uses these values.")
     local S = L:Section("Font")
     S:Dropdown("Font", FontItems, Get(g, "font"), Set(g, "font", ALL),
         "Used by every panel unless the panel picks its own font.")
