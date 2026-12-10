@@ -740,15 +740,33 @@ local function EnsurePopup()
     popup:SetSize(CAT_W + PAD * 2, ROW_H + PAD * 2)
     popup:Hide()
     GUI:Style(popup, "window")
-    local elapsed, away = 0, 0
+    local elapsed = 0
+    local clickOwner = {}
+    local function MouseOverList()
+        if popup:IsMouseOver() then return true end
+        for _, c in ipairs(cats) do
+            if c:IsShown() and c.panel and c.panel:IsShown() and c.panel:IsMouseOver() then return true end
+        end
+        local obj = BAR.modules.teleports
+        return obj and obj.btn:IsMouseOver() or false
+    end
+    -- a click anywhere outside closes the list (out of combat; the bar button
+    -- itself toggles it)
+    local function OnGlobalClick()
+        if not popup:IsShown() or InCombatLockdown() then return end
+        if MouseOverList() then return end
+        popup:Hide()
+    end
     popup:SetScript("OnShow", function()
-        elapsed, away = 0, 0
+        elapsed = 0
         if BAR.tpDirty and not InCombatLockdown() then BAR:BuildTeleports() end
         UpdateCooldowns()
         BAR.RefreshCats()
+        GUI:RegisterEvent("GLOBAL_MOUSE_DOWN", clickOwner, OnGlobalClick)
     end)
     -- changes while the list was open: rebuilt once it is closed
     popup:SetScript("OnHide", function()
+        GUI:UnregisterEvent("GLOBAL_MOUSE_DOWN", clickOwner)
         if BAR.tpDirty then
             C_Timer.After(0, function()
                 if BAR.tpDirty and not InCombatLockdown() and not popup:IsShown() then BAR:BuildTeleports() end
@@ -758,20 +776,8 @@ local function EnsurePopup()
     popup:SetScript("OnUpdate", function(self, dt)
         elapsed = elapsed + dt
         if elapsed < 0.25 then return end
-        UpdateCooldowns()
-        local over = self:IsMouseOver()
-        for _, c in ipairs(cats) do
-            if c:IsShown() and c.panel and c.panel:IsShown() and c.panel:IsMouseOver() then over = true end
-        end
-        -- out of combat: closes 1.5 s after the mouse left everything
-        local obj = BAR.modules.teleports
-        if over or (obj and obj.btn:IsMouseOver()) then
-            away = 0
-        else
-            away = away + elapsed
-            if away > 1.5 and not InCombatLockdown() then self:Hide() end
-        end
         elapsed = 0
+        UpdateCooldowns()
     end)
     return popup
 end
