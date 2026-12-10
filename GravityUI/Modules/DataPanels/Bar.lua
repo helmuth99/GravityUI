@@ -84,7 +84,7 @@ local BAR_DEFAULTS = {
     strata         = "MEDIUM",
     background     = { color = { 0.03, 0.03, 0.045, 0.88 }, texture = "", gradient = false,
                        color2 = { 0, 0, 0, 0 }, gradientDir = "VERTICAL" },
-    line           = { pos = "TOP", mode = "accent", color = { 1, 1, 1 }, alpha = 0.9, size = 1 },  -- pos: TOP | BOTTOM | BOTH | NONE
+    line           = { pos = "TOP", mode = "accent", color = { 1, 1, 1 }, alpha = 0.9, size = 2 },  -- pos: TOP | BOTTOM | BOTH | NONE
     iconSize       = 16,
     showIcons      = true,            -- icons in front of the modules (per module: item.noIcon)
     warnings       = "texts",         -- texts: warning colors as set on the Data Texts tab | off
