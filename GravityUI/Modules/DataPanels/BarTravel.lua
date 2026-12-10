@@ -142,27 +142,27 @@ function BAR:HearthChoice()
 end
 
 function BAR:ApplyHearth()
-    local obj = self.modules.hearth
-    if not obj then return end
     if InCombatLockdown() then
         GUI:RunOOC(function() BAR:ApplyHearth() end, "dp-bar-hearth")
         return
     end
-    local b = obj.btn
     local e = self:HearthChoice()
-    b:SetAttribute("type1", nil)
-    b:SetAttribute("item", nil)
-    b:SetAttribute("toy", nil)
-    if e then
-        if e.kind == "toy" then
-            b:SetAttribute("type1", "toy")
-            b:SetAttribute("toy", e.id)
-        else
-            b:SetAttribute("type1", "item")
-            b:SetAttribute("item", "item:" .. e.id)
+    for obj in self:Modules("hearth") do
+        local b = obj.btn
+        b:SetAttribute("type1", nil)
+        b:SetAttribute("item", nil)
+        b:SetAttribute("toy", nil)
+        if e then
+            if e.kind == "toy" then
+                b:SetAttribute("type1", "toy")
+                b:SetAttribute("toy", e.id)
+            else
+                b:SetAttribute("type1", "item")
+                b:SetAttribute("item", "item:" .. e.id)
+            end
         end
+        obj.current = e
     end
-    obj.current = e
 end
 
 local function BindLocation()
@@ -235,25 +235,26 @@ function BAR:HearthMenu(owner)
     end)
 end
 
-function BAR:NewHearthModule()
+function BAR:NewHearthModule(inst)
     local obj = { key = "hearth" }
-    local btn = CreateFrame("Button", nil, self.frame, "SecureActionButtonTemplate")
+    local btn = CreateFrame("Button", nil, inst.frame, "SecureActionButtonTemplate")
     btn:RegisterForClicks("AnyUp", "AnyDown")
     BAR.WrapLock(btn)
-    self:Decorate(obj, btn)
+    inst:Decorate(obj, btn)
     btn:SetScript("OnEnter", function(b)
         BAR.SetHot(obj, true)
-        BAR.Hover(true)
+        inst:Hover(true)
         if not GUI:IsUnlocked() then DP:ShowTooltip(b, "hearth") end
     end)
     btn:SetScript("OnLeave", function(b)
         BAR.SetHot(obj, false)
         DP:HideTooltip(b, "hearth")
-        BAR.Hover(false)
+        inst:Hover(false)
     end)
     btn:SetScript("PostClick", function(b, button, down)
         if down then return end
-        if DB().combatLock and InCombatLockdown() then return end
+        local db = inst:DB()
+        if db and db.combatLock and InCombatLockdown() then return end
         if button == "RightButton" then
             BAR:HearthMenu(b)
         elseif button == "LeftButton" and DB().hearth.random then
@@ -618,7 +619,8 @@ function BAR:PlaceTeleportPanels()
     if not popup or InCombatLockdown() then return end
     local obj = self.modules.teleports
     local x = obj and obj.btn:GetCenter()
-    local _, y = self.frame and self.frame:GetCenter()
+    local f = obj and obj.inst.frame
+    local _, y = f and f:GetCenter()
     local left = x and x > UIParent:GetWidth() / 2
     local up = not (y and y > UIParent:GetHeight() / 2)
     for i, c in ipairs(cats) do
@@ -687,15 +689,17 @@ function BAR:BuildTeleports()
         fs:Show()
         y = y - GROUP_H
     end
-    -- every category and the bar button know every list (to close them)
-    local tb = self.modules.teleports and self.modules.teleports.btn
-    local holders = { tb }
+    -- every category and the bar buttons know every list (to close them)
+    local holders = {}
+    for m in self:Modules("teleports") do
+        holders[#holders + 1] = m.btn
+        m.btn:SetAttribute("openfirst", DB().teleports.openFirst and true or false)
+    end
     for i = 1, n do holders[#holders + 1] = cats[i] end
     for _, h in ipairs(holders) do
         h:SetAttribute("npanels", n)
         for j = 1, n do h:SetFrameRef("panel" .. j, panels[j]) end
     end
-    if tb then tb:SetAttribute("openfirst", DB().teleports.openFirst and true or false) end
     popup:SetSize(CAT_W + PAD * 2, -y + PAD)
     self.tpCount = total
     self:PlaceTeleportPanels()
@@ -756,12 +760,12 @@ DP:RegisterText("teleports", {
     clicks = { { button = "LeftButton", label = "Open the list" } },
 })
 
-function BAR:NewTeleportModule()
+function BAR:NewTeleportModule(inst)
     local obj = { key = "teleports" }
     EnsurePopup()
-    local btn = CreateFrame("Button", nil, self.frame, "SecureHandlerClickTemplate")
+    local btn = CreateFrame("Button", nil, inst.frame, "SecureHandlerClickTemplate")
     btn:RegisterForClicks("AnyUp")
-    self:Decorate(obj, btn)
+    inst:Decorate(obj, btn)
     btn:SetFrameRef("popup", popup)
     btn:SetAttribute("_onclick", [=[
         local p = self:GetFrameRef("popup")
@@ -779,19 +783,19 @@ function BAR:NewTeleportModule()
     ]=])
     btn:SetScript("OnEnter", function(b)
         BAR.SetHot(obj, true)
-        BAR.Hover(true)
+        inst:Hover(true)
         if not GUI:IsUnlocked() and not popup:IsShown() then DP:ShowTooltip(b, "teleports") end
     end)
     btn:SetScript("OnLeave", function(b)
         BAR.SetHot(obj, false)
         DP:HideTooltip(b, "teleports")
-        BAR.Hover(false)
+        inst:Hover(false)
     end)
     btn:HookScript("OnClick", function() GameTooltip:Hide() end)
     -- column above or below the button, depending on the bar's screen half
     function obj:Place()
         popup:ClearAllPoints()
-        local _, y = BAR.frame:GetCenter()
+        local _, y = inst.frame:GetCenter()
         if y and y > UIParent:GetHeight() / 2 then
             popup:SetPoint("TOP", self.btn, "BOTTOM", 0, -4)
         else
@@ -858,12 +862,12 @@ end
 
 local function MenuGap(db) return max(4, floor((db.spacing or 14) / 2)) end
 
-function BAR:NewMenuModule()
-    local obj = { key = "menu", subs = {} }
-    local holder = CreateFrame("Frame", nil, self.frame)
-    holder:SetFrameLevel(self.frame:GetFrameLevel() + 2)
+function BAR:NewMenuModule(inst)
+    local obj = { key = "menu", subs = {}, inst = inst }
+    local holder = CreateFrame("Frame", nil, inst.frame)
+    holder:SetFrameLevel(inst.frame:GetFrameLevel() + 2)
     obj.btn = holder
-    obj.div = self.frame:CreateTexture(nil, "ARTWORK")
+    obj.div = inst.frame:CreateTexture(nil, "ARTWORK")
     obj.div:SetTexture(GUI.Media.tex.white)
     obj.div:Hide()
     for _, name in ipairs(BAR.MicroButtons()) do
@@ -872,7 +876,7 @@ function BAR:NewMenuModule()
         b:SetAttribute("type", "click")
         b:SetAttribute("clickbutton", _G[name])
         BAR.WrapLock(b)
-        local sub = { key = name, name = name, btn = b }
+        local sub = { key = name, name = name, btn = b, inst = inst }
         sub.icon = b:CreateTexture(nil, "ARTWORK")
         local info = MICRO_INFO[name]
         sub.icon:SetTexture(ICON_PATH .. (info and info[1] or "m_generic"))
@@ -882,7 +886,7 @@ function BAR:NewMenuModule()
         sub.ul:Hide()
         b:SetScript("OnEnter", function(self)
             BAR.SetHot(sub, true)
-            BAR.Hover(true)
+            inst:Hover(true)
             if GUI:IsUnlocked() then return end
             local tt = DP:TooltipOwner(self)
             tt:ClearLines()
@@ -896,15 +900,16 @@ function BAR:NewMenuModule()
         b:SetScript("OnLeave", function(self)
             BAR.SetHot(sub, false)
             if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-            BAR.Hover(false)
+            inst:Hover(false)
         end)
         b:HookScript("OnClick", function() GameTooltip:Hide() end)
         obj.subs[#obj.subs + 1] = sub
     end
 
-    function obj:Visible(db)
+    function obj:Visible()
+        local hidden = DB().menuHidden
         local n = 0
-        for _, s in ipairs(self.subs) do if not db.menuHidden[s.name] then n = n + 1 end end
+        for _, s in ipairs(self.subs) do if not hidden[s.name] then n = n + 1 end end
         return n
     end
 
@@ -921,8 +926,9 @@ function BAR:NewMenuModule()
         local sw = icon + gap
         local x = half - floor(gap / 2)
         local px = GUI:Pixel(self.btn)
+        local hidden = DB().menuHidden
         for _, s in ipairs(self.subs) do
-            if db.menuHidden[s.name] then
+            if hidden[s.name] then
                 s.btn:Hide()
             else
                 s.btn:ClearAllPoints()
@@ -987,20 +993,28 @@ function BAR:ApplyLock()
         GUI:RunOOC(function() BAR:ApplyLock() end, "dp-bar-lock")
         return
     end
-    local on = DB().combatLock and true or false
-    local function Set(b) if b then b:SetAttribute("gui-lock", on) end end
-    local m = self.modules
-    if m.hearth then Set(m.hearth.btn) end
-    if m.teleports then Set(m.teleports.btn) end
-    if m.menu then for _, s in ipairs(m.menu.subs) do Set(s.btn) end end
-    for _, b in ipairs(allEntries) do Set(b) end
+    local function Locked(obj)
+        local db = obj and obj.inst and obj.inst:DB()
+        return db and db.combatLock and true or false
+    end
+    for obj in self:Modules("hearth") do obj.btn:SetAttribute("gui-lock", Locked(obj)) end
+    for obj in self:Modules("teleports") do obj.btn:SetAttribute("gui-lock", Locked(obj)) end
+    for obj in self:Modules("menu") do
+        local on = Locked(obj)
+        for _, s in ipairs(obj.subs) do s.btn:SetAttribute("gui-lock", on) end
+    end
+    -- teleport list: the setting of the bar the teleports are on
+    local tp = Locked(self:Special("teleports"))
+    for _, b in ipairs(allEntries) do b:SetAttribute("gui-lock", tp) end
 end
 
 function BAR:EnableTravel()
     -- locked: the open teleport list closes when combat starts (still allowed
     -- in this event)
     GUI:RegisterEvent("PLAYER_REGEN_DISABLED", TEV, function()
-        if DB().combatLock and popup and popup:IsShown() then pcall(popup.Hide, popup) end
+        local obj = BAR:Special("teleports")
+        local db = obj and obj.inst:DB()
+        if db and db.combatLock and popup and popup:IsShown() then pcall(popup.Hide, popup) end
     end)
     GUI:RegisterEvent("PLAYER_REGEN_ENABLED", TEV, function()
         if BAR.tpDirty then QueueRebuild() end

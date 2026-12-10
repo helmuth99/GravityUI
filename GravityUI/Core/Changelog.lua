@@ -20,11 +20,11 @@ CL.entries = {
     {
         version = "5.17",
         date    = "2026-12-10",
-        title   = "Designed Bar",
+        title   = "Designed Bars",
         notes   = {
-            { "new", "Data Panels > Designed Bar: a ready-made info bar in the GravityUI look (off by default). Full screen width or your own width, modules left / center / right with their own icons, accent hover with an underline, big clock in the middle. Background, accent line, icon and value colors, font, spacing, dividers and visibility can be set." },
+            { "new", "Data Panels > Designed Bars: ready-made info bars in the GravityUI look (off by default). As many as you like - e.g. a top and a bottom bar or a few small ones (overview with one card per bar, templates for new bars). Full screen width or your own width, modules left / center / right with their own icons, accent hover with an underline, big clock in the middle. Background, accent line, icon and value colors, font, spacing, dividers and visibility can be set." },
             { "new", "Designed Bar modules: every data text plus the game menu (Blizzard's micro buttons; hides Blizzard's micro menu while it is on the bar), the hearthstone (left click uses it, right click picks the stone - hearthstone toys too, or a random toy) and a teleport list with categories: current season dungeons, older dungeons per expansion, raids, class and race spells, toys and items (hover a category to unfold it; every category can be switched off)." },
-            { "new", "Designed Bar > Visibility: \"Lock in combat\" - clicks on the bar do nothing in combat (no game menu, hearthstone or teleport by accident)." },
+            { "new", "Designed Bars > Visibility: \"Lock in combat\" (per bar) - clicks on the bar do nothing in combat (no game menu, hearthstone or teleport by accident)." },
             { "new", "Unit Frames > Auras (player, target, focus, boss ...): \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row; beside the frame the rows grow down or up (\"Rows grow\"). 0 = automatic as before." },
         },
     },

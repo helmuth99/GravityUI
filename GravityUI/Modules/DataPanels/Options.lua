@@ -630,7 +630,7 @@ GUI.Options:RegisterPage({
         { key = "panels", label = "Panels",     build = BuildPanelsTab },
         { key = "texts",  label = "Data Texts", build = BuildTextsTab },
         { key = "style",  label = "Style",      build = BuildStyleTab },
-        { key = "bar",    label = "Designed Bar", build = function(c, w) return DP.BuildBarTab(c, w) end },
+        { key = "bar",    label = "Designed Bars", build = function(c, w) return DP.BuildBarTab(c, w) end },
     },
 })
 

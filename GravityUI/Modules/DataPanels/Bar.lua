@@ -1,19 +1,24 @@
 -------------------------------------------------------------------------------
--- GravityUI - Data Panels: Designed Bar
+-- GravityUI - Data Panels: Designed Bars
 --
--- One ready-made info bar in the Gravity look (in the spirit of XIV Databar):
--- switch it on, pick the modules, done. Full screen width or an own width,
--- three sections (left / center / right), an own icon in front of every
--- module, accent hover with an underline, background / line / font / colors.
+-- Ready-made info bars in the Gravity look (in the spirit of XIV Databar):
+-- switch them on, pick the modules, done. Any number of bars (top + bottom,
+-- several small ones ...), each with its own width, position, look and
+-- modules in three sections (left / center / right), an own icon in front of
+-- every module, accent hover with an underline.
 --
 -- Modules: every data text of the Data Panels (values, tooltips, clicks come
 -- from the shared text engine in DataPanels.lua) plus
 --   menu       the game menu (Blizzard's micro buttons as secure "click"
 --              buttons: same behavior and combat rules as Blizzard's own)
 --   hearth     hearthstone (BarTravel.lua, secure button)
---   teleports  list of known teleports (BarTravel.lua, secure buttons)
+--   teleports  teleport list (BarTravel.lua, secure buttons)
+-- Data texts can be on several bars; the three secure modules exist once
+-- (on one bar at a time).
 --
--- Secure buttons live on the bar, so the bar is laid out, shown and hidden
+-- Profile: datapanels.bar = { enabled (master), bars = { bar, ... }, nextId,
+-- shared settings (game menu, hearthstone, teleports) }.
+-- Secure buttons live on the bars, so a bar is laid out, shown and hidden
 -- only out of combat (in combat: queued; visibility changes use the alpha).
 -------------------------------------------------------------------------------
 local _, GUI = ...
@@ -21,13 +26,12 @@ local DP = GUI:GetModule("DataPanels")
 if not DP then return end
 
 local U, T = GUI.Utils, GUI.Theme
-local floor, max, min = math.floor, math.max, math.min
+local floor, max = math.floor, math.max
 local issecretvalue = issecretvalue or function() return false end
 
-local BAR = { modules = {} }
+local BAR = { inst = {} }   -- inst[id] = runtime object of a bar
 DP.Bar = BAR
 local MOVER = "DP_designedbar"
-BAR.MOVER = MOVER
 local ICON_PATH = GUI.mediaPath .. "Bar\\"
 
 -------------------------------------------------------------------------------
@@ -43,7 +47,7 @@ BAR.ICONS = {
 }
 -- modules that are no data text
 BAR.SPECIAL = { menu = { label = "Game Menu", desc = "Character, spellbook, talents, achievements, quests, guild, group finder, journal, collections, shop and the game menu." } }
--- modules with secure buttons (built out of combat)
+-- modules with secure buttons (built out of combat, once over all bars)
 BAR.SECURE = { menu = true, hearth = true, teleports = true }
 
 function BAR.Icon(key)
@@ -51,14 +55,29 @@ function BAR.Icon(key)
     return ICON_PATH .. (n or "m_generic")
 end
 
-local DEFAULT_ITEMS = {
-    { "menu", "LEFT" }, { "spec", "LEFT" }, { "professions", "LEFT" }, { "durability", "LEFT" },
-    { "time", "CENTER" },
-    { "gold", "RIGHT" }, { "system", "RIGHT" }, { "volume", "RIGHT" }, { "hearth", "RIGHT" }, { "teleports", "RIGHT" },
+-- starting points for new bars
+BAR.TEMPLATES = {
+    { key = "bottom", label = "Bottom bar (full width)", anchor = { "BOTTOM", "BOTTOM", 0, 0 }, full = true,
+      items = { { "menu", "LEFT" }, { "spec", "LEFT" }, { "professions", "LEFT" }, { "durability", "LEFT" },
+                { "time", "CENTER" },
+                { "gold", "RIGHT" }, { "system", "RIGHT" }, { "volume", "RIGHT" }, { "hearth", "RIGHT" }, { "teleports", "RIGHT" } } },
+    { key = "top", label = "Top bar (full width)", anchor = { "TOP", "TOP", 0, 0 }, full = true,
+      items = { { "location", "LEFT" }, { "coords", "LEFT" }, { "time", "CENTER" },
+                { "friends", "RIGHT" }, { "guild", "RIGHT" }, { "system", "RIGHT" } } },
+    { key = "small", label = "Small bar", anchor = { "CENTER", "CENTER", 0, -260 }, full = false, width = 360,
+      items = { { "durability", "LEFT" }, { "gold", "RIGHT" } } },
+    { key = "empty", label = "Empty bar", anchor = { "CENTER", "CENTER", 0, -300 }, full = false, width = 500, items = {} },
 }
+local function Template(key)
+    for _, t in ipairs(BAR.TEMPLATES) do if t.key == key then return t end end
+    return BAR.TEMPLATES[1]
+end
 
-DP.DEFAULTS.bar = {
-    enabled        = false,
+-- settings of one bar
+local BAR_DEFAULTS = {
+    enabled        = true,
+    name           = "Bar",
+    template       = "bottom",        -- default position of the mover
     fullWidth      = true,
     width          = 1200,
     height         = 28,
@@ -86,22 +105,52 @@ DP.DEFAULTS.bar = {
     hidePetBattle  = true,
     hideVehicle    = false,
     combatLock     = false,           -- in combat clicks on the bar do nothing
+    items          = {},              -- { { key, section, on }, ... } (filled by Normalize)
+}
+BAR.BAR_DEFAULTS = BAR_DEFAULTS
+
+DP.DEFAULTS.bar = {
+    enabled        = false,           -- master switch of all designed bars
+    bars           = {},
+    nextId         = 1,
     hideBlizzMicro = true,            -- the game menu module hides Blizzard's micro menu (Action Bars)
     menuHidden     = {},              -- [micro button name] = true: not shown in the game menu module
     hearth         = { item = 0, random = false },   -- 0 = automatic
     teleports      = { season = true, dungeons = true, raids = true, class = true, toys = true, openFirst = true },
-    items          = {},              -- { { key, section, on }, ... } (filled by Normalize)
 }
 
-local function DB() return DP:DB().bar end
-BAR.DB = DB
+local function Root() return DP:DB().bar end
+BAR.DB = Root      -- shared settings (game menu, hearthstone, teleports)
 
--- every module the bar can show: specials + data texts (no spacer / broker)
-function BAR:AllKeys()
+function BAR:BarDB(id)
+    local root = Root()
+    if type(root.bars) ~= "table" then return nil end
+    for _, b in ipairs(root.bars) do
+        if b.id == id then return b end
+    end
+end
+
+function BAR:BarIds()
     local out = {}
-    for _, it in ipairs(DEFAULT_ITEMS) do out[#out + 1] = it[1] end
-    local seen = {}
-    for _, k in ipairs(out) do seen[k] = true end
+    for _, b in ipairs(Root().bars or {}) do out[#out + 1] = b.id end
+    return out
+end
+
+function BAR:BarLabel(id)
+    local b = self:BarDB(id)
+    return b and b.name or ("Bar " .. tostring(id))
+end
+
+local function MoverKey(id) return id == 1 and MOVER or (MOVER .. id) end
+BAR.MoverKey = MoverKey
+
+-- every module a bar can show: specials + data texts (no spacer / broker)
+function BAR:AllKeys()
+    local out, seen = {}, {}
+    for _, k in ipairs({ "menu", "hearth", "teleports" }) do out[#out + 1] = k; seen[k] = true end
+    for _, it in ipairs(Template("bottom").items) do
+        if not seen[it[1]] then out[#out + 1] = it[1]; seen[it[1]] = true end
+    end
     for _, key in ipairs(DP.TextOrder) do
         local def = DP.Texts[key]
         if not seen[key] and def and key ~= "spacer" then
@@ -129,14 +178,9 @@ function BAR:Available(key)
     return DP.Texts[key] ~= nil
 end
 
--- items list: defaults on the first run, new modules appended (off), unknown dropped
-function BAR:Normalize()
-    local db = DB()
-    if type(db.items) ~= "table" then db.items = {} end
-    local items = db.items
-    if #items == 0 then
-        for _, it in ipairs(DEFAULT_ITEMS) do items[#items + 1] = { key = it[1], section = it[2], on = true } end
-    end
+local function NormalizeItems(b)
+    if type(b.items) ~= "table" then b.items = {} end
+    local items = b.items
     local seen = {}
     for i = #items, 1, -1 do
         local it = items[i]
@@ -147,29 +191,142 @@ function BAR:Normalize()
             if it.section ~= "LEFT" and it.section ~= "CENTER" and it.section ~= "RIGHT" then it.section = "RIGHT" end
         end
     end
-    for _, key in ipairs(self:AllKeys()) do
+    for _, key in ipairs(BAR:AllKeys()) do
         if not seen[key] then items[#items + 1] = { key = key, section = "RIGHT", on = false } end
-    end
-    if type(db.menuHidden) ~= "table" then db.menuHidden = {} end
-    if type(db.hearth) ~= "table" then db.hearth = { item = 0, random = false } end
-    if type(db.teleports) ~= "table" then db.teleports = {} end
-    for k, v in pairs(DP.DEFAULTS.bar.teleports) do
-        if db.teleports[k] == nil then db.teleports[k] = v end
     end
 end
 
-function BAR:Item(key)
-    for i, it in ipairs(DB().items) do
+local function NewBarTable(id, name, tplKey)
+    local tpl = Template(tplKey)
+    local b = U.DeepCopy(BAR_DEFAULTS)
+    b.id, b.name, b.template = id, name or tpl.label, tpl.key
+    b.fullWidth = tpl.full and true or false
+    if tpl.width then b.width = tpl.width end
+    if tpl.key == "top" then b.line.pos = "BOTTOM" end
+    b.items = {}
+    for _, it in ipairs(tpl.items) do b.items[#b.items + 1] = { key = it[1], section = it[2], on = true } end
+    return b
+end
+
+-- profile tables complete; old single-bar settings (first 5.17 builds) become
+-- the first bar; the secure modules stay on one bar only
+function BAR:Normalize()
+    local root = Root()
+    if type(root.bars) ~= "table" then root.bars = {} end
+    if type(root.items) == "table" and #root.bars == 0 then
+        local b = NewBarTable(1, "Bottom bar", "bottom")
+        for k in pairs(BAR_DEFAULTS) do
+            if k ~= "enabled" and k ~= "name" and k ~= "template" and root[k] ~= nil then b[k] = U.DeepCopy(root[k]) end
+        end
+        root.bars[1] = b
+        root.nextId = max(tonumber(root.nextId) or 1, 2)
+    end
+    for k in pairs(BAR_DEFAULTS) do
+        if k ~= "enabled" then root[k] = nil end
+    end
+    if root.enabled and #root.bars == 0 then
+        root.bars[1] = NewBarTable(max(tonumber(root.nextId) or 1, 1), "Bottom bar", "bottom")
+    end
+    local maxId, seenId = 0, {}
+    for i = #root.bars, 1, -1 do
+        local b = root.bars[i]
+        if type(b) ~= "table" then
+            table.remove(root.bars, i)
+        else
+            if type(b.id) ~= "number" or seenId[b.id] then b.id = nil end
+            if b.id then seenId[b.id] = true; maxId = max(maxId, b.id) end
+        end
+    end
+    root.nextId = max(tonumber(root.nextId) or 1, maxId + 1)
+    local owner = {}
+    for _, b in ipairs(root.bars) do
+        if not b.id then
+            b.id = root.nextId
+            root.nextId = root.nextId + 1
+        end
+        U.MergeDefaults(b, BAR_DEFAULTS)
+        NormalizeItems(b)
+        for _, it in ipairs(b.items) do
+            if it.on and self.SECURE[it.key] then
+                if owner[it.key] then it.on = false else owner[it.key] = b.id end
+            end
+        end
+    end
+    if type(root.menuHidden) ~= "table" then root.menuHidden = {} end
+    if type(root.hearth) ~= "table" then root.hearth = { item = 0, random = false } end
+    if type(root.teleports) ~= "table" then root.teleports = {} end
+    for k, v in pairs(DP.DEFAULTS.bar.teleports) do
+        if root.teleports[k] == nil then root.teleports[k] = v end
+    end
+end
+
+function BAR:CreateBar(name, tplKey)
+    self:Normalize()
+    local root = Root()
+    local id = root.nextId
+    root.nextId = id + 1
+    if not name or name == "" then name = Template(tplKey).label end
+    local b = NewBarTable(id, name, tplKey)
+    root.bars[#root.bars + 1] = b
+    root.enabled = true
+    -- secure modules already on another bar stay there
+    self:Normalize()
+    self:Refresh()
+    return id
+end
+
+function BAR:DuplicateBar(id)
+    local src = self:BarDB(id)
+    if not src then return end
+    local root = Root()
+    local b = U.DeepCopy(src)
+    b.id = root.nextId
+    root.nextId = b.id + 1
+    b.name = (src.name or "Bar") .. " copy"
+    b.template = "small"
+    for _, it in ipairs(b.items) do
+        if self.SECURE[it.key] then it.on = false end
+    end
+    root.bars[#root.bars + 1] = b
+    self:Normalize()
+    self:Refresh()
+    return b.id
+end
+
+function BAR:DeleteBar(id)
+    local root = Root()
+    for i, b in ipairs(root.bars) do
+        if b.id == id then table.remove(root.bars, i) break end
+    end
+    local inst = self.inst[id]
+    if inst then inst:Hide() end
+    GUI:ResetMover(MoverKey(id))
+    self:Refresh()
+end
+
+function BAR:RenameBar(id, name)
+    local b = self:BarDB(id)
+    if not b or not name or name == "" then return end
+    b.name = name
+    GUI:SetMoverLabel(MoverKey(id), "Designed Bar: " .. name)
+    GUI:Fire("DATAPANELS_BARS_CHANGED")
+end
+
+function BAR:Item(id, key)
+    local b = self:BarDB(id)
+    if not b then return end
+    for i, it in ipairs(b.items) do
         if it.key == key then return it, i end
     end
 end
 
 -- move an item one step within its section (delta -1 / +1; skips modules
 -- of other sections and modules that are off)
-function BAR:MoveItem(key, delta)
-    local items = DB().items
-    local it, i = self:Item(key)
-    if not it then return end
+function BAR:MoveItem(id, key, delta)
+    local b = self:BarDB(id)
+    local it, i = self:Item(id, key)
+    if not (b and it) then return end
+    local items = b.items
     local j = i + delta
     while items[j] and (items[j].section ~= it.section or not items[j].on) do j = j + delta end
     if not items[j] then return end
@@ -177,9 +334,43 @@ function BAR:MoveItem(key, delta)
     self:Layout()
 end
 
+-- put a module on a bar section ("OFF" removes it); secure modules leave
+-- the bar they were on
+function BAR:PlaceItem(id, key, section)
+    local b = self:BarDB(id)
+    local it, i = self:Item(id, key)
+    if not (b and it) then return end
+    if section == "OFF" then
+        it.on = false
+    elseif not it.on or it.section ~= section then
+        table.remove(b.items, i)
+        it.on, it.section = true, section
+        b.items[#b.items + 1] = it
+        if self.SECURE[key] then
+            for _, other in ipairs(Root().bars) do
+                if other.id ~= id then
+                    for _, o in ipairs(other.items) do
+                        if o.key == key then o.on = false end
+                    end
+                end
+            end
+        end
+    end
+    self:Refresh()
+end
+
+-- the bar a secure module is on (nil: none)
+function BAR:SecureOwner(key)
+    for _, b in ipairs(Root().bars or {}) do
+        for _, it in ipairs(b.items or {}) do
+            if it.key == key and it.on then return b.id end
+        end
+    end
+end
+
+-- master switch on and the Data Panels running
 function BAR:IsActive()
-    local db = DB()
-    return DP:IsEnabled() and db.enabled and true or false
+    return DP:IsEnabled() and Root().enabled and true or false
 end
 
 -------------------------------------------------------------------------------
@@ -200,84 +391,115 @@ local function ModeColor(mode, custom)
 end
 BAR.ModeColor = ModeColor
 
-local function IconColor() local db = DB() return ModeColor(db.iconColor, db.iconCustom) end
-local function ValueColor() local db = DB() return ModeColor(db.valueColor, db.valueCustom) end
-
-local function FontCfg()
-    local db, g = DB(), DP:DB()
+local function FontCfg(db)
+    local g = DP:DB()
     local font = (db.font and db.font ~= "") and db.font or g.font
     local outline = (db.outline and db.outline ~= "global") and db.outline or g.outline
     return { font = font, outline = outline }, (db.fontSize and db.fontSize > 0) and db.fontSize or g.fontSize or 12
 end
 
--------------------------------------------------------------------------------
--- Frames
--------------------------------------------------------------------------------
-local frame
+local function Hex(r, g, b)
+    return ("|cff%02x%02x%02x"):format(floor((r or 1) * 255 + 0.5), floor((g or 1) * 255 + 0.5), floor((b or 1) * 255 + 0.5))
+end
 
-local function Hover(entering)
+local function Flag(v)
+    if issecretvalue(v) then return false end
+    return v and true or false
+end
+
+-------------------------------------------------------------------------------
+-- One bar (runtime object)
+-------------------------------------------------------------------------------
+local Inst = {}
+Inst.__index = Inst
+
+function BAR:Get(id)
+    local o = self.inst[id]
+    if not o then
+        o = setmetatable({ id = id, modules = {}, mover = MoverKey(id) }, Inst)
+        self.inst[id] = o
+    end
+    return o
+end
+
+function Inst:DB() return BAR:BarDB(self.id) end
+
+function Inst:IsActive()
+    local db = self:DB()
+    return BAR:IsActive() and db and db.enabled and true or false
+end
+
+function Inst:Hover(entering)
     if entering then
-        BAR.hovered = true
-        BAR:ApplyAlpha()
+        self.hovered = true
+        self:ApplyAlpha()
         return
     end
     C_Timer.After(0.15, function()
-        if frame and frame:IsMouseOver() then return end
-        BAR.hovered = false
-        BAR:ApplyAlpha()
+        if self.frame and self.frame:IsMouseOver() then return end
+        self.hovered = false
+        self:ApplyAlpha()
     end)
 end
-BAR.Hover = Hover
 
+-- accent icon + underline while hovered (obj.inst = its bar)
 local function SetHot(obj, hot)
     obj.hot = hot
+    local db = obj.inst and obj.inst:DB()
+    if not db then return end
     local r, g, b
-    if hot then r, g, b = T:Accent() else r, g, b = IconColor() end
+    if hot then r, g, b = T:Accent() else r, g, b = ModeColor(db.iconColor, db.iconCustom) end
     if obj.icon then obj.icon:SetVertexColor(r, g, b, 1) end
-    if obj.ul then obj.ul:SetShown(hot and DB().underline and true or false) end
+    if obj.ul then obj.ul:SetShown(hot and db.underline and true or false) end
 end
 BAR.SetHot = SetHot
 
 -- icon + text + underline on a module button
-function BAR:Decorate(obj, btn)
+function Inst:Decorate(obj, btn)
+    obj.inst = self
     obj.btn = btn
-    btn:SetFrameLevel(frame:GetFrameLevel() + 2)
+    btn:SetFrameLevel(self.frame:GetFrameLevel() + 2)
     obj.icon = btn:CreateTexture(nil, "ARTWORK")
     obj.icon:SetTexture(BAR.Icon(obj.key))
     obj.fs = btn:CreateFontString(nil, "OVERLAY")
-    local cfg, size = FontCfg()
+    local cfg, size = FontCfg(self:DB() or BAR_DEFAULTS)
     T:ApplyTextFont(obj.fs, cfg, size)
     obj.fs:SetWordWrap(false)
     obj.ul = btn:CreateTexture(nil, "OVERLAY")
     obj.ul:SetTexture(GUI.Media.tex.white)
     obj.ul:Hide()
-    obj.div = frame:CreateTexture(nil, "ARTWORK")
+    obj.div = self.frame:CreateTexture(nil, "ARTWORK")
     obj.div:SetTexture(GUI.Media.tex.white)
     obj.div:Hide()
 end
 
 -- plain data text module (insecure: changes in combat)
-local function NewTextModule(key)
+function Inst:NewTextModule(key)
+    local inst = self
     local obj = { key = key }
-    local btn = CreateFrame("Button", nil, frame)
+    local btn = CreateFrame("Button", nil, self.frame)
     btn:RegisterForClicks("AnyUp")
-    BAR:Decorate(obj, btn)
-    btn:SetScript("OnEnter", function(self)
+    self:Decorate(obj, btn)
+    local function Locked()
+        local db = inst:DB()
+        return db and db.combatLock and InCombatLockdown()
+    end
+    btn:SetScript("OnEnter", function(b)
         SetHot(obj, true)
-        Hover(true)
-        if not GUI:IsUnlocked() then DP:ShowTooltip(self, key) end
+        inst:Hover(true)
+        if not GUI:IsUnlocked() then DP:ShowTooltip(b, key) end
     end)
-    btn:SetScript("OnLeave", function(self)
+    btn:SetScript("OnLeave", function(b)
         SetHot(obj, false)
-        DP:HideTooltip(self, key)
-        Hover(false)
+        DP:HideTooltip(b, key)
+        inst:Hover(false)
     end)
-    btn:SetScript("OnClick", function(self, button)
-        if DB().combatLock and InCombatLockdown() then return end
-        DP:Click(self, key, button)
+    btn:SetScript("OnClick", function(b, button)
+        if Locked() then return end
+        DP:Click(b, key, button)
     end)
     btn:SetScript("OnMouseWheel", function(_, delta)
-        if DB().combatLock and InCombatLockdown() then return end
+        if Locked() then return end
         local def = DP:GetText(key)
         if def and def.wheel then
             local ok, err = pcall(def.wheel, delta, DP:TextDB(key), def)
@@ -291,60 +513,60 @@ local function NewTextModule(key)
     return obj
 end
 
-function BAR:Module(key)
+function Inst:Module(key)
     local obj = self.modules[key]
     if obj then return obj end
-    if self.SECURE[key] and InCombatLockdown() then return nil end
+    if BAR.SECURE[key] and InCombatLockdown() then return nil end
     if key == "menu" then
-        obj = self.NewMenuModule and self:NewMenuModule() or nil
+        obj = BAR.NewMenuModule and BAR:NewMenuModule(self) or nil
     elseif key == "hearth" then
-        obj = self.NewHearthModule and self:NewHearthModule() or nil
+        obj = BAR.NewHearthModule and BAR:NewHearthModule(self) or nil
     elseif key == "teleports" then
-        obj = self.NewTeleportModule and self:NewTeleportModule() or nil
+        obj = BAR.NewTeleportModule and BAR:NewTeleportModule(self) or nil
     else
-        obj = NewTextModule(key)
+        obj = self:NewTextModule(key)
     end
-    if obj then self.modules[key] = obj end
+    if obj then
+        obj.inst = self
+        self.modules[key] = obj
+    end
     return obj
 end
 
-function BAR:EnsureFrame()
-    if frame then return frame end
-    local db = DB()
-    local holder = GUI:CreateMover(MOVER, "Designed Bar", 400, db.height, { "BOTTOM", "BOTTOM", 0, 0 })
-    frame = CreateFrame("Frame", "GravityUI_DesignedBar", UIParent)
-    frame:SetAllPoints(holder)
-    frame:SetFrameStrata(db.strata or "MEDIUM")
-    frame:EnableMouse(false)
-    frame.bg = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
-    frame.bg:SetAllPoints()
-    frame.lineTop = frame:CreateTexture(nil, "BORDER")
-    frame.lineTop:SetTexture(GUI.Media.tex.white)
-    frame.lineBottom = frame:CreateTexture(nil, "BORDER")
-    frame.lineBottom:SetTexture(GUI.Media.tex.white)
-    frame:Hide()
-    self.frame = frame
-    if self.EditTabs then GUI:SetMoverSettings(MOVER, self:EditTabs()) end
-    return frame
-end
-
--------------------------------------------------------------------------------
--- Values
--------------------------------------------------------------------------------
-local function Hex(r, g, b)
-    return ("|cff%02x%02x%02x"):format(floor((r or 1) * 255 + 0.5), floor((g or 1) * 255 + 0.5), floor((b or 1) * 255 + 0.5))
+function Inst:EnsureFrame()
+    if self.frame then return self.frame end
+    local db = self:DB()
+    local tpl = Template(db.template)
+    local holder = GUI:CreateMover(self.mover, "Designed Bar: " .. (db.name or "Bar"), 400, db.height, tpl.anchor)
+    local f = CreateFrame("Frame", self.id == 1 and "GravityUI_DesignedBar" or ("GravityUI_DesignedBar" .. self.id), UIParent)
+    f:SetAllPoints(holder)
+    f:SetFrameStrata(db.strata or "MEDIUM")
+    f:EnableMouse(false)
+    f.bg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    f.bg:SetAllPoints()
+    f.lineTop = f:CreateTexture(nil, "BORDER")
+    f.lineTop:SetTexture(GUI.Media.tex.white)
+    f.lineBottom = f:CreateTexture(nil, "BORDER")
+    f.lineBottom:SetTexture(GUI.Media.tex.white)
+    f:Hide()
+    self.frame = f
+    if BAR.EditTabs then GUI:SetMoverSettings(self.mover, BAR:EditTabs(self.id)) end
+    return f
 end
 
 -- writes a data text module's value; returns its text width
-function BAR:Fill(obj)
+function Inst:Fill(obj)
     if not obj.fs then return 0 end
     local key = obj.key
     local text = ""
-    if not self.SPECIAL[key] then
+    if not BAR.SPECIAL[key] then
         local c = DP.cache and DP.cache[key] or DP:Evaluate(key)
         if c and type(c.text) == "string" and c.text ~= "" then
             local r, g, b = c.r, c.g, c.b
-            if not r then r, g, b = ValueColor() end
+            if not r then
+                local db = self:DB() or BAR_DEFAULTS
+                r, g, b = ModeColor(db.valueColor, db.valueCustom)
+            end
             text = Hex(r, g, b) .. c.text .. "|r"
         end
     end
@@ -359,8 +581,7 @@ function BAR:Fill(obj)
 end
 
 -- width a module takes on the bar
-function BAR:Measure(obj)
-    local db = DB()
+function Inst:Measure(obj, db)
     if obj.Measure then return obj:Measure(db) end
     local icon = db.iconSize or 16
     local tw = self:Fill(obj)
@@ -368,78 +589,75 @@ function BAR:Measure(obj)
     return icon + (tw > 0 and (5 + tw) or 0) + (db.spacing or 14)
 end
 
--- text width changed a lot: lay out again (out of combat)
-local relayoutQueued = false
-local function QueueLayout()
-    if relayoutQueued then return end
-    relayoutQueued = true
+function Inst:QueueLayout()
+    if self.relayoutQueued then return end
+    self.relayoutQueued = true
     C_Timer.After(0, function()
-        relayoutQueued = false
-        BAR:Layout()
+        self.relayoutQueued = false
+        self:Layout()
     end)
 end
 
-function BAR:RenderKey(key)
+function Inst:RenderKey(key)
     if not self:IsActive() then return end
     local obj = self.modules[key]
     if not obj or not obj.shown or obj.Measure then return end
     local old = obj.textW or 0
     local tw = self:Fill(obj)
     -- wider: always; narrower: only noticeable changes (clock / fps jitter)
-    if tw > old + 1 or tw < old - 8 then QueueLayout() end
+    if tw > old + 1 or tw < old - 8 then self:QueueLayout() end
 end
 
-function BAR:UsedTexts(used)
+function Inst:UsedTexts(used)
     if not self:IsActive() then return used end
-    if DB().visibility == "hidden" and not GUI:IsUnlocked() then return used end
-    for _, it in ipairs(DB().items) do
-        if it.on and not self.SPECIAL[it.key] and DP.Texts[it.key] then used[it.key] = true end
+    local db = self:DB()
+    if db.visibility == "hidden" and not GUI:IsUnlocked() then return used end
+    for _, it in ipairs(db.items) do
+        if it.on and not BAR.SPECIAL[it.key] and DP.Texts[it.key] then used[it.key] = true end
     end
     return used
 end
 
--------------------------------------------------------------------------------
--- Layout + style
--------------------------------------------------------------------------------
-local function Width()
-    local db = DB()
+function Inst:Width()
+    local db = self:DB()
     if db.fullWidth then return UIParent:GetWidth() end
     return max(100, tonumber(db.width) or 1200)
 end
 
-function BAR:Style()
-    if not frame then return end
-    local db = DB()
-    frame:SetFrameStrata(db.strata or "MEDIUM")
+function Inst:Style()
+    local f = self.frame
+    local db = self:DB()
+    if not (f and db) then return end
+    f:SetFrameStrata(db.strata or "MEDIUM")
     local bg = db.background
     local c = bg.color or { 0, 0, 0, 0.8 }
     local tex = (bg.texture and bg.texture ~= "") and GUI.Media:Statusbar(bg.texture) or GUI.Media.tex.white
-    frame.bg:SetTexture(tex)
-    frame.bg:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1)
-    if bg.gradient and frame.bg.SetGradient and CreateColor then
+    f.bg:SetTexture(tex)
+    f.bg:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1)
+    if bg.gradient and f.bg.SetGradient and CreateColor then
         local c2 = bg.color2 or { 0, 0, 0, 0 }
-        frame.bg:SetVertexColor(1, 1, 1, 1)
-        frame.bg:SetGradient(bg.gradientDir == "HORIZONTAL" and "HORIZONTAL" or "VERTICAL",
+        f.bg:SetVertexColor(1, 1, 1, 1)
+        f.bg:SetGradient(bg.gradientDir == "HORIZONTAL" and "HORIZONTAL" or "VERTICAL",
             CreateColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 1),
             CreateColor(c2[1] or 0, c2[2] or 0, c2[3] or 0, c2[4] or 0))
     end
     -- accent line(s)
     local ln = db.line
-    local px = GUI:Pixel(frame)
+    local px = GUI:Pixel(f)
     local size = max(1, floor(tonumber(ln.size) or 1)) * px
     local r, g, b
     if ln.mode == "theme" then r, g, b = T:Color("border") else r, g, b = ModeColor(ln.mode, ln.color) end
-    for _, l in ipairs({ frame.lineTop, frame.lineBottom }) do
+    for _, l in ipairs({ f.lineTop, f.lineBottom }) do
         l:SetVertexColor(r, g, b, ln.alpha or 1)
         l:ClearAllPoints()
     end
-    frame.lineTop:SetPoint("TOPLEFT"); frame.lineTop:SetPoint("TOPRIGHT"); frame.lineTop:SetHeight(size)
-    frame.lineBottom:SetPoint("BOTTOMLEFT"); frame.lineBottom:SetPoint("BOTTOMRIGHT"); frame.lineBottom:SetHeight(size)
+    f.lineTop:SetPoint("TOPLEFT"); f.lineTop:SetPoint("TOPRIGHT"); f.lineTop:SetHeight(size)
+    f.lineBottom:SetPoint("BOTTOMLEFT"); f.lineBottom:SetPoint("BOTTOMRIGHT"); f.lineBottom:SetHeight(size)
     local on = ln.mode ~= "none"
-    frame.lineTop:SetShown(on and (ln.pos == "TOP" or ln.pos == "BOTH"))
-    frame.lineBottom:SetShown(on and (ln.pos == "BOTTOM" or ln.pos == "BOTH"))
+    f.lineTop:SetShown(on and (ln.pos == "TOP" or ln.pos == "BOTH"))
+    f.lineBottom:SetShown(on and (ln.pos == "BOTTOM" or ln.pos == "BOTH"))
     -- modules
-    local cfg, fsize = FontCfg()
+    local cfg, fsize = FontCfg(db)
     local ar, ag, ab = T:Accent()
     local br, bgc, bb = T:Color("border")
     for key, obj in pairs(self.modules) do
@@ -477,22 +695,21 @@ local function PlaceDecor(obj, db, h)
     end
 end
 
-function BAR:Layout()
+function Inst:Layout()
     if not self:IsActive() then self:Hide() return end
     if InCombatLockdown() then
-        GUI:RunOOC(function() BAR:Layout() end, "dp-bar-layout")
+        GUI:RunOOC(function() self:Layout() end, "dp-bar-layout-" .. self.id)
         return
     end
-    self:Normalize()
     self:EnsureFrame()
-    local db = DB()
-    local w, h = Width(), max(14, tonumber(db.height) or 28)
-    GUI:SetMoverSize(MOVER, w, h)
-    GUI:SetMoverEnabled(MOVER, true)
+    local f = self.frame
+    local db = self:DB()
+    local w, h = self:Width(), max(14, tonumber(db.height) or 28)
+    GUI:SetMoverSize(self.mover, w, h)
+    GUI:SetMoverEnabled(self.mover, true)
     -- the time gets the large font only in the center
-    local timeItem = self:Item("time")
-    self.timeCenter = timeItem and timeItem.section == "CENTER" or false
-    self:Style()
+    local timeItem = BAR:Item(self.id, "time")
+    self.timeCenter = timeItem and timeItem.on and timeItem.section == "CENTER" or false
     for _, obj in pairs(self.modules) do
         obj.shown = false
         if obj.btn then obj.btn:Hide() end
@@ -500,26 +717,29 @@ function BAR:Layout()
     end
     local sections = { LEFT = {}, CENTER = {}, RIGHT = {} }
     for _, it in ipairs(db.items) do
-        if it.on and self:Available(it.key) then
+        if it.on and BAR:Available(it.key) then
             local obj = self:Module(it.key)
             if obj then
                 obj.shown = true
-                obj.w = self:Measure(obj)
                 table.insert(sections[it.section] or sections.RIGHT, obj)
             end
         end
+    end
+    self:Style()
+    for _, list in pairs(sections) do
+        for _, obj in ipairs(list) do obj.w = self:Measure(obj, db) end
     end
     local pad = db.padding or 10
     local function Place(obj, x, first)
         local btn = obj.btn
         btn:ClearAllPoints()
-        btn:SetPoint("TOPLEFT", frame, "TOPLEFT", x, 0)
+        btn:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
         btn:SetSize(max(1, obj.w), h)
         PlaceDecor(obj, db, h)
         if obj.Place then obj:Place(db, h) end
         btn:Show()
         if db.dividers and not first then
-            local px = GUI:Pixel(frame)
+            local px = GUI:Pixel(f)
             obj.div:ClearAllPoints()
             obj.div:SetPoint("TOP", btn, "TOPLEFT", 0, -floor(h * 0.25))
             obj.div:SetPoint("BOTTOM", btn, "BOTTOMLEFT", 0, floor(h * 0.25))
@@ -539,23 +759,13 @@ function BAR:Layout()
         x = x - obj.w
         Place(obj, x, i == 1)
     end
-    self:UpdateMicroHide()
-    if self.ApplyLock then self:ApplyLock() end
     self:UpdateVisibility()
 end
 
--------------------------------------------------------------------------------
--- Visibility
--------------------------------------------------------------------------------
-local function Flag(v)
-    if issecretvalue(v) then return false end
-    return v and true or false
-end
-
-function BAR:ShouldShow()
+function Inst:ShouldShow()
     if not self:IsActive() then return false end
     if GUI:IsUnlocked() then return true end
-    local db = DB()
+    local db = self:DB()
     local vis = db.visibility
     if vis == "hidden" then return false end
     local combat = DP.inCombat or InCombatLockdown()
@@ -570,52 +780,137 @@ function BAR:ShouldShow()
     return true
 end
 
-function BAR:ApplyAlpha()
-    if not frame then return end
-    local db = DB()
+function Inst:ApplyAlpha()
+    local f = self.frame
+    if not f then return end
+    local db = self:DB() or BAR_DEFAULTS
     local a = tonumber(db.alpha) or 1
     if not self.want then
         a = 0
     elseif db.mouseover and not self.hovered and not GUI:IsUnlocked() then
         a = tonumber(db.mouseoverAlpha) or 0
     end
-    frame:SetAlpha(a)
+    f:SetAlpha(a)
 end
 
 -- out of combat: Show / Hide; in combat (secure buttons on the bar): alpha only
-function BAR:UpdateVisibility()
-    if not frame then return end
+function Inst:UpdateVisibility()
+    local f = self.frame
+    if not f then return end
     self.want = self:ShouldShow()
     if not InCombatLockdown() then
-        frame:SetShown(self.want and true or false)
-    elseif self.want and not frame:IsShown() then
-        GUI:RunOOC(function() BAR:UpdateVisibility() end, "dp-bar-vis")
+        f:SetShown(self.want and true or false)
+    elseif self.want and not f:IsShown() then
+        GUI:RunOOC(function() self:UpdateVisibility() end, "dp-bar-vis-" .. self.id)
     end
     self:ApplyAlpha()
 end
 
-function BAR:Hide()
-    if not frame then return end
-    GUI:SetMoverEnabled(MOVER, false)
+function Inst:Hide()
+    local f = self.frame
+    if not f then return end
+    GUI:SetMoverEnabled(self.mover, false)
     self.want = false
-    if self.HideTravel then self:HideTravel() end
+    for _, obj in pairs(self.modules) do obj.shown = false end
     if InCombatLockdown() then
-        frame:SetAlpha(0)
-        GUI:RunOOC(function() if not BAR:IsActive() then frame:Hide() end end, "dp-bar-vis")
+        f:SetAlpha(0)
+        GUI:RunOOC(function() if not self:IsActive() then f:Hide() end end, "dp-bar-vis-" .. self.id)
     else
-        frame:Hide()
+        f:Hide()
     end
-    self:UpdateMicroHide()
 end
 
 -------------------------------------------------------------------------------
--- Blizzard's micro menu while the game menu module is on (Action Bars)
+-- All bars
+-------------------------------------------------------------------------------
+-- runtime objects of bars that still exist in the profile
+function BAR:EachInst(fn)
+    for id, o in pairs(self.inst) do
+        if o:DB() then fn(o, id) end
+    end
+end
+
+-- module objects of a key over all bars (iterator: obj, inst)
+function BAR:Modules(key)
+    local list = {}
+    for _, o in pairs(self.inst) do
+        local obj = o.modules[key]
+        if obj then list[#list + 1] = obj end
+    end
+    local i = 0
+    return function()
+        i = i + 1
+        local obj = list[i]
+        if obj then return obj, obj.inst end
+    end
+end
+
+-- the secure module that is on a bar right now (nil: none)
+function BAR:Special(key)
+    for obj in self:Modules(key) do
+        if obj.shown then return obj end
+    end
+end
+-- (BAR.modules.hearth etc.: the module that is shown)
+BAR.modules = setmetatable({}, { __index = function(_, key) return BAR:Special(key) end })
+
+function BAR:Layout()
+    if not self:IsActive() then self:Hide() return end
+    self:Normalize()
+    local alive = {}
+    for _, b in ipairs(Root().bars) do
+        alive[b.id] = true
+        self:Get(b.id):Layout()
+    end
+    for id, o in pairs(self.inst) do
+        if not alive[id] then o:Hide() end
+    end
+    self:UpdateMicroHide()
+    if self.ApplyLock then self:ApplyLock() end
+end
+
+function BAR:Style()
+    self:EachInst(function(o) o:Style() end)
+end
+
+function BAR:UpdateVisibility()
+    self:EachInst(function(o) o:UpdateVisibility() end)
+end
+
+function BAR:Hide()
+    for _, o in pairs(self.inst) do o:Hide() end
+    if self.HideTravel then self:HideTravel() end
+    self:UpdateMicroHide()
+end
+
+function BAR:RenderKey(key)
+    if not self:IsActive() then return end
+    for _, o in pairs(self.inst) do o:RenderKey(key) end
+end
+
+function BAR:UsedTexts(used)
+    if not self:IsActive() then return used end
+    self:EachInst(function(o) o:UsedTexts(used) end)
+    -- bars not built yet (first layout pending)
+    for _, b in ipairs(Root().bars or {}) do
+        if not self.inst[b.id] and b.enabled then
+            for _, it in ipairs(b.items or {}) do
+                if it.on and not self.SPECIAL[it.key] and DP.Texts[it.key] then used[it.key] = true end
+            end
+        end
+    end
+    return used
+end
+
+-------------------------------------------------------------------------------
+-- Blizzard's micro menu while the game menu module is on a bar (Action Bars)
 -------------------------------------------------------------------------------
 function BAR:UpdateMicroHide()
     local AB = GUI:GetModule("ActionBars")
     if not AB then return end
-    local item = self:Item("menu")
-    local want = self:IsActive() and DB().hideBlizzMicro and item and item.on and true or false
+    local owner = self:IsActive() and self:SecureOwner("menu")
+    local ob = owner and self:BarDB(owner)
+    local want = ob and ob.enabled and Root().hideBlizzMicro and true or false
     if AB.microHiddenByBar == want then return end
     -- the flag is read whenever the Action Bars (re)apply the micro menu
     AB.microHiddenByBar = want
@@ -628,10 +923,12 @@ end
 -- Tooltip refresh (Shift lines) for bar modules
 -------------------------------------------------------------------------------
 function BAR:RefreshTooltip()
-    for key, obj in pairs(self.modules) do
-        if obj.btn and not self.SPECIAL[key] and GameTooltip:IsOwned(obj.btn) and not BAR.SECURE[key] then
-            DP:ShowTooltip(obj.btn, key)
-            return true
+    for _, o in pairs(self.inst) do
+        for key, obj in pairs(o.modules) do
+            if obj.btn and not self.SPECIAL[key] and not self.SECURE[key] and GameTooltip:IsOwned(obj.btn) then
+                DP:ShowTooltip(obj.btn, key)
+                return true
+            end
         end
     end
     return false
@@ -683,14 +980,20 @@ do
 end
 
 local EV = {}
+local function LayoutFull()
+    BAR:EachInst(function(o)
+        if o:DB().fullWidth then o:Layout() end
+    end)
+end
+
 function BAR:Enable()
     self:Normalize()
     self:Refresh()
-    GUI:On("THEME_CHANGED", EV, function() BAR:Style() BAR:Layout() end)
+    GUI:On("THEME_CHANGED", EV, function() BAR:Layout() end)
     GUI:On("PIXEL_SCALE_CHANGED", EV, function() BAR:Layout() end)
     GUI:On("UNLOCK_CHANGED", EV, function() BAR:UpdateVisibility() end)
-    GUI:RegisterEvent("UI_SCALE_CHANGED", EV, function() if DB().fullWidth then BAR:Layout() end end)
-    GUI:RegisterEvent("DISPLAY_SIZE_CHANGED", EV, function() if DB().fullWidth then BAR:Layout() end end)
+    GUI:RegisterEvent("UI_SCALE_CHANGED", EV, LayoutFull)
+    GUI:RegisterEvent("DISPLAY_SIZE_CHANGED", EV, LayoutFull)
     GUI:RegisterEvent("PLAYER_REGEN_ENABLED", EV, function() BAR:UpdateVisibility() end)
     GUI:RegisterEvent("PLAYER_REGEN_DISABLED", EV, function() BAR:UpdateVisibility() end)
     if self.EnableTravel then self:EnableTravel() end
@@ -704,7 +1007,7 @@ function BAR:Disable()
     self:Hide()
 end
 
--- settings changed / profile switched / bar switched on or off
+-- settings changed / profile switched / bars switched on or off
 function BAR:Refresh()
     if self:IsActive() then
         self:Layout()
@@ -713,4 +1016,5 @@ function BAR:Refresh()
         self:Hide()
     end
     DP:QueueSubscriptions()
+    GUI:Fire("DATAPANELS_BARS_CHANGED")
 end

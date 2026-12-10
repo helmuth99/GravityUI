@@ -1,14 +1,16 @@
 -------------------------------------------------------------------------------
--- GravityUI - Data Panels: Designed Bar options
--- Tab "Designed Bar" on the Data Panels page (everything) and the Edit Mode
--- panel of the bar's mover (layout, look, visibility). Getters read the
--- profile lazily, so built pages keep working after a profile switch.
+-- GravityUI - Data Panels: Designed Bars options
+-- Tab "Designed Bars" on the Data Panels page: overview (master switch, one
+-- card per bar, "+ New bar", shared game menu / hearthstone / teleport
+-- settings) and one page per bar (modules, layout, look, visibility). The
+-- Edit Mode panel of every bar mover gets the layout / look / visibility
+-- tabs of that bar. Getters read the profile lazily.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local DP = GUI:GetModule("DataPanels")
 if not (DP and DP.Bar) then return end
 
-local BAR, W, T = DP.Bar, GUI.Widgets, GUI.Theme
+local BAR, W, T, U = DP.Bar, GUI.Widgets, GUI.Theme, GUI.Utils
 local DB = BAR.DB
 
 local function Items(list)
@@ -36,146 +38,121 @@ local function StatusbarItems()
     return out
 end
 
--- lazy refs
-local function Root() return DB() end
-local function Sub(k) return function() return DB()[k] end end
+-- lazy refs (a deleted bar reads the defaults until the page is rebuilt)
+local FALLBACK = U.DeepCopy(BAR.BAR_DEFAULTS)
+local function BarRef(id) return function() return BAR:BarDB(id) or FALLBACK end end
+local function Sub(ref, k) return function() return ref()[k] end end
 local function Get(ref, k) return function() return ref()[k] end end
 local function Set(ref, k, after) return function(v) ref()[k] = v; if after then after() end end end
 local function CGet(ref, k) return function() local c = ref()[k] or { 1, 1, 1 } return c[1], c[2], c[3], c[4] end end
 local function CSet(ref, k, after) return function(r, g, b, a) ref()[k] = { r, g, b, a }; if after then after() end end end
+local function Root() return DB() end
 
 local function RL() BAR:Layout() end
-local function RS() BAR:Style() end
-local function RV() BAR:UpdateVisibility() end
-
-local function Rebuild()
-    C_Timer.After(0, function()
-        local O = GUI.Options
-        if O and O.InvalidatePages then O:InvalidatePages() end
-    end)
-end
+local function RS(id) return function() if BAR.inst[id] then BAR.inst[id]:Style() end end end
+local function RV(id) return function() if BAR.inst[id] then BAR.inst[id]:UpdateVisibility() end end end
 
 local B = {}
 BAR.OptionBuilders = B
 
 -------------------------------------------------------------------------------
--- Layout
+-- Per bar
 -------------------------------------------------------------------------------
-function B.Layout(L)
+function B.Layout(L, id)
+    local ref = BarRef(id)
     local S = L:Section("Layout")
-    S:Toggle("Full screen width", Get(Root, "fullWidth"), Set(Root, "fullWidth", RL),
+    S:Toggle("Full screen width", Get(ref, "fullWidth"), Set(ref, "fullWidth", RL),
         "Off: the bar uses its own width (move it in Edit Mode).")
-    S:DependsOn(S:Slider("Width", 200, 4000, 1, Get(Root, "width"), Set(Root, "width", RL), nil, W.PX),
-        function() return not DB().fullWidth end)
-    S:Slider("Height", 14, 60, 1, Get(Root, "height"), Set(Root, "height", RL), nil, W.PX)
-    S:Slider("Icon size", 8, 40, 1, Get(Root, "iconSize"), Set(Root, "iconSize", RL), nil, W.PX)
-    S:Slider("Space between modules", 0, 40, 1, Get(Root, "spacing"), Set(Root, "spacing", RL), nil, W.PX)
-    S:Slider("Space at the ends", 0, 80, 1, Get(Root, "padding"), Set(Root, "padding", RL), nil, W.PX)
-    S:Toggle("Dividers between modules", Get(Root, "dividers"), Set(Root, "dividers", RL), "Thin lines in the border color.")
-    S:Dropdown("Frame strata", STRATA_ITEMS, Get(Root, "strata"), Set(Root, "strata", RS), W.TIP_STRATA)
+    S:DependsOn(S:Slider("Width", 100, 4000, 1, Get(ref, "width"), Set(ref, "width", RL), nil, W.PX),
+        function() return not ref().fullWidth end)
+    S:Slider("Height", 14, 60, 1, Get(ref, "height"), Set(ref, "height", RL), nil, W.PX)
+    S:Slider("Icon size", 8, 40, 1, Get(ref, "iconSize"), Set(ref, "iconSize", RL), nil, W.PX)
+    S:Slider("Space between modules", 0, 40, 1, Get(ref, "spacing"), Set(ref, "spacing", RL), nil, W.PX)
+    S:Slider("Space at the ends", 0, 80, 1, Get(ref, "padding"), Set(ref, "padding", RL), nil, W.PX)
+    S:Toggle("Dividers between modules", Get(ref, "dividers"), Set(ref, "dividers", RL), "Thin lines in the border color.")
+    S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RS(id)), W.TIP_STRATA)
 end
 
--------------------------------------------------------------------------------
--- Look
--------------------------------------------------------------------------------
-function B.Look(L)
-    local bg = Sub("background")
+function B.Look(L, id)
+    local ref = BarRef(id)
+    local bg = Sub(ref, "background")
     local S = L:Section("Background")
-    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", RS), true)
-    S:Dropdown("Texture", StatusbarItems, Get(bg, "texture"), Set(bg, "texture", RS))
-    S:Toggle("Gradient", Get(bg, "gradient"), Set(bg, "gradient", RS), "Fades from the background color to the second color.")
-    local gradient = function() return DB().background.gradient end
+    S:Color("Background color", CGet(bg, "color"), CSet(bg, "color", RS(id)), true)
+    S:Dropdown("Texture", StatusbarItems, Get(bg, "texture"), Set(bg, "texture", RS(id)))
+    S:Toggle("Gradient", Get(bg, "gradient"), Set(bg, "gradient", RS(id)), "Fades from the background color to the second color.")
+    local gradient = function() return ref().background.gradient end
     S:DependAll(gradient,
-        S:Color("Second color", CGet(bg, "color2"), CSet(bg, "color2", RS), true),
-        S:Dropdown("Gradient direction", GRADIENT_ITEMS, Get(bg, "gradientDir"), Set(bg, "gradientDir", RS)))
+        S:Color("Second color", CGet(bg, "color2"), CSet(bg, "color2", RS(id)), true),
+        S:Dropdown("Gradient direction", GRADIENT_ITEMS, Get(bg, "gradientDir"), Set(bg, "gradientDir", RS(id))))
 
-    local ln = Sub("line")
+    local ln = Sub(ref, "line")
     S = L:Section("Accent Line")
-    S:Dropdown("Position", LINE_POS, Get(ln, "pos"), Set(ln, "pos", RS))
-    local lineOn = function() return DB().line.pos ~= "NONE" end
+    S:Dropdown("Position", LINE_POS, Get(ln, "pos"), Set(ln, "pos", RS(id)))
+    local lineOn = function() return ref().line.pos ~= "NONE" end
     S:DependAll(lineOn,
-        S:Dropdown("Color", LINE_COLORS, Get(ln, "mode"), Set(ln, "mode", RS)),
-        S:Slider("Thickness", 1, 4, 1, Get(ln, "size"), Set(ln, "size", RS), nil, W.PX),
-        S:Slider("Opacity", 0, 1, 0.05, Get(ln, "alpha"), Set(ln, "alpha", RS), nil, W.PCT))
-    S:DependsOn(S:Color("Custom line color", CGet(ln, "color"), CSet(ln, "color", RS)),
-        function() return lineOn() and DB().line.mode == "custom" end)
+        S:Dropdown("Color", LINE_COLORS, Get(ln, "mode"), Set(ln, "mode", RS(id))),
+        S:Slider("Thickness", 1, 4, 1, Get(ln, "size"), Set(ln, "size", RS(id)), nil, W.PX),
+        S:Slider("Opacity", 0, 1, 0.05, Get(ln, "alpha"), Set(ln, "alpha", RS(id)), nil, W.PCT))
+    S:DependsOn(S:Color("Custom line color", CGet(ln, "color"), CSet(ln, "color", RS(id))),
+        function() return lineOn() and ref().line.mode == "custom" end)
 
     S = L:Section("Icons and Values")
-    S:Dropdown("Icon color", ICON_COLORS, Get(Root, "iconColor"), Set(Root, "iconColor", RS),
+    S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColor"), Set(ref, "iconColor", RS(id)),
         "Hovered modules always light up in the accent color.")
-    S:DependsOn(S:Color("Custom icon color", CGet(Root, "iconCustom"), CSet(Root, "iconCustom", RS)),
-        function() return DB().iconColor == "custom" end)
-    S:Dropdown("Value color", VALUE_COLORS, Get(Root, "valueColor"), Set(Root, "valueColor", RL),
+    S:DependsOn(S:Color("Custom icon color", CGet(ref, "iconCustom"), CSet(ref, "iconCustom", RS(id))),
+        function() return ref().iconColor == "custom" end)
+    S:Dropdown("Value color", VALUE_COLORS, Get(ref, "valueColor"), Set(ref, "valueColor", RL),
         "Warning colors (low durability, high latency ...) still win while active.")
-    S:DependsOn(S:Color("Custom value color", CGet(Root, "valueCustom"), CSet(Root, "valueCustom", RL)),
-        function() return DB().valueColor == "custom" end)
-    S:Toggle("Underline on hover", Get(Root, "underline"), Set(Root, "underline", RS), "An accent line under the hovered module.")
+    S:DependsOn(S:Color("Custom value color", CGet(ref, "valueCustom"), CSet(ref, "valueCustom", RL)),
+        function() return ref().valueColor == "custom" end)
+    S:Toggle("Underline on hover", Get(ref, "underline"), Set(ref, "underline", RS(id)), "An accent line under the hovered module.")
 
     S = L:Section("Font")
-    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(Root, "font"), Set(Root, "font", RL),
+    S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font", RL),
         "Global font = the Data Panels font.")
-    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(Root, "outline"), Set(Root, "outline", RL))
-    S:Slider("Font size", 0, 32, 1, Get(Root, "fontSize"), Set(Root, "fontSize", RL), "0 = the Data Panels font size.")
-    S:Slider("Clock size", 8, 40, 1, Get(Root, "clockSize"), Set(Root, "clockSize", RL),
+    S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RL))
+    S:Slider("Font size", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", RL), "0 = the Data Panels font size.")
+    S:Slider("Clock size", 8, 40, 1, Get(ref, "clockSize"), Set(ref, "clockSize", RL),
         "The time in the center section gets this size.")
 end
 
--------------------------------------------------------------------------------
--- Visibility
--------------------------------------------------------------------------------
-function B.Visibility(L)
+function B.Visibility(L, id)
+    local ref = BarRef(id)
     local S = L:Section("Visibility")
-    S:Dropdown("Show bar", VIS_ITEMS, Get(Root, "visibility"), Set(Root, "visibility", function()
-        RV()
+    S:Dropdown("Show bar", VIS_ITEMS, Get(ref, "visibility"), Set(ref, "visibility", function()
+        RV(id)()
         DP:QueueSubscriptions()
     end), "In combat the bar only fades (its secure buttons cannot be hidden in combat).")
-    local visible = function() return DB().visibility ~= "hidden" end
+    local visible = function() return ref().visibility ~= "hidden" end
     S:DependAll(visible,
-        S:Slider("Opacity", 0, 1, 0.05, Get(Root, "alpha"), Set(Root, "alpha", RV), nil, W.PCT),
-        S:Toggle("Fade until hovered", Get(Root, "mouseover"), Set(Root, "mouseover", RV)))
-    S:DependsOn(S:Slider("Faded opacity", 0, 1, 0.05, Get(Root, "mouseoverAlpha"), Set(Root, "mouseoverAlpha", RV), nil, W.PCT),
-        function() return visible() and DB().mouseover end)
+        S:Slider("Opacity", 0, 1, 0.05, Get(ref, "alpha"), Set(ref, "alpha", RV(id)), nil, W.PCT),
+        S:Toggle("Fade until hovered", Get(ref, "mouseover"), Set(ref, "mouseover", RV(id))))
+    S:DependsOn(S:Slider("Faded opacity", 0, 1, 0.05, Get(ref, "mouseoverAlpha"), Set(ref, "mouseoverAlpha", RV(id)), nil, W.PCT),
+        function() return visible() and ref().mouseover end)
     S:DependAll(visible,
-        S:Toggle("Hide in pet battles", Get(Root, "hidePetBattle"), Set(Root, "hidePetBattle", RV)),
-        S:Toggle("Hide in vehicles", Get(Root, "hideVehicle"), Set(Root, "hideVehicle", RV)))
-    S:Toggle("Lock in combat", Get(Root, "combatLock"), Set(Root, "combatLock", function()
+        S:Toggle("Hide in pet battles", Get(ref, "hidePetBattle"), Set(ref, "hidePetBattle", RV(id))),
+        S:Toggle("Hide in vehicles", Get(ref, "hideVehicle"), Set(ref, "hideVehicle", RV(id))))
+    S:Toggle("Lock in combat", Get(ref, "combatLock"), Set(ref, "combatLock", function()
         if BAR.ApplyLock then BAR:ApplyLock() end
     end), "In combat clicks on the bar do nothing: no game menu, hearthstone, teleport or data text click by accident. An open teleport list closes when combat starts. Tooltips: Data Texts > Tooltips in combat.")
 end
 
--------------------------------------------------------------------------------
--- Modules
--------------------------------------------------------------------------------
-local function SectionItems(sec)
+-- modules: one card per section with the modules that are on, then the rest
+local function SectionItems(id, sec)
     local out = {}
-    for _, it in ipairs(DB().items) do
+    local b = BAR:BarDB(id)
+    if not b then return out end
+    for _, it in ipairs(b.items) do
         if it.on and it.section == sec and BAR:Available(it.key) then out[#out + 1] = it end
     end
     return out
 end
 
--- place a module: a section (appended at its end) or "OFF"
-local function SetPlace(key, v)
-    local it, i = BAR:Item(key)
-    if not it then return end
-    if v == "OFF" then
-        it.on = false
-    elseif not it.on or it.section ~= v then
-        local items = DB().items
-        table.remove(items, i)
-        it.on, it.section = true, v
-        items[#items + 1] = it
-    end
-    BAR:Layout()
-    DP:QueueSubscriptions()
-    Rebuild()
-end
-
-local function ModuleRow(S, sec, j)
+local function ModuleRow(S, id, sec, j)
     local width = S:GetWidth() - 28
     local row = CreateFrame("Frame", nil, S)
     row:SetSize(width, W.CONTROL_H)
-    local function Cur() return SectionItems(sec)[j] end
+    local function Cur() return SectionItems(id, sec)[j] end
     local icon = row:CreateTexture(nil, "ARTWORK")
     icon:SetSize(16, 16)
     icon:SetPoint("LEFT", 0, 0)
@@ -184,7 +161,7 @@ local function ModuleRow(S, sec, j)
     local function Move(delta)
         local it = Cur()
         if not it then return end
-        BAR:MoveItem(it.key, delta)
+        BAR:MoveItem(id, it.key, delta)
         GUI:NotifySettingsChanged()
     end
     local down = W:Button(row, "Down", 52, 22, function() Move(1) end)
@@ -193,7 +170,7 @@ local function ModuleRow(S, sec, j)
     up:SetPoint("RIGHT", down, "LEFT", -4, 0)
     local dd = W:Dropdown(row, nil, 130, PLACE_ITEMS,
         function() local it = Cur() return it and it.section or "OFF" end,
-        function(v) local it = Cur() if it then SetPlace(it.key, v) end end)
+        function(v) local it = Cur() if it then BAR:PlaceItem(id, it.key, v) end end)
     dd:SetPoint("RIGHT", up, "LEFT", -10, 0)
     fs:SetPoint("RIGHT", dd, "LEFT", -8, 0)
     row:EnableMouse(true)
@@ -219,48 +196,54 @@ local function ModuleRow(S, sec, j)
         fs:SetText(BAR:Label(it.key))
         W:Refresh(dd)
         W:SetEnabled(up, j > 1)
-        W:SetEnabled(down, j < #SectionItems(sec))
+        W:SetEnabled(down, j < #SectionItems(id, sec))
     end
     row:Refresh()
     return S:Custom(nil, row, true)
 end
 
-function B.Modules(L)
-    BAR:Normalize()
+function B.Modules(L, id)
+    local b = BAR:BarDB(id)
+    if not b then return end
     for _, sec in ipairs({ { "LEFT", "Left Modules" }, { "CENTER", "Center Modules" }, { "RIGHT", "Right Modules" } }) do
         local S = L:Section(sec[2])
-        local n = #SectionItems(sec[1])
+        local n = #SectionItems(id, sec[1])
         if n == 0 then
-            local fs = W:Label(S, "Empty. Add modules below.", 12, "textDim", 300)
-            S:Custom(nil, fs, true)
+            S:Custom(nil, W:Label(S, "Empty. Add modules below.", 12, "textDim", 300), true)
         end
-        for j = 1, n do ModuleRow(S, sec[1], j) end
+        for j = 1, n do ModuleRow(S, id, sec[1], j) end
     end
-    -- modules not on the bar
     local off = {}
-    for _, it in ipairs(DB().items) do
+    for _, it in ipairs(b.items) do
         if not it.on and BAR:Available(it.key) then off[#off + 1] = it.key end
     end
-    table.sort(off, function(a, b) return BAR:Label(a) < BAR:Label(b) end)
+    table.sort(off, function(a, c) return BAR:Label(a) < BAR:Label(c) end)
     if #off > 0 then
         local S = L:Section("More Modules")
         for _, key in ipairs(off) do
+            local tip = BAR:Desc(key)
+            if BAR.SECURE[key] then
+                local owner = BAR:SecureOwner(key)
+                if owner and owner ~= id then
+                    tip = (tip and (tip .. "\n\n") or "") .. ("Now on \"%s\" - adding it here moves it (it exists once)."):format(BAR:BarLabel(owner))
+                end
+            end
             S:Dropdown(BAR:Label(key), ADD_ITEMS, function()
-                local it = BAR:Item(key)
+                local it = BAR:Item(id, key)
                 return (it and it.on) and it.section or "OFF"
-            end, function(v) SetPlace(key, v) end, BAR:Desc(key))
+            end, function(v) BAR:PlaceItem(id, key, v) end, tip)
         end
     end
-    L:Text("Values, tooltips and clicks come from the Data Texts (their settings: Data Texts tab). Left / right modules line up from the bar's ends, center modules around the middle.")
+    L:Text("Values, tooltips and clicks come from the Data Texts (their settings: Data Texts tab). Left / right modules line up from the bar's ends, center modules around the middle. Game menu, hearthstone and teleports exist once - on one bar.")
 end
 
 -------------------------------------------------------------------------------
--- Game menu + hearthstone
+-- Shared: game menu, hearthstone, teleports
 -------------------------------------------------------------------------------
 function B.Menu(L)
     local S = L:Section("Game Menu")
     S:Toggle("Hide Blizzard's micro menu", Get(Root, "hideBlizzMicro"), Set(Root, "hideBlizzMicro", function() BAR:UpdateMicroHide() end),
-        "While the Game Menu module is on the bar.")
+        "While the Game Menu module is on a bar.")
     S:Skip()
     for _, name in ipairs(BAR.MicroButtons and BAR.MicroButtons() or {}) do
         S:Toggle(BAR.MicroLabel(name), function() return not DB().menuHidden[name] end, function(v)
@@ -271,7 +254,7 @@ function B.Menu(L)
 end
 
 function B.Hearth(L)
-    local h = Sub("hearth")
+    local h = Sub(Root, "hearth")
     local S = L:Section("Hearthstone")
     S:Dropdown("Hearthstone", function()
         local out = { { value = 0, text = "Automatic" } }
@@ -287,11 +270,8 @@ function B.Hearth(L)
     end), "Picks a random hearthstone toy, a new one after every use.")
 end
 
--------------------------------------------------------------------------------
--- Tab + Edit Mode
--------------------------------------------------------------------------------
 function B.Teleports(L)
-    local tp = Sub("teleports")
+    local tp = Sub(Root, "teleports")
     local function RB() if BAR.BuildTeleports then BAR:BuildTeleports() end end
     local S = L:Section("Teleports")
     S:Toggle("Current season", Get(tp, "season"), Set(tp, "season", RB), "Teleports of the current Mythic+ season dungeons.")
@@ -307,40 +287,270 @@ function B.Teleports(L)
 end
 
 -------------------------------------------------------------------------------
--- Tab + Edit Mode
+-- Tab: overview cards + one page per bar
 -------------------------------------------------------------------------------
+local state = { open = nil }            -- bar id, "__new" or nil (overview)
+local owner = {}                        -- message owner; .D = live tab object
+local newBar = { name = "", template = "bottom" }
+local CARD_H, CARD_GAP, CARD_COLS = 92, 10, 3
+
+local function NewCard(parent, w)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(w, CARD_H)
+    GUI:CreateBackdrop(c)
+    c.title = W:Text(c, 14)
+    c.title:SetPoint("TOPLEFT", 12, -12)
+    c.title:SetPoint("RIGHT", c, "RIGHT", -60, 0)
+    c.state = W:Text(c, 11)
+    c.state:SetPoint("TOPRIGHT", -12, -14)
+    c.state:SetJustifyH("RIGHT")
+    c.sub = W:Text(c, 11, "textDim")
+    c.sub:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -6)
+    c.sub:SetPoint("RIGHT", c, "RIGHT", -12, 0)
+    c.texts = W:Text(c, 11)
+    c.texts:SetPoint("BOTTOMLEFT", 12, 12)
+    c.texts:SetPoint("RIGHT", c, "RIGHT", -12, 0)
+    c.plus = W:Text(c, 28, "textDim")
+    c.plus:SetPoint("CENTER", 0, 8)
+    c.plus:SetText("+")
+    c.plus:Hide()
+    c.hint = W:Text(c, 12, "textDim")
+    c.hint:SetPoint("BOTTOM", 0, 14)
+    c.hint:SetJustifyH("CENTER")
+    c.hint:Hide()
+    T:Bind(c, function(f, th)
+        local r, g, b = th:Color("panel")
+        GUI:SetBackdropColor(f, r, g, b, 0.85)
+        GUI:SetBorderColor(f, th:Color("border"))
+    end, "style")
+    c:SetScript("OnEnter", function(self) GUI:SetBorderColor(self, T:Accent()) end)
+    c:SetScript("OnLeave", function(self) GUI:SetBorderColor(self, T:Color("border")) end)
+    return c
+end
+
+local function FillCard(c, id)
+    local b = BAR:BarDB(id)
+    if not b then return end
+    c.title:SetText(b.name or "Bar")
+    c.sub:SetText(b.fullWidth and ("Full width  ·  %d px high"):format(b.height or 28)
+        or ("%d × %d"):format(b.width or 0, b.height or 0))
+    local names = {}
+    for _, it in ipairs(b.items) do
+        if it.on and BAR:Available(it.key) then names[#names + 1] = BAR:Label(it.key) end
+    end
+    c.texts:SetText(#names > 0 and table.concat(names, "  ·  ") or "|cff8a8a8ano modules|r")
+    c.state:SetText((b.enabled and Root().enabled) and T:AccentText("On") or "|cffff5555Off|r")
+end
+
+local function BarHeader(parent, width, id, D)
+    local h = CreateFrame("Frame", nil, parent)
+    h:SetSize(width, 34)
+    local back = W:Button(h, "‹ All bars", 100, 26, function() D:ShowPage(nil) end)
+    back:SetPoint("LEFT")
+    local title = W:Text(h, 18)
+    title:SetPoint("LEFT", back, "RIGHT", 14, 0)
+    if id == "__new" then
+        title:SetText("New Bar")
+    else
+        title:SetText(BAR:BarLabel(id))
+        local del = W:Button(h, "Delete bar", 100, 26, function()
+            W:Confirm(("Delete the bar |cff30d1ff%s|r?"):format(BAR:BarLabel(id)), function()
+                state.open = nil
+                BAR:DeleteBar(id)
+            end)
+        end, "danger")
+        del:SetPoint("RIGHT")
+        local rename = W:EditBox(h, nil, 160, function() return BAR:BarLabel(id) end,
+            function(v) if v and v ~= "" and v ~= BAR:BarLabel(id) then BAR:RenameBar(id, v) end end)
+        rename:SetPoint("RIGHT", del, "LEFT", -8, 0)
+        local lbl = W:Text(h, 11, "textDim")
+        lbl:SetPoint("RIGHT", rename, "LEFT", -8, 0)
+        lbl:SetText("Rename")
+    end
+    h.layoutHeight = 34
+    return h
+end
+
+local function BarPage(L, id)
+    local ref = BarRef(id)
+    local S = L:Section("Bar")
+    S:Toggle("Show this bar", Get(ref, "enabled"), Set(ref, "enabled", function() BAR:Refresh() end),
+        "Off: the bar and its modules are hidden, its settings stay.")
+    S:Button(nil, "Duplicate bar", function()
+        local nid = BAR:DuplicateBar(id)
+        if nid then state.open = nid end
+    end, nil, "A copy with the same modules and look (game menu, hearthstone and teleports stay on this bar).")
+    B.Modules(L, id)
+    B.Layout(L, id)
+    B.Look(L, id)
+    B.Visibility(L, id)
+end
+
 function DP.BuildBarTab(content, width)
-    local L = W:Layout(content, width)
-    local S = L:Section("Designed Bar")
-    S:Toggle("Enable Designed Bar", Get(Root, "enabled"), Set(Root, "enabled", function()
+    BAR:Normalize()
+    local D = { pages = {}, layouts = {} }
+    owner.D = D
+    local ctx = GUI.Options.buildCtx
+
+    local function Page()
+        local p = CreateFrame("Frame", nil, content)
+        p:SetPoint("TOPLEFT")
+        p:SetWidth(width + 16)
+        p:Hide()
+        return p
+    end
+
+    -- overview
+    local ov = Page()
+    local L = W:Layout(ov, width)
+    local S = L:Section("Designed Bars")
+    S:Toggle("Enable Designed Bars", Get(Root, "enabled"), Set(Root, "enabled", function()
         BAR:Refresh()
         GUI:NotifySettingsChanged()
-    end), "A ready-made info bar in the GravityUI look: icons, values, the game menu, hearthstone and teleports.")
-    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary", "Move the bar (own width) and edit it in place.")
-    L:Text("Every data text can be a module; on top: the game menu, the hearthstone (left click uses it, right click picks it) and the teleport list (class spells, toys, Mythic+ dungeons).")
-    B.Modules(L)
-    B.Layout(L)
-    B.Look(L)
+    end), "Ready-made info bars in the GravityUI look: icons, values, the game menu, hearthstone and teleports.")
+    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary", "Move the bars (own width) and edit them in place.")
+    L:Text("One bar or several - e.g. a top and a bottom bar or a few small ones. Click a bar to pick its modules and look.")
+    local ids = BAR:BarIds()
+    local cardW = math.floor((L.width - (CARD_COLS - 1) * CARD_GAP) / CARD_COLS)
+    local n = #ids + 1
+    local rows = math.ceil(n / CARD_COLS)
+    local grid = CreateFrame("Frame", nil, ov)
+    grid:SetSize(L.width, rows * (CARD_H + CARD_GAP) - CARD_GAP)
+    grid.layoutHeight = grid:GetHeight()
+    D.cards = {}
+    for i = 1, n do
+        local c = NewCard(grid, cardW)
+        c:SetPoint("TOPLEFT", ((i - 1) % CARD_COLS) * (cardW + CARD_GAP), -math.floor((i - 1) / CARD_COLS) * (CARD_H + CARD_GAP))
+        local id = ids[i]
+        if id then
+            c.id = id
+            c:SetScript("OnClick", function() PlaySound(SOUNDKIT.IG_MAINMENU_OPTION); D:ShowPage(id) end)
+            D.cards[#D.cards + 1] = c
+        else
+            c.title:SetText("")
+            c.plus:Show()
+            c.hint:SetText("New Bar")
+            c.hint:Show()
+            c:SetScript("OnClick", function() PlaySound(SOUNDKIT.IG_MAINMENU_OPTION); D:ShowPage("__new") end)
+        end
+    end
+    L:Add(grid)
     B.Menu(L)
     B.Hearth(L)
     B.Teleports(L)
-    B.Visibility(L)
-    return L
+    L:CloseSection()
+    D.pages.__overview, D.layouts.__overview = ov, L
+
+    -- one page per bar
+    for _, id in ipairs(ids) do
+        local p = Page()
+        local PL = W:Layout(p, width)
+        local pushed = ctx and ctx.path and (#ctx.path + 1)
+        if pushed then ctx.path[pushed] = BAR:BarLabel(id) end
+        PL:Add(BarHeader(p, PL.width, id, D))
+        local ok, err = pcall(BarPage, PL, id)
+        if not ok then geterrorhandler()(err) end
+        if pushed then ctx.path[pushed] = nil end
+        PL:CloseSection()
+        D.pages[id], D.layouts[id] = p, PL
+    end
+
+    -- new bar
+    local np = Page()
+    local NL = W:Layout(np, width)
+    NL:Add(BarHeader(np, NL.width, "__new", D))
+    S = NL:Section("New Bar")
+    S:Edit("Name", function() return newBar.name end, function(v) newBar.name = v end)
+    local tplItems = {}
+    for _, t in ipairs(BAR.TEMPLATES) do tplItems[#tplItems + 1] = { value = t.key, text = t.label } end
+    S:Dropdown("Template", tplItems, function() return newBar.template end, function(v) newBar.template = v end,
+        "Starting point: position, width and modules. Everything can be changed afterwards.")
+    S:Button(nil, "Create bar", function()
+        local id = BAR:CreateBar(newBar.name, newBar.template)
+        if id then
+            newBar.name = ""
+            state.open = id
+            DP:Print(("Created the bar \"%s\". Move it in Edit Mode."):format(BAR:BarLabel(id)))
+        end
+    end, "primary")
+    NL:Text("Game menu, hearthstone and teleports exist once: a template only places them while no other bar has them.")
+    NL:CloseSection()
+    D.pages.__new, D.layouts.__new = np, NL
+
+    function D:ShowPage(key, keepScroll)
+        if key ~= nil and not self.pages[key] then key = nil end
+        state.open = key
+        local want = self.pages[key or "__overview"]
+        for _, p in pairs(self.pages) do
+            if p ~= want then p:Hide() end
+        end
+        want:Show()
+        content:SetHeight(want:GetHeight())
+        local sf = content:GetParent()
+        if not keepScroll and sf and sf.ScrollTo then sf:ScrollTo(0) end
+        self:Refresh()
+    end
+
+    function D:Refresh()
+        local key = state.open or "__overview"
+        local lay = self.layouts[key]
+        if lay and lay.Refresh then lay:Refresh() end
+        if key == "__overview" then
+            for _, c in ipairs(self.cards) do FillCard(c, c.id) end
+        end
+    end
+
+    D:ShowPage(state.open, true)
+    return D
 end
 
-local function Tab(...)
+-- bars added / deleted / renamed / modules placed: rebuild the options pages
+local function Signature()
+    local parts = {}
+    if DP.db then
+        for _, b in ipairs(Root().bars or {}) do
+            local cnt = { LEFT = 0, CENTER = 0, RIGHT = 0 }
+            for _, it in ipairs(b.items or {}) do
+                if it.on and cnt[it.section] then cnt[it.section] = cnt[it.section] + 1 end
+            end
+            parts[#parts + 1] = ("%s=%s:%d/%d/%d"):format(tostring(b.id), tostring(b.name), cnt.LEFT, cnt.CENTER, cnt.RIGHT)
+        end
+    end
+    return table.concat(parts, ";")
+end
+
+GUI:On("DATAPANELS_BARS_CHANGED", owner, function()
+    C_Timer.After(0, function()
+        local sig = Signature()
+        if sig == state.sig then
+            local D = owner.D
+            if D and D.pages.__overview:GetParent():IsVisible() then D:Refresh() end
+            return
+        end
+        local first = state.sig == nil
+        state.sig = sig
+        local O = GUI.Options
+        if not first and O.frame then O:InvalidatePages() end
+    end)
+end)
+GUI:On("GUI_READY", owner, function() state.sig = Signature() end)
+
+-------------------------------------------------------------------------------
+-- Edit Mode (one set per bar mover)
+-------------------------------------------------------------------------------
+local function Tab(id, ...)
     local parts = { ... }
     return function(content, width)
         local L = W:Layout(content, width)
-        for _, fn in ipairs(parts) do fn(L) end
+        for _, fn in ipairs(parts) do fn(L, id) end
         return L
     end
 end
 
-function BAR:EditTabs()
+function BAR:EditTabs(id)
     return {
-        { key = "layout",     label = "Layout",     build = Tab(B.Layout) },
-        { key = "look",       label = "Look",       build = Tab(B.Look) },
-        { key = "visibility", label = "Visibility", build = Tab(B.Visibility) },
+        { key = "layout",     label = "Layout",     build = Tab(id, B.Layout) },
+        { key = "look",       label = "Look",       build = Tab(id, B.Look) },
+        { key = "visibility", label = "Visibility", build = Tab(id, B.Visibility) },
     }
 end
