@@ -197,11 +197,26 @@ function TT.Forbidden(frame)
     return (not ok) or forbidden == true
 end
 
--- left / right line font strings of a tooltip
+-- left / right line font strings of a tooltip (found ones cached per
+-- tooltip: no name concatenation per line and call)
+local lineCache = U.WeakTable()      -- tooltip -> { L = { [i] = fs }, R = { [i] = fs } }
 function TT.Line(tt, i, right)
-    local name = tt and tt.GetName and tt:GetName()
+    if not tt then return nil end
+    local c = lineCache[tt]
+    local fs = c and (right and c.R or c.L)[i]
+    if fs then return fs end
+    local name = tt.GetName and tt:GetName()
     if type(name) ~= "string" then return nil end
-    return _G[name .. (right and "TextRight" or "TextLeft") .. i]
+    fs = _G[name .. (right and "TextRight" or "TextLeft") .. i]
+    if fs then
+        if not c then
+            c = { L = {}, R = {} }
+            lineCache[tt] = c
+        end
+        local side = right and c.R or c.L
+        side[i] = fs
+    end
+    return fs
 end
 
 function TT.NumLines(tt)
@@ -245,6 +260,10 @@ function TT:HookTooltip(tt)
         if s then wipe(s) end
         if TT:IsEnabled() and TT.Style then TT.Style:ResetBorder(t) end
     end)
+    -- skinned once per show: the next show re-skins it
+    pcall(tt.HookScript, tt, "OnHide", function(t)
+        if TT.Style then TT.Style:Invalidate(t) end
+    end)
 end
 
 -------------------------------------------------------------------------------
@@ -278,8 +297,11 @@ local function Parent(f)
 end
 
 -- "npcs" (world / units), "abilities", "items", "frames", "cdm" or "other"
-function TT:Context(owner)
-    if owner == nil or owner == UIParent or owner == WorldFrame then return "npcs" end
+-- (cached per owner while the GameTooltip stays up: action button / aura
+-- tooltips re-evaluate on every refresh; dropped on hide)
+local ctxCache = U.WeakTable()       -- owner -> context
+
+local function ResolveContext(owner)
     if TT.Forbidden(owner) then return "other" end
     local name = FrameName(owner)
     local parent = Parent(owner)
@@ -295,6 +317,21 @@ function TT:Context(owner)
     local unit = Call(owner.GetAttribute, owner, "unit")
     if PlainString(unit) then return "frames" end
     return "other"
+end
+
+function TT:Context(owner)
+    if owner == nil or owner == UIParent or owner == WorldFrame then return "npcs" end
+    if type(owner) ~= "table" then return ResolveContext(owner) end
+    local ctx = ctxCache[owner]
+    if not ctx then
+        ctx = ResolveContext(owner)
+        ctxCache[owner] = ctx
+    end
+    return ctx
+end
+
+function TT:ClearContextCache()
+    wipe(ctxCache)
 end
 
 local function InBossCombat()
@@ -444,6 +481,7 @@ function TT:OnShowTooltip(tt)
 end
 
 function TT:OnHideTooltip(tt)
+    if tt == GameTooltip then self:ClearContextCache() end
     if tt == GameTooltip and self.suppressed then
         self:Unsuppress()
     elseif tt == _G.ShoppingTooltip1 or tt == _G.ShoppingTooltip2 then

@@ -30,6 +30,11 @@ local styled = U.WeakTable()         -- tooltip -> true (Blizzard art faded by u
 local scaled = U.WeakTable()         -- tooltip -> true (scale set by us)
 local eligible = U.WeakTable()       -- tooltip -> true / false (static checks)
 local borderOverride = U.WeakTable() -- tooltip -> { r, g, b }
+local skinned = U.WeakTable()        -- tooltip -> style generation of its last Skin
+
+-- bumped by RefreshAll (settings / theme / colors / pixel scale): a tooltip
+-- is skinned once per generation and show (OnHide drops its stamp)
+local gen = 1
 
 -- tooltip-level art of Blizzard's tooltips (besides the NineSlice)
 local ART_KEYS = { "TopOverlay", "BottomOverlay", "Background", "Glow" }
@@ -98,6 +103,7 @@ function S:BorderColor(tt)
 end
 
 function S:Skin(tt)
+    if skinned[tt] == gen and styled[tt] then return end
     local db = TT:DB()
     SetArtAlpha(tt, 0)
     styled[tt] = true
@@ -107,10 +113,17 @@ function S:Skin(tt)
     d.bg:Show()
     GUI:SetBorderSize(tt, db.borderSize or 1)
     GUI:SetBorderColor(tt, self:BorderColor(tt))
+    skinned[tt] = gen
+end
+
+-- the next Apply skins the tooltip again (hidden / restored)
+function S:Invalidate(tt)
+    if tt then skinned[tt] = nil end
 end
 
 function S:Restore(tt)
     if TT.Forbidden(tt) then return end
+    skinned[tt] = nil
     if styled[tt] then
         SetArtAlpha(tt, 1)
         styled[tt] = nil
@@ -134,16 +147,56 @@ function S:Scale(tt, scale)
     scaled[tt] = scale ~= 1 or nil
 end
 
+-- the font a line already has (Blizzard re-sets line fonts on rebuilds):
+-- SetFont only when it differs from the wanted one
+local function HasFont(fs, path, size, flags, shadow)
+    local ok, p, s, f = pcall(fs.GetFont, fs)
+    if not ok or p ~= path or (f or "") ~= flags then return false end
+    if type(s) ~= "number" or type(size) ~= "number" or math.abs(s - size) > 0.01 then return false end
+    local ox, oy = fs:GetShadowOffset()
+    if shadow then
+        if ox ~= 1 or oy ~= -1 then return false end
+        local _, _, _, a = fs:GetShadowColor()
+        return type(a) == "number" and math.abs(a - 0.85) < 0.01
+    end
+    return ox == 0 and oy == 0
+end
+
+local function LineFont(fs, cfg, path, size, flags, shadow)
+    if not fs or HasFont(fs, path, size, flags, shadow) then return end
+    pcall(T.ApplyTextFont, T, fs, cfg)
+end
+
 function S:Fonts(tt)
     local db = TT:DB()
     local fonts = db.fonts or {}
     local n = TT.NumLines(tt)
+    if n <= 0 then return end
+    local shadow = T:Get().fontShadow and true or false
+    -- wanted fonts (same chain as T:ApplyTextFont(fs, cfg)), resolved once
+    local hc, tc = fonts.header or {}, fonts.text or {}
+    local hp, hs, hf = T:Font(hc.size, T:OutlineFlag(hc.outline), hc.font)
+    local tp, ts, tf = T:Font(tc.size, T:OutlineFlag(tc.outline), tc.font)
+    hf, tf = hf or "", tf or ""
     for i = 1, n do
         local cfg = (i == 1) and fonts.header or fonts.text
         local l, r = TT.Line(tt, i), TT.Line(tt, i, true)
-        if l then pcall(T.ApplyTextFont, T, l, cfg) end
-        if r then pcall(T.ApplyTextFont, T, r, cfg) end
+        if i == 1 then
+            LineFont(l, cfg, hp, hs, hf, shadow)
+            LineFont(r, cfg, hp, hs, hf, shadow)
+        else
+            LineFont(l, cfg, tp, ts, tf, shadow)
+            LineFont(r, cfg, tp, ts, tf, shadow)
+        end
     end
+end
+
+-- fonts only (lines added by our post-calls; the skin is already done by
+-- the all-types post-call / OnShow)
+function S:ApplyFonts(tt)
+    if not TT:IsEnabled() or not tt or TT.Forbidden(tt) then return end
+    if not self:Eligible(tt) then return end
+    if TT:DB().fontOverride then self:Fonts(tt) end
 end
 
 function S:Apply(tt)
@@ -177,6 +230,7 @@ function S:ResetBorder(tt)
 end
 
 function S:RefreshAll()
+    gen = gen + 1
     wipe(eligible)
     for tt in pairs(known) do
         if not TT.Forbidden(tt) then self:Apply(tt) end

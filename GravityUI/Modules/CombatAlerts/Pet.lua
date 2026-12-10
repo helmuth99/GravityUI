@@ -28,6 +28,7 @@ if not CA then return end
 local T = GUI.Theme
 local W = GUI.Widgets
 local Plain, Bool, Call, Known = CA.Plain, CA.Bool, CA.Call, CA.Known
+local issecretvalue = issecretvalue or function() return false end
 local GetTime = GetTime
 
 local A = CA:RegisterAlert({
@@ -191,9 +192,10 @@ function A:Style()
     CA:StyleText(f.text, db)
     local w, h = CA:MeasureText(f.text, { self:TextOf("dead"), self:TextOf("attack") })
     self:SetHolderSize(w + 16, h + 10)
+    self.shownText = nil             -- restyled: next Render sets text + color again
 end
 
--- kind: nil hides
+-- kind: nil hides; text / color are only set when they changed
 function A:Render(kind)
     local f = self.frame
     if not f then return end
@@ -202,10 +204,18 @@ function A:Render(kind)
             f.pulse:Stop()
             f:Hide()
         end
+        self.shownText = nil
         return
     end
-    f.text:SetText(self:TextOf(kind))
-    f.text:SetTextColor(self:ColorOf(kind))
+    local text = self:TextOf(kind)
+    local r, g, b, a = self:ColorOf(kind)
+    local c = self.shownColor
+    if not c then c = {} self.shownColor = c end
+    if text ~= self.shownText or c[1] ~= r or c[2] ~= g or c[3] ~= b or c[4] ~= a then
+        f.text:SetText(text)
+        f.text:SetTextColor(r, g, b, a)
+        self.shownText, c[1], c[2], c[3], c[4] = text, r, g, b, a
+    end
     if not f:IsShown() then f:Show() end
     if self:DB().pulse then
         if not f.pulse:IsPlaying() then f.pulse:Play() end
@@ -328,6 +338,20 @@ local function OnEvent(self, event, unit)
 end
 
 local function OnPetUnit(self) self:Request() end
+-- UNIT_HEALTH: only the dead / alive flip matters here (the rest follows
+-- UNIT_PET / UNIT_FLAGS and the combat tick); a secret answer evaluates
+local function OnPetHealth(self)
+    local dead = UnitIsDead("pet")
+    if dead ~= nil and issecretvalue(dead) then
+        self.petDeadSeen = nil
+        self:Request()
+        return
+    end
+    dead = dead and true or false
+    if dead == self.petDeadSeen then return end
+    self.petDeadSeen = dead
+    self:Request()
+end
 -- warlock: Grimoire of Sacrifice buff decides whether a demon is needed
 local function OnPlayerAura(self) self.needsCache = nil; self:Request() end
 
@@ -336,7 +360,7 @@ function A:Start()
     if not self:DB().classes[CA.class] then return end   -- other classes: Edit Mode sample only
     for _, e in ipairs(EVENTS) do GUI:RegisterEvent(e, self, OnEvent) end
     if CA.class == "WARLOCK" then GUI:RegisterUnitEvent("UNIT_AURA", self, OnPlayerAura, "player") end
-    GUI:RegisterUnitEvent("UNIT_HEALTH", self, OnPetUnit, "pet")
+    GUI:RegisterUnitEvent("UNIT_HEALTH", self, OnPetHealth, "pet")
     GUI:RegisterUnitEvent("UNIT_FLAGS", self, OnPetUnit, "pet")
     self.attackFlag = Bool(Call(IsPetAttackActive))
     self.unitEvents = true
@@ -351,7 +375,7 @@ function A:Stop()
         self.unitEvents = nil
     end
     GUI.Tick:Remove(TICK)
-    self.tickRate, self.idleSince, self.real = nil, nil, nil
+    self.tickRate, self.idleSince, self.real, self.petDeadSeen = nil, nil, nil, nil
     if not self.testKind then self:Render(nil) end
 end
 

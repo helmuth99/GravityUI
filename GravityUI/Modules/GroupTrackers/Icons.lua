@@ -191,14 +191,18 @@ function BR:Build()
 end
 
 -- d = { cur (maybe secret), curPlain, max, start, dur, rate } | { unknown = true } | nil
+-- (the live table is reused between reads)
+local BR_UNKNOWN = { unknown = true }
 function BR:Read()
     self.data = nil
     if not (C_Spell and C_Spell.GetSpellCharges) then return end
     local ok, info = pcall(C_Spell.GetSpellCharges, BREZ_SPELL)
     if not ok then return end
-    if issecretvalue(info) then self.data = { unknown = true } return end
+    if issecretvalue(info) then self.data = BR_UNKNOWN return end
     if info == nil or type(info) ~= "table" then return end
-    local d = { cur = info.currentCharges }
+    local d = self.live
+    if not d then d = {} self.live = d end
+    d.cur = info.currentCharges
     d.curPlain = PlainNumber(info.currentCharges)
     d.max = PlainNumber(info.maxCharges)
     d.start = PlainNumber(info.cooldownStartTime)
@@ -228,9 +232,26 @@ function BR:PaintTimers()
     end
 end
 
+-- last painted plain state: Paint re-arms the cooldown only when it changed
+-- (secret / unknown counts always repaint)
+local brPainted = { valid = false }
+local function BRUnchanged(d, previewing)
+    local p = brPainted
+    if not d or d.unknown or not d.curPlain then p.valid = false return false end
+    local same = p.valid and p.previewing == previewing and p.curPlain == d.curPlain and p.max == d.max
+        and p.start == d.start and p.dur == d.dur and p.rate == d.rate
+    p.valid, p.previewing = true, previewing
+    p.curPlain, p.max, p.start, p.dur, p.rate = d.curPlain, d.max, d.start, d.dur, d.rate
+    return same
+end
+
 function BR:Paint()
     local db, o, d = BRDB(), self.o, self.data
     if not o then return end
+    if BRUnchanged(d, self.previewing and true or false) then
+        self:PaintTimers()
+        return
+    end
     local cc = db.count.color or { 1, 1, 1, 1 }
     o.count:SetShown(db.count.show and true or false)
     o.icon:SetDesaturated(false)
@@ -290,6 +311,7 @@ function BR:Refresh()
 
     local preview = enabled and GT:InPreview()
     self.previewing = preview
+    brPainted.valid = false              -- settings may have changed: full paint
     local show
     if preview then
         show = not GUI:IsMoverFiltered(self.MOVER)
@@ -310,14 +332,24 @@ function BR:Refresh()
 end
 
 local chargesOwner = {}
+-- coalesced: SPELL_UPDATE_CHARGES fires for every charge spell of the player
+local chargesQueued = false
+local function FlushCharges()
+    chargesQueued = false
+    if BR.shown and not BR.previewing then BR:Read() BR:Paint() end
+end
+local function OnCharges()
+    if chargesQueued or not BR.shown or BR.previewing then return end
+    chargesQueued = true
+    C_Timer.After(0, FlushCharges)
+end
+
 function BR:SyncEvents()
     local want = self.shown and not self.previewing and GT:IsEnabled()
     if want == self.events then return end
     self.events = want
     if want then
-        GUI:RegisterEvent("SPELL_UPDATE_CHARGES", chargesOwner, function()
-            if BR.shown and not BR.previewing then BR:Read() BR:Paint() end
-        end)
+        GUI:RegisterEvent("SPELL_UPDATE_CHARGES", chargesOwner, OnCharges)
     else
         GUI:UnregisterEvent("SPELL_UPDATE_CHARGES", chargesOwner)
     end
@@ -328,8 +360,32 @@ local BR_REFRESH = {
     CHALLENGE_MODE_COMPLETED = true, CHALLENGE_MODE_RESET = true, ENCOUNTER_START = true, ENCOUNTER_END = true,
 }
 
+-- pull / kill: no restyle in the pull frame, only data + paint (deferred);
+-- a visibility or preview change still takes the full refresh
+local ENCOUNTER = { ENCOUNTER_START = true, ENCOUNTER_END = true }
+local brEncounterQueued = false
+local function FlushBREncounter()
+    brEncounterQueued = false
+    if not BR.holder then return end
+    local db = BRDB()
+    local enabled = db.enabled and GT:IsEnabled()
+    local preview = (enabled and GT:InPreview()) and true or false
+    if preview ~= (BR.previewing and true or false) then BR:Refresh() return end
+    if preview then return end
+    local show = (enabled and GT:ContextAllows(db.visibility)) and true or false
+    if show ~= (BR.shown and true or false) then BR:Refresh() return end
+    if show then BR:Read() BR:Paint() end
+end
+
 function BR:OnEvent(event)
-    if BR_REFRESH[event] then self:Refresh() end
+    if ENCOUNTER[event] then
+        if not brEncounterQueued then
+            brEncounterQueued = true
+            C_Timer.After(0.1, FlushBREncounter)
+        end
+    elseif BR_REFRESH[event] then
+        self:Refresh()
+    end
 end
 
 function BR:Enable()
@@ -377,8 +433,10 @@ function BL:Build()
 end
 
 -- d = { sated, satedID, exp, dur, aid, buff, buffID, bexp, bdur, baid }
+-- (the live table is reused between reads)
 function BL:Read()
-    local d = {}
+    local d = self.live
+    if d then wipe(d) else d = {} self.live = d end
     local a, id = FindPlayerAura(SATED)
     if a then
         d.sated, d.satedID = true, id
@@ -452,9 +510,31 @@ function BL:PaintTimers()
     end
 end
 
+-- last painted state: Paint re-arms the cooldowns / textures only when it
+-- changed; secret fields (aura instance ids) always repaint
+local BL_KEYS = { "sated", "satedID", "exp", "dur", "aid", "guess", "buff", "buffID", "bexp", "bdur", "baid" }
+local blPainted = { valid = false }
+local function BLUnchanged(self, d, overOn)
+    local p = blPainted
+    local previewing = self.previewing and true or false
+    local same = p.valid and p.overOn == overOn and p.previewing == previewing and p.buffUntil == self.buffUntil
+    p.valid, p.overOn, p.previewing, p.buffUntil = true, overOn, previewing, self.buffUntil
+    for _, k in ipairs(BL_KEYS) do
+        local v, old = d[k], p[k]
+        if same and (issecretvalue(v) or issecretvalue(old) or v ~= old) then same = false end
+        p[k] = v
+    end
+    return same
+end
+
 function BL:Paint()
     local db, o, d = BLDB(), self.o, self.data
     if not o or not d then return end
+    local overOn = db.showBuff and self:BuffActive() and true or false
+    if BLUnchanged(self, d, overOn) then
+        self:PaintTimers()
+        return
+    end
     o.count:Hide()
     o.cd:Clear()
     SetCountdownNumbers(o.cd, false)
@@ -472,7 +552,6 @@ function BL:Paint()
     end
 
     -- running lust buff on top
-    local overOn = db.showBuff and self:BuffActive() and true or false
     o.over:SetShown(overOn)
     o.overCd:Clear()
     SetCountdownNumbers(o.overCd, false)
@@ -523,6 +602,7 @@ function BL:Refresh()
     StyleCountdown(o.cd, db.timer)
     StyleCountdown(o.overCd, db.timer, bc)
 
+    blPainted.valid = false              -- settings may have changed: full paint
     self:Update()
     self:SyncEvents()
 end
@@ -553,6 +633,7 @@ function BL:Update()
         show = ctx and self:Wanted(db, self.data)
     end
     self.o.frame:SetShown(show and true or false)
+    if show and not self.shown then blPainted.valid = false end
     self.shown = show and true or false
     if show then self:Paint() end
     SyncTick()
@@ -565,20 +646,40 @@ local function FlushAura()
     if BL.events and not BL.previewing then BL:Update() end
 end
 
+-- only additions / removals can change the lockout or the lust buff; pure
+-- updatedAuraInstanceIDs payloads (stacks / refreshes of other auras) are
+-- skipped. No payload or a secret field: read.
+local function AuraRelevant(info)
+    if info == nil or issecretvalue(info) or type(info) ~= "table" then return true end
+    local full, added, removed = info.isFullUpdate, info.addedAuras, info.removedAuraInstanceIDs
+    if issecretvalue(full) or issecretvalue(added) or issecretvalue(removed) then return true end
+    if full or added ~= nil or removed ~= nil then return true end
+    return info.updatedAuraInstanceIDs == nil      -- empty payload: unknown, read
+end
+
+local function OnPlayerAura(_, _, _, info)
+    if BL.previewing or auraQueued then return end
+    if not AuraRelevant(info) then return end
+    auraQueued = true
+    C_Timer.After(0.1, FlushAura)
+end
+
 function BL:SyncEvents()
     local want = BLDB().enabled and GT:IsEnabled() and true or false
     if want == self.events then return end
     self.events = want
     if want then
         -- coalesced: bursts of player aura updates (combat) -> one read
-        GUI:RegisterUnitEvent("UNIT_AURA", auraOwner, function()
-            if BL.previewing or auraQueued then return end
-            auraQueued = true
-            C_Timer.After(0.1, FlushAura)
-        end, "player")
+        GUI:RegisterUnitEvent("UNIT_AURA", auraOwner, OnPlayerAura, "player")
     else
         GUI:UnregisterUnitEvent("UNIT_AURA", auraOwner)
     end
+end
+
+local blEncounterQueued = false
+local function FlushBLEncounter()
+    blEncounterQueued = false
+    BL:Update()
 end
 
 function BL:OnEvent(event)
@@ -592,6 +693,12 @@ function BL:OnEvent(event)
         if self.buffUntil then self.suppressUntil = self.buffUntil + 0.5 end
         self.buffUntil = nil
         self:Refresh()
+    elseif ENCOUNTER[event] then
+        -- data + visibility + paint only (no restyle in the pull frame)
+        if not blEncounterQueued then
+            blEncounterQueued = true
+            C_Timer.After(0.1, FlushBLEncounter)
+        end
     elseif BR_REFRESH[event] then
         self:Refresh()
     end

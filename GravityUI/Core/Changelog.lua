@@ -36,6 +36,9 @@ CL.entries = {
             { "fixed", "Nameplates: bigger automatic clickable area (the wider enemy bar + 20, height with castbar room, bar and the name above it - before 170 x 40). The size is put back when the game sets its own (e.g. on the first login when nameplate settings get written). New on Advanced > Clickable Area: \"Show clickable area\" tints the area of every plate."  },
             { "fixed", "Performance on boss pulls: the Damage Meter starts one new fight when ENCOUNTER_START and combat start come together (was two) and redraws one frame later instead of inside the busy pull frame; the same after combat ends. Nameplates update their states on combat start a moment later too." },
             { "fixed", "Performance: the Designed Bar teleport list is only rebuilt on bag changes when a teleport item or the hearthstone came or went (not on every loot / consumable); Secondary Stats builds its number formats once and caches the spec." },
+            { "fixed", "Performance (less work in combat and while questing): Quest Tracker only restyles the tracker part that changed and skips styling that is already in place (throttled in combat); Bloodlust / Battle Res read and repaint only on real changes and no longer restyle on boss pulls; the pet alert no longer re-evaluates on every pet health change; tooltips are styled once per show; Cooldown Manager GCD bars, rotation helper, movement and resource bars, and the cursor ring GCD do far fewer updates; M+ key checks and the Buff Reminder cursor icon are lighter." },
+            { "fixed", "Combat start: \"hide role / leader icons in combat\" (party / raid), \"Minimap: out of combat only\" and the Secondary Stats combat opacity now apply right at the pull (the game reports the lockdown a moment later)." },
+            { "new", "Edit Mode: \"Reset all\" button in the bar (asks first; layers stay)." },
         },
     },
     {

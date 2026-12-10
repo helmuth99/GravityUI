@@ -484,7 +484,7 @@ function Units:Process(tt, data)
     end
     if unit then self:TargetLine(tt, st, unit) end
     TT.IDs:Unit(tt, data, guid)
-    TT.Style:Apply(tt)       -- fonts of the added lines
+    TT.Style:ApplyFonts(tt)  -- fonts of the added lines (skin: all-types post-call)
 end
 
 -- results that arrive while the tooltip is still up
