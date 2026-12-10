@@ -89,6 +89,8 @@ local SS = EX:RegisterExtra({
         border = "theme",                -- theme | accent | class | custom | none
         borderCustom = { 0, 0, 0, 1 },
         visibility = "always",           -- always | combat | nocombat | group | instance
+        strata = "LOW",                  -- below the action bars (MEDIUM) by default
+        level = 1,
         alpha = 1,
         oocAlpha = 1,                    -- out of combat
     },
@@ -268,6 +270,11 @@ function SS:Layout()
     local barH = db.bars and max(1, db.barHeight or 3) or 0
     local outline = (db.outline and db.outline ~= "global") and db.outline or nil
     local y = -pad
+    -- drawing layer: the bars are child frames one level above the window
+    local lvl = max(1, min(100, tonumber(db.level) or 1))
+    f:SetFrameStrata(db.strata or "LOW")
+    f:SetFrameLevel(lvl)
+    for _, row in ipairs(self.rows) do row.bar:SetFrameLevel(lvl + 1) end
     -- title
     if db.showTitle and db.title and db.title ~= "" then
         T:ApplyFont(f.title, db.titleSize or 13, outline, nil, db.font)
@@ -303,6 +310,7 @@ function SS:Layout()
         y = y - rh
         if barH > 0 then
             r.bar:ClearAllPoints()
+            r.bar:SetFrameLevel(lvl + 1)
             r.bar:SetPoint("TOPLEFT", f, "TOPLEFT", pad, y)
             r.bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, y)
             r.bar:SetHeight(barH)
@@ -508,6 +516,7 @@ local TITLE_COLORS = Items({ { "accent", "Accent color" }, { "class", "Class col
 local BORDERS = Items({ { "theme", "Theme border" }, { "accent", "Accent color" }, { "class", "Class color" }, { "custom", "Custom" }, { "none", "None" } })
 local VIS = Items({ { "always", "Always" }, { "combat", "In combat" }, { "nocombat", "Out of combat" }, { "group", "In a group" }, { "instance", "In instances" } })
 local OUTLINES = Items({ { "global", "Theme outline" }, { "", "None" }, { "OUTLINE", "Outline" }, { "THICKOUTLINE", "Thick outline" } })
+local STRATA = Items({ { "BACKGROUND", "Background" }, { "LOW", "Low" }, { "MEDIUM", "Medium" }, { "HIGH", "High" }, { "DIALOG", "Dialog" } })
 
 local function Textures()
     local out = { { value = "", text = "Theme statusbar" } }
@@ -543,6 +552,9 @@ function SS:Sections(L, O, edit)
     S:Slider("Row height", 10, 40, 1, O.Get(r, "rowHeight"), O.Set(self, r, "rowHeight"), nil, W.PX)
     S:Slider("Row spacing", 0, 20, 1, O.Get(r, "spacing"), O.Set(self, r, "spacing"), nil, W.PX)
     S:Slider("Padding", 0, 30, 1, O.Get(r, "padding"), O.Set(self, r, "padding"), nil, W.PX)
+    S:Dropdown("Frame strata", STRATA, O.Get(r, "strata"), O.Set(self, r, "strata"),
+        W.TIP_STRATA .. " The action bars are on Medium: Low keeps the window below them.")
+    S:Slider("Frame level", 1, 100, 1, O.Get(r, "level"), O.Set(self, r, "level"), "Order within the same strata: higher is drawn on top.")
     S:Toggle("Title", O.Get(r, "showTitle"), O.Set(self, r, "showTitle"))
     S:DependsOn(S:Edit("Title text", O.Get(r, "title"), O.Set(self, r, "title")), function() return r().showTitle end)
     S:Toggle("Bars", O.Get(r, "bars"), O.Set(self, r, "bars"), "A thin bar under every row (percent of 100).")
