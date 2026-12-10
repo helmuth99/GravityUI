@@ -499,7 +499,8 @@ local function NewEntry(panel)
     end)
     -- the popup closes after the click (on the button-up, after the action);
     -- "Lock in combat": the click is dropped
-    b:SetFrameRef("popup", popup)
+    -- (plain secure buttons have no SetFrameRef method: the global helper sets the ref)
+    SecureHandlerSetFrameRef(b, "popup", popup)
     popup:WrapScript(b, "OnClick", [=[
         if self:GetAttribute("gui-lock") and PlayerInCombat() then return false end
         if not down then return nil, "close" end
