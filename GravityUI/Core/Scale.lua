@@ -3,13 +3,13 @@
 --
 -- Modes (account-wide, GUI.db.global.uiscale):
 --   "off"    Blizzard manages the scale (nothing is touched)
---   "pixel"  pixel perfect: 768 / physical screen height, follows resolution
+--   "pixel"  razor-sharp: 768 / physical screen height, follows resolution
 --            changes automatically ("Auto")
 --   "custom" a fixed scale (presets / slider)
 --
 -- Blizzard's own UI scale setting only accepts 0.64 - 1.15. Inside that range
 -- the CVars useUiScale + uiScale are kept in sync (loading screens and the
--- game settings show the same value); smaller values (pixel perfect on 1440p
+-- game settings show the same value); smaller values (razor-sharp on 1440p
 -- and 4K) are applied with UIParent:SetScale only.
 --
 -- Every change refreshes pixel-sized borders (GUI:RefreshPixels) and re-runs
@@ -50,7 +50,7 @@ function S:ScreenSize()
     return w or 0, h or 0
 end
 
-function S:PixelPerfectScale()
+function S:SharpScale()
     local _, h = self:ScreenSize()
     if h <= 0 then return 1 end
     return 768 / h
@@ -67,7 +67,7 @@ end
 -- scale GravityUI wants right now (nil = Blizzard decides)
 function S:Target()
     local db = DB()
-    if db.mode == "pixel" then return self:PixelPerfectScale() end
+    if db.mode == "pixel" then return self:SharpScale() end
     if db.mode == "custom" then return U.Clamp(db.scale or 1, self.MIN, self.MAX) end
     return nil
 end
@@ -83,8 +83,8 @@ function S:PixelFactor()
     return 1 / px
 end
 
--- is the active value pixel perfect (1 UI unit = whole pixels)?
-function S:IsPixelPerfect()
+-- is the active value razor-sharp (1 UI unit = whole pixels)?
+function S:IsSharp()
     local f = self:PixelFactor()
     return math.abs(f - U.Round(f)) < 0.002
 end
