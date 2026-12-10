@@ -142,10 +142,16 @@ function PR:RaidFootprint(n, w, h)
     return along, across
 end
 
+-- frame slots of the party: 5, or 4 when "Your own frame" hides the player
+function PR:PartySlots()
+    local l = self:L("party")
+    return (l.sort and l.sort.player == "hide") and 4 or 5
+end
+
 function PR:PartyFootprint(n)
     local l = self:L("party")
     local s = self:SpacingOf("party")
-    n = n or 5
+    n = n or self:PartySlots()
     if IsVertical(l.growth) then return l.width, n * l.height + (n - 1) * s end
     return n * l.width + (n - 1) * s, l.height
 end
@@ -208,7 +214,7 @@ local function Container(kind)
     if c then return c end
     local l = PR:L(kind)
     local w, h
-    if kind == "party" then w, h = PR:PartyFootprint(5) else w, h = PR:RaidFootprint(4, l.width, l.height) end
+    if kind == "party" then w, h = PR:PartyFootprint() else w, h = PR:RaidFootprint(4, l.width, l.height) end
     local holder = GUI:CreateMover(PR.MOVER[kind], PR.MOVER_LABEL[kind], w, h, DEFAULT_POS[kind])
     c = CreateFrame("Frame", "GravityUI_" .. (kind == "party" and "Party" or "Raid") .. "Container", UIParent)
     c:SetAllPoints(holder)
@@ -517,9 +523,10 @@ function PR:LayoutParty()
     elseif l.growth == "RIGHT" then stepX = w + spacing
     else stepX = -(w + spacing) end
 
+    local slots = self:PartySlots()
     local shown = math.max(1, math.min(5, IsInGroup() and GetNumGroupMembers() or 1))
     if pos == "hide" then shown = math.max(1, shown - 1) end
-    local shift = l.centered and (5 - shown) / 2 or 0
+    local shift = l.centered and math.max(0, slots - shown) / 2 or 0
 
     local first = shift
     if useSelf and pos == "first" then first = shift + 1 end
@@ -539,7 +546,7 @@ function PR:LayoutParty()
             f:Hide()
         end
     end
-    GUI:SetMoverSize(self.MOVER.party, self:PartyFootprint(5))
+    GUI:SetMoverSize(self.MOVER.party, self:PartyFootprint())
 end
 
 -------------------------------------------------------------------------------

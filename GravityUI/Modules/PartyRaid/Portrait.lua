@@ -507,7 +507,7 @@ local function GroupBlock(which)
     if not c then return nil end
     if kind == "party" then
         local l = PR:L("party")
-        local w, h = PR:PartyFootprint(5)
+        local w, h = PR:PartyFootprint()
         local corner = (l.growth == "UP" and "BOTTOMLEFT") or (l.growth == "LEFT" and "TOPRIGHT") or "TOPLEFT"
         return c, corner, w, h
     end
