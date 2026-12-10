@@ -2,7 +2,8 @@
 -- GravityUI - Tooltip
 -- Enhances Blizzard's game tooltips:
 --   * anchor     Edit Mode position (element "Tooltip" with a sample tooltip
---                as preview), follow the cursor or Blizzard's default
+--                as preview), follow the cursor, Blizzard's default or
+--                beside Damage Meter window 1 (above / below / left / right)
 --   * visibility hide in (boss) combat with a peek modifier, per context
 --                (world, action bars, bags, unit frames, cooldown manager)
 --   * players    class colored names, titles, AFK / DND, guild + rank,
@@ -52,9 +53,12 @@ local TT = GUI:NewModule("Tooltip", {
     liveToggle = true,
     defaults = {
         -- Anchor
-        anchor       = "MOVER",                 -- MOVER (Edit Mode element) | CURSOR | BLIZZARD
+        anchor       = "MOVER",                 -- MOVER (Edit Mode element) | CURSOR | BLIZZARD | DM_ABOVE | DM_BELOW | DM_LEFT | DM_RIGHT
         cursorAnchor = "ANCHOR_CURSOR_RIGHT",   -- ANCHOR_CURSOR | ANCHOR_CURSOR_RIGHT | ANCHOR_CURSOR_LEFT
         cursorX = 0, cursorY = 0,
+        dmGap    = 4,                           -- DM_*: gap to Damage Meter window 1 (px)
+        dmAlignH = "RIGHT",                     -- DM_ABOVE / DM_BELOW: LEFT | CENTER | RIGHT edges aligned
+        dmAlignV = "BOTTOM",                    -- DM_LEFT / DM_RIGHT: TOP | CENTER | BOTTOM edges aligned
         growth  = "AUTO",                       -- AUTO (by screen position) | UP | DOWN
         scale   = 1,
         -- Visibility
@@ -435,6 +439,71 @@ end
 
 local CURSOR_ANCHORS = { ANCHOR_CURSOR = true, ANCHOR_CURSOR_RIGHT = true, ANCHOR_CURSOR_LEFT = true }
 
+-- anchor modes beside Damage Meter window 1 (read-only use of that module)
+TT.DM_ANCHORS = { DM_ABOVE = true, DM_BELOW = true, DM_LEFT = true, DM_RIGHT = true }
+
+function TT:IsMeterAnchor()
+    return self.DM_ANCHORS[self:DB().anchor] and true or false
+end
+
+-- the visible frame of Damage Meter window 1, nil when the module is off or
+-- the window is parked / hidden (then the Edit Mode position is used)
+function TT:MeterFrame()
+    local DM = GUI.GetModule and GUI:GetModule("DamageMeter")
+    if type(DM) ~= "table" or not DM.IsEnabled or not DM:IsEnabled() then return nil end
+    local w = type(DM.windows) == "table" and DM.windows[1]
+    if type(w) ~= "table" or not w.root then return nil end
+    if w.IsDisplayed then
+        local ok, shown = pcall(w.IsDisplayed, w)
+        if not ok or not shown then return nil end
+    elseif not w.root:IsVisible() then
+        return nil
+    end
+    return w.root
+end
+
+-- point, relPoint, x, y for a frame attached beside the meter; gap in the
+-- meter's pixels (scale = effective scale of the attached frame / meter)
+function TT:MeterPoints(scale)
+    local db = self:DB()
+    local gap = PlainNumber(db.dmGap) or 4
+    if PlainNumber(scale) and scale > 0 then gap = gap / scale end
+    local mode = db.anchor
+    if mode == "DM_ABOVE" or mode == "DM_BELOW" then
+        local h = db.dmAlignH
+        if h ~= "LEFT" and h ~= "CENTER" then h = "RIGHT" end
+        if h == "CENTER" then h = "" end
+        if mode == "DM_ABOVE" then return "BOTTOM" .. h, "TOP" .. h, 0, gap end
+        return "TOP" .. h, "BOTTOM" .. h, 0, -gap
+    end
+    local v = db.dmAlignV
+    if v ~= "TOP" and v ~= "CENTER" then v = "BOTTOM" end
+    if v == "CENTER" then v = "" end
+    if mode == "DM_LEFT" then return v .. "RIGHT", v .. "LEFT", -gap, 0 end
+    return v .. "LEFT", v .. "RIGHT", gap, 0
+end
+
+-- attach a frame beside the meter; false when the meter isn't shown
+function TT:AttachToMeter(frame)
+    local meter = self:MeterFrame()
+    if not meter then return false end
+    local fs, ms = frame:GetEffectiveScale(), meter:GetEffectiveScale()
+    local scale = (PlainNumber(fs) and PlainNumber(ms) and ms > 0) and (fs / ms) or 1
+    local p, rp, x, y = self:MeterPoints(scale)
+    frame:ClearAllPoints()
+    frame:SetPoint(p, meter, rp, x, y)
+    return true
+end
+
+local function AttachToMover(tt)
+    local holder = GUI:GetMover(TT.MOVER)
+    if holder then
+        local corner = TT:AnchorCorner()
+        tt:ClearAllPoints()
+        tt:SetPoint(corner, holder, corner)
+    end
+end
+
 function TT:OnDefaultAnchor(tt, parent)
     if not self:IsEnabled() or not tt or TT.Forbidden(tt) then return end
     if parent and TT.Forbidden(parent) then return end
@@ -443,12 +512,10 @@ function TT:OnDefaultAnchor(tt, parent)
         local a = CURSOR_ANCHORS[db.cursorAnchor] and db.cursorAnchor or "ANCHOR_CURSOR_RIGHT"
         pcall(tt.SetOwner, tt, parent or UIParent, a, db.cursorX or 0, db.cursorY or 0)
     elseif db.anchor == "MOVER" then
-        local holder = GUI:GetMover(self.MOVER)
-        if holder then
-            local corner = self:AnchorCorner()
-            tt:ClearAllPoints()
-            tt:SetPoint(corner, holder, corner)
-        end
+        AttachToMover(tt)
+    elseif self.DM_ANCHORS[db.anchor] then
+        -- meter off / hidden: the Edit Mode position
+        if not self:AttachToMeter(tt) then AttachToMover(tt) end
     end
     if tt == GameTooltip then self:EvaluateVisibility() end
 end
@@ -593,7 +660,9 @@ end
 -- every settings change (options / Edit Mode panel) lands here
 function TT:Refresh()
     if not GUI.db or not self:IsEnabled() then return end
-    GUI:SetMoverEnabled(self.MOVER, self:DB().anchor == "MOVER")
+    -- the meter modes keep the element: it is the fallback while the meter is hidden
+    local anchor = self:DB().anchor
+    GUI:SetMoverEnabled(self.MOVER, anchor == "MOVER" or self.DM_ANCHORS[anchor] == true)
     self.Style:RefreshAll()
     StyleShownTooltips()
     self.Health:Layout()

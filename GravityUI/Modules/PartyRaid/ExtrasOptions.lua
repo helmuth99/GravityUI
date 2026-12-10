@@ -198,7 +198,7 @@ function XB.Portrait(L, kind)
             "Attached portraits sit outside the frame; inside portraits overlay the health bar."),
         S:Dropdown("Side", SIDES, Get(p, "side"), Set(p, "side", R)),
         S:Slider("Size", 0, 200, 1, Get(p, "size"), Set(p, "size", R),
-            "0 = frame height (attached) or health bar height (inside).", W.PX))
+            "0 (Auto) = frame height (attached) or health bar height (inside).", W.AUTO_PX))
     S:DependsOn(S:Slider("Gap", 0, 30, 1, Get(p, "gap"), Set(p, "gap", R), "Attached portraits only.", W.PX), Placed("attached"))
     S:DependsOn(S:Slider("Opacity", 0.05, 1, 0.05, Get(p, "alpha"), Set(p, "alpha", R),
         "Portraits inside the health bar only.", W.PCT), Placed("inside"))
@@ -374,7 +374,7 @@ function XB.ExtraFrame(L, kind)
     S:DependAll(On,
         S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),
         S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), nil, W.PX),
-        S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 = no wrap."),
+        S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 (No limit) = no wrap.", W.NOLIMIT),
         S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL),
             "Where the next column (and the chosen players after the tanks) go."),
         S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL), nil, W.PX))

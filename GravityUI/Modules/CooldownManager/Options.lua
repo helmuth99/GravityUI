@@ -221,7 +221,7 @@ function B.Layout(L, key)
 
     if CDM:BarFamily(key) == "cd" then
         S = L:Section("Max Icons")
-        S:Slider("Max icons", 0, 40, 1, Get(ref, "maxIcons"), Set(ref, "maxIcons", RC(key)), "0 = no limit.")
+        S:Slider("Max icons", 0, 40, 1, Get(ref, "maxIcons"), Set(ref, "maxIcons", RC(key)), "0 = no limit.", W.NOLIMIT)
         local overflow = S:Dropdown("Overflow to", function()
             local out = { { value = "", text = "Hide extra icons" } }
             for _, k in ipairs(CDM:BarKeys()) do

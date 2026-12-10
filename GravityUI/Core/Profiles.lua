@@ -631,6 +631,7 @@ function P:OnProfileDeleted(name, fallback)
         end
     end
     GUI.sv.profileMeta[name] = nil
+    if type(GUI.sv.profileBaselines) == "table" then GUI.sv.profileBaselines[name] = nil end
     return notes
 end
 
@@ -645,6 +646,8 @@ function P:OnProfileRenamed(old, new)
     end
     local meta = GUI.sv.profileMeta
     meta[new], meta[old] = meta[old], nil
+    local bl = GUI.sv.profileBaselines
+    if type(bl) == "table" then bl[new], bl[old] = bl[old], nil end
 end
 
 -- Assignments pointing to profiles that no longer exist -> Default (+ notice)
@@ -941,6 +944,129 @@ function P:UndoLastImport()
     Opts().lastImport = nil
     GUI:Fire("PROFILE_LIST_CHANGED")
     return true, li.prev
+end
+
+-------------------------------------------------------------------------------
+-- GravityUI Standard: the shipped starting setup (Profiles\standard.lua)
+--   "Fresh start" in the setup wizard, and what "Reset module" goes back to.
+--   def = { version, retail = "<community key>" | string = "!GUI2!...",
+--           forever = "<community key>" | foreverString = "!GUI2!..." }
+-- Without a usable string everything falls back to the plain code defaults.
+-------------------------------------------------------------------------------
+P.standardDef = nil
+local standardCache
+
+function P:RegisterStandard(def)
+    if type(def) ~= "table" then return end
+    self.standardDef = def
+    standardCache = nil
+end
+
+function P:StandardString()
+    local def = self.standardDef
+    if type(def) ~= "table" then return nil end
+    local str, ref
+    if GUI.isForever then
+        str, ref = def.foreverString, def.forever
+    else
+        str, ref = def.string, def.retail
+    end
+    if (type(str) ~= "string" or not str:find("^%s*!GUI2!")) and type(ref) == "string" then
+        local c = self.community[ref]
+        str = c and c.string
+    end
+    if type(str) == "string" and str:find("^%s*!GUI2!") then return str end
+    return nil
+end
+
+function P:HasStandard()
+    return self:StandardString() ~= nil
+end
+
+-- decoded once per session
+function P:StandardPayload()
+    if standardCache ~= nil then return standardCache or nil end
+    local str = self:StandardString()
+    local payload = str and GUI:DecodeString(str)
+    if type(payload) ~= "table" or payload.kind ~= "profile" or type(payload.data) ~= "table" then
+        standardCache = false
+        return nil
+    end
+    standardCache = payload
+    return payload
+end
+
+-- the whole profile = GravityUI Standard (backup first). opts.keepLook: the
+-- theme / colors of the profile stay (accent picked in the setup wizard)
+function P:ApplyStandard(opts)
+    opts = opts or {}
+    local payload = self:StandardPayload()
+    if not payload then return false, "GravityUI Standard is not available" end
+    local cur = GUI:GetProfileName()
+    local p = { kind = "profile", name = payload.name, addon = payload.addon, data = U.DeepCopy(payload.data) }
+    if opts.keepLook and GUI.sv.profiles[cur] then
+        for _, s in ipairs({ "theme", "colors" }) do
+            p.data[s] = GUI.sv.profiles[cur][s] ~= nil and U.DeepCopy(GUI.sv.profiles[cur][s]) or nil
+        end
+    end
+    return self:ImportProfileString(cur, p, { overwrite = true, source = "standard",
+        version = self.standardDef and self.standardDef.version })
+end
+
+-- one module / section back to GravityUI Standard: its settings, its on / off
+-- state and its frame positions (backup first, undo like every import)
+function P:ResetToStandard(key)
+    local payload = self:StandardPayload()
+    if not payload then return false, "GravityUI Standard is not available" end
+    return self:ImportPartial(payload, { key }, { target = "current", source = "standard" })
+end
+
+-------------------------------------------------------------------------------
+-- Starting point per profile (Profiles & Sharing): a saved copy of the
+-- profile the player is happy with; later the whole profile or single
+-- modules go back to it.
+-------------------------------------------------------------------------------
+local function Baselines()
+    GUI.sv.profileBaselines = type(GUI.sv.profileBaselines) == "table" and GUI.sv.profileBaselines or {}
+    return GUI.sv.profileBaselines
+end
+
+function P:GetBaseline(name)
+    local b = Baselines()[name or GUI:GetProfileName()]
+    return type(b) == "table" and type(b.data) == "table" and b or nil
+end
+
+function P:SaveBaseline(name)
+    name = name or GUI:GetProfileName()
+    local data = GUI.sv.profiles[name]
+    if not data then return false end
+    Baselines()[name] = { time = time(), data = U.DeepCopy(data), addon = GUI.version }
+    GUI:Fire("PROFILE_LIST_CHANGED")
+    return true
+end
+
+function P:DeleteBaseline(name)
+    Baselines()[name or GUI:GetProfileName()] = nil
+    GUI:Fire("PROFILE_LIST_CHANGED")
+end
+
+-- key = nil: the whole profile; otherwise one module / section
+function P:RestoreBaseline(key)
+    local b = self:GetBaseline()
+    if not b then return false, "No starting point saved for this profile" end
+    if InCombatLockdown() then return false, "Not possible in combat" end
+    local cur = GUI:GetProfileName()
+    if not key then
+        self:Backup(cur, "before starting point")
+        self:RememberImport(nil, cur)
+        local data = U.DeepCopy(b.data)
+        U.MergeDefaults(data, GUI.defaults.profile)
+        GUI:ReplaceProfile(cur, data, "import")
+        GUI:Fire("PROFILE_LIST_CHANGED")
+        return true, cur
+    end
+    return self:ImportPartial({ kind = "profile", name = cur, addon = b.addon, data = b.data }, { key },
+        { target = "current", source = "baseline" })
 end
 
 -- Shipped profiles (Profiles\<key>\profile.lua, see Profiles\README.md):

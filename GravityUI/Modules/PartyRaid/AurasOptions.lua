@@ -151,7 +151,7 @@ local function LayoutRows(S, ref, maxIcons, on)
         S:Slider("Icon size", 6, 48, 1, Get(ref, "size"), Set(ref, "size", RA), nil, W.PX),
         S:Slider("Spacing", 0, 10, 1, Get(ref, "spacing"), Set(ref, "spacing", RA), nil, W.PX),
         S:Slider("Max icons", 1, maxIcons or 10, 1, Get(ref, "max"), Set(ref, "max", RA)),
-        S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 = everything in one line."),
+        S:Slider("Icons per line", 0, 10, 1, Get(ref, "perRow"), Set(ref, "perRow", RA), "0 (No limit) = everything in one line.", W.NOLIMIT),
         S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x", RP)),
         S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y", RP)))
 end
@@ -1159,9 +1159,9 @@ local function EffectsSection(L, kind, Re)
         local ref = function() return PR:DebuffEffect(kind, cat) or DUMMY_EFF end
         local on = On(ref)
         S:DependAll(on,
-            S:Slider("Border size", 0, 4, 1, Get(ref, "borderSize"), Set(ref, "borderSize", RA), "0 = the row's border.", W.PX),
+            S:Slider("Border size", 0, 4, 1, Get(ref, "borderSize"), Set(ref, "borderSize", RA), "0 (Auto) = the row's border.", W.AUTO_PX),
             S:Color("Border color", CGet(ref, "borderColor"), CSet(ref, "borderColor", RA)),
-            S:Slider("Icon size", 0, 48, 1, Get(ref, "size"), Set(ref, "size", RA), "0 = the row's icon size.", W.PX))
+            S:Slider("Icon size", 0, 48, 1, Get(ref, "size"), Set(ref, "size", RA), "0 (Auto) = the row's icon size.", W.AUTO_PX))
         S:Skip()
         S:DependsOn(S:Toggle("Glow", Get(ref, "glow"), Set(ref, "glow", RA),
             "A pulsing outer border. The game plays it only while the icon shows a debuff (on clients that support it)."), on)

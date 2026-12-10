@@ -32,8 +32,8 @@ S.PRESETS = {
       tip = "Pixel perfect for 2560 × 1440 (scale 0.5333)." },
     { key = "4k",      label = "4K",              scale = 768 / 2160,
       tip = "Pixel perfect for 3840 × 2160 (scale 0.3556)." },
-    { key = "gravity", label = "Gravity's 1440p", scale = 0.64,
-      tip = "Gravity's personal setting (scale 0.64): larger and easier to read on 1440p. Not pixel perfect." },
+    { key = "gravity", label = "GravityUI layout (0.64)", scale = 0.64,
+      tip = "Scale 0.64: the layout of GravityUI Standard and the GravityUI community profiles - everything sits where it was placed, on every 16:9 resolution. Larger and easier to read on 1440p. Not pixel perfect." },
 }
 
 GUI:RegisterGlobalDefaults("uiscale", {

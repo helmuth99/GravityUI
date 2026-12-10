@@ -1,7 +1,8 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Tooltip: Edit Mode element + preview
 -- The element "Tooltip" is the corner the game tooltip is attached to (anchor
--- mode "Edit Mode position"). In Edit Mode - or with the options' Preview
+-- mode "Edit Mode position"; the fallback of the Damage Meter modes). In Edit
+-- Mode - or with the options' Preview
 -- switch - a sample tooltip drawn with the current settings sits in it, so
 -- position, growth, style, fonts and health bar can be judged at once.
 -- The sample is an own frame (never the real GameTooltip).
@@ -104,7 +105,7 @@ function P:Wanted()
     if not TT:IsEnabled() or not self.frame then return false end
     if GUI:IsMoverFiltered(TT.MOVER) then return false end
     if TT.preview then return true end
-    return GUI:IsUnlocked() and TT:DB().anchor == "MOVER"
+    return GUI:IsUnlocked() and (TT:DB().anchor == "MOVER" or TT:IsMeterAnchor())
 end
 
 function P:Refresh()
@@ -211,9 +212,12 @@ function P:Refresh()
     end
 
     -- the element is as large as the sample; the tooltip attaches to its corner
+    -- (meter modes: beside Damage Meter window 1 while it is shown)
     GUI:SetMoverSize(TT.MOVER, w * scale, h * scale)
-    local corner = TT:AnchorCorner()
-    f:ClearAllPoints()
-    f:SetPoint(corner, self.holder, corner)
+    if not (TT:IsMeterAnchor() and TT:AttachToMeter(f)) then
+        local corner = TT:AnchorCorner()
+        f:ClearAllPoints()
+        f:SetPoint(corner, self.holder, corner)
+    end
     f:Show()
 end

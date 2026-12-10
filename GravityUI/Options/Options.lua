@@ -49,6 +49,7 @@ local function PageGroup(p)
     if p.group == "Modules" and CATEGORY[p.key] then return CATEGORY[p.key] end
     return p.group
 end
+O.CATEGORY = CATEGORY        -- (setup wizard: modules grouped like the sidebar)
 
 function O:RegisterPage(page)
     assert(page.key and (page.build or page.tabs), "Options page needs key + build or tabs")
@@ -720,25 +721,63 @@ function O:ResetKey(page)
     return m.key
 end
 
+-- plain code defaults (no GravityUI Standard available / chosen)
+local function ResetToDefaults(page, key)
+    GUI:ResetSection(key)
+    local m = page.module and GUI:GetModule(page.module)
+    if m and m:IsEnabled() then
+        if m.OnProfileChanged then
+            local ok, err = pcall(m.OnProfileChanged, m)
+            if not ok then geterrorhandler()(err) end
+        else
+            GUI:RequestReload()
+        end
+    end
+    GUI:NotifySettingsChanged()
+    O:InvalidatePages()
+    GUI:Print(page.label .. " settings reset to the defaults.")
+end
+
+-- Reset module: back to GravityUI Standard (settings, on / off, positions),
+-- to the profile's own starting point, or to the plain defaults. Every way
+-- backs the profile up first (Profiles & Sharing > Undo / backups).
 function O:ResetCurrentModule()
     local page = self.current
     local key = self:ResetKey(page)
     if not key then return end
-    W:Confirm(("Reset every %s setting of this profile to the defaults?"):format(page.label), function()
-        GUI:ResetSection(key)
-        local m = page.module and GUI:GetModule(page.module)
-        if m and m:IsEnabled() then
-            if m.OnProfileChanged then
-                local ok, err = pcall(m.OnProfileChanged, m)
-                if not ok then geterrorhandler()(err) end
+    local P = GUI.Profiles
+    local hasStd = P and P.HasStandard and P:HasStandard()
+    local hasBase = P and P.GetBaseline and P:GetBaseline() ~= nil
+    StaticPopupDialogs["GRAVITYUI_RESET_MODULE"] = {
+        text = "Reset %s\n\n|cffa0a0a0GravityUI Standard: the shipped setup (settings, on / off and positions)."
+            .. (hasBase and "\nStarting point: the copy you saved for this profile." or "")
+            .. "\nDefaults: the plain addon defaults.\nThe profile is backed up first.|r",
+        button1 = hasStd and "GravityUI Standard" or "Defaults",
+        button2 = CANCEL or "Cancel",
+        button3 = hasBase and "Starting point" or nil,
+        button4 = hasStd and "Defaults" or nil,
+        OnShow = function(self) self:SetFrameStrata("FULLSCREEN_DIALOG") end,
+        OnHide = function(self) self:SetFrameStrata("DIALOG") end,
+        OnAccept = function()
+            if hasStd then
+                local ok, err = P:ResetToStandard(key)
+                if ok then GUI:Print(page.label .. " is back to GravityUI Standard.") else GUI:Print(err) end
             else
-                GUI:RequestReload()
+                if P and P.Backup then P:Backup(GUI:GetProfileName(), "before reset") end
+                ResetToDefaults(page, key)
             end
-        end
-        GUI:NotifySettingsChanged()
-        O:InvalidatePages()
-        GUI:Print(page.label .. " settings reset to the defaults.")
-    end)
+        end,
+        OnAlt = function()
+            local ok, err = P:RestoreBaseline(key)
+            if ok then GUI:Print(page.label .. " is back to your starting point.") else GUI:Print(err) end
+        end,
+        OnButton4 = function()
+            if P and P.Backup then P:Backup(GUI:GetProfileName(), "before reset") end
+            ResetToDefaults(page, key)
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    StaticPopup_Show("GRAVITYUI_RESET_MODULE", page.label)
 end
 
 -- After a profile switch every built page is rebuilt (values/structure may differ)

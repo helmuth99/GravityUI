@@ -90,7 +90,7 @@ local function BuildScale(content, width)
     end
     row:Refresh()
     sec:Custom(nil, row, true)
-    sec:Custom(nil, W:Label(sec, "Gravity's 1440p is Gravity's personal setting. The other presets are pixel perfect for their resolution; Auto picks the right one for your screen.",
+    sec:Custom(nil, W:Label(sec, "GravityUI layout (0.64) matches GravityUI Standard and the community profiles. The other presets are pixel perfect for their resolution; Auto picks the right one for your screen.",
         11, "textDim", rowW), true)
 
     -- Custom --------------------------------------------------------------------

@@ -220,7 +220,7 @@ function B.Style(L, id)
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", R(id)),
         "\"Global outline\" uses the Data Panels outline (Style tab).")
     S:Slider("Font size", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", R(id)),
-        "0 = the Data Panels font size (Style tab).")
+        "0 (Auto) = the Data Panels font size (Style tab).", W.AUTO)
     S:Toggle("Highlight on hover", Get(ref, "hoverHighlight"), Set(ref, "hoverHighlight"))
     S:Dropdown("Frame strata", STRATA_ITEMS, Get(ref, "strata"), Set(ref, "strata", RS), W.TIP_STRATA)
 end

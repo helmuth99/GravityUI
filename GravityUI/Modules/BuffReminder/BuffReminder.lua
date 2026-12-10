@@ -125,7 +125,7 @@ local BR = GUI:NewModule("BuffReminder", {
             time  = { font = "", outline = "global", size = 11, pos = "inside" },   -- inside | center | above | beside
             count = { font = "", outline = "global", size = 11 },
             lowMana = { enabled = true, threshold = 80, duration = 10, font = "", outline = "global", size = 48,
-                        color = { 0, 0.82, 1, 1 }, x = 0, y = 0 },
+                        color = { 0, 0.82, 1, 1 } },   -- position: Edit Mode element "Low Mana Warning" (BR_LowMana)
         },
         raidstatus = {
             enabled = true,
@@ -1259,6 +1259,8 @@ function BR:OnDisable()
     -- no empty Edit Mode boxes for a disabled module
     if self.READYCHECK_MOVER then GUI:SetMoverEnabled(self.READYCHECK_MOVER, false) end
     if self.RAIDSTATUS_MOVER then GUI:SetMoverEnabled(self.RAIDSTATUS_MOVER, false) end
+    if self.LOWMANA_MOVER then GUI:SetMoverEnabled(self.LOWMANA_MOVER, false) end
+    if self.HideLowMana then self:HideLowMana() end
 end
 
 function BR:OnProfileChanged()
@@ -1277,6 +1279,9 @@ GUI:On("PROFILE_SECTION_RESET", BR, function(_, _, key)
 end)
 GUI:On("UNLOCK_CHANGED", BR, function()
     if BR:IsEnabled() then BR:Apply() end
+end)
+GUI:On("EDITMODE_FILTER_CHANGED", BR, function()
+    if BR:IsEnabled() and BR.UpdateLowManaPreview then BR:UpdateLowManaPreview() end
 end)
 GUI:On("THEME_CHANGED", BR, function()
     if BR:IsEnabled() then BR:Apply() end

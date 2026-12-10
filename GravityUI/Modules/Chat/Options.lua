@@ -143,9 +143,9 @@ function B.Size(L)
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
         "GravityUI's Edit Mode. The Chat element appears while \"Move with GravityUI Edit Mode\" is on.")
     S:Slider("Width", 0, 1200, 1, Get(ref, "width"), function(v) CH:SetChatSize(v, nil) end,
-        "0 = Blizzard's Edit Mode width.", "%d")
+        "0 (Auto) = Blizzard's Edit Mode width.", W.AUTO_PX)
     S:Slider("Height", 0, 800, 1, Get(ref, "height"), function(v) CH:SetChatSize(nil, v) end,
-        "0 = Blizzard's Edit Mode height.", "%d")
+        "0 (Auto) = Blizzard's Edit Mode height.", W.AUTO_PX)
     Note(S, "Width and height apply while the window moves with GravityUI's Edit Mode. The window is re-anchored out of "
         .. "combat, one frame after Blizzard placed it; docked windows follow the main window. Turning moving off returns "
         .. "the window to its Blizzard Edit Mode position and size.")

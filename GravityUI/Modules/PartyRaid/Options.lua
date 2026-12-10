@@ -296,7 +296,7 @@ function B.Frame(L, kind)
         "Where the next group is placed.")
     S:Slider("Group spacing", -2, 40, 1, Get(l, "groupSpacing"), Set(l, "groupSpacing", RL), "Space between two groups. Negative values let neighbouring borders overlap.", W.PX)
     S:Slider("Groups per line", 0, 8, 1, Get(l, "groupsPerLine"), Set(l, "groupsPerLine", RL),
-        "After this many groups a new line / column starts. 0 = all groups in one line.")
+        "After this many groups a new line / column starts. 0 (No limit) = all groups in one line.", W.NOLIMIT)
     S:Toggle("Centered", Get(l, "centered"), Set(l, "centered", RL), "Centers the shown groups in the frame area.")
     S:Toggle("Merge groups into one list", Get(l, "mergeGroups"), Set(l, "mergeGroups", RL),
         "One continuous list of all members instead of one block per group.")
@@ -533,7 +533,7 @@ local function TextSection(L, kind, slot)
     S:Toggle("Show", Get(ref, "enabled"), Set(ref, "enabled", R))
     if slot == "name" then
         S:DependAll(on,
-            S:Slider("Max letters", 0, 30, 1, Get(ref, "maxLength"), Set(ref, "maxLength", R), "0 = no limit."),
+            S:Slider("Max letters", 0, 30, 1, Get(ref, "maxLength"), Set(ref, "maxLength", R), "0 = no limit.", W.NOLIMIT),
             S:Dropdown("Name format", NAME_FORMATS, Get(ref, "format"), Set(ref, "format", R),
                 "For names with several words (e.g. NPC companions). Also used by the name bar."))
         S:Skip()

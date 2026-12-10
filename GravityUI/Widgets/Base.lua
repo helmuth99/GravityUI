@@ -19,6 +19,13 @@ W.PCT = "%pct"        -- value 0-1 shown and typed as percent ("35%")
 W.PX  = "%d px"       -- whole pixels
 W.SEC = "%.1f s"      -- seconds with one decimal
 W.SECS = "%d s"       -- whole seconds
+-- sliders where 0 means automatic / unlimited / off: show a word at 0
+local function Round(v) return math.floor((v or 0) + 0.5) end
+W.AUTO    = function(v) return Round(v) == 0 and "Auto" or ("%d"):format(Round(v)) end
+W.AUTO_PX = function(v) return Round(v) == 0 and "Auto" or ("%d px"):format(Round(v)) end
+W.NOLIMIT = function(v) return Round(v) == 0 and "No limit" or ("%d"):format(Round(v)) end
+W.OFF     = function(v) return Round(v) == 0 and "Off" or ("%d"):format(Round(v)) end
+W.OFF_PX  = function(v) return Round(v) == 0 and "Off" or ("%d px"):format(Round(v)) end
 
 -- shared tooltip texts
 W.TIP_STRATA = "Drawing layer: frames on a higher layer are drawn above frames on a lower one."

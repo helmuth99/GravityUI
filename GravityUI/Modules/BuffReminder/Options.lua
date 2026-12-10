@@ -483,9 +483,10 @@ function B.LowMana(L)
         S:Color("Color", CGet(ref, "color"), CSet(ref, "color"), true),
         S:Dropdown("Font", function() return T:FontOverrideItems() end, Get(ref, "font"), Set(ref, "font")),
         S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline")),
-        S:Slider("Font size", 10, 72, 1, Get(ref, "size"), Set(ref, "size")),
-        S:Slider("Offset X", -600, 600, 1, Get(ref, "x"), Set(ref, "x")),
-        S:Slider("Offset Y", -600, 600, 1, Get(ref, "y"), Set(ref, "y")))
+        S:Slider("Font size", 10, 72, 1, Get(ref, "size"), Set(ref, "size")))
+    S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end, nil,
+        "Position: Edit Mode, element \"Low Mana Warning\" (shown there as a preview while the warning is on).")
+    Note(S, "Position: Edit Mode (element \"Low Mana Warning\").")
 end
 
 -- raid status
@@ -557,7 +558,11 @@ function BR:EditTabs(which)
     if which == "readycheck" then
         return {
             { key = "layout", label = "Layout", build = Tab(B.RCGeneral, B.RCItems) },
-            { key = "texts", label = "Texts", build = Tab(B.RCTexts, B.LowMana) },
+            { key = "texts", label = "Texts", build = Tab(B.RCTexts) },
+        }
+    elseif which == "lowmana" then
+        return {
+            { key = "warning", label = "Low Mana", build = Tab(B.LowMana) },
         }
     elseif which == "raidstatus" then
         return {

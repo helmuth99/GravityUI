@@ -104,7 +104,16 @@ local function RExec() NP:RebuildExecuteCurve(); NP:Refresh() end
 local function RS() NP:ApplySize() end
 
 -- clickable area: 0 = automatic
-local function AutoPx(v) return v == 0 and "Auto" or ("%d px"):format(v) end
+local AutoPx = W.AUTO_PX
+
+-- nameplateMaxDistance: the client caps it (Retail 60 yd, WoW Forever 45 yd)
+local MAX_DIST = GUI.isForever and 45 or 60
+local function ClampDist(v)
+    v = tonumber(v) or MAX_DIST
+    if v > MAX_DIST then return MAX_DIST end
+    if v < 20 then return 20 end
+    return v
+end
 
 -- texture overlay over the health bar (target / focus)
 local function OverlayControls(S, ov)
@@ -990,8 +999,11 @@ local function BuildAdvanced(L)
         S:Slider("Horizontal spacing", 0.3, 2.5, 0.05, Get(cv, "overlapH"), Set(cv, "overlapH", RC),
             "Horizontal distance between stacked plates (multiple of the plate width)."))
     S:DependAll(managed,
-        S:Slider("Max distance", 20, 100, 1, Get(cv, "maxDistance"), Set(cv, "maxDistance", RC),
-            "Plates of units farther away are not shown.", "%d yd"),
+        S:Slider("Max distance", 20, MAX_DIST, 1,
+            function() return ClampDist(cv().maxDistance) end,
+            function(v) cv().maxDistance = ClampDist(v); RC() end,
+            "Plates of units farther away are not shown. The game allows at most " .. MAX_DIST .. " yd"
+            .. (GUI.isForever and " here." or "."), "%d yd"),
         S:Slider("Opacity behind walls", 0, 1, 0.05, Get(cv, "occludedAlpha"), Set(cv, "occludedAlpha", RC),
             "Plates of units out of line of sight. The game also counts units below ledges or behind small props as hidden, so values below 100% can fade many plates without a target. 100% = off.",
             W.PCT),

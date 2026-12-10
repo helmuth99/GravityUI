@@ -310,12 +310,399 @@ local function BuildWelcome(source)
             { "Import settings", DoImport, "primary", 170 },
         })
     else
-        local hint = Para(p, "Open the options any time with " .. T:AccentText(GUI.slash)
-            .. " or the addon menu next to the minimap.", 12, "textDim", INNER)
+        local hint = Para(p, "A short setup follows: UI scale, accent color, how you want to start and which modules "
+            .. "you use. Everything can be changed later in " .. T:AccentText(GUI.slash) .. ".", 12, "textDim", INNER)
         p:Place(hint, TextHeight(hint), GAP)
-        p:Footer({ { "Get started", function() M:MarkDone(false) win:Hide() end, "primary", 170 } })
+        p:Footer({
+            { "Skip setup", function() M:MarkDone(false) win:Hide() end, nil, 130 },
+            { "Set up GravityUI", function() Welcome:StartSetup() end, "primary", 170 },
+        })
     end
     return p
+end
+
+-------------------------------------------------------------------------------
+-- Setup wizard (new installs): UI scale -> accent color -> start (GravityUI
+-- Standard / community profile / plain defaults) -> modules -> reload.
+-- Scale and accent apply live; the start and the modules are applied at the
+-- end, then the UI reloads.
+-------------------------------------------------------------------------------
+local setup = {}   -- { scale, accent = {r,g,b}, classAccent, start, modules = { [name] = bool } }
+
+-- selectable card: accent border while selected
+local function OptionCard(parent, width, height, title, desc, isSelected, onClick)
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(width, height)
+    GUI:Style(c, "panel")
+    local t = W:Text(c, 14)
+    t:SetText(title)
+    t:SetPoint("TOPLEFT", 14, -12)
+    local d = Para(c, desc, 11, "textDim", width - 28)
+    d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -6)
+    function c:Refresh()
+        if isSelected() then
+            GUI:SetBorderColor(c, T:Accent())
+            t:SetTextColor(T:Accent())
+        else
+            GUI:SetBorderColor(c, T:Color("border"))
+            t:SetTextColor(T:Color("text"))
+        end
+    end
+    c:SetScript("OnClick", function()
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        onClick()
+    end)
+    c:SetScript("OnEnter", function() if not isSelected() then GUI:SetBorderColor(c, T:Accent()) end end)
+    c:SetScript("OnLeave", function() c:Refresh() end)
+    c:Refresh()
+    return c
+end
+
+local function RefreshAll(list)
+    for _, c in ipairs(list) do c:Refresh() end
+end
+
+local function StepHero(p, step, title, sub)
+    p:Hero(("%s  |cff808080%d / 4|r"):format(title, step), sub)
+end
+
+-- 1) UI scale ----------------------------------------------------------------
+local SCALE_CHOICES = {
+    { key = "gravity", title = "GravityUI layout (0.64)  - recommended",
+      desc = "Everything sits exactly where GravityUI Standard and the community profiles place it, on every 16:9 resolution. Larger and easy to read." },
+    { key = "pixel", title = "Pixel perfect (Auto)",
+      desc = "Razor-sharp 1px borders for your screen. Elements of the shipped layouts may sit a little closer together or further apart." },
+    { key = "off", title = "Keep the game's UI scale",
+      desc = "GravityUI does not touch the scale (Blizzard's setting in the game options)." },
+}
+
+local function ApplyScaleChoice(key)
+    local S, db = GUI.Scale, GUI.db and GUI.db.global.uiscale
+    if not (S and db) then return end
+    if key == "gravity" then
+        db.mode, db.scale = "custom", 0.64
+    elseif key == "pixel" then
+        db.mode = "pixel"
+    else
+        db.mode = "off"
+    end
+    setup.scale = key
+    if not InCombatLockdown() and S.Apply then pcall(S.Apply, S) end
+end
+
+local function CurrentScaleChoice()
+    if setup.scale then return setup.scale end
+    local S = GUI.Scale
+    local mode = S and S:GetMode() or "off"
+    if mode == "pixel" then return "pixel" end
+    if mode == "custom" and math.abs((S:GetCustomScale() or 0) - 0.64) < 0.001 then return "gravity" end
+    return mode == "custom" and "gravity" or "off"
+end
+
+local function BuildScalePage()
+    local p = NewPage()
+    StepHero(p, 1, "UI scale", "How big GravityUI is drawn. Applies right away - change it later under Global Settings > UI Scale.")
+    local cards = {}
+    for _, ch in ipairs(SCALE_CHOICES) do
+        local c = OptionCard(p, INNER, 64, ch.title, ch.desc,
+            function() return CurrentScaleChoice() == ch.key end,
+            function() ApplyScaleChoice(ch.key) RefreshAll(cards) end)
+        cards[#cards + 1] = c
+        p:Place(c, 64, GAP)
+    end
+    local w, h = GetPhysicalScreenSize()
+    local info = Para(p, ("Your screen: %d x %d."):format(w or 0, h or 0), 11, "textDim", INNER)
+    p:Place(info, TextHeight(info), GAP)
+    p:Footer({
+        { "Back", function() ShowPage("welcome") end, nil, 110 },
+        { "Next", function()
+            if not setup.scale then ApplyScaleChoice(CurrentScaleChoice()) end
+            ShowPage("accent")
+        end, "primary", 150 },
+    })
+    return p
+end
+
+-- 2) accent color --------------------------------------------------------------
+local ACCENTS = {
+    { "Blue",   0.000, 0.643, 1.000 }, { "Cyan",   0.180, 0.850, 0.900 }, { "Green",  0.300, 0.850, 0.400 },
+    { "Purple", 0.640, 0.400, 1.000 }, { "Pink",   1.000, 0.400, 0.750 }, { "Red",    1.000, 0.300, 0.300 },
+    { "Orange", 1.000, 0.560, 0.150 }, { "Gold",   1.000, 0.820, 0.250 },
+}
+
+local function ThemeDB() return GUI.db and GUI.db.profile.theme end
+
+local function SetAccent(r, g, b, class)
+    local th = ThemeDB()
+    if not th then return end
+    setup.classAccent = class and true or false
+    th.useClassAccent = setup.classAccent
+    if r then
+        th.accent = { r, g, b }
+        setup.accent = { r, g, b }
+    end
+    T:Changed()
+end
+
+local function BuildAccentPage()
+    local p = NewPage()
+    StepHero(p, 2, "Accent color", "The color of highlights, borders and titles everywhere. Applies right away.")
+    local SW, SG = 52, 10
+    local row = CreateFrame("Frame", nil, p)
+    row:SetSize(INNER, SW)
+    local swatches = {}
+    for i, a in ipairs(ACCENTS) do
+        local b = CreateFrame("Button", nil, row)
+        b:SetSize(SW, SW)
+        b:SetPoint("LEFT", (i - 1) * (SW + SG), 0)
+        GUI:CreateBackdrop(b)
+        GUI:SetBackdropColor(b, a[2], a[3], a[4], 1)
+        function b:Refresh()
+            local th = ThemeDB()
+            local c = th and th.accent
+            local on = th and not th.useClassAccent and c and math.abs(c[1] - a[2]) < 0.01
+                and math.abs(c[2] - a[3]) < 0.01 and math.abs(c[3] - a[4]) < 0.01
+            GUI:SetBorderColor(b, on and 1 or 0, on and 1 or 0, on and 1 or 0, 1)
+        end
+        b:SetScript("OnClick", function()
+            SetAccent(a[2], a[3], a[4], false)
+            for _, s in ipairs(swatches) do s:Refresh() end
+        end)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(a[1])
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", GameTooltip_Hide)
+        swatches[#swatches + 1] = b
+        b:Refresh()
+    end
+    p:Place(row, SW, 16)
+    local class = W:Toggle(p, "Use my class color", function() local th = ThemeDB() return th and th.useClassAccent end,
+        function(v)
+            SetAccent(nil, nil, nil, v)
+            for _, s in ipairs(swatches) do s:Refresh() end
+        end, "The accent follows the class of the character you play.")
+    p:Place(class, W.CONTROL_H, GAP)
+    local custom = W:ColorSwatch(p, "Own color", function()
+        local th = ThemeDB()
+        local c = th and th.accent or { 0, 0.643, 1 }
+        return c[1], c[2], c[3]
+    end, function(r, g, b)
+        SetAccent(r, g, b, false)
+        for _, s in ipairs(swatches) do s:Refresh() end
+        if class.Refresh then class:Refresh() end
+    end)
+    p:Place(custom, W.CONTROL_H, GAP)
+    p:Footer({
+        { "Back", function() ShowPage("scale") end, nil, 110 },
+        { "Next", function() ShowPage("start") end, "primary", 150 },
+    })
+    return p
+end
+
+-- 3) start -------------------------------------------------------------------
+local payloadCache = {}
+local function StartPayload(start)
+    if payloadCache[start] ~= nil then return payloadCache[start] or nil end
+    local P = GUI.Profiles
+    local payload
+    if start == "standard" then
+        payload = P and P:StandardPayload()
+    elseif start and start ~= "defaults" and P and P.community[start] then
+        local str = P.community[start].string
+        payload = type(str) == "string" and GUI:DecodeString(str) or nil
+        if type(payload) ~= "table" or payload.kind ~= "profile" then payload = nil end
+    end
+    payloadCache[start] = payload or false
+    return payload
+end
+
+-- module on / off as recommended by the chosen start (its own choice, else
+-- the module's default)
+local function RecommendedModules(start)
+    local payload = StartPayload(start)
+    local mods = payload and type(payload.data.modules) == "table" and payload.data.modules or {}
+    local out = {}
+    for _, m in GUI:IterateModules() do
+        if m:IsSupported() and m.info.label then
+            local v = mods[m.name]
+            if v == nil then v = m.info.enabledByDefault ~= false end
+            out[m.name] = v and true or false
+        end
+    end
+    return out
+end
+
+local function BuildStartPage()
+    local P = GUI.Profiles
+    local p = NewPage()
+    StepHero(p, 3, "How do you want to start?", "Your choice decides which modules are recommended in the next step.")
+    local cards = {}
+    local hasStd = P and P.HasStandard and P:HasStandard()
+    setup.start = setup.start or (hasStd and "standard" or "defaults")
+    local function Pick(key)
+        if setup.start ~= key then setup.modules = nil end
+        setup.start = key
+        RefreshAll(cards)
+    end
+    local function Add(key, title, desc, h)
+        local c = OptionCard(p, INNER, h or 58, title, desc, function() return setup.start == key end, function() Pick(key) end)
+        cards[#cards + 1] = c
+        p:Place(c, h or 58, GAP)
+    end
+    if hasStd then
+        Add("standard", "Fresh start - GravityUI Standard  (recommended)",
+            "The complete GravityUI setup: layout, looks and modules as we ship them.")
+    end
+    Add("defaults", "Plain defaults", "Every module with its basic settings - for building your UI from scratch.", 52)
+    local list = P and P:GetCommunityProfiles() or {}
+    local any = false
+    for _, def in ipairs(list) do
+        if P:IsCommunityAvailable(def) then
+            if not any then
+                local h = W:Text(p, 12, "textDim")
+                h:SetText("Community profiles")
+                p:Place(h, 14, 6)
+                any = true
+            end
+            Add(def.key, def.name .. (def.author and ("  |cff808080by " .. def.author .. "|r") or ""),
+                def.short or def.desc or "", 52)
+        end
+    end
+    p:Footer({
+        { "Back", function() ShowPage("accent") end, nil, 110 },
+        { "Next", function()
+            setup.modules = setup.modules or RecommendedModules(setup.start)
+            pages.modules = Welcome:BuildModulesPage()
+            ShowPage("modules")
+        end, "primary", 150 },
+    })
+    return p
+end
+
+-- 4) modules -------------------------------------------------------------------
+local MOD_ROW, MOD_LIST_H = 26, 330
+
+function Welcome:BuildModulesPage()
+    if pages.modules then pages.modules:Hide() end
+    setup.modules = setup.modules or RecommendedModules(setup.start)
+    local p = NewPage()
+    StepHero(p, 4, "Modules", "Recommended for your start is switched on. Turn off what you don't want - everything can be switched later in " .. GUI.slash .. ".")
+    local O = GUI.Options
+    local CAT = O and O.CATEGORY or {}
+    local ORDER = { "Frames & Bars", "Combat & Cooldowns", "Group & Mythic+", "Interface", "Utilities", "Other" }
+    local groups = {}
+    for _, m in GUI:IterateModules() do
+        if setup.modules[m.name] ~= nil then
+            local g = CAT[m.key] or "Other"
+            groups[g] = groups[g] or {}
+            table.insert(groups[g], m)
+        end
+    end
+    local sf, child = W:ScrollArea(p, true)
+    sf:SetSize(INNER, MOD_LIST_H)
+    p:Place(sf, MOD_LIST_H, GAP)
+    local colW = math.floor((INNER - 20 - GAP) / 2)
+    child:SetWidth(INNER - 16)
+    local y, toggles = 0, {}
+    for _, g in ipairs(ORDER) do
+        local list = groups[g]
+        if list then
+            local head = W:Text(child, 12)
+            head:SetTextColor(T:Accent())
+            head:SetText(g)
+            head:SetPoint("TOPLEFT", 2, -y)
+            local all = W:Button(child, "All on / off", 92, 20, function()
+                local anyOff = false
+                for _, m in ipairs(list) do if not setup.modules[m.name] then anyOff = true end end
+                for _, m in ipairs(list) do setup.modules[m.name] = anyOff end
+                for _, t in ipairs(toggles) do t:Refresh() end
+            end)
+            all:SetPoint("TOPRIGHT", child, "TOPRIGHT", -4, -y + 2)
+            y = y + 24
+            for i, m in ipairs(list) do
+                local col = (i - 1) % 2
+                local t = W:Toggle(child, m.info.label, function() return setup.modules[m.name] end,
+                    function(v) setup.modules[m.name] = v and true or false end, m.info.desc)
+                t:SetPoint("TOPLEFT", 2 + col * (colW + GAP), -y)
+                toggles[#toggles + 1] = t
+                if col == 1 or i == #list then y = y + MOD_ROW end
+            end
+            y = y + 8
+        end
+    end
+    child:SetHeight(y)
+    p:Footer({
+        { "Back", function() ShowPage("start") end, nil, 110 },
+        { "Finish", function() Welcome:FinishSetup() end, "primary", 150 },
+    })
+    pages.modules = p
+    return p
+end
+
+-- finish: start profile, accent, modules -> reload ---------------------------
+function Welcome:FinishSetup()
+    if InCombatLockdown() then
+        GUI:Print("Finish the setup after combat.")
+        return
+    end
+    local P = GUI.Profiles
+    local th0 = ThemeDB()
+    local accent = th0 and th0.accent and { th0.accent[1], th0.accent[2], th0.accent[3] }
+    local classAccent = th0 and th0.useClassAccent
+    local ok, err = true, nil
+    if setup.start == "standard" then
+        ok, err = P:ApplyStandard()
+    elseif setup.start and setup.start ~= "defaults" then
+        ok, err = P:ImportCommunityProfile(setup.start, { target = "current" })
+    end
+    if not ok then
+        GUI:Print("|cffff5555Setup failed:|r", tostring(err))
+        return
+    end
+    -- the profile is new now: put the picked accent and modules into it
+    local prof = GUI.sv.profiles[GUI:GetProfileName()]
+    if prof then
+        prof.theme = prof.theme or {}
+        if accent then prof.theme.accent = accent end
+        prof.theme.useClassAccent = classAccent and true or false
+        prof.modules = prof.modules or {}
+        for name, on in pairs(setup.modules or {}) do prof.modules[name] = on end
+    end
+    M:MarkDone(false)
+    imported = true
+    win.close:Hide()
+    for i = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[i] == WIN_NAME then table.remove(UISpecialFrames, i) end
+    end
+    if pages.done then pages.done:Hide() end
+    local p = NewPage()
+    p:Hero("All set", "GravityUI is ready - a reload applies everything.")
+    local lines = {
+        "Open the options any time with " .. T:AccentText(GUI.slash) .. ".",
+        "Move anything in Edit Mode (" .. T:AccentText(GUI.slash .. " edit") .. ").",
+        "Happy with your setup later? Profiles & Sharing > Starting Point saves it to come back to.",
+    }
+    for _, text in ipairs(lines) do
+        local b = Bullet(p, text, INNER)
+        p:Place(b, b:GetHeight(), 8)
+    end
+    p:Footer({ { RELOADUI or "Reload UI", function() ReloadUI() end, "primary", 170 } })
+    pages.done = p
+    ShowPage("done")
+end
+
+function Welcome:StartSetup()
+    wipe(setup)
+    wipe(payloadCache)
+    for _, k in ipairs({ "scale", "accent", "start", "modules", "done" }) do
+        if pages[k] then pages[k]:Hide() pages[k] = nil end
+    end
+    pages.scale = BuildScalePage()
+    pages.accent = BuildAccentPage()
+    pages.start = BuildStartPage()
+    ShowPage("scale")
 end
 
 -------------------------------------------------------------------------------
@@ -344,8 +731,37 @@ local function Build()
     ver:SetPoint("LEFT", word, "RIGHT", 8, -5)
 end
 
+-- GravityUI was used on this account before (settings, imports, more than
+-- one profile, the options were opened): no first-start setup for them
+local function HasExistingSetup()
+    local sv = GUI.sv
+    if type(sv) ~= "table" then return false end
+    local g = sv.global or {}
+    if g.lastOptionsPage or g.changelogSeen or g.lastSeenVersion then return true end
+    if type(sv.profileMeta) == "table" and next(sv.profileMeta) then return true end
+    if type(sv.profileBackups) == "table" and #sv.profileBackups > 0 then return true end
+    local n = 0
+    for name, data in pairs(sv.profiles or {}) do
+        n = n + 1
+        if n > 1 then return true end
+        if type(data) == "table" then
+            if type(data.movers) == "table" and next(data.movers) then return true end
+            if type(data.modules) == "table" and next(data.modules) then return true end
+        end
+    end
+    local keys = 0
+    for _ in pairs(sv.profileKeys or {}) do keys = keys + 1 end
+    return keys > 1
+end
+Welcome.HasExistingSetup = HasExistingSetup
+
 function Welcome:Show(force)
     if not force and M:IsDone() then return end
+    -- the plain welcome / setup only for new installs; import offers stay
+    if not force and not M:ImportSource() and HasExistingSetup() then
+        M:MarkDone(false)
+        return
+    end
     if not win then Build() end
     for k, p in pairs(pages) do
         p:Hide()

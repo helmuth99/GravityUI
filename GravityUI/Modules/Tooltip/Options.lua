@@ -18,7 +18,11 @@ local function Items(list)
     return out
 end
 
-local ANCHOR = Items({ { "MOVER", "Edit Mode position" }, { "CURSOR", "Follow the cursor" }, { "BLIZZARD", "Blizzard default" } })
+local ANCHOR = Items({ { "MOVER", "Edit Mode position" }, { "CURSOR", "Follow the cursor" }, { "BLIZZARD", "Blizzard default" },
+                      { "DM_ABOVE", "Above the Damage Meter" }, { "DM_BELOW", "Below the Damage Meter" },
+                      { "DM_LEFT", "Left of the Damage Meter" }, { "DM_RIGHT", "Right of the Damage Meter" } })
+local DM_ALIGN_H = Items({ { "RIGHT", "Right edges" }, { "LEFT", "Left edges" }, { "CENTER", "Centered" } })
+local DM_ALIGN_V = Items({ { "BOTTOM", "Bottom edges" }, { "TOP", "Top edges" }, { "CENTER", "Centered" } })
 local CURSOR = Items({ { "ANCHOR_CURSOR_RIGHT", "Right of the cursor" }, { "ANCHOR_CURSOR_LEFT", "Left of the cursor" },
                        { "ANCHOR_CURSOR", "Above the cursor" } })
 local GROWTH = Items({ { "AUTO", "By screen position" }, { "UP", "Upwards" }, { "DOWN", "Downwards" } })
@@ -106,7 +110,20 @@ function B.General(L)
     S = L:Section("Anchor")
     S:Dropdown("Position", ANCHOR, Get(r, "anchor"), Set(r, "anchor"),
         "Edit Mode position: the element \"Tooltip\". Follow the cursor: the tooltip moves with the mouse. "
-        .. "Blizzard default: the game's own HUD tooltip position.")
+        .. "Blizzard default: the game's own HUD tooltip position. Above / below / left / right of the Damage Meter: "
+        .. "attached to Damage Meter window 1; while that window is hidden or the Damage Meter is off, the Edit Mode "
+        .. "position is used instead.")
+    local function meter() return TT.DM_ANCHORS[r().anchor] and true or false end
+    local function meterVert() local a = r().anchor return a == "DM_ABOVE" or a == "DM_BELOW" end
+    local function meterSide() local a = r().anchor return a == "DM_LEFT" or a == "DM_RIGHT" end
+    S:DependsOn(S:Slider("Gap to the meter", 0, 40, 1, Get(r, "dmGap"), Set(r, "dmGap"),
+        "Damage Meter positions only: space between the meter window and the tooltip.", W.PX), meter)
+    S:DependsOn(S:Dropdown("Horizontal alignment", DM_ALIGN_H, Get(r, "dmAlignH"), Set(r, "dmAlignH"),
+        "Above / below the Damage Meter: which edges of tooltip and meter line up. Right edges suit a meter at the "
+        .. "right side of the screen."), meterVert)
+    S:DependsOn(S:Dropdown("Vertical alignment", DM_ALIGN_V, Get(r, "dmAlignV"), Set(r, "dmAlignV"),
+        "Left / right of the Damage Meter: which edges of tooltip and meter line up. Bottom edges suit a meter at the "
+        .. "bottom of the screen."), meterSide)
     local function cursor() return r().anchor == "CURSOR" end
     S:DependAll(cursor,
         S:Dropdown("Cursor side", CURSOR, Get(r, "cursorAnchor"), Set(r, "cursorAnchor"), "Follow the cursor only."),
@@ -115,8 +132,8 @@ function B.General(L)
         S:Slider("Cursor offset Y", -100, 100, 1, Get(r, "cursorY"), Set(r, "cursorY"),
             "Follow the cursor only (left / right side).", W.PX))
     S:DependsOn(S:Dropdown("Growth", GROWTH, Get(r, "growth"), Set(r, "growth"),
-        "Edit Mode position only. By screen position: the tooltip grows away from the nearest screen edge."),
-        function() return r().anchor == "MOVER" end)
+        "Edit Mode position only (also the fallback of the Damage Meter positions). By screen position: the tooltip grows away from the nearest screen edge."),
+        function() return r().anchor == "MOVER" or meter() end)
     S:Slider("Scale", 0.5, 2, 0.05, Get(r, "scale"), Set(r, "scale"), "Scale of the styled tooltips.", W.PCT)
 end
 
@@ -305,7 +322,7 @@ GUI.Options:RegisterPage({
     module = "Tooltip",
     desc = "Tooltip anchor, style, player and NPC info, health bar and IDs.",
     keywords = "tooltip tooltips anchor cursor guild rank faction level spec class mount realm server target item level "
-        .. "ilvl inspect mythic rating score health bar spell id item id npc id aura id icon id border font",
+        .. "ilvl inspect mythic rating score health bar spell id item id npc id aura id icon id border font damage meter",
     tabs = {
         { key = "general", label = "General", build = Tab(B.General) },
         { key = "visibility", label = "Visibility", build = Tab(B.Visibility) },

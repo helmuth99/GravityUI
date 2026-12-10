@@ -6,7 +6,8 @@
 --   Blizzard's ready check window (or at its own Edit Mode position) and
 --   stays until the check is over, even after I answered. Flask, food,
 --   weapon items and runes can be used with a click out of combat.
---   Healers below a mana threshold get a big LOW MANA warning.
+--   Healers below a mana threshold get a big LOW MANA warning (own Edit Mode
+--   element "Low Mana Warning" with a preview while Edit Mode is open).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local BR = GUI:GetModule("BuffReminder")
@@ -17,6 +18,10 @@ local Plain, Call = BR.Plain, BR.Call
 
 local MOVER = "BR_ReadyCheck"
 BR.READYCHECK_MOVER = MOVER
+-- low mana warning: own Edit Mode element (was offsets from screen center + 120)
+local LOWMANA_MOVER = "BR_LowMana"
+BR.LOWMANA_MOVER = LOWMANA_MOVER
+local LOWMANA_DEFAULT = { "CENTER", "CENTER", 0, 120 }
 local READY = "Interface\\RaidFrame\\ReadyCheck-Ready"
 local NOTREADY = "Interface\\RaidFrame\\ReadyCheck-NotReady"
 local ORDER = { "food", "flask", "mh", "oh", "rune", "healthstone", "damage", "heal", "vantus" }
@@ -494,37 +499,93 @@ local function StyleWarn()
     T:ApplyTextFont(w.text, c, c.size, "OUTLINE")
     local col = c.color
     w.text:SetTextColor(col[1], col[2], col[3], col[4] or 1)
+    -- the element is as large as the text
+    local tw = tonumber(w.text:GetStringWidth()) or 0
+    local th = tonumber(w.text:GetStringHeight()) or 0
+    local ew, eh = math.max(160, math.ceil(tw + 24)), math.max(40, math.ceil(th + 16))
+    w:SetSize(ew, eh)
+    GUI:SetMoverSize(LOWMANA_MOVER, ew, eh)
     w:ClearAllPoints()
-    w:SetPoint("CENTER", UIParent, "CENTER", c.x or 0, 120 + (c.y or 0))
+    if RC.warnHolder then
+        w:SetPoint("CENTER", RC.warnHolder, "CENTER")
+    else
+        w:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    end
+end
+
+local function BuildWarn()
+    if RC.warn then return RC.warn end
+    local w = CreateFrame("Frame", "GravityUI_LowManaWarning", UIParent)
+    w:SetSize(400, 80)
+    w:SetFrameStrata("FULLSCREEN")
+    w.text = w:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(w.text, 48, "OUTLINE")
+    w.text:SetPoint("CENTER")
+    w.text:SetText("LOW MANA")
+    local ag = w:CreateAnimationGroup()
+    ag:SetLooping("BOUNCE")
+    local a = ag:CreateAnimation("Alpha")
+    a:SetFromAlpha(1)
+    a:SetToAlpha(0.6)
+    a:SetDuration(0.4)
+    w.anim = ag
+    w:Hide()
+    RC.warn = w
+    return w
+end
+
+-- one-time move of the old offset sliders (x / y from screen center + 120)
+-- into the Edit Mode element; default offsets keep the default position
+local function MigrateLowManaPos()
+    local c = DB().lowMana
+    if type(c) ~= "table" or (c.x == nil and c.y == nil) then return end
+    local x, y = tonumber(c.x) or 0, tonumber(c.y) or 0
+    local movers = GUI.db and GUI.db.profile and GUI.db.profile.movers
+    if (x ~= 0 or y ~= 0) and type(movers) == "table" and movers[LOWMANA_MOVER] == nil then
+        GUI:SetMoverPosition(LOWMANA_MOVER, { point = "CENTER", rel = "UIParent", relPoint = "CENTER",
+            x = x, y = 120 + y, auto = false })
+    end
+    c.x, c.y = nil, nil
+end
+
+function BR:HideLowMana()
+    RC.warnPreview = nil
+    if RC.warnTimer then RC.warnTimer:Cancel(); RC.warnTimer = nil end
+    if RC.warn then
+        RC.warn.anim:Stop()
+        RC.warn:Hide()
+    end
+end
+
+-- Edit Mode: a steady preview at the element while the warning is on
+function BR:UpdateLowManaPreview()
+    local c = DB().lowMana
+    local want = self:IsEnabled() and c.enabled and GUI:IsUnlocked()
+        and not (GUI.IsMoverFiltered and GUI:IsMoverFiltered(LOWMANA_MOVER))
+    if want then
+        BuildWarn()
+        if RC.warnTimer then RC.warnTimer:Cancel(); RC.warnTimer = nil end
+        RC.warnPreview = true
+        RC.warn.text:SetText("LOW MANA (preview)")
+        StyleWarn()
+        RC.warn.anim:Stop()
+        RC.warn:Show()
+    elseif RC.warnPreview then
+        self:HideLowMana()
+    end
 end
 
 function BR:ShowLowMana(force)
     local c = DB().lowMana
-    if not RC.warn then
-        local w = CreateFrame("Frame", "GravityUI_LowManaWarning", UIParent)
-        w:SetSize(400, 80)
-        w:SetFrameStrata("FULLSCREEN")
-        w.text = w:CreateFontString(nil, "OVERLAY")
-        T:ApplyFont(w.text, 48, "OUTLINE")
-        w.text:SetPoint("CENTER")
-        w.text:SetText("LOW MANA")
-        local ag = w:CreateAnimationGroup()
-        ag:SetLooping("BOUNCE")
-        local a = ag:CreateAnimation("Alpha")
-        a:SetFromAlpha(1)
-        a:SetToAlpha(0.6)
-        a:SetDuration(0.4)
-        w.anim = ag
-        w:Hide()
-        RC.warn = w
-    end
+    BuildWarn()
     if not force then
         if not c.enabled or BR.role ~= "HEALER" or not IsInGroup() or InCombatLockdown() then return end
         local pct = ManaPercent()
         if not pct or pct > (c.threshold or 80) then return end
     end
-    StyleWarn()
+    RC.warnPreview = nil
     RC.warn.text:SetText(force and "LOW MANA (preview)" or "LOW MANA")
+    StyleWarn()
     RC.warn:Show()
     RC.warn.anim:Play()
     if RC.warnTimer then RC.warnTimer:Cancel() end
@@ -532,6 +593,8 @@ function BR:ShowLowMana(force)
         RC.warnTimer = nil
         RC.warn.anim:Stop()
         RC.warn:Hide()
+        -- back to the steady preview while Edit Mode is still open
+        if GUI:IsUnlocked() then BR:UpdateLowManaPreview() end
     end)
 end
 
@@ -623,15 +686,23 @@ function BR:SetupReadyCheck()
         if RC.attached and not l and not InCombatLockdown() then Anchor() end
     end)
     if self.EditTabs then GUI:SetMoverSettings(MOVER, self:EditTabs("readycheck")) end
+    -- low mana warning element
+    RC.warnHolder = GUI:CreateMover(LOWMANA_MOVER, "Low Mana Warning", 200, 60, LOWMANA_DEFAULT)
+    BuildWarn()
+    MigrateLowManaPos()
+    if self.EditTabs then GUI:SetMoverSettings(LOWMANA_MOVER, self:EditTabs("lowmana")) end
 end
 
 function BR:ApplyReadyCheck()
     if not RC.frame then return end
     local db = DB()
+    MigrateLowManaPos()     -- profile switches / imports with old offsets
     GUI:SetMoverEnabled(MOVER, db.enabled and true or false)
+    GUI:SetMoverEnabled(LOWMANA_MOVER, db.lowMana.enabled and true or false)
     local w, h = HolderSize()
     GUI:SetMoverSize(MOVER, w, h)
     StyleWarn()
+    self:UpdateLowManaPreview()
     if GUI:IsUnlocked() and db.enabled then
         self:UpdateReadyCheckFrame()
     elseif RC.active then

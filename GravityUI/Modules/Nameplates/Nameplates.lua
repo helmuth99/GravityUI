@@ -815,7 +815,11 @@ function NP:ApplyCVars()
     end
     if CV:Exists("nameplateOverlapV") then CV:Set("nameplateOverlapV", c.overlapV) end
     if CV:Exists("nameplateOverlapH") then CV:Set("nameplateOverlapH", c.overlapH) end
-    if CV:Exists("nameplateMaxDistance") then CV:Set("nameplateMaxDistance", c.maxDistance) end
+    if CV:Exists("nameplateMaxDistance") then
+        -- the game caps it (Retail 60, WoW Forever 45); higher values do nothing
+        local cap = GUI.isForever and 45 or 60
+        CV:Set("nameplateMaxDistance", math.min(tonumber(c.maxDistance) or cap, cap))
+    end
     if CV:Exists("nameplateOccludedAlphaMult") then CV:Set("nameplateOccludedAlphaMult", c.occludedAlpha) end
     if CV:Exists("clampTargetNameplateToScreen") then CV:Set("clampTargetNameplateToScreen", c.clampTarget) end
     if CV:Exists("nameplateShowAll") then CV:Set("nameplateShowAll", c.showAll) end

@@ -572,6 +572,43 @@ local function BuildManage(L)
         P:Backup(GUI:GetProfileName(), "reset")
         GUI:ResetProfile()
     end, "Reset the current profile to defaults?", "Every module of the current profile goes back to the defaults (a backup is made first).")
+    if P.HasStandard and P:HasStandard() then
+        S:DangerButton(nil, "Reset to GravityUI Standard", function()
+            local ok, err = P:ApplyStandard()
+            if ok then GUI:Print("Profile is back to GravityUI Standard.") else GUI:Print("|cffff5555Failed:|r", err) end
+        end, "Replace the current profile with GravityUI Standard?",
+            "The shipped GravityUI setup (settings, modules on / off and positions). A backup is made first.")
+    end
+end
+
+-- Starting point: a saved copy of this profile to go back to later (whole
+-- profile here, single modules with "Reset module" on their page)
+local function BuildBaseline(L)
+    local S = L:Section("Starting Point")
+    InfoRow(S, 1, function()
+        local b = P:GetBaseline()
+        if not b then
+            return "|cff808080No starting point saved for this profile yet.|r"
+        end
+        return ("Saved %s"):format(date("%d.%m.%Y %H:%M", b.time or 0))
+    end)
+    S:Button(nil, "Save as starting point", function()
+        local function Save()
+            P:SaveBaseline()
+            GUI:Print("Starting point saved for", GUI:GetProfileName())
+            L:Refresh()
+        end
+        if P:GetBaseline() then
+            W:Confirm("Replace the saved starting point with the profile as it is now?", Save)
+        else
+            Save()
+        end
+    end, nil, "Saves the profile as it is now. Later the whole profile (below) or single modules (\"Reset module\" on their page) can go back to it.")
+    S:DependsOn(S:DangerButton(nil, "Back to starting point", function()
+        local ok, err = P:RestoreBaseline()
+        if ok then GUI:Print("Profile is back to its starting point.") else GUI:Print("|cffff5555Failed:|r", err) end
+    end, "Replace the current profile with its saved starting point?", "A backup of the current state is made first."),
+        function() return P:GetBaseline() ~= nil end)
 end
 
 local function BuildProfiles(content, width)
@@ -579,6 +616,7 @@ local function BuildProfiles(content, width)
     BuildActive(L)
     BuildSpecs(L)
     BuildManage(L)
+    BuildBaseline(L)
     return L
 end
 
