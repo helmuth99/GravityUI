@@ -102,12 +102,12 @@ end
 -------------------------------------------------------------------------------
 local labels = setmetatable({}, { __mode = "k" })   -- search entry -> our label
 
+-- sorted by the leader's own rating (the number shown first in the row; the
+-- Raider.IO main rating is extra info only - sorting by it looked unsorted)
 local function LeaderScore(id)
     local info = C_LFGList.GetSearchResultInfo(id)
     if type(info) ~= "table" then return nil end
-    local own = Num(info.leaderOverallDungeonScore)
-    local main = MainScore(info.leaderName, own)
-    return main or own, info
+    return Num(info.leaderOverallDungeonScore), info
 end
 
 local function SortSearch(panel)
@@ -171,7 +171,7 @@ local function UpdateEntry(entry)
         if key then parts[#parts + 1] = key end
     end
     local main = MainScore(info.leaderName, own)
-    if main then parts[#parts + 1] = "|cff8a8a8aM|r " .. ScoreText(main) end
+    if main then parts[#parts + 1] = "|cff8a8a8aMain|r " .. ScoreText(main) end
     fs = Label(entry)
     fs:ClearAllPoints()
     -- top right corner of the row (title line): free space, nothing of

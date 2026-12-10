@@ -552,7 +552,7 @@ function B.GroupFinder(L)
     S:Toggle("Group Finder tools", Get(g, "enabled"), Set(g, "enabled"),
         "Premade Groups > Dungeons: ratings and sorting in the search, extra info and sorting for the applicants to your Mythic+ listing.")
     S:Toggle("Raider.IO main rating", Get(g, "raiderio"), Set(g, "raiderio"),
-        "When the Raider.IO addon is installed: the rating of the player's main when it is higher (search rows, applicant tooltip, sorting).")
+        "When the Raider.IO addon is installed: the rating of the player's main when it is higher, shown as \"Main\" (search rows, applicant tooltip).")
     Sweep(S, gfOn, 2)
 
     S = L:Section("Search Results")
@@ -562,7 +562,7 @@ function B.GroupFinder(L)
         "The leader's best run on the listed dungeon next to the rating (+15 = timed with one upgrade, gray = not timed)."),
         All(gfOn, Get(g, "leaderScore")))
     S:Toggle("Sort by rating", Get(g, "sortGroups"), Set(g, "sortGroups"),
-        "Groups sorted by the leader's rating. Groups that declined you stay at the bottom.")
+        "Groups sorted by the leader's own rating (the first number in the row) whenever the list is searched or refreshed. Groups that declined you stay at the bottom.")
     Need(S, S:Toggle("Lowest rating first", Get(g, "sortAscending"), Set(g, "sortAscending"), "Off: highest rating first."),
         All(gfOn, Get(g, "sortGroups")))
     Sweep(S, gfOn)
