@@ -727,3 +727,36 @@ function BR:TestReadyCheck()
     self:ShowLowMana(true)
     if self.TestRaidStatus then self:TestRaidStatus() end
 end
+
+-------------------------------------------------------------------------------
+-- Edit Mode "Elements" list: switch the ready check bar and the low mana
+-- warning on / off there (also while they are off)
+-------------------------------------------------------------------------------
+if GUI.RegisterOptionalMover then
+    local function Available()
+        if not BR:IsEnabled() then return false, "Module Buff Reminder is off" end
+        return true
+    end
+    GUI:RegisterOptionalMover({
+        key = LOWMANA_MOVER, label = "Low Mana Warning", category = "Buff Reminder",
+        desc = "Big LOW MANA text for healers below the threshold on a ready check.",
+        page = "buffreminder", tab = "readycheck",
+        isEnabled = function() return GUI.db and DB().lowMana.enabled and true or false end,
+        setEnabled = function(on)
+            DB().lowMana.enabled = on and true or false
+            BR:Apply()
+        end,
+        isAvailable = Available,
+    })
+    GUI:RegisterOptionalMover({
+        key = MOVER, label = "Ready Check Consumables", category = "Buff Reminder",
+        desc = "Food, flask, weapon enhancements, runes and potions on a ready check.",
+        page = "buffreminder", tab = "readycheck",
+        isEnabled = function() return GUI.db and DB().enabled and true or false end,
+        setEnabled = function(on)
+            DB().enabled = on and true or false
+            BR:Apply()
+        end,
+        isAvailable = Available,
+    })
+end
