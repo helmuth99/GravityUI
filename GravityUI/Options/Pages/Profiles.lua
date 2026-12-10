@@ -183,7 +183,7 @@ local copyDlg
 local function ShowCopyDialog(key)
     if not copyDlg then
         local d = W:Window("GravityUIProfileCopy", 440, 200, "Copy profile")
-        d:SetFrameStrata("DIALOG")
+        d:SetFrameStrata("FULLSCREEN_DIALOG")   -- above the options window (Edit Mode: FULLSCREEN)
         d:SetFrameLevel(200)
         d.info = W:Label(d, "", 12, "text", 400)
         d.info:SetPoint("TOPLEFT", 20, -58)
@@ -617,7 +617,7 @@ end
 local function Picker()
     if picker then return picker end
     local d = W:Window("GravityUIImportPicker", PICK_W, PICK_H, "Import")
-    d:SetFrameStrata("DIALOG")
+    d:SetFrameStrata("FULLSCREEN_DIALOG")   -- above the options window (Edit Mode: FULLSCREEN)
     d:SetFrameLevel(200)
     d.sel, d.rows, d.target = {}, {}, "current"
 

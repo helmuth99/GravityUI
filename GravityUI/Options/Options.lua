@@ -898,7 +898,13 @@ function O:Build()
     -- (otherwise they cover it, e.g. after "Options" in the elements list)
     local layerOwner = {}
     local function Layer()
-        GUI:SetMoverOverlaysBehind(f:IsShown() and GUI:IsUnlocked())
+        local edit = f:IsShown() and GUI:IsUnlocked()
+        GUI:SetMoverOverlaysBehind(edit)
+        -- the Edit Mode previews of popups (teleport reminder, ready check,
+        -- raid status, world marks ...) sit on DIALOG: the window goes above
+        local strata = edit and "FULLSCREEN" or "HIGH"
+        if f:GetFrameStrata() ~= strata then f:SetFrameStrata(strata) end
+        if O.searchResults then O.searchResults:SetFrameStrata(edit and "FULLSCREEN_DIALOG" or "DIALOG") end
     end
     f:HookScript("OnHide", Layer)
     GUI:On("UNLOCK_CHANGED", layerOwner, Layer)

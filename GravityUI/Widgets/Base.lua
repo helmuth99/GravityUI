@@ -29,6 +29,9 @@ StaticPopupDialogs["GRAVITYUI_CONFIRM"] = StaticPopupDialogs["GRAVITYUI_CONFIRM"
     button1 = YES,
     button2 = NO,
     OnAccept = function(_, data) if data and data.fn then data.fn() end end,
+    -- above the options window, also while it sits higher in Edit Mode
+    OnShow = function(self) self:SetFrameStrata("FULLSCREEN_DIALOG") end,
+    OnHide = function(self) self:SetFrameStrata("DIALOG") end,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,

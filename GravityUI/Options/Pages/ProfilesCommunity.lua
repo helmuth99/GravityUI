@@ -173,7 +173,7 @@ local copyWin
 local function ShowCopy(title, str, hint)
     if not copyWin then
         local c = W:Window("GravityUIProfileCopyString", 560, 300, "")
-        c:SetFrameStrata("DIALOG")
+        c:SetFrameStrata("FULLSCREEN_DIALOG")   -- above the options window (Edit Mode: FULLSCREEN)
         c:SetFrameLevel(220)
         c.hint = W:Label(c, "", 11, "textDim", 520)
         c.hint:SetPoint("TOPLEFT", 20, -56)
