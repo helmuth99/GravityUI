@@ -64,6 +64,12 @@ end
 local function SetPos(m, pos)
     pos.x = SnapToPixel(pos.x)
     pos.y = SnapToPixel(pos.y)
+    -- the element's drawing layer (Edit Mode > Layer) stays with every move
+    local old = GUI.db.profile.movers[m.key]
+    if old and old ~= pos then
+        if pos.strata == nil then pos.strata = old.strata end
+        if pos.level == nil then pos.level = old.level end
+    end
     GUI.db.profile.movers[m.key] = pos
 end
 
@@ -401,6 +407,9 @@ local function OverlayLayer(o)
         o:SetFrameStrata("DIALOG")
         o:SetFrameLevel(100)
     end
+    -- an element's own layer (set on its holder) must not pull the overlay down
+    if o.SetFixedFrameStrata then o:SetFixedFrameStrata(true) end
+    if o.SetFixedFrameLevel then o:SetFixedFrameLevel(true) end
 end
 
 function GUI:SetMoverOverlaysBehind(on)
@@ -722,6 +731,165 @@ GUI:On("SETTINGS_CHANGED", contentEvents, function()
     if unlocked and AnyFiltered() then QueueRefreshContent(0.25) end
 end)
 
+-------------------------------------------------------------------------------
+-- Layer (frame strata / frame level) per element, Edit Mode > Position >
+-- Layer. Stored with the position (profile.movers[key].strata / .level, nil =
+-- the element's own layer). Applied to the holder (its children follow) and
+-- to every frame anchored to the element (same scan as the filter above), out
+-- of combat. The original layer of every touched frame is remembered and put
+-- back when the element returns to its own layer.
+-------------------------------------------------------------------------------
+local layerOrig = setmetatable({}, { __mode = "k" })   -- frame -> { strata, level }
+local layerTargets = {}                                -- mover -> { frames }
+local layerQueued
+local layerGen = 0
+local layerEvents = {}
+
+local function GetLayer(m)
+    local stored = GUI.db and GUI.db.profile.movers[m.key]
+    if not stored then return nil, nil end
+    return stored.strata, stored.level
+end
+
+local function AnyLayer()
+    for _, m in ipairs(moverOrder) do
+        local s, l = GetLayer(m)
+        if s or l then return true end
+    end
+    return false
+end
+
+-- remembers the frame's own layer and the layers of its children (the
+-- holder's strata / level is passed on to them; they get theirs back on Restore)
+local function Remember(f, isChild, depth)
+    if layerOrig[f] then return end
+    local okS, s = pcall(f.GetFrameStrata, f)
+    local okL, l = pcall(f.GetFrameLevel, f)
+    layerOrig[f] = { okS and not issecret(s) and s or nil, okL and not issecret(l) and l or nil, child = isChild }
+    depth = depth or 0
+    if depth >= 6 or not f.GetChildren then return end
+    local kids = { pcall(f.GetChildren, f) }
+    if not kids[1] then return end
+    for i = 2, #kids do
+        local c = kids[i]
+        if type(c) == "table" and not issecret(c) and c.GetFrameStrata and not (c.IsForbidden and c:IsForbidden())
+            and not (c.IsFixedFrameStrata and c:IsFixedFrameStrata()) then
+            Remember(c, true, depth + 1)
+        end
+    end
+end
+
+local function Restore(f, depth)
+    local o = layerOrig[f]
+    if not o then return end
+    layerOrig[f] = nil
+    if o[1] then pcall(f.SetFrameStrata, f, o[1]) end
+    if o[2] then pcall(f.SetFrameLevel, f, o[2]) end
+    depth = depth or 0
+    if depth >= 6 or not f.GetChildren then return end
+    local kids = { pcall(f.GetChildren, f) }
+    if not kids[1] then return end
+    for i = 2, #kids do
+        local c = kids[i]
+        if type(c) == "table" and not issecret(c) and layerOrig[c] then Restore(c, depth + 1) end
+    end
+end
+
+-- frames that carry an element: its holder + the top-most frames anchored to
+-- it (children of those follow their parent)
+local function ScanLayerTargets()
+    wipe(layerTargets)
+    local owners = CollectOwners()
+    local mine = {}
+    for f, m in pairs(owners) do
+        local s, l = GetLayer(m)
+        if (s or l) and not (f.IsForbidden and f:IsForbidden()) then mine[f] = m end
+    end
+    wipe(scanOwner)
+    for f, m in pairs(mine) do
+        local ok, parent = pcall(f.GetParent, f)
+        if not (ok and parent ~= nil and not issecret(parent) and mine[parent] == m) then
+            local list = layerTargets[m]
+            if not list then list = {} layerTargets[m] = list end
+            list[#list + 1] = f
+        end
+    end
+end
+
+local function ApplyLayerTo(m)
+    local strata, level = GetLayer(m)
+    for _, f in ipairs(layerTargets[m] or {}) do
+        if strata or level then
+            Remember(f)
+            local o = layerOrig[f]
+            pcall(f.SetFrameStrata, f, strata or o[1] or "MEDIUM")
+            if level then pcall(f.SetFrameLevel, f, level)
+            elseif o[2] then pcall(f.SetFrameLevel, f, o[2]) end
+        end
+    end
+end
+
+local function ApplyLayers(rescan)
+    GUI:RunOOC(function()
+        if rescan then
+            if AnyLayer() then ScanLayerTargets() else wipe(layerTargets) end
+        end
+        local keep = {}
+        for m, list in pairs(layerTargets) do
+            local s, l = GetLayer(m)
+            if s or l then
+                for _, f in ipairs(list) do keep[f] = true end
+            end
+        end
+        -- frames no longer carrying a custom layer get their own back
+        -- (children through their parent)
+        for f, o in pairs(layerOrig) do
+            if not keep[f] and not o.child then Restore(f) end
+        end
+        for m in pairs(layerTargets) do ApplyLayerTo(m) end
+    end, "mover-layers")
+end
+
+-- rescan + apply a moment later (modules build / re-layout their frames on
+-- the same triggers); nothing at all while no element has its own layer
+local function QueueLayers(delay, restart)
+    if layerQueued and not restart then return end
+    if not AnyLayer() and not next(layerOrig) then return end
+    layerQueued = true
+    layerGen = layerGen + 1
+    local gen = layerGen
+    C_Timer.After(delay or 0.5, function()
+        if gen ~= layerGen then return end   -- a newer request (slider drag) replaced this one
+        layerQueued = false
+        ApplyLayers(true)
+    end)
+end
+
+function GUI:GetMoverLayer(key)
+    local m = movers[key]
+    if not m then return nil, nil end
+    return GetLayer(m)
+end
+
+function GUI:SetMoverLayer(key, strata, level)
+    local m = movers[key]
+    if not (m and GUI.db) then return end
+    local pos = U.DeepCopy(GetPos(m))
+    pos.strata = (strata ~= nil and strata ~= "") and strata or nil
+    pos.level = (tonumber(level) and tonumber(level) > 0) and tonumber(level) or nil
+    GUI.db.profile.movers[key] = pos
+    -- slider drags: known frames right away, the full scan once it settles
+    if layerTargets[m] then ApplyLayers(false) end
+    QueueLayers(0.3, true)
+    GUI:Fire("MOVER_LAYER_CHANGED", key)
+    GUI:NotifySettingsChanged()
+end
+
+GUI:On("SETTINGS_CHANGED", layerEvents, function() QueueLayers(1) end)
+GUI:On("PROFILE_CHANGED", layerEvents, function() QueueLayers(1, true) end)
+GUI:RegisterEvent("PLAYER_ENTERING_WORLD", layerEvents, function() QueueLayers(3) end)
+GUI:On("UNLOCK_CHANGED", layerEvents, function() QueueLayers(0.5) end)
+
 -- overlays of filtered elements are hidden, their content faded out (see
 -- above); modules with own preview logic react to EDITMODE_FILTER_CHANGED.
 -- Everything returns on Done.
@@ -940,7 +1108,15 @@ end
 function GUI:ResetMover(key)
     local m = movers[key]
     if not m then return end
-    GUI.db.profile.movers[key] = nil
+    -- position back to default, the element's layer stays
+    local old = GUI.db.profile.movers[key]
+    if old and (old.strata or old.level) then
+        local pos = U.DeepCopy(Normalize(m.default))
+        pos.strata, pos.level = old.strata, old.level
+        GUI.db.profile.movers[key] = pos
+    else
+        GUI.db.profile.movers[key] = nil
+    end
     ApplyPosition(m)
     Moved(m)
 end
@@ -1133,6 +1309,22 @@ local function PositionTab(m)
         local rs = W:Button(tools, "Reset", 80, 24, function() GUI:ResetMover(m.key) end, "danger")
         rs:SetPoint("LEFT", cy, "RIGHT", 6, 0)
         S:Custom(nil, tools, true)
+
+        S = L:Section("Layer")
+        S:Dropdown("Frame strata", {
+                { value = "", text = "Element default" }, { value = "BACKGROUND", text = "Background" },
+                { value = "LOW", text = "Low" }, { value = "MEDIUM", text = "Medium" },
+                { value = "HIGH", text = "High" }, { value = "DIALOG", text = "Dialog" },
+            },
+            function() return (GetLayer(m)) or "" end,
+            function(v) local _, l = GetLayer(m); GUI:SetMoverLayer(m.key, v, l) end,
+            W.TIP_STRATA .. " Action bars and unit frames are on Medium: Low puts an element below them, High above. "
+            .. "Overrides the element's own strata setting. Element default: its own layer again (fully after a /reload).")
+        S:Slider("Frame level", 0, 200, 1,
+            function() local _, l = GetLayer(m); return l or 0 end,
+            function(v) local s = GetLayer(m); GUI:SetMoverLayer(m.key, s, v) end,
+            "Order within the same strata: higher is drawn on top. 0 = element default.",
+            function(v) return v == 0 and "Default" or tostring(v) end)
 
         local base = L.Refresh
         function L:Refresh()
