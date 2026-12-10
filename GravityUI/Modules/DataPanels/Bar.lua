@@ -89,6 +89,7 @@ DP.DEFAULTS.bar = {
     hideBlizzMicro = true,            -- the game menu module hides Blizzard's micro menu (Action Bars)
     menuHidden     = {},              -- [micro button name] = true: not shown in the game menu module
     hearth         = { item = 0, random = false },   -- 0 = automatic
+    teleports      = { season = true, dungeons = true, raids = true, class = true, toys = true, openFirst = true },
     items          = {},              -- { { key, section, on }, ... } (filled by Normalize)
 }
 
@@ -151,6 +152,10 @@ function BAR:Normalize()
     end
     if type(db.menuHidden) ~= "table" then db.menuHidden = {} end
     if type(db.hearth) ~= "table" then db.hearth = { item = 0, random = false } end
+    if type(db.teleports) ~= "table" then db.teleports = {} end
+    for k, v in pairs(DP.DEFAULTS.bar.teleports) do
+        if db.teleports[k] == nil then db.teleports[k] = v end
+    end
 end
 
 function BAR:Item(key)

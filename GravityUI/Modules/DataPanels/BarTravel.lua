@@ -267,71 +267,156 @@ end
 
 -------------------------------------------------------------------------------
 -- TELEPORTS
+-- A narrow column of categories (current season, dungeons per expansion,
+-- raids, class & race, toys & items); hovering a category unfolds its list
+-- beside the column. Categories, lists and entries are secure frames built
+-- out of combat; unfolding (_onenter) and closing work in combat as well.
 -------------------------------------------------------------------------------
--- class and race teleports
+local EXPANSIONS = { "Classic", "The Burning Crusade", "Wrath of the Lich King", "Cataclysm", "Mists of Pandaria",
+    "Warlords of Draenor", "Legion", "Battle for Azeroth", "Shadowlands", "Dragonflight", "The War Within", "Midnight" }
+local function ExpName(i)
+    return H.Str(_G["EXPANSION_NAME" .. ((i or 0) - 1)]) or EXPANSIONS[i] or "Other"
+end
+
+-- challenge map -> expansion the dungeon comes from
+local DUNGEON_EXP = {}
+for exp, maps in pairs({
+    [3]  = { 556 },
+    [4]  = { 438, 456, 507 },
+    [5]  = { 2, 56, 57, 58, 59, 60, 76, 77, 78 },
+    [6]  = { 161, 163, 164, 165, 166, 167, 168, 169 },
+    [7]  = { 197, 198, 199, 200, 206, 207, 208, 209, 210, 227, 234, 239 },
+    [8]  = { 244, 245, 246, 247, 248, 249, 250, 251, 252, 353, 369, 370 },
+    [9]  = { 375, 376, 377, 378, 379, 380, 381, 382, 391, 392 },
+    [10] = { 399, 400, 401, 402, 403, 404, 405, 406, 463, 464 },
+    [11] = { 499, 500, 501, 502, 503, 504, 505, 506, 525, 542 },
+    [12] = { 557, 558, 559, 560, 584, 585, 586, 587, 588 },
+}) do
+    for _, m in ipairs(maps) do DUNGEON_EXP[m] = exp end
+end
+
+-- raid teleports (achievement rewards)
+local RAIDS = {
+    { spell = 432254,  name = "Vault of the Incarnates" },
+    { spell = 432257,  name = "Aberrus, the Shadowed Crucible" },
+    { spell = 432258,  name = "Amirdrassil, the Dream's Hope" },
+    { spell = 1226482, name = "Liberation of Undermine" },
+    { spell = 1239155, name = "Manaforge Omega" },
+}
+
+-- class and race teleports (mage teleports in expansion order)
 local CLASS_SPELLS = {
-    -- Mage: teleports
-    3561, 3562, 3565, 32271, 49359, 33690, 53140, 88342, 132621, 176248, 224869, 281403,
-    344587, 395277, 446540, 120145, 193759, 3567, 3563, 3566, 32272, 49358, 35715, 88344,
-    132627, 176242, 281404,
-    193753, 18960,      -- Druid: Dreamwalk, Moonglade
-    50977,              -- Death Knight: Death Gate
-    126892,             -- Monk: Zen Pilgrimage
-    556,                -- Shaman: Astral Recall
-    312372, 265225,     -- Vulpera: Return to Camp, Dark Iron: Mole Machine
+    3561, 3567, 3562, 3563, 3565, 3566, 49359, 49358,   -- Stormwind, Orgrimmar, Ironforge, Undercity, Darnassus, Thunder Bluff, Theramore, Stonard
+    32271, 32272, 33690, 35715,                         -- Exodar, Silvermoon, Shattrath
+    53140, 120145,                                      -- Dalaran (Northrend), Ancient Dalaran
+    88342, 88344,                                       -- Tol Barad
+    132621, 132627,                                     -- Vale of Eternal Blossoms
+    176248, 176242,                                     -- Stormshield, Warspear
+    224869, 193759,                                     -- Dalaran (Broken Isles), Hall of the Guardian
+    281403, 281404,                                     -- Boralus, Dazar'alor
+    344587,                                             -- Oribos
+    395277,                                             -- Valdrakken
+    446540,                                             -- Dornogal
+    193753, 18960,                                      -- Druid: Dreamwalk, Moonglade
+    50977,                                              -- Death Knight: Death Gate
+    126892,                                             -- Monk: Zen Pilgrimage
+    556,                                                -- Shaman: Astral Recall
+    312372, 265225,                                     -- Vulpera: Return to Camp, Dark Iron: Mole Machine
 }
--- teleport toys and items
+
+-- teleport toys and items (only owned ones are listed)
 local TP_ITEMS = {
-    140192, 110560, 48933, 87215, 112059, 151652, 168807, 168808, 172924, 198156, 221966,
-    18986, 18984, 30542, 30544, 64457,
+    140192, 110560,                                                     -- Dalaran / Garrison Hearthstone
+    18984, 18986, 30542, 30544, 48933, 87215, 112059, 151652,           -- engineering
+    167075, 168807, 168808, 172924, 198156, 221966,
+    40585, 40586, 44934, 44935, 45688, 45689, 45690, 45691,             -- Kirin Tor rings
+    48954, 48955, 48956, 48957, 51557, 51558, 51559, 51560, 139599,
+    144391, 144392, 166559, 166560,                                     -- other rings
+    46874, 63378, 63379, 63206, 63207, 63352, 63353, 65274, 65360,      -- tabards, guild cloaks
+    22589, 22630, 22631, 22632, 32757, 37863, 50287, 52251, 64457,      -- items
+    95567, 95568, 103678, 118662, 118663, 128353, 129276, 136849,
+    140324, 141605, 142469, 151016, 180817, 193000,
 }
 
-local ROW_H, COL_W, PAD = 20, 230, 8
+local ROW_H, CAT_W, COL_W, PAD, TITLE_H, GROUP_H = 22, 190, 230, 8, 22, 18
 
--- { { header = "..." } | { kind = "spell" | "toy" | "item", id, name, icon }, ... }
-function BAR:TeleportList()
+local function SpellEntry(sid, name)
+    local n, icon = SpellInfo(sid)
+    return { kind = "spell", id = sid, name = name or n, icon = icon }
+end
+
+local function ByName(a, b) return a.name < b.name end
+
+-- { { group, label, icon, list = { entry, ... } }, ... }
+function BAR:TeleportCategories()
+    local cfg = DB().teleports
     local out = {}
-    local class = {}
-    for _, sid in ipairs(CLASS_SPELLS) do
-        if Known(sid) then
-            local name, icon = SpellInfo(sid)
-            class[#class + 1] = { kind = "spell", id = sid, name = name, icon = icon }
-        end
+    local function Add(group, label, list, sort)
+        if #list == 0 then return end
+        if sort then table.sort(list, ByName) end
+        out[#out + 1] = { group = group, label = label, list = list, icon = list[1].icon }
     end
-    local items = {}
-    for _, id in ipairs(TP_ITEMS) do
-        local kind = HasToy(id) and "toy" or (ItemCount(id) > 0 and "item") or nil
-        if kind then
-            local name, icon = ItemInfo(id)
-            items[#items + 1] = { kind = kind, id = id, name = name, icon = icon }
-        end
-    end
-    local dungeons = {}
     local MP = GUI:GetModule("MythicPlus")
     local D = MP and MP.Dungeons
-    if D and D.AllTeleports then
-        for _, t in ipairs(D.AllTeleports()) do
-            if D.Known(t.spell) then
-                dungeons[#dungeons + 1] = { kind = "spell", id = t.spell, name = D.Name(t.map), icon = D.Icon(t.spell, t.map) }
+    -- Mythic+: current season, then older dungeons per expansion (newest first)
+    local inSeason = {}
+    if D and cfg.season then
+        local list = {}
+        for _, map in ipairs(D.Pool()) do
+            local sid = D.Spell(map)
+            if sid and D.Known(sid) then
+                inSeason[sid] = true
+                list[#list + 1] = { kind = "spell", id = sid, name = D.Name(map), icon = D.Icon(sid, map) }
             end
         end
+        Add("Mythic+", "Current season", list, true)
     end
-    local function ByName(a, b) return a.name < b.name end
-    table.sort(items, ByName)
-    table.sort(dungeons, ByName)
-    local function Section(title, list)
-        if #list == 0 then return end
-        out[#out + 1] = { header = title }
-        for _, e in ipairs(list) do out[#out + 1] = e end
+    if D and D.AllTeleports and cfg.dungeons then
+        local byExp = {}
+        for _, t in ipairs(D.AllTeleports()) do
+            if not inSeason[t.spell] and D.Known(t.spell) then
+                local e = DUNGEON_EXP[t.map] or 0
+                byExp[e] = byExp[e] or {}
+                table.insert(byExp[e], { kind = "spell", id = t.spell, name = D.Name(t.map), icon = D.Icon(t.spell, t.map) })
+            end
+        end
+        for e = #EXPANSIONS, 1, -1 do
+            if byExp[e] then Add("Dungeons", ExpName(e), byExp[e], true) end
+        end
+        if byExp[0] then Add("Dungeons", "Other", byExp[0], true) end
     end
-    Section("Class & race", class)
-    Section("Toys & items", items)
-    Section("Dungeons", dungeons)
+    -- more
+    if cfg.raids then
+        local list = {}
+        for _, r in ipairs(RAIDS) do
+            if Known(r.spell) then list[#list + 1] = SpellEntry(r.spell, r.name) end
+        end
+        Add("More", "Raids", list)
+    end
+    if cfg.class then
+        local list = {}
+        for _, sid in ipairs(CLASS_SPELLS) do
+            if Known(sid) then list[#list + 1] = SpellEntry(sid) end
+        end
+        Add("More", "Class & race", list)
+    end
+    if cfg.toys then
+        local list, seen = {}, {}
+        for _, id in ipairs(TP_ITEMS) do
+            local kind = HasToy(id) and "toy" or (ItemCount(id) > 0 and "item") or nil
+            if kind and not seen[id] then
+                seen[id] = true
+                local name, icon = ItemInfo(id)
+                list[#list + 1] = { kind = kind, id = id, name = name, icon = icon }
+            end
+        end
+        Add("More", "Toys & items", list, true)
+    end
     return out
 end
 
 local popup
-local entries, headers = {}, {}
+local cats, panels, groups, allEntries = {}, {}, {}, {}
 
 local function EntryCD(e)
     if e.kind == "spell" then return SpellCD(e.id) end
@@ -339,13 +424,17 @@ local function EntryCD(e)
 end
 
 local function UpdateCooldowns()
-    for _, b in ipairs(entries) do
-        if b:IsShown() and b.data then
-            local rem = EntryCD(b.data)
-            b.cd:SetText(rem and CDText(rem) or "")
-            local a = rem and 0.5 or 1
-            b.icon:SetAlpha(a)
-            b.text:SetAlpha(a)
+    for _, p in ipairs(panels) do
+        if p:IsShown() then
+            for _, b in ipairs(p.entries) do
+                if b:IsShown() and b.data then
+                    local rem = EntryCD(b.data)
+                    b.cd:SetText(rem and CDText(rem) or "")
+                    local a = rem and 0.5 or 1
+                    b.icon:SetAlpha(a)
+                    b.text:SetAlpha(a)
+                end
+            end
         end
     end
 end
@@ -371,14 +460,18 @@ local function EntryTooltip(b)
     GameTooltip:Show()
 end
 
-local function NewEntry()
-    local b = CreateFrame("Button", nil, popup, "SecureActionButtonTemplate")
+local function Highlight(f)
+    f.hl = f:CreateTexture(nil, "BACKGROUND")
+    f.hl:SetTexture(GUI.Media.tex.white)
+    f.hl:SetAllPoints()
+    f.hl:Hide()
+end
+
+local function NewEntry(panel)
+    local b = CreateFrame("Button", nil, panel, "SecureActionButtonTemplate")
     b:RegisterForClicks("AnyUp", "AnyDown")
     b:SetSize(COL_W, ROW_H)
-    b.hl = b:CreateTexture(nil, "BACKGROUND")
-    b.hl:SetTexture(GUI.Media.tex.white)
-    b.hl:SetAllPoints()
-    b.hl:Hide()
+    Highlight(b)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetSize(ROW_H - 4, ROW_H - 4)
     b.icon:SetPoint("LEFT", 4, 0)
@@ -403,28 +496,146 @@ local function NewEntry()
         self.hl:Hide()
         if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
-    -- the popup closes after the click (on the button-up, after the action)
-    -- ("Lock in combat": the click is dropped)
+    -- the popup closes after the click (on the button-up, after the action);
+    -- "Lock in combat": the click is dropped
+    b:SetFrameRef("popup", popup)
     popup:WrapScript(b, "OnClick", [=[
         if self:GetAttribute("gui-lock") and PlayerInCombat() then return false end
         if not down then return nil, "close" end
-    ]=],
-        [=[ if message == "close" then self:GetParent():Hide() end ]=])
-    entries[#entries + 1] = b
+    ]=], [=[ if message == "close" then self:GetFrameRef("popup"):Hide() end ]=])
+    panel.entries[#panel.entries + 1] = b
+    allEntries[#allEntries + 1] = b
     return b
 end
 
-local function Header(i)
-    local fs = headers[i]
+local function Panel(i)
+    local p = panels[i]
+    if p then return p end
+    p = CreateFrame("Frame", nil, popup, "SecureHandlerBaseTemplate")
+    p:SetFrameStrata("DIALOG")
+    p:SetFrameLevel(popup:GetFrameLevel() + 10)
+    p:SetClampedToScreen(true)
+    p:EnableMouse(true)
+    p:Hide()
+    GUI:Style(p, "window")
+    p.title = p:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(p.title, 12)
+    p.title:SetPoint("TOPLEFT", PAD + 4, -PAD - 3)
+    p.entries = {}
+    p:SetScript("OnShow", UpdateCooldowns)
+    panels[i] = p
+    return p
+end
+
+-- hovering a category: every list closes, its own list opens (secure)
+local ENTER = [=[
+    for i = 1, self:GetAttribute("npanels") or 0 do
+        local f = self:GetFrameRef("panel" .. i)
+        if f then f:Hide() end
+    end
+    local mine = self:GetFrameRef("mine")
+    if mine then mine:Show() end
+]=]
+
+local function CatButton(i)
+    local c = cats[i]
+    if c then return c end
+    c = CreateFrame("Frame", nil, popup, "SecureHandlerEnterLeaveTemplate")
+    c:SetSize(CAT_W, ROW_H)
+    c:EnableMouse(true)
+    Highlight(c)
+    c.icon = c:CreateTexture(nil, "ARTWORK")
+    c.icon:SetSize(ROW_H - 4, ROW_H - 4)
+    c.icon:SetPoint("LEFT", 4, 0)
+    c.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    c.arrow = c:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(c.arrow, 12)
+    c.arrow:SetPoint("RIGHT", -6, 0)
+    c.count = c:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(c.count, 11)
+    c.count:SetPoint("RIGHT", c.arrow, "LEFT", -4, 0)
+    c.count:SetTextColor(0.55, 0.55, 0.6)
+    c.text = c:CreateFontString(nil, "OVERLAY")
+    T:ApplyFont(c.text, 12)
+    c.text:SetPoint("LEFT", c.icon, "RIGHT", 6, 0)
+    c.text:SetPoint("RIGHT", c.count, "LEFT", -4, 0)
+    c.text:SetJustifyH("LEFT")
+    c.text:SetWordWrap(false)
+    c:SetAttribute("_onenter", ENTER)
+    c:HookScript("OnEnter", function(self) self.hover = true end)
+    c:HookScript("OnLeave", function(self) self.hover = false end)
+    cats[i] = c
+    return c
+end
+
+local function GroupHeader(i)
+    local fs = groups[i]
     if not fs then
         fs = popup:CreateFontString(nil, "OVERLAY")
         T:ApplyFont(fs, 11)
-        headers[i] = fs
+        groups[i] = fs
     end
     return fs
 end
 
--- builds the popup rows (out of combat)
+local function FillPanel(p, cat)
+    local maxRows = max(6, floor(UIParent:GetHeight() * 0.6 / ROW_H))
+    local n = #cat.list
+    local cols = max(1, ceil(n / maxRows))
+    local per = max(1, ceil(n / cols))
+    p.title:SetText(cat.label)
+    p.title:SetTextColor(T:Accent())
+    for _, b in ipairs(p.entries) do b:Hide(); b.data = nil end
+    for k, e in ipairs(cat.list) do
+        local b = p.entries[k] or NewEntry(p)
+        b.data = e
+        b:SetAttribute("type", nil)
+        b:SetAttribute("spell", nil)
+        b:SetAttribute("toy", nil)
+        b:SetAttribute("item", nil)
+        if e.kind == "spell" then
+            b:SetAttribute("type", "spell")
+            b:SetAttribute("spell", e.id)
+        elseif e.kind == "toy" then
+            b:SetAttribute("type", "toy")
+            b:SetAttribute("toy", e.id)
+        else
+            b:SetAttribute("type", "item")
+            b:SetAttribute("item", "item:" .. e.id)
+        end
+        b.icon:SetTexture(e.icon)
+        b.text:SetText(e.name)
+        local c, r = floor((k - 1) / per), (k - 1) % per
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + c * (COL_W + PAD), -(PAD + TITLE_H + r * ROW_H))
+        b:Show()
+    end
+    p:SetSize(PAD + cols * (COL_W + PAD), PAD * 2 + TITLE_H + per * ROW_H)
+end
+
+-- lists beside the column: toward the screen center, growing away from the bar
+function BAR:PlaceTeleportPanels()
+    if not popup or InCombatLockdown() then return end
+    local obj = self.modules.teleports
+    local x = obj and obj.btn:GetCenter()
+    local _, y = self.frame and self.frame:GetCenter()
+    local left = x and x > UIParent:GetWidth() / 2
+    local up = not (y and y > UIParent:GetHeight() / 2)
+    for i, c in ipairs(cats) do
+        local p = panels[i]
+        if p then
+            p:ClearAllPoints()
+            local v = up and "BOTTOM" or "TOP"
+            if left then
+                p:SetPoint(v .. "RIGHT", c, v .. "LEFT", -PAD - 2, up and -PAD or PAD)
+            else
+                p:SetPoint(v .. "LEFT", c, v .. "RIGHT", PAD + 2, up and -PAD or PAD)
+            end
+        end
+    end
+end
+
+-- builds the column and the lists (out of combat)
 function BAR:BuildTeleports()
     if not popup then return end
     if InCombatLockdown() then
@@ -433,60 +644,62 @@ function BAR:BuildTeleports()
     end
     self.tpDirty = false
     pendingItems = false
-    local list = self:TeleportList()
-    self.tpCount = 0
-    for _, b in ipairs(entries) do b:Hide(); b.data = nil end
-    for _, fs in ipairs(headers) do fs:Hide() end
-    local rows = #list
-    if rows == 0 then
-        list = { { header = "No teleports known" } }
-        rows = 1
-    end
-    local maxRows = max(6, floor(UIParent:GetHeight() * 0.6 / ROW_H))
-    local cols = ceil(rows / maxRows)
-    local perCol = ceil(rows / cols)
+    local list = self:TeleportCategories()
+    for _, c in ipairs(cats) do c:Hide() end
+    for _, p in ipairs(panels) do p:Hide() end
+    for _, fs in ipairs(groups) do fs:Hide() end
     local ar, ag, ab = T:Accent()
-    local nE, nH = 0, 0
-    for i, e in ipairs(list) do
-        local c, r = floor((i - 1) / perCol), (i - 1) % perCol
-        local x, y = PAD + c * (COL_W + PAD), -(PAD + r * ROW_H)
-        if e.header then
-            nH = nH + 1
-            local fs = Header(nH)
+    local y, nG, lastGroup, total = -PAD, 0, nil, 0
+    for i, cat in ipairs(list) do
+        if cat.group ~= lastGroup then
+            lastGroup = cat.group
+            nG = nG + 1
+            local fs = GroupHeader(nG)
             fs:ClearAllPoints()
-            fs:SetPoint("BOTTOMLEFT", popup, "TOPLEFT", x + 4, y - ROW_H + 3)
-            fs:SetText(e.header)
+            fs:SetPoint("TOPLEFT", popup, "TOPLEFT", PAD + 4, y - 3)
+            fs:SetText(cat.group)
             fs:SetTextColor(ar, ag, ab)
             fs:Show()
-        else
-            nE = nE + 1
-            local b = entries[nE] or NewEntry()
-            b.data = e
-            b:SetAttribute("type", nil)
-            b:SetAttribute("spell", nil)
-            b:SetAttribute("toy", nil)
-            b:SetAttribute("item", nil)
-            if e.kind == "spell" then
-                b:SetAttribute("type", "spell")
-                b:SetAttribute("spell", e.id)
-            elseif e.kind == "toy" then
-                b:SetAttribute("type", "toy")
-                b:SetAttribute("toy", e.id)
-            else
-                b:SetAttribute("type", "item")
-                b:SetAttribute("item", "item:" .. e.id)
-            end
-            b.icon:SetTexture(e.icon)
-            b.text:SetText(e.name)
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", popup, "TOPLEFT", x, y)
-            b:Show()
+            y = y - GROUP_H
         end
+        local c = CatButton(i)
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", popup, "TOPLEFT", PAD, y)
+        y = y - ROW_H
+        c.icon:SetTexture(cat.icon)
+        c.text:SetText(cat.label)
+        c.count:SetText(#cat.list)
+        c.arrow:SetText(">")
+        local p = Panel(i)
+        FillPanel(p, cat)
+        c.panel = p
+        c:SetFrameRef("mine", p)
+        c:Show()
+        total = total + #cat.list
     end
-    self.tpCount = nE
+    local n = #list
+    if n == 0 then
+        local fs = GroupHeader(1)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", popup, "TOPLEFT", PAD + 4, y - 3)
+        fs:SetText("No teleports known")
+        fs:SetTextColor(0.6, 0.6, 0.65)
+        fs:Show()
+        y = y - GROUP_H
+    end
+    -- every category and the bar button know every list (to close them)
+    local tb = self.modules.teleports and self.modules.teleports.btn
+    local holders = { tb }
+    for i = 1, n do holders[#holders + 1] = cats[i] end
+    for _, h in ipairs(holders) do
+        h:SetAttribute("npanels", n)
+        for j = 1, n do h:SetFrameRef("panel" .. j, panels[j]) end
+    end
+    if tb then tb:SetAttribute("openfirst", DB().teleports.openFirst and true or false) end
+    popup:SetSize(CAT_W + PAD * 2, -y + PAD)
+    self.tpCount = total
+    self:PlaceTeleportPanels()
     self:ApplyLock()
-    popup:SetSize(PAD + cols * (COL_W + PAD), PAD * 2 + perCol * ROW_H)
-    UpdateCooldowns()
 end
 
 local function EnsurePopup()
@@ -495,22 +708,33 @@ local function EnsurePopup()
     popup:SetFrameStrata("DIALOG")
     popup:SetClampedToScreen(true)
     popup:EnableMouse(true)
-    popup:SetSize(COL_W + PAD * 2, ROW_H + PAD * 2)
+    popup:SetSize(CAT_W + PAD * 2, ROW_H + PAD * 2)
     popup:Hide()
     GUI:Style(popup, "window")
     local elapsed, away = 0, 0
-    popup:SetScript("OnShow", function(self)
+    popup:SetScript("OnShow", function()
         elapsed, away = 0, 0
         if (BAR.tpDirty or pendingItems) and not InCombatLockdown() then BAR:BuildTeleports() end
         UpdateCooldowns()
     end)
     popup:SetScript("OnUpdate", function(self, dt)
         elapsed = elapsed + dt
-        if elapsed < 0.25 then return end
+        if elapsed < 0.2 then return end
         UpdateCooldowns()
-        -- out of combat: closes 1.5 s after the mouse left popup and button
+        local ar, ag, ab = T:Accent()
+        local over = self:IsMouseOver()
+        for _, c in ipairs(cats) do
+            if c:IsShown() then
+                local open = c.panel and c.panel:IsShown()
+                c.hl:SetVertexColor(ar, ag, ab, open and 0.22 or 0.12)
+                c.hl:SetShown(open or c.hover or false)
+                c.arrow:SetTextColor(open and ar or 0.55, open and ag or 0.55, open and ab or 0.6)
+                if open and c.panel:IsMouseOver() then over = true end
+            end
+        end
+        -- out of combat: closes 1.5 s after the mouse left everything
         local obj = BAR.modules.teleports
-        if self:IsMouseOver() or (obj and obj.btn:IsMouseOver()) then
+        if over or (obj and obj.btn:IsMouseOver()) then
             away = 0
         else
             away = away + elapsed
@@ -523,7 +747,7 @@ end
 
 DP:RegisterText("teleports", {
     label = "Teleports", short = "Teleports", category = "Travel", barOnly = true,
-    desc = "Every teleport you know in one list: class and race spells, teleport toys and items, Mythic+ dungeon teleports.",
+    desc = "Your teleports by category: current season dungeons, older dungeons per expansion, raids, class and race spells, toys and items. Hover a category to unfold it.",
     events = { "PLAYER_ENTERING_WORLD" },
     value = function() return "Teleports" end,
     tooltip = function(tt)
@@ -541,8 +765,17 @@ function BAR:NewTeleportModule()
     btn:SetFrameRef("popup", popup)
     btn:SetAttribute("_onclick", [=[
         local p = self:GetFrameRef("popup")
-        if p:IsShown() then p:Hide()
-        elseif not (self:GetAttribute("gui-lock") and PlayerInCombat()) then p:Show() end
+        if p:IsShown() then p:Hide() return end
+        if self:GetAttribute("gui-lock") and PlayerInCombat() then return end
+        for i = 1, self:GetAttribute("npanels") or 0 do
+            local f = self:GetFrameRef("panel" .. i)
+            if f then f:Hide() end
+        end
+        p:Show()
+        if self:GetAttribute("openfirst") then
+            local f = self:GetFrameRef("panel1")
+            if f then f:Show() end
+        end
     ]=])
     btn:SetScript("OnEnter", function(b)
         BAR.SetHot(obj, true)
@@ -555,7 +788,7 @@ function BAR:NewTeleportModule()
         BAR.Hover(false)
     end)
     btn:HookScript("OnClick", function() GameTooltip:Hide() end)
-    -- popup above or below the button, depending on the bar's screen half
+    -- column above or below the button, depending on the bar's screen half
     function obj:Place()
         popup:ClearAllPoints()
         local _, y = BAR.frame:GetCenter()
@@ -564,8 +797,10 @@ function BAR:NewTeleportModule()
         else
             popup:SetPoint("BOTTOM", self.btn, "TOP", 0, 4)
         end
+        BAR:PlaceTeleportPanels()
     end
-    self:BuildTeleports()
+    -- (the module is stored after this returns: build on the next frame)
+    C_Timer.After(0, function() BAR:BuildTeleports() end)
     return obj
 end
 
@@ -758,7 +993,7 @@ function BAR:ApplyLock()
     if m.hearth then Set(m.hearth.btn) end
     if m.teleports then Set(m.teleports.btn) end
     if m.menu then for _, s in ipairs(m.menu.subs) do Set(s.btn) end end
-    for _, b in ipairs(entries) do Set(b) end
+    for _, b in ipairs(allEntries) do Set(b) end
 end
 
 function BAR:EnableTravel()
@@ -766,6 +1001,9 @@ function BAR:EnableTravel()
     -- in this event)
     GUI:RegisterEvent("PLAYER_REGEN_DISABLED", TEV, function()
         if DB().combatLock and popup and popup:IsShown() then pcall(popup.Hide, popup) end
+    end)
+    GUI:RegisterEvent("PLAYER_REGEN_ENABLED", TEV, function()
+        if BAR.tpDirty then QueueRebuild() end
     end)
     for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BAG_UPDATE_DELAYED" }) do
         GUI:RegisterEvent(ev, TEV, QueueRebuild)

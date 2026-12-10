@@ -290,6 +290,25 @@ end
 -------------------------------------------------------------------------------
 -- Tab + Edit Mode
 -------------------------------------------------------------------------------
+function B.Teleports(L)
+    local tp = Sub("teleports")
+    local function RB() if BAR.BuildTeleports then BAR:BuildTeleports() end end
+    local S = L:Section("Teleports")
+    S:Toggle("Current season", Get(tp, "season"), Set(tp, "season", RB), "Teleports of the current Mythic+ season dungeons.")
+    S:Toggle("Dungeons by expansion", Get(tp, "dungeons"), Set(tp, "dungeons", RB),
+        "Every other dungeon teleport you earned, one category per expansion.")
+    S:Toggle("Raids", Get(tp, "raids"), Set(tp, "raids", RB), "Raid teleports (achievement rewards).")
+    S:Toggle("Class & race", Get(tp, "class"), Set(tp, "class", RB),
+        "Mage teleports (in expansion order), Death Gate, Dreamwalk, Zen Pilgrimage, Astral Recall, racials.")
+    S:Toggle("Toys & items", Get(tp, "toys"), Set(tp, "toys", RB),
+        "Wormhole generators, Dalaran / Garrison Hearthstone, Kirin Tor rings, tabards and other teleport items you own.")
+    S:Toggle("Open the first category", Get(tp, "openFirst"), Set(tp, "openFirst", RB),
+        "The list opens with its first category unfolded. Off: only the category column.")
+end
+
+-------------------------------------------------------------------------------
+-- Tab + Edit Mode
+-------------------------------------------------------------------------------
 function DP.BuildBarTab(content, width)
     local L = W:Layout(content, width)
     local S = L:Section("Designed Bar")
@@ -304,6 +323,7 @@ function DP.BuildBarTab(content, width)
     B.Look(L)
     B.Menu(L)
     B.Hearth(L)
+    B.Teleports(L)
     B.Visibility(L)
     return L
 end
