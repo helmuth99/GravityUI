@@ -592,11 +592,18 @@ local function GoBtn(label, key, tab, sub, variant)
 end
 
 local STEPS = {
+    { title = "Quick setup",
+      text = function() return "The setup wizard walks you through the basics in four steps: UI scale, accent color, how to start "
+          .. "(GravityUI Standard, plain defaults or a community profile) and which modules you use. "
+          .. "Open it any time with " .. Cmd(GUI.slash .. " setup") .. " - finishing it replaces the active profile (a backup is made first)." end,
+      buttons = { { label = "Open setup", fn = function()
+          if GUI.Welcome and GUI.Welcome.OpenSetup then GUI.Welcome:OpenSetup() end
+      end, variant = "primary" } } },
     { title = "Arrange your interface in Edit Mode",
       text = function() return "Unlock every GravityUI element at once: drag frames, let them snap to each other and fine-tune "
           .. "anchors and exact offsets in the Edit Mode panel. The options window comes back when you leave Edit Mode. "
           .. "Shortcut: " .. Cmd(GUI.slash .. " edit") .. " or right-click the GravityUI entry in the addon menu." end,
-      buttons = { { label = "Open Edit Mode", fn = EditMode, variant = "primary" } } },
+      buttons = { { label = "Open Edit Mode", fn = EditMode } } },
     { title = "Pick your theme and accent color",
       text = "One accent color drives borders, highlights and bars in every module. Fonts, surfaces, shadows and the statusbar texture are set in the same place.",
       buttons = { GoBtn("Theme", "general", "theme"), GoBtn("Colors", "general", "colors") } },
@@ -630,6 +637,7 @@ local SL = GUI.slash
 local COMMANDS = {
     { SL, "Open or close the options (also /gravityui)" },
     { SL .. " edit", "Toggle Edit Mode (move frames)" },
+    { SL .. " setup", "Setup wizard: UI scale, accent color, start profile, modules" },
     { SL .. " kb", "Quick Keybind Mode (also /kb)" },
     { SL .. " profile <name>", "Switch to another profile" },
     { SL .. " reset movers", "Reset all frame positions of this profile" },
