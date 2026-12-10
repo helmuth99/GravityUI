@@ -370,12 +370,36 @@ function GF:Hook()
     end
 end
 
--- settings changed: our own labels follow at Blizzard's next update (new
--- search / applicant change); nothing of Blizzard's is called from here
+-- settings changed: our own labels / marks on the rows that are on screen
+-- follow right away (only our functions on Blizzard's row frames; the sort
+-- order follows with the next search / refresh)
 function GF:Redraw()
-    if Active() then return end
-    for _, fs in pairs(labels) do fs:Hide() end
-    for member in pairs(extras) do HideExtras(member) end
+    if not Active() then
+        for _, fs in pairs(labels) do fs:Hide() end
+        for member in pairs(extras) do HideExtras(member) end
+        return
+    end
+    local lf = _G.LFGListFrame
+    local panel = lf and lf.SearchPanel
+    if panel and panel:IsVisible() then
+        local box = panel.ScrollBox
+        if box and box.ForEachFrame then
+            pcall(box.ForEachFrame, box, function(entry)
+                if entry:IsShown() then pcall(UpdateEntry, entry) end
+            end)
+        else
+            for entry in pairs(labels) do
+                if entry:IsVisible() then pcall(UpdateEntry, entry) end
+            end
+        end
+    end
+    local viewer = lf and lf.ApplicationViewer
+    if viewer and viewer:IsVisible() then
+        for member in pairs(extras) do
+            local parent = member:IsVisible() and member:GetParent()
+            if parent then pcall(UpdateMember, member, parent.applicantID, member.memberIdx) end
+        end
+    end
 end
 
 function GF:Refresh()
