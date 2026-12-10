@@ -631,6 +631,7 @@ function O:Select(key, tabKey, subKey)
     self.pageTitle:SetText(page.label)
     self.pageDesc:SetText(page.desc or "")
     if self.resetBtn then self.resetBtn:SetShown(self:ResetKey(page) ~= nil) end
+    if self.UpdatePageSearch and prev ~= page then self:UpdatePageSearch(page) end
     local blocked = Unsupported(page)
     LayoutBar(self.tabBar, (not blocked) and page.tabs or nil, false, function(k) O:SelectTab(k) end)
 
@@ -888,6 +889,216 @@ function O:Jump(entry)
 end
 
 -------------------------------------------------------------------------------
+-- Search inside the current module: a box in the page header (fixed, also
+-- while the page scrolls). Builds only this page's tabs (spread over frames)
+-- and lists matching settings of this module; click = jump there.
+-------------------------------------------------------------------------------
+local PAGE_INDEX_BUDGET = 8   -- ms per frame
+
+function O:IndexPage(page, onProgress)
+    if page.indexGen == (self.indexGen or 0) and page.indexComplete then return end
+    if page.indexGen ~= (self.indexGen or 0) then
+        page.indexGen, page.indexComplete, page.indexRunning = self.indexGen or 0, false, false
+    end
+    if page.indexRunning then return end
+    local queue = {}
+    if page.tabs then
+        for _, tab in ipairs(page.tabs) do
+            if tab.subtabs then
+                for _, sub in ipairs(tab.subtabs) do queue[#queue + 1] = { page, tab, sub } end
+            else
+                queue[#queue + 1] = { page, tab }
+            end
+        end
+    else
+        queue[1] = { page }
+    end
+    page.indexRunning = true
+    local gen, i, clock = self.indexGen or 0, 0, debugprofilestop
+    local function Step()
+        if gen ~= (O.indexGen or 0) then page.indexRunning = false return end
+        local t0 = clock()
+        repeat
+            i = i + 1
+            local q = queue[i]
+            if q then BuildHolder(q[1], q[2], q[3]) end
+        until i >= #queue or clock() - t0 >= PAGE_INDEX_BUDGET
+        if O.currentHolder then O.currentHolder.scroll:Show() end
+        if i >= #queue then
+            page.indexRunning, page.indexComplete = false, true
+        else
+            C_Timer.After(0, Step)
+        end
+        if onProgress then onProgress(page.indexComplete) end
+    end
+    Step()
+end
+
+function O:SearchPage(page, text)
+    local out = {}
+    text = (text or ""):lower()
+    if not page or #text < 2 then return out end
+    local words = {}
+    for w in text:gmatch("%S+") do words[#words + 1] = w end
+    local prefix = (page.label or "") .. "  ›  "
+    for _, e in ipairs(self.index) do
+        if e.holder and e.holder.page == page.key then
+            local ok = true
+            for _, w in ipairs(words) do
+                if not e.haystack:find(w, 1, true) then ok = false break end
+            end
+            if ok then
+                local path = e.path
+                if path:sub(1, #prefix) == prefix then path = path:sub(#prefix + 1) end
+                local score = e.label:lower():find(words[1], 1, true) and 0 or 1
+                out[#out + 1] = { e = e, score = score, path = path }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.score ~= b.score then return a.score < b.score end
+        return a.e.label < b.e.label
+    end)
+    return out
+end
+
+function O:BuildPageSearch(header, reset)
+    local box = W:EditBox(header, nil, 190, function() return "" end, nil)
+    box:SetPoint("TOPRIGHT", reset, "TOPLEFT", -8, 0)
+    local eb = box.editBox
+    local ph = W:Text(eb, 12, "textDim")
+    ph:SetPoint("LEFT", 8, 0)
+    self.pageSearch = box
+
+    local results = CreateFrame("Frame", nil, self.frame)
+    results:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -4)
+    results:SetWidth(430)
+    results:SetFrameStrata("DIALOG")
+    results:EnableMouse(true)
+    GUI:Style(results, "window")
+    results.rows = {}
+    results:Hide()
+    self.pageSearchResults = results
+    local MAX = 12
+    local function Row(i)
+        local r = results.rows[i]
+        if r then return r end
+        r = CreateFrame("Button", nil, results)
+        r:SetHeight(36)
+        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 36)
+        r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * 36)
+        r.hl = W:Tex(r, "BACKGROUND")
+        r.hl:SetAllPoints()
+        r.hl:Hide()
+        r.label = W:Text(r, 12)
+        r.label:SetPoint("TOPLEFT", 10, -4)
+        r.label:SetPoint("RIGHT", -10, 0)
+        r.path = W:Text(r, 10, "textDim")
+        r.path:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -3)
+        r.path:SetPoint("RIGHT", -10, 0)
+        r:SetScript("OnEnter", function(self)
+            local cr, cg, cb = T:Accent()
+            self.hl:SetVertexColor(cr, cg, cb, 0.16)
+            self.hl:Show()
+        end)
+        r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+        r:SetScript("OnClick", function(self)
+            if not self.entry then return end
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+            local entry = self.entry
+            O:ClearPageSearch()
+            O:Jump(entry)
+        end)
+        results.rows[i] = r
+        return r
+    end
+    local function ShowResults(text)
+        local page = O.current
+        if not page or #(text or "") < 2 then results:Hide() return end
+        local list = O:SearchPage(page, text)
+        local n = math.min(#list, MAX)
+        for i = 1, MAX do
+            local r = results.rows[i]
+            if i <= n then
+                r = Row(i)
+                r.entry = list[i].e
+                r.label:SetText(list[i].e.label)
+                r.path:SetText(list[i].path)
+                r:Show()
+            elseif r then
+                r:Hide()
+            end
+        end
+        if n == 0 then
+            local r = Row(1)
+            r.entry = nil
+            if page.indexRunning then
+                r.label:SetText("Searching…")
+                r.path:SetText("Going through the tabs of this module.")
+            else
+                r.label:SetText("Nothing found in " .. (page.label or "this module"))
+                r.path:SetText("The search box at the top left searches every module.")
+            end
+            r:Show()
+            n = 1
+        end
+        results.first = list[1] and list[1].e
+        results:SetHeight(n * 36 + 8)
+        results:Show()
+    end
+    local function Progress()
+        local t = eb:GetText() or ""
+        if #t >= 2 and eb:HasFocus() then ShowResults(t) end
+    end
+
+    function O:ClearPageSearch()
+        if eb:HasFocus() then eb:ClearFocus() end
+        if (eb:GetText() or "") ~= "" then eb:SetText("") end
+        ph:Show()
+        results:Hide()
+    end
+    -- placeholder + visibility for the shown page
+    function O:UpdatePageSearch(page)
+        self:ClearPageSearch()
+        local show = page and not Unsupported(page) and (page.build or page.tabs) and true or false
+        box:SetShown(show)
+        box:ClearAllPoints()
+        if self.resetBtn and self.resetBtn:IsShown() then
+            box:SetPoint("TOPRIGHT", self.resetBtn, "TOPLEFT", -8, 0)
+        else
+            box:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
+        end
+        ph:SetText("Search in " .. ((page and page.label) or "module") .. "…")
+    end
+
+    eb:HookScript("OnTextChanged", function(self)
+        local t = self:GetText() or ""
+        ph:SetShown(t == "")
+        ShowResults(t)
+    end)
+    eb:HookScript("OnEditFocusGained", function(self)
+        if O.current then O:IndexPage(O.current, Progress) end
+        ShowResults(self:GetText() or "")
+    end)
+    eb:HookScript("OnEnterPressed", function()
+        if results:IsShown() and results.first then
+            local entry = results.first
+            O:ClearPageSearch()
+            O:Jump(entry)
+        end
+    end)
+    eb:HookScript("OnEscapePressed", function(self)
+        self:SetText("")
+        results:Hide()
+    end)
+    eb:HookScript("OnEditFocusLost", function()
+        C_Timer.After(0.25, function()
+            if not results:IsMouseOver() then results:Hide() end
+        end)
+    end)
+end
+
+-------------------------------------------------------------------------------
 -- Main frame
 -------------------------------------------------------------------------------
 function O:Build()
@@ -905,6 +1116,7 @@ function O:Build()
         local strata = edit and "FULLSCREEN" or "HIGH"
         if f:GetFrameStrata() ~= strata then f:SetFrameStrata(strata) end
         if O.searchResults then O.searchResults:SetFrameStrata(edit and "FULLSCREEN_DIALOG" or "DIALOG") end
+        if O.pageSearchResults then O.pageSearchResults:SetFrameStrata(edit and "FULLSCREEN_DIALOG" or "DIALOG") end
     end
     f:HookScript("OnHide", Layer)
     GUI:On("UNLOCK_CHANGED", layerOwner, Layer)
@@ -1123,6 +1335,9 @@ function O:Build()
     reset:Hide()
     self.resetBtn = reset
 
+    -- search inside the current module (header: stays put while the page scrolls)
+    self:BuildPageSearch(header, reset)
+
     local tabBar = CreateFrame("Frame", nil, f)
     tabBar:SetPoint("TOPLEFT", side, "TOPRIGHT", 18, -64)
     tabBar:SetPoint("RIGHT", -18, 0)
@@ -1205,6 +1420,7 @@ function O:Build()
         local p = O.current
         if p and p.onLeave then p.onLeave(p) end
         O:ClearSearch()
+        if O.ClearPageSearch then O:ClearPageSearch() end
     end)
 
     f:SetScript("OnShow", function()
