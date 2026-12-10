@@ -111,6 +111,9 @@
     <Script file="DataPanels\Texts.lua"/>
     <Script file="DataPanels\TextsExtra.lua"/>
     <Script file="DataPanels\Popup.lua"/>
+    <Script file="DataPanels\Bar.lua"/>
+    <Script file="DataPanels\BarTravel.lua"/>
+    <Script file="DataPanels\BarOptions.lua"/>
     <Script file="DataPanels\Options.lua"/>
     <!-- Quality of Life (General + Autohide) -->
     <Script file="QualityOfLife\QualityOfLife.lua"/>

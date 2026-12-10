@@ -207,6 +207,22 @@ function D.Icon(spellID, mapID)
     return texture or 134400
 end
 
+-- every dungeon teleport we know of: { { map = mapID, spell = spellID }, ... }
+-- (one entry per spell; the Designed Bar's teleport list filters by D.Known)
+function D.AllTeleports()
+    local out, seen = {}, {}
+    local function Add(mapID, spellID)
+        if spellID and not seen[spellID] then
+            seen[spellID] = true
+            out[#out + 1] = { map = mapID, spell = spellID }
+        end
+    end
+    for id, sid in pairs(SPELL) do Add(id, sid) end
+    for id, f in pairs(FACTION_SPELL) do Add(id, Faction(f[1], f[2])) end
+    for id, sid in pairs(learned) do Add(id, sid) end
+    return out
+end
+
 -- Group Finder activity -> challenge map (by the activity's dungeon name)
 function D.MapFromActivity(activityID)
     activityID = PlainNumber(activityID)

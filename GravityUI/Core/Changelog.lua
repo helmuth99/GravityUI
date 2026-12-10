@@ -18,6 +18,16 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.17",
+        date    = "2026-12-10",
+        title   = "Designed Bar",
+        notes   = {
+            { "new", "Data Panels > Designed Bar: a ready-made info bar in the GravityUI look (off by default). Full screen width or your own width, modules left / center / right with their own icons, accent hover with an underline, big clock in the middle. Background, accent line, icon and value colors, font, spacing, dividers and visibility can be set." },
+            { "new", "Designed Bar modules: every data text plus the game menu (Blizzard's micro buttons; hides Blizzard's micro menu while it is on the bar), the hearthstone (left click uses it, right click picks the stone - hearthstone toys too, or a random toy) and a teleport list (class and race spells, teleport toys and items, Mythic+ dungeon teleports with cooldowns)." },
+            { "new", "Unit Frames > Auras (player, target, focus, boss ...): \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row; beside the frame the rows grow down or up (\"Rows grow\"). 0 = automatic as before." },
+        },
+    },
+    {
         version = "5.16",
         date    = "2026-12-09",
         title   = "Fixes",
@@ -28,7 +38,6 @@ CL.entries = {
             { "fixed", "Buff Reminder > Ready Check: time left and bag count no longer overlap (\"5149\") - with the time inside the icon the count sits top left." },
             { "improved", "Nameplates > Absorbs: new \"Shield display\" - whole shield (measured against the max health; what does not fit into the missing health is drawn back over the health from its edge, so it shrinks with every hit until it breaks) or as before only in the missing health. Default on nameplates: whole shield." },
             { "fixed", "Nameplates: shields did not update while they were being hit (only with the next health change) - the bar now follows every absorb change." },
-            { "new", "Unit Frames > Auras (player, target, focus, boss ...): \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row; beside the frame the rows grow down or up (\"Rows grow\"). 0 = automatic as before." },
         },
     },
     {

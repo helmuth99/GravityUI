@@ -395,7 +395,8 @@ function AB:ApplyBlizzBarVisibility(key)
     local frame = _G[info.frameName]
     if not frame or not cfg.enabled then return end
     GUI:RunOOC(function()
-        local want = (cfg.visibility ~= "hidden") or GUI:IsUnlocked()
+        -- (the Designed Bar's game menu can stand in for the micro menu)
+        local want = (cfg.visibility ~= "hidden" and not (key == "micro" and AB.microHiddenByBar)) or GUI:IsUnlocked()
         if want and not frame:IsShown() then
             frame:Show()
         elseif not want and frame:IsShown() then

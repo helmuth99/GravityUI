@@ -54,7 +54,9 @@ local function TextItems()
     local list = {}
     for _, key in ipairs(DP.TextOrder) do
         local def = DP.Texts[key]
-        list[#list + 1] = { value = key, text = def.label .. "  |cff8a8a8a" .. def.category .. "|r", cat = def.category, label = def.label }
+        if not def.barOnly then
+            list[#list + 1] = { value = key, text = def.label .. "  |cff8a8a8a" .. def.category .. "|r", cat = def.category, label = def.label }
+        end
     end
     if DP.LDBNames then
         for _, name in ipairs(DP:LDBNames()) do
@@ -556,7 +558,9 @@ local function BuildTextsTab(content, width)
 
     -- per text settings, grouped by category
     local keys = {}
-    for _, key in ipairs(DP.TextOrder) do keys[#keys + 1] = key end
+    for _, key in ipairs(DP.TextOrder) do
+        if not DP.Texts[key].barOnly then keys[#keys + 1] = key end
+    end
     table.sort(keys, function(a, b)
         local da, db = DP.Texts[a], DP.Texts[b]
         local ca, cb = CATEGORY_ORDER[da.category] or 6, CATEGORY_ORDER[db.category] or 6
@@ -621,11 +625,12 @@ GUI.Options:RegisterPage({
     key = "datapanels", label = "Data Panels", order = 27, group = "Modules",
     module = "DataPanels",
     desc = "Panels with data texts: the minimap panel and your own panels, data text settings and style.",
-    keywords = "datapanels data panels datatexts data texts databar info bar minimap time clock fps latency ms gold durability bags guild friends coords zone spec loot loadout item level xp reputation professions currency mythic keystone vault volume played combat mail difficulty stats speed broker ldb",
+    keywords = "datapanels data panels datatexts data texts databar info bar minimap time clock fps latency ms gold durability bags guild friends coords zone spec loot loadout item level xp reputation professions currency mythic keystone vault volume played combat mail difficulty stats speed broker ldb designed bar info bar xiv hearthstone teleports portals micro menu game menu",
     tabs = {
         { key = "panels", label = "Panels",     build = BuildPanelsTab },
         { key = "texts",  label = "Data Texts", build = BuildTextsTab },
         { key = "style",  label = "Style",      build = BuildStyleTab },
+        { key = "bar",    label = "Designed Bar", build = function(c, w) return DP.BuildBarTab(c, w) end },
     },
 })
 
