@@ -43,7 +43,7 @@ CDM.MOVEMENT_FOREVER = {
     WARRIOR = { 100, 20252 },      -- Charge, Intercept
 }
 
-local M = { lines = {}, list = {} }
+local M = { lines = {}, list = {}, labels = {} }
 
 local function DB() return CDM.db.movement end
 
@@ -102,6 +102,31 @@ local function OnCooldown(id)
     return Bool(info.isActive, false) and not Bool(info.isOnGCD, false)
 end
 
+-- wake test: true when the ticker may have something to show (a secret
+-- answer counts as "maybe on cooldown")
+local function MaybeOnCooldown(id)
+    local ok, info = pcall(C_Spell.GetSpellCooldown, id)
+    if not ok or not info then return false end
+    if issecretvalue(info) then return true end
+    local a, g = info.isActive, info.isOnGCD
+    if issecretvalue(a) or issecretvalue(g) then return true end
+    return (a and not g) and true or false
+end
+
+-- "prefix name" per spell, rebuilt when the prefix or the spell list changes
+local function Label(id, prefix)
+    if prefix ~= M.labelPrefix then
+        wipe(M.labels)
+        M.labelPrefix = prefix
+    end
+    local s = M.labels[id]
+    if s then return s end
+    local name = CDM:SpellName(id)
+    s = prefix ~= "" and (prefix .. " " .. (name or "?")) or (name or "?")
+    if name then M.labels[id] = s end   -- no name yet (data loading): retry next time
+    return s
+end
+
 local acc, idle = 0, 0
 local function Update()
     -- Forever dual-spec switch: no cooldown queries, keep the lines as they are
@@ -115,8 +140,7 @@ local function Update()
                 if dur and dur.GetRemainingDuration then
                     n = n + 1
                     local fs = Line(n)
-                    local name = CDM:SpellName(id) or "?"
-                    pcall(fs.SetFormattedText, fs, "%s  %.1f", db.prefix ~= "" and (db.prefix .. " " .. name) or name, dur:GetRemainingDuration())
+                    pcall(fs.SetFormattedText, fs, "%s  %.1f", Label(id, db.prefix), dur:GetRemainingDuration())
                     fs:Show()
                 end
             end
@@ -153,10 +177,37 @@ local function Wake()
     ticker:Show()
 end
 
+-- cooldown / cast events: wake only when a tracked ability is (maybe) on
+-- cooldown; a running ticker keeps itself alive while lines show
+local function WakeIfCooldown()
+    if ticker:IsShown() then return end
+    local db = DB()
+    if not db.enabled then return end
+    if CDM.Swapping() then return end
+    for _, id in ipairs(M.list) do
+        if MaybeOnCooldown(id) then
+            Wake()
+            return
+        end
+    end
+end
+
+local function OnOwnCast(_, _, _, _, spellID)
+    if ticker:IsShown() then return end
+    -- the cast of a tracked ability: wake (its cooldown may not be readable yet)
+    if spellID and not issecretvalue(spellID) then
+        for _, id in ipairs(M.list) do
+            if id == spellID then Wake() return end
+        end
+    end
+    WakeIfCooldown()
+end
+
 function CDM:RefreshMovement()
     if not M.frame then return end
     local db = DB()
     M.list = self:MovementSpells()
+    wipe(M.labels)
     local h = (db.text.size + 4) * 3
     M.frame:SetSize(220, h)
     GUI:SetMoverSize(MOVER, 220, h)
@@ -178,14 +229,15 @@ function CDM:SetupMovement()
     f:EnableMouse(false)
     M.frame = f
     if self.MovementEditTabs then GUI:SetMoverSettings(MOVER, self:MovementEditTabs()) end
-    GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", Events, Wake)
+    GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", Events, WakeIfCooldown)
     GUI:RegisterEvent("PLAYER_REGEN_DISABLED", Events, Wake)
-    GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", Events, Wake, "player")
+    GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", Events, OnOwnCast, "player")
     GUI:On("CDM_SPEC_CHANGED", Events, function() CDM:RefreshMovement() end)
     GUI:On("UNLOCK_CHANGED", Events, function() CDM:RefreshMovement() end)
     self:AddHandler("SPELLS_CHANGED", function()
         if CDM.Swapping() then return end   -- AfterTalentSwap refreshes
         M.list = CDM:MovementSpells()
+        wipe(M.labels)
     end)
     self:RefreshMovement()
     self:SetupFreeMovement()

@@ -187,19 +187,36 @@ local function ArmGCD(hard)
 end
 
 local GCDEv = {}
+-- every cooldown / cast event of a burst: one ArmGCD next frame (hoisted
+-- callback + pending flag); any cast start in the burst makes it a hard arm
+local gcdPending, gcdHard = false, false
+local function GCDFlush()
+    gcdPending = false
+    local hard = gcdHard
+    gcdHard = false
+    if wanted then ArmGCD(hard) end
+end
+local function QueueGCD(hard)
+    if hard then gcdHard = true end
+    if gcdPending then return end
+    gcdPending = true
+    C_Timer.After(0, GCDFlush)
+end
+local function GCDSoft() QueueGCD(false) end
+local function GCDHard() QueueGCD(true) end
+local function GCDStop()
+    if gcdActive and ReadGCD() == false then GCDIdle() end
+end
+
 local function GCDEvents(on)
     if on then
-        GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", GCDEv, function() ArmGCD(false) end)
-        local function Hard() ArmGCD(true) end
-        local function Stop()
-            if gcdActive and ReadGCD() == false then GCDIdle() end
-        end
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", GCDEv, Hard, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", GCDEv, Hard, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", GCDEv, Hard, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_STOP", GCDEv, Stop, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", GCDEv, Stop, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", GCDEv, Stop, "player")
+        GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", GCDEv, GCDSoft)
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", GCDEv, GCDHard, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", GCDEv, GCDHard, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", GCDEv, GCDHard, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_STOP", GCDEv, GCDStop, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", GCDEv, GCDStop, "player")
+        GUI:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", GCDEv, GCDStop, "player")
     else
         GUI:UnregisterEvent("SPELL_UPDATE_COOLDOWN", GCDEv)
         for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED",
@@ -394,22 +411,35 @@ local function StyleText(kind)
     end
 end
 
-local function UpdateText(kind)
+-- the plain cooldown state last armed (t.sOk + t.sA/sG/sS/sD); a changed or
+-- secret state re-arms
+local function UpdateText(kind, force)
     local t = texts[kind]
     if not t or t.previewUntil > GetTime() then return end
     local id = t.spell
     if not id then
+        t.sOk = nil
         t.cd:Clear()
         t.frame:Hide()
         return
     end
     local onGCD, inactive = false, false
+    local plain, a, g, s, d = false
     if C_Spell.GetSpellCooldown then
         local ok, info = pcall(C_Spell.GetSpellCooldown, id)
         if ok and type(info) == "table" then
             onGCD = Plain(info.isOnGCD) == true
             inactive = Plain(info.isActive) == false
+            a, g, s, d = info.isActive, info.isOnGCD, info.startTime, info.duration
+            plain = not (issecretvalue and (issecretvalue(a) or issecretvalue(g) or issecretvalue(s) or issecretvalue(d)))
         end
+    end
+    -- unchanged plain state: the armed cooldown is still right
+    if plain and not force and t.sOk and t.sA == a and t.sG == g and t.sS == s and t.sD == d then return end
+    if plain then
+        t.sOk, t.sA, t.sG, t.sS, t.sD = true, a, g, s, d
+    else
+        t.sOk = nil
     end
     if onGCD or inactive then
         t.cd:Clear()
@@ -424,15 +454,26 @@ local TextEv = {}
 local function ScanTexts()
     for kind, t in pairs(texts) do
         t.spell = DB()[kind].enabled and FindSpell(kind) or nil
-        UpdateText(kind)
+        UpdateText(kind, true)
     end
+end
+
+-- SPELL_UPDATE_COOLDOWN bursts: one text pass next frame
+local textPending = false
+local function TextFlush()
+    textPending = false
+    if not wanted then return end
+    for kind in pairs(texts) do UpdateText(kind) end
+end
+local function QueueTexts()
+    if textPending then return end
+    textPending = true
+    C_Timer.After(0, TextFlush)
 end
 
 local function TextEvents(on)
     if on then
-        GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", TextEv, function()
-            for kind in pairs(texts) do UpdateText(kind) end
-        end)
+        GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", TextEv, QueueTexts)
         local pending = false
         local function Rescan()
             if pending then return end
@@ -548,6 +589,7 @@ function R:Apply(active)
         if root then
             if gcdActive then GCDIdle() end
             for _, t in pairs(texts) do
+                t.sOk = nil
                 t.cd:Clear()
                 t.frame:Hide()
             end
@@ -564,6 +606,7 @@ function R:Apply(active)
     for _, kind in ipairs({ "taunt", "dispel" }) do
         if db[kind].enabled then TextObj(kind) end
         if texts[kind] and not db[kind].enabled then
+            texts[kind].sOk = nil
             texts[kind].cd:Clear()
             texts[kind].frame:Hide()
         end
@@ -605,7 +648,7 @@ function C:PreviewText(kind)
     C_Timer.After(8.05, function()
         if t.previewUntil <= GetTime() then
             t.cd:Clear()
-            if C:IsEnabled() then UpdateText(kind) end
+            if C:IsEnabled() then UpdateText(kind, true) end
         end
     end)
 end

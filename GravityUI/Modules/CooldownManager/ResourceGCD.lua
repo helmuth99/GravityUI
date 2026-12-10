@@ -99,6 +99,35 @@ local function Idle()
     RES:ApplyGCDVisibility()
 end
 
+-- ticker job while a GCD runs (hoisted: no closure per arm). The cooldown is
+-- read only once it can have ended: before the plain end time it is still
+-- running, and while the answers are secret a read tells nothing (the
+-- engine-driven bar runs on its own; the window closes it at the latest).
+local function GCDJob(t)
+    if not G.active then return false end
+    if Swapping() then
+        if t > G.windowEnd then Idle() return false end
+        return true
+    end
+    if t > G.windowEnd then
+        Idle()
+        return false
+    end
+    local endAt = G.endAt
+    if (endAt and t < endAt) or (not endAt and G.engine) then
+        -- still running: no query
+    elseif ReadGCD() == false then
+        Idle()
+        return false
+    end
+    local m = G.manual
+    if m then
+        local f = math.min(1, math.max(0, (t - m.start) / m.dur))
+        G.sb:SetValue(DB().deplete and (1 - f) or f)
+    end
+    return true
+end
+
 local function Arm(info)
     local db = DB()
     local sb = G.sb
@@ -108,35 +137,27 @@ local function Arm(info)
     if dur and sb.SetTimerDuration then
         armed = pcall(sb.SetTimerDuration, sb, dur, nil, Direction(db))
     end
+    G.engine = armed or nil
     G.manual = nil
-    if not armed and info and Plain(info.startTime) and Plain(info.duration) and info.duration > 0 then
+    -- plain end of this GCD (nil while the answers are secret)
+    local s, d = info and info.startTime, info and info.duration
+    if Plain(s) and Plain(d) and type(s) == "number" and type(d) == "number" then
+        G.endAt = s + d
+    else
+        G.endAt = nil
+    end
+    if not armed and G.endAt and d > 0 then
         -- fallback: plain start / duration, driven by the ticker
-        G.manual = { start = info.startTime, dur = info.duration }
+        G.manual = { start = s, dur = d }
         sb:SetMinMaxValues(0, 1)
         armed = true
     end
     if not armed then return end
+    local was = G.active
     G.active = true
     G.windowEnd = now + WINDOW
-    RES:ApplyGCDVisibility()
-    RES:Job("gcd", function(t)
-        if not G.active then return false end
-        if Swapping() then
-            if t > G.windowEnd then Idle() return false end
-            return true
-        end
-        local active = ReadGCD()
-        if active == false or t > G.windowEnd then
-            Idle()
-            return false
-        end
-        local m = G.manual
-        if m then
-            local f = math.min(1, math.max(0, (t - m.start) / m.dur))
-            sb:SetValue(DB().deplete and (1 - f) or f)
-        end
-        return true
-    end)
+    if not was then RES:ApplyGCDVisibility() end
+    RES:Job("gcd", GCDJob)
 end
 
 local function Capture(fromCooldownEvent)
@@ -235,12 +256,28 @@ function RES:SetupGCD()
     G.root, G.box, G.sb, G.spark = root, box, sb, spark
     if self.GCDEditTabs then GUI:SetMoverSettings(MOVER, self:GCDEditTabs()) end
 
-    GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", Events, function() Capture(true) end)
+    -- captures from cooldown / cast events: one per frame (hoisted callback +
+    -- pending flag; any cast event in the burst makes it a hard capture).
+    -- Channels report SUCCEEDED before CHANNEL_START, so the next frame suits.
+    local capPending, capSoft = false, true
+    local function CaptureFlush()
+        capPending = false
+        local soft = capSoft
+        capSoft = true
+        Capture(soft)
+    end
+    local function QueueCapture(fromCooldownEvent)
+        if not fromCooldownEvent then capSoft = false end
+        if capPending then return end
+        capPending = true
+        C_Timer.After(0, CaptureFlush)
+    end
+    GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", Events, function() QueueCapture(true) end)
     local function Hard()
         if DB().instantOnly then
             Idle()
         else
-            Capture(false)
+            QueueCapture(false)
         end
     end
     local function Stop()
@@ -251,18 +288,7 @@ function RES:SetupGCD()
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", Events, Hard, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", Events, Hard, "player")
     pcall(GUI.RegisterUnitEvent, GUI, "UNIT_SPELLCAST_EMPOWER_START", Events, Hard, "player")
-    -- one frame later: channels report SUCCEEDED before CHANNEL_START
-    -- (hoisted callback + pending flag: no closure / timer per cast)
-    local succPending = false
-    local function DeferredCapture()
-        succPending = false
-        Capture(false)
-    end
-    GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", Events, function()
-        if succPending then return end
-        succPending = true
-        C_Timer.After(0, DeferredCapture)
-    end, "player")
+    GUI:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", Events, function() QueueCapture(false) end, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_STOP", Events, Stop, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", Events, Stop, "player")
     GUI:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", Events, Stop, "player")

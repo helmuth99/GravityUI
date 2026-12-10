@@ -1257,7 +1257,31 @@ local function BuildEventKeys()
         end
     end
 end
-function RES:InvalidateEventKeys() evKeys = nil end
+function RES:InvalidateEventKeys()
+    evKeys = nil
+    if self.SyncUnitEvents then self:SyncUnitEvents() end
+end
+
+-- "hide while resting" alpha: evaluated at most every 0.1 s (trailing pass),
+-- not per power / health event
+local IDLE_DELAY = 0.1
+local idleQueued = false
+local function IdleFlush()
+    idleQueued = false
+    for _, k in ipairs(BAR_KEYS) do
+        local w = RES.widgets[k]
+        if w and w.idleDirty then
+            w.idleDirty = nil
+            if w.root:IsShown() then RES:ApplyIdle(w, RES.src[k]) end
+        end
+    end
+end
+local function QueueIdle(w)
+    w.idleDirty = true
+    if idleQueued then return end
+    idleQueued = true
+    C_Timer.After(IDLE_DELAY, IdleFlush)
+end
 
 local function Dispatch(event, ...)
     if RES.listeners[event] then
@@ -1275,7 +1299,11 @@ local function Dispatch(event, ...)
             if not filter or filter(RES, w, src, ...) then
                 local ok, err = pcall(src.update, RES, w, src, event, ...)
                 if not ok then geterrorhandler()(err) end
-                RES:ApplyIdle(w, src)
+                if src.idle then
+                    QueueIdle(w)
+                elseif w.idleOn then
+                    RES:ApplyIdle(w, src)
+                end
             end
         end
     end
@@ -1288,15 +1316,33 @@ RES.listeners = {}
 function RES:Listen(event, fn)
     self.listeners[event] = self.listeners[event] or {}
     table.insert(self.listeners[event], fn)
+    if self.eventsOn then self:SyncUnitEvents() end
+end
+
+-- player unit value events: only those a current source or a listener uses
+-- (re-synced after every Resolve via InvalidateEventKeys, and on Listen)
+local function OnValue(_, event, ...) Dispatch(event, ...) end
+local unitOn = {}
+function RES:SyncUnitEvents()
+    if not self.eventsOn then return end
+    if not evKeys then BuildEventKeys() end
+    for _, ev in ipairs(UNIT_VALUE_EVENTS) do
+        local need = (evKeys[ev] or self.listeners[ev]) and true or false
+        if need ~= (unitOn[ev] or false) then
+            unitOn[ev] = need or nil
+            if need then
+                pcall(GUI.RegisterUnitEvent, GUI, ev, Events, OnValue, "player")
+            else
+                pcall(GUI.UnregisterUnitEvent, GUI, ev, Events)
+            end
+        end
+    end
 end
 
 function RES:RegisterEvents()
     if self.eventsOn then return end
     self.eventsOn = true
-    local function OnValue(_, event, ...) Dispatch(event, ...) end
-    for _, ev in ipairs(UNIT_VALUE_EVENTS) do
-        pcall(GUI.RegisterUnitEvent, GUI, ev, Events, OnValue, "player")
-    end
+    self:SyncUnitEvents()
     for _, ev in ipairs(VALUE_EVENTS) do
         pcall(GUI.RegisterEvent, GUI, ev, Events, OnValue)
     end

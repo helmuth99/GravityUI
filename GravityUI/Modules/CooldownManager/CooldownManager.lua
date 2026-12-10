@@ -694,8 +694,17 @@ local function TalentRebuild()
     end)
 end
 
+-- one next-frame ApplyVisibility per burst (pull = regen + target + ...):
+-- hoisted callback + pending flag, no closure / timer per event
+local visPending = false
+local function VisibilityFlush()
+    visPending = false
+    CDM:ApplyVisibility()
+end
 local function VisibilityEdge()
-    C_Timer.After(0, function() CDM:ApplyVisibility() end)
+    if visPending then return end
+    visPending = true
+    C_Timer.After(0, VisibilityFlush)
 end
 
 function CDM:RegisterEvents()

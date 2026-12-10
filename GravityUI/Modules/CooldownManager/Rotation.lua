@@ -162,32 +162,50 @@ local function UpdateHighlight(spell)
 end
 
 -------------------------------------------------------------------------------
--- Update loop (10 Hz while anything uses it; event callbacks wake it early)
+-- Update loop (10 Hz in combat, 2 Hz out of combat, while anything uses it;
+-- event callbacks wake it early). The GCD swipe is armed from
+-- SPELL_UPDATE_COOLDOWN (one pass per frame), not per tick.
 -------------------------------------------------------------------------------
 local elapsedT = 0
-local function Update()
+local PLACEHOLDER = -1          -- "edit mode placeholder icon" marker
+local shown                     -- spell id (plain, from ID) / PLACEHOLDER the icon + key show
+
+local function ArmSwipe()
     local f = R.frame
+    if not f then return end
     local db = DB()
-    local spell = NextSpell()
+    if db.showGCD and C_Spell and C_Spell.GetSpellCooldown then
+        local gcd = GCDSpell()
+        local ok, info = pcall(C_Spell.GetSpellCooldown, gcd)
+        local active = ok and info and not issecretvalue(info) and Bool(info.isActive, false)
+        local dur = active and C_Spell.GetSpellCooldownDuration and SafeCall(C_Spell.GetSpellCooldownDuration, gcd)
+        if dur then f.Cooldown:SetCooldownFromDurationObject(dur) else f.Cooldown:Clear() end
+    else
+        f.Cooldown:Clear()
+    end
+end
+
+-- force: re-apply icon / key / swipe even when the suggestion is unchanged
+local function Update(force)
+    local f = R.frame
+    local spell = NextSpell()   -- plain id or nil (ID drops secrets)
     R.spell = spell
     if f then
         if WantShown() then
             if GUI:IsUnlocked() and not spell then
-                f.Icon:SetTexture(134400)
-                f.key:SetText("")
+                if force or shown ~= PLACEHOLDER then
+                    shown = PLACEHOLDER
+                    f.Icon:SetTexture(134400)
+                    f.key:SetText("")
+                end
             elseif spell then
-                f.Icon:SetTexture(CDM:SpellIcon(spell) or 134400)
-                f.key:SetText(CDM:KeyForSpell(spell) or "")
+                if force or shown ~= spell then
+                    shown = spell
+                    f.Icon:SetTexture(CDM:SpellIcon(spell) or 134400)
+                    f.key:SetText(CDM:KeyForSpell(spell) or "")
+                end
             end
-            if db.showGCD and C_Spell and C_Spell.GetSpellCooldown then
-                local gcd = GCDSpell()
-                local ok, info = pcall(C_Spell.GetSpellCooldown, gcd)
-                local active = ok and info and not issecretvalue(info) and Bool(info.isActive, false)
-                local dur = active and C_Spell.GetSpellCooldownDuration and SafeCall(C_Spell.GetSpellCooldownDuration, gcd)
-                if dur then f.Cooldown:SetCooldownFromDurationObject(dur) else f.Cooldown:Clear() end
-            else
-                f.Cooldown:Clear()
-            end
+            if force then ArmSwipe() end
             f:SetShown(spell ~= nil or GUI:IsUnlocked())
         else
             f:Hide()
@@ -200,10 +218,34 @@ local ticker = CreateFrame("Frame")
 ticker:Hide()
 ticker:SetScript("OnUpdate", function(_, e)
     elapsedT = elapsedT + e
-    if elapsedT < 0.1 then return end
+    if elapsedT < (CDM.inCombat and 0.1 or 0.5) then return end
     elapsedT = 0
-    Update()
+    Update(false)
 end)
+
+-- GCD swipe + (out of combat) suggestion after a cast: one pass per frame
+local CDEv = {}
+local cdPending, cdOn = false, false
+local function CooldownFlush()
+    cdPending = false
+    if not (cdOn and ticker:IsShown()) then return end
+    if DB().enabled then ArmSwipe() end
+    if not CDM.inCombat then Update(false) end
+end
+local function OnCooldownEvent()
+    if cdPending then return end
+    cdPending = true
+    C_Timer.After(0, CooldownFlush)
+end
+local function CooldownEvents(on)
+    if on == cdOn then return end
+    cdOn = on
+    if on then
+        GUI:RegisterEvent("SPELL_UPDATE_COOLDOWN", CDEv, OnCooldownEvent)
+    else
+        GUI:UnregisterEvent("SPELL_UPDATE_COOLDOWN", CDEv)
+    end
+end
 
 function CDM:RefreshRotation()
     if not R.frame then return end
@@ -215,11 +257,13 @@ function CDM:RefreshRotation()
         lit[f] = nil
     end
     lastSpell, lastGen = false, nil
+    shown = nil
     local db = DB()
     GUI:SetMoverEnabled(MOVER, db.enabled and true or false)
     local active = db.enabled or db.highlight.enabled
     if not active then
         ticker:Hide()
+        CooldownEvents(false)
         R.frame:Hide()
         UpdateHighlight(nil)
     else
@@ -234,11 +278,13 @@ function CDM:UpdateRotationVisibility()
     local db = DB()
     if not (db.enabled or db.highlight.enabled) then
         ticker:Hide()
+        CooldownEvents(false)
         return
     end
-    Update()
+    Update(true)
     local need = WantShown() or (db.highlight.enabled and Available())
     ticker:SetShown(need and true or false)
+    CooldownEvents(need and true or false)
 end
 
 function CDM:SetupRotation()
