@@ -113,8 +113,11 @@ local function AuraSection(L, title, cfg, R, RB)
             "Only show auras you applied yourself."),
         S:Slider("Icon size", 12, 60, 1, Get(cfg, "size"), Set(cfg, "size", RB), nil, W.PX),
         S:Slider("Max icons", 1, 40, 1, Get(cfg, "max"), Set(cfg, "max", RB)),
+        S:Slider("Icons per row", 0, 20, 1, function() return tonumber(cfg.perRow) or 0 end, Set(cfg, "perRow", RB),
+            "After this many icons a new row starts (e.g. 3: icons 4-6 in the second row). 0 = automatic: as wide as "
+                .. "the frame above / below it, one row beside it.", function(v) return v == 0 and "Auto" or tostring(v) end),
         S:Dropdown("Row position", Items({ { "TOP", "Above the frame" }, { "BOTTOM", "Below the frame" }, { "LEFT", "Left of the frame" }, { "RIGHT", "Right of the frame" } }),
-            Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Where the aura row sits. Left / right: one row growing away from the frame."),
+            Get(cfg, "anchor"), Set(cfg, "anchor", RB), "Where the aura rows sit. Left / right: rows growing away from the frame (more rows with \"Icons per row\")."),
         S:Dropdown("Grow direction", Items({ { "RIGHT", "Right" }, { "LEFT", "Left" } }), Get(cfg, "growth"), Set(cfg, "growth", RB)),
         S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB), nil, W.PX),
         S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB)))

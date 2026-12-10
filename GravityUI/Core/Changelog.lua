@@ -28,6 +28,7 @@ CL.entries = {
             { "fixed", "Buff Reminder > Ready Check: time left and bag count no longer overlap (\"5149\") - with the time inside the icon the count sits top left." },
             { "improved", "Nameplates > Absorbs: new \"Shield display\" - whole shield (measured against the max health; what does not fit into the missing health is drawn back over the health from its edge, so it shrinks with every hit until it breaks) or as before only in the missing health. Default on nameplates: whole shield." },
             { "fixed", "Nameplates: shields did not update while they were being hit (only with the next health change) - the bar now follows every absorb change." },
+            { "new", "Unit Frames > Auras: \"Icons per row\" - e.g. 3 debuffs in the first row, from the 4th on a second row (also beside the frame, e.g. on the boss frames). 0 = automatic as before." },
         },
     },
     {

@@ -360,12 +360,12 @@ local function NewAuraElement(self, frame, unit, cfg, filter)
     local initial = (top and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT")
     local limit = self:UnitDB(unit).width
     if side then
-        -- beside the frame: one row growing away from it
+        -- beside the frame: rows growing away from it (one row unless "per row" is set)
         left = cfg.anchor == "LEFT"
         initial = "TOP" .. (left and "RIGHT" or "LEFT")
         top = false
-        limit = cfg.max * (cfg.size + cfg.spacing)
     end
+    limit = UF.AuraLineSize(cfg, limit)
     local ok, auras = pcall(frame.CreateAurasElement, frame, {
         initialAnchor = initial,
         growthX = left and "LEFT" or "RIGHT",
@@ -447,11 +447,22 @@ function UF:RebuildAuras(unit)
     end
 end
 
+-- width of one aura row: "per row" icons when set, else the frame width
+-- (above / below) or all icons in one row (beside the frame)
+function UF.AuraLineSize(cfg, frameWidth)
+    local step = (cfg.size or 20) + (cfg.spacing or 0)
+    local per = tonumber(cfg.perRow) or 0
+    if per > 0 then return math.min(per, cfg.max or per) * step end
+    if cfg.anchor == "LEFT" or cfg.anchor == "RIGHT" then return (cfg.max or 1) * step end
+    return frameWidth
+end
+
 local function PlaceAuras(auras, frame, cfg, width)
     if not auras then return end
     auras:ClearAllPoints()
+    local line = UF.AuraLineSize(cfg, width)
     if cfg.anchor == "LEFT" or cfg.anchor == "RIGHT" then
-        local w = cfg.max * (cfg.size + cfg.spacing)
+        local w = line
         if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(w) end
         if cfg.anchor == "LEFT" then
             auras:SetPoint("TOPRIGHT", frame, "TOPLEFT", -4 + cfg.x, cfg.y)
@@ -461,8 +472,8 @@ local function PlaceAuras(auras, frame, cfg, width)
         auras:SetSize(math.max(w, 1), cfg.size)
         return
     end
-    -- row wrap follows the frame width live
-    if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(width) end
+    -- row wrap follows the frame width live (or "per row" icons)
+    if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(line) end
     local top = cfg.anchor ~= "BOTTOM"
     if top then
         auras:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", cfg.x, 6 + cfg.y)
