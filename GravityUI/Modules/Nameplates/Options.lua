@@ -196,7 +196,7 @@ function G.Look(L)
     -- aura icons take border color / fonts only when they are created: rebuild
     S:Color("Border color", CGet(br, "color"), CSet(br, "color", RA))
     S:Dropdown("Border style", BORDER_STYLE, Get(br, "style"), Set(br, "style", R),
-        "Pixel lines stay pixel-perfect at any scale. A border texture draws a LibSharedMedia border around the bars.")
+        "Pixel lines stay razor-sharp at any scale. A border texture draws a LibSharedMedia border around the bars.")
     S:DependsOn(S:Dropdown("Border texture", function() return BorderItems() end, Get(br, "texture"), Set(br, "texture", R)),
         Eq(br, "style", "texture"))
     S:DependsOn(S:Slider("Border texture size", 4, 32, 1, Get(br, "edgeSize"), Set(br, "edgeSize", R)),

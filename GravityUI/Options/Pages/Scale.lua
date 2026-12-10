@@ -24,7 +24,7 @@ end
 local function ModeText()
     local S = GUI.Scale
     local mode = S:GetMode()
-    if mode == "pixel" then return "Auto (pixel perfect, follows your resolution)" end
+    if mode == "pixel" then return "Auto (razor-sharp, follows your resolution)" end
     if mode == "custom" then
         local key = S:ActivePresetKey()
         for _, p in ipairs(S.PRESETS) do
@@ -52,8 +52,8 @@ local function BuildScale(content, width)
     end), true)
     sec:Custom("Pixel factor", InfoLine(sec, lineW, function()
         local f = S:PixelFactor()
-        local state = S:IsPixelPerfect() and T:AccentText("pixel perfect")
-            or "|cffff9933not pixel perfect: 1px borders may look uneven|r"
+        local state = S:IsPixelPerfect() and T:AccentText("razor-sharp")
+            or "|cffff9933not razor-sharp: 1px borders may look uneven|r"
         return ("1 UI unit = %.3f physical px   ·   %s"):format(f, state)
     end), true, "How many screen pixels one unit of the interface covers. Whole numbers keep 1px borders crisp.")
 
@@ -67,7 +67,7 @@ local function BuildScale(content, width)
         defs[#defs + 1] = { key = p.key, label = p.label, tip = p.tip, fn = function() S:ApplyPreset(p.key) end }
     end
     defs[#defs + 1] = { key = "auto", label = "Auto", fn = function() S:SetMode("pixel") end,
-        tip = "Pixel perfect for your resolution: 768 ÷ screen height. Follows resolution changes automatically." }
+        tip = "Razor-sharp for your resolution: 768 ÷ screen height. Follows resolution changes automatically." }
     local gap = 6
     local bw = math.floor((rowW - gap * (#defs - 1)) / #defs)
     local buttons = {}
@@ -90,7 +90,7 @@ local function BuildScale(content, width)
     end
     row:Refresh()
     sec:Custom(nil, row, true)
-    sec:Custom(nil, W:Label(sec, "GravityUI layout (0.64) matches GravityUI Standard and the community profiles. The other presets are pixel perfect for their resolution; Auto picks the right one for your screen.",
+    sec:Custom(nil, W:Label(sec, "GravityUI layout (0.64) matches GravityUI Standard and the community profiles. The other presets are razor-sharp for their resolution; Auto picks the right one for your screen.",
         11, "textDim", rowW), true)
 
     -- Custom --------------------------------------------------------------------
@@ -108,7 +108,7 @@ local function BuildScale(content, width)
         S:SetMode("custom", Current())
         pending = nil
     end, "primary", "Use the slider value as a fixed UI scale.")
-    sec:Custom("Pixel perfect value", InfoLine(sec, 200, function()
+    sec:Custom("Razor-sharp value", InfoLine(sec, 200, function()
         local _, h = S:ScreenSize()
         return ("768 ÷ %d = %.4f"):format(h, S:PixelPerfectScale())
     end))

@@ -414,7 +414,7 @@ local function StatTiles(parent, refresh)
         { "PROFILE",  function() return GUI:GetProfileName() end,
           Go("profiles", "profiles"), "Switch, copy and share profiles" },
         { "UI SCALE", function() return ("%.2f"):format(UIParent:GetScale() or 1) end,
-          Go("general", "scale"), "Presets and pixel-perfect scaling" },
+          Go("general", "scale"), "Presets and razor-sharp scaling" },
     }
     local tiles = {}
     for i, d in ipairs(defs) do
@@ -601,7 +601,7 @@ local STEPS = {
       text = "One accent color drives borders, highlights and bars in every module. Fonts, surfaces, shadows and the statusbar texture are set in the same place.",
       buttons = { GoBtn("Theme", "general", "theme"), GoBtn("Colors", "general", "colors") } },
     { title = "Set the UI scale",
-      text = "Choose a preset or pixel-perfect scaling for your resolution, so borders stay crisp and nothing looks blurry.",
+      text = "Choose a preset or razor-sharp scaling for your resolution, so borders stay crisp and nothing looks blurry.",
       buttons = { GoBtn("UI Scale", "general", "scale") } },
     { title = "Profiles and spec profiles",
       text = "Every character uses a profile. Create, copy and switch profiles, let your specializations switch them automatically and share complete profiles or single modules as import strings.",

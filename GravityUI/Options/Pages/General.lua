@@ -312,7 +312,7 @@ GUI.Options:RegisterPage({
     key = "general", label = "Global Settings", order = 1, quick = true,
     desc = "Theme, colors, color picker, UI scale, performance, combat and buff settings shared by every GravityUI module.",
     keywords = "theme accent color font texture shadow class power resource reaction runes combo "
-        .. "scale ui scale pixel perfect resolution fps performance graphics shadow cvar preset "
+        .. "scale ui scale razor-sharp resolution fps performance graphics shadow cvar preset "
         .. "combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent",
     tabs = GlobalTabs(),
 })

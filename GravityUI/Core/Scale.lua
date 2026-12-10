@@ -27,13 +27,13 @@ S.CVAR_MIN, S.CVAR_MAX = 0.64, 1.15  -- what Blizzard's uiScale CVar accepts
 
 S.PRESETS = {
     { key = "1080p",   label = "1080p",           scale = 768 / 1080,
-      tip = "Pixel perfect for 1920 × 1080 (scale 0.7111)." },
+      tip = "Razor-sharp for 1920 × 1080 (scale 0.7111)." },
     { key = "1440p",   label = "1440p",           scale = 768 / 1440,
-      tip = "Pixel perfect for 2560 × 1440 (scale 0.5333)." },
+      tip = "Razor-sharp for 2560 × 1440 (scale 0.5333)." },
     { key = "4k",      label = "4K",              scale = 768 / 2160,
-      tip = "Pixel perfect for 3840 × 2160 (scale 0.3556)." },
+      tip = "Razor-sharp for 3840 × 2160 (scale 0.3556)." },
     { key = "gravity", label = "GravityUI layout (0.64)", scale = 0.64,
-      tip = "Scale 0.64: the layout of GravityUI Standard and the GravityUI community profiles - everything sits where it was placed, on every 16:9 resolution. Larger and easier to read on 1440p. Not pixel perfect." },
+      tip = "Scale 0.64: the layout of GravityUI Standard and the GravityUI community profiles - everything sits where it was placed, on every 16:9 resolution. Larger and easier to read on 1440p. Not razor-sharp." },
 }
 
 GUI:RegisterGlobalDefaults("uiscale", {

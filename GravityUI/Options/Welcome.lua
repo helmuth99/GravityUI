@@ -382,8 +382,10 @@ end
 local SCALE_CHOICES = {
     { key = "gravity", title = "GravityUI layout (0.64)  - recommended",
       desc = "Everything sits exactly where GravityUI Standard and the community profiles place it, on every 16:9 resolution. Larger and easy to read." },
-    { key = "pixel", title = "Pixel perfect (Auto)",
-      desc = "Razor-sharp 1px borders for your screen. Elements of the shipped layouts may sit a little closer together or further apart." },
+    { key = "pixel", title = "Razor-sharp (Auto)",
+      desc = "Razor-sharp 1px borders, picked for your screen. Elements of the shipped layouts may sit a little closer together or further apart." },
+    { key = "presets", title = "Razor-sharp for a resolution",
+      desc = "A fixed razor-sharp scale for 1080p, 1440p or 4K:" },
     { key = "off", title = "Keep the game's UI scale",
       desc = "GravityUI does not touch the scale (Blizzard's setting in the game options)." },
 }
@@ -395,8 +397,13 @@ local function ApplyScaleChoice(key)
         db.mode, db.scale = "custom", 0.64
     elseif key == "pixel" then
         db.mode = "pixel"
-    else
+    elseif key == "off" then
         db.mode = "off"
+    else
+        -- a resolution preset (Core\Scale.lua S.PRESETS)
+        for _, pr in ipairs(S.PRESETS or {}) do
+            if pr.key == key then db.mode, db.scale = "custom", pr.scale end
+        end
     end
     setup.scale = key
     if not InCombatLockdown() and S.Apply then pcall(S.Apply, S) end
@@ -407,8 +414,20 @@ local function CurrentScaleChoice()
     local S = GUI.Scale
     local mode = S and S:GetMode() or "off"
     if mode == "pixel" then return "pixel" end
-    if mode == "custom" and math.abs((S:GetCustomScale() or 0) - 0.64) < 0.001 then return "gravity" end
-    return mode == "custom" and "gravity" or "off"
+    if mode == "custom" then
+        local sc = S:GetCustomScale() or 0
+        for _, pr in ipairs(S.PRESETS or {}) do
+            if math.abs(sc - pr.scale) < 0.001 then return pr.key end
+        end
+        return "gravity"
+    end
+    return "off"
+end
+
+local RES_PRESETS = { "1080p", "1440p", "4k" }
+local function IsResPreset(key)
+    for _, k in ipairs(RES_PRESETS) do if k == key then return true end end
+    return false
 end
 
 local function BuildScalePage()
@@ -416,9 +435,36 @@ local function BuildScalePage()
     StepHero(p, 1, "UI scale", "How big GravityUI is drawn. Applies right away - change it later under Global Settings > UI Scale.")
     local cards = {}
     for _, ch in ipairs(SCALE_CHOICES) do
-        local c = OptionCard(p, INNER, 64, ch.title, ch.desc,
-            function() return CurrentScaleChoice() == ch.key end,
-            function() ApplyScaleChoice(ch.key) RefreshAll(cards) end)
+        local c
+        if ch.key == "presets" then
+            c = OptionCard(p, INNER, 64, ch.title, ch.desc,
+                function() return IsResPreset(CurrentScaleChoice()) end, function() end)
+            local prev
+            local btns = {}
+            for _, key in ipairs(RES_PRESETS) do
+                local label = key == "4k" and "4K" or key
+                local b = W:Button(c, label, 72, 22, function()
+                    ApplyScaleChoice(key)
+                    RefreshAll(cards)
+                end)
+                if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -12 - 2 * 78, 10) end
+                prev = b
+                btns[#btns + 1] = { b = b, key = key }
+            end
+            local base = c.Refresh
+            function c:Refresh()
+                base(self)
+                local cur = CurrentScaleChoice()
+                for _, e in ipairs(btns) do
+                    if e.key == cur then e.b.text:SetTextColor(T:Accent()) else e.b.text:SetTextColor(T:Color("text")) end
+                end
+            end
+            c:Refresh()
+        else
+            c = OptionCard(p, INNER, 64, ch.title, ch.desc,
+                function() return CurrentScaleChoice() == ch.key end,
+                function() ApplyScaleChoice(ch.key) RefreshAll(cards) end)
+        end
         cards[#cards + 1] = c
         p:Place(c, 64, GAP)
     end
