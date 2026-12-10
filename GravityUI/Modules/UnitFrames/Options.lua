@@ -231,12 +231,15 @@ function B.Copy(L, unit)
     local info = UF.INFO[unit]
     local copyFrom
     local others = {}
-    for _, other in ipairs(UF.UNITS) do
-        if other ~= unit then
+    local function AddSource(other)
+        if other ~= unit and UF.INFO[other] then
             copyFrom = copyFrom or other
             others[#others + 1] = { value = other, text = UF.INFO[other].label }
         end
     end
+    for _, other in ipairs(UF.UNITS) do AddSource(other) end
+    -- boss / arena frames (groups) are sources and targets too
+    for _, g in ipairs(UF.GROUP_KEYS or {}) do AddSource(g) end
     local S = L:Section("Copy Settings")
     S:Dropdown("Copy settings from", others, function() return copyFrom end, function(v) copyFrom = v end,
         "Copies size, bars, texts, colors, castbar, auras and icons. Enable state, alias names and positions stay as they are.")
