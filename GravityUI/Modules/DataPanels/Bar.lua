@@ -87,6 +87,7 @@ local BAR_DEFAULTS = {
     line           = { pos = "TOP", mode = "accent", color = { 1, 1, 1 }, alpha = 0.9, size = 1 },  -- pos: TOP | BOTTOM | BOTH | NONE
     iconSize       = 16,
     showIcons      = true,            -- icons in front of the modules (per module: item.noIcon)
+    warnings       = true,            -- warning colors (low FPS, high latency ...) when on in the Data Texts too
     labels         = "none",          -- none | short | full: "Guild: 15" (per module: item.label)
     iconColor      = "white",         -- white | accent | class | custom
     iconCustom     = { 1, 1, 1 },
@@ -401,7 +402,23 @@ local function FontCfg(db)
 end
 
 local function Hex(r, g, b)
-    return ("|cff%02x%02x%02x"):format(floor((r or 1) * 255 + 0.5), floor((g or 1) * 255 + 0.5), floor((b or 1) * 255 + 0.5))
+    return DP.Hex(r, g, b)   -- same format as the data texts' inline colors (replaced below)
+end
+
+-- warning colors of the data texts (DP.H.RED / YELLOW)
+local function IsWarnColor(r, g, b)
+    local H = DP.H
+    if not H then return false end
+    for _, c in ipairs({ H.RED, H.YELLOW }) do
+        if c and r == c[1] and g == c[2] and b == c[3] then return true end
+    end
+    return false
+end
+
+local function Replace(s, old, new)
+    if old == new then return s end
+    local out = s:gsub(old, new)
+    return out
 end
 
 local function Flag(v)
@@ -564,12 +581,24 @@ function Inst:Fill(obj)
     if not BAR.SPECIAL[key] then
         local c = DP.cache and DP.cache[key] or DP:Evaluate(key)
         if c and type(c.text) == "string" and c.text ~= "" then
+            local db = self:DB() or BAR_DEFAULTS
+            local vr, vg, vb = ModeColor(obj.colorMode or db.valueColor, db.valueCustom)
+            local warn = db.warnings ~= false
             local r, g, b = c.r, c.g, c.b
-            if not r then
-                local db = self:DB() or BAR_DEFAULTS
-                r, g, b = ModeColor(db.valueColor, db.valueCustom)
+            if r and not warn and IsWarnColor(r, g, b) then r = nil end
+            if not r then r, g, b = vr, vg, vb end
+            local body = c.text
+            -- texts with their own colors (System: "37 fps 18 ms"): the Data
+            -- Panels value color becomes the bar's, warning colors go when off
+            if body:find("|c", 1, true) then
+                local own = Hex(vr, vg, vb)
+                body = Replace(body, Hex(DP:ValueColor()), own)
+                if not warn and DP.H then
+                    body = Replace(body, Hex(unpack(DP.H.RED)), own)
+                    body = Replace(body, Hex(unpack(DP.H.YELLOW)), own)
+                end
             end
-            text = Hex(r, g, b) .. c.text .. "|r"
+            text = Hex(r, g, b) .. body .. "|r"
             -- label in front ("Friends: 4") like on the panels
             local mode = obj.labelMode
             if mode == "full" or mode == "short" then
@@ -678,7 +707,7 @@ function Inst:Style()
     local br, bgc, bb = T:Color("border")
     for key, obj in pairs(self.modules) do
         if obj.fs then
-            local s = (key == "time" and self.timeCenter) and max(fsize, db.clockSize or fsize) or fsize
+            local s = (key == "time" and self.timeCenter) and (tonumber(db.clockSize) or fsize) or fsize
             T:ApplyTextFont(obj.fs, cfg, s)
             obj.lastText = nil
         end
@@ -748,6 +777,8 @@ function Inst:Layout()
                 local lm = it.label
                 if lm ~= "none" and lm ~= "short" and lm ~= "full" then lm = db.labels end
                 obj.labelMode = lm or "none"
+                local cm = it.color
+                obj.colorMode = (cm == "white" or cm == "accent" or cm == "class" or cm == "panels" or cm == "custom") and cm or nil
                 table.insert(sections[it.section] or sections.RIGHT, obj)
             end
         end

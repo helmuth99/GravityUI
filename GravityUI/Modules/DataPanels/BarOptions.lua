@@ -100,17 +100,19 @@ function B.Look(L, id)
 
     S = L:Section("Icons and Values")
     S:Toggle("Show icons", function() return ref().showIcons ~= false end, Set(ref, "showIcons", RL),
-        "Icons in front of the modules. Off: text only (the game menu keeps its icons). Single modules: the Icon switch in the module list.")
+        "Icons in front of the modules. Off: text only (the game menu keeps its icons). Single modules: the Style button in the module list.")
     S:DependsOn(S:Dropdown("Icon color", ICON_COLORS, Get(ref, "iconColor"), Set(ref, "iconColor", RS(id)),
         "Hovered modules always light up in the accent color."), function() return ref().showIcons ~= false end)
     S:Dropdown("Labels", LABEL_ITEMS, Get(ref, "labels"), Set(ref, "labels", RL),
-        "Label in front of the value like on the panels (\"Friends: 4\", \"<guild name>: 15\"), in the Data Panels label color (Style tab). Single modules: the label list in the module list.")
+        "Label in front of the value like on the panels (\"Friends: 4\", \"<guild name>: 15\"), in the Data Panels label color (Style tab). Single modules: the Style button in the module list.")
     S:DependsOn(S:Color("Custom icon color", CGet(ref, "iconCustom"), CSet(ref, "iconCustom", RS(id))),
         function() return ref().iconColor == "custom" end)
     S:Dropdown("Value color", VALUE_COLORS, Get(ref, "valueColor"), Set(ref, "valueColor", RL),
-        "Warning colors (low durability, high latency ...) still win while active.")
+        "Color of the values (time, numbers ...). Single modules: the Style button in the module list.")
     S:DependsOn(S:Color("Custom value color", CGet(ref, "valueCustom"), CSet(ref, "valueCustom", RL)),
         function() return ref().valueColor == "custom" end)
+    S:Toggle("Warning colors", function() return ref().warnings ~= false end, Set(ref, "warnings", RL),
+        "Low FPS, high latency, low durability, full bags ... turn yellow / red. Off: this bar keeps its value colors. (Needs Data Texts > Warning colors on as well.)")
     S:Toggle("Underline on hover", Get(ref, "underline"), Set(ref, "underline", RS(id)), "An accent line under the hovered module.")
 
     S = L:Section("Font")
@@ -119,7 +121,7 @@ function B.Look(L, id)
     S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RL))
     S:Slider("Font size", 0, 32, 1, Get(ref, "fontSize"), Set(ref, "fontSize", RL), "0 = the Data Panels font size.")
     S:Slider("Clock size", 8, 40, 1, Get(ref, "clockSize"), Set(ref, "clockSize", RL),
-        "The time in the center section gets this size.")
+        "Font size of the time when it sits in the center section (elsewhere it uses the font size).")
 end
 
 function B.Visibility(L, id)
@@ -154,6 +156,62 @@ local function SectionItems(id, sec)
     return out
 end
 
+-- per-module style menu: icon, label, value color
+local COLOR_CHOICES = { { "bar", "Bar setting" }, { "white", "White" }, { "accent", "Accent color" },
+                        { "class", "Class color" }, { "panels", "Data Panels value color" }, { "custom", "Custom (bar's custom color)" } }
+local LABEL_CHOICES = { { "bar", "Bar setting" }, { "none", "No label" }, { "short", "Short label" }, { "full", "Full label" } }
+
+local function StyleMenu(owner, id, it)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
+    local b = BAR:BarDB(id) or FALLBACK
+    local def = DP:GetText(it.key)
+    local special = BAR.SPECIAL[it.key]
+    local function Apply() BAR:Layout(); GUI:NotifySettingsChanged() end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(BAR:Label(it.key))
+        if not special then
+            local cb = root:CreateCheckbox("Show icon", function() return not it.noIcon end, function()
+                it.noIcon = (not it.noIcon) or nil
+                Apply()
+            end)
+            if b.showIcons == false and cb.SetEnabled then cb:SetEnabled(false) end
+            if not (def and def.noLabel) then
+                root:CreateDivider()
+                root:CreateTitle("Label")
+                for _, c in ipairs(LABEL_CHOICES) do
+                    root:CreateRadio(c[2], function() return (it.label or "bar") == c[1] end, function()
+                        it.label = (c[1] ~= "bar") and c[1] or nil
+                        Apply()
+                    end)
+                end
+            end
+            root:CreateDivider()
+            root:CreateTitle("Value color")
+            for _, c in ipairs(COLOR_CHOICES) do
+                root:CreateRadio(c[2], function() return (it.color or "bar") == c[1] end, function()
+                    it.color = (c[1] ~= "bar") and c[1] or nil
+                    Apply()
+                end)
+            end
+        else
+            root:CreateTitle("The game menu has no style options.")
+        end
+    end)
+end
+
+-- short summary of a module's own style ("no icon · full label · accent")
+local function StyleSummary(it)
+    local parts = {}
+    if it.noIcon then parts[#parts + 1] = "no icon" end
+    for _, c in ipairs(LABEL_CHOICES) do
+        if it.label and it.label == c[1] then parts[#parts + 1] = c[2]:lower() end
+    end
+    for _, c in ipairs(COLOR_CHOICES) do
+        if it.color and it.color == c[1] then parts[#parts + 1] = (c[1] == "custom") and "custom color" or c[2]:lower() end
+    end
+    return table.concat(parts, "  ·  ")
+end
+
 local function ModuleRow(S, id, sec, j)
     local width = S:GetWidth() - 28
     local row = CreateFrame("Frame", nil, S)
@@ -178,34 +236,17 @@ local function ModuleRow(S, id, sec, j)
         function() local it = Cur() return it and it.section or "OFF" end,
         function(v) local it = Cur() if it then BAR:PlaceItem(id, it.key, v) end end)
     dd:SetPoint("RIGHT", up, "LEFT", -10, 0)
-    -- icon of this module on / off
-    local iconSw = W:Toggle(row, nil, function()
+    -- icon / label / value color of this module
+    local style = W:Button(row, "Style", 60, 22, function(self)
         local it = Cur()
-        return it and not it.noIcon
-    end, function(v)
-        local it = Cur()
-        if not it then return end
-        it.noIcon = (not v) or nil
-        BAR:Layout()
+        if it then StyleMenu(self, id, it) end
     end)
-    iconSw:SetPoint("RIGHT", dd, "LEFT", -10, 0)
-    W:SetTooltip(iconSw, "Icon", "Show the icon in front of this module.")
-    local iconLbl = W:Text(row, 11, "textDim")
-    iconLbl:SetPoint("RIGHT", iconSw, "LEFT", -6, 0)
-    iconLbl:SetText("Icon")
-    -- label of this module (bar setting / none / short / full)
-    local lblDD = W:Dropdown(row, nil, 116, ITEM_LABEL_ITEMS, function()
-        local it = Cur()
-        local m = it and it.label
-        return (m == "none" or m == "short" or m == "full") and m or "bar"
-    end, function(v)
-        local it = Cur()
-        if not it then return end
-        it.label = (v ~= "bar") and v or nil
-        BAR:Layout()
-    end)
-    lblDD:SetPoint("RIGHT", iconLbl, "LEFT", -12, 0)
-    fs:SetPoint("RIGHT", lblDD, "LEFT", -8, 0)
+    style:SetPoint("RIGHT", dd, "LEFT", -10, 0)
+    W:SetTooltip(style, "Style", "Icon, label and value color of this module (otherwise the bar's settings).")
+    local summary = W:Text(row, 11, "textDim")
+    summary:SetPoint("RIGHT", style, "LEFT", -10, 0)
+    summary:SetJustifyH("RIGHT")
+    fs:SetPoint("RIGHT", summary, "LEFT", -8, 0)
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
         local it = Cur()
@@ -221,21 +262,18 @@ local function ModuleRow(S, id, sec, j)
         local it = Cur()
         if not it then
             fs:SetText("")
+            summary:SetText("")
             icon:Hide()
             return
         end
         icon:SetTexture(BAR.Icon(it.key))
         icon:Show()
+        local iconsOn = (BAR:BarDB(id) or FALLBACK).showIcons ~= false
+        icon:SetAlpha((it.key ~= "menu" and (it.noIcon or not iconsOn)) and 0.35 or 1)
         fs:SetText(BAR:Label(it.key))
+        summary:SetText(StyleSummary(it))
         W:Refresh(dd)
-        W:Refresh(iconSw)
-        W:Refresh(lblDD)
-        local def = DP:GetText(it.key)
-        W:SetEnabled(lblDD, not BAR.SPECIAL[it.key] and not (def and def.noLabel))
-        local canIcon = it.key ~= "menu" and (BAR:BarDB(id) or FALLBACK).showIcons ~= false
-        W:SetEnabled(iconSw, canIcon)
-        iconLbl:SetAlpha(canIcon and 1 or 0.4)
-        icon:SetAlpha((canIcon and it.noIcon) and 0.35 or 1)
+        W:SetEnabled(style, not BAR.SPECIAL[it.key])
         W:SetEnabled(up, j > 1)
         W:SetEnabled(down, j < #SectionItems(id, sec))
     end
