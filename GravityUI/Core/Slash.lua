@@ -6,6 +6,7 @@
 --   /gui reset movers    reset all frame positions of this profile
 --   /gui reset window    reset size / position / scale of the options window
 --   /gui profile <name>  switch profile
+--   /gui setup           setup wizard (UI scale, accent, start profile, modules)
 --   /gui debug           toggle debug output
 --   /gui block           list the frames under the mouse (click blockers)
 -- Standalone (registered after login, only where no other addon owns the
@@ -204,6 +205,7 @@ local function Help()
     Line(c .. " edit", "Edit Mode (move frames)")
     Line(c .. " kb", "Quick Keybind Mode")
     Line(c .. " profile <name>", "switch profile")
+    Line(c .. " setup", "setup wizard (UI scale, accent color, start profile, modules)")
     Line(c .. " reset movers", "reset all frame positions")
     Line(c .. " reset window", "reset size, position and scale of the options window")
     Line(c .. " perf", "Performance Monitor")
@@ -262,6 +264,9 @@ local function Main(msg)
     elseif cmd == "debug" then
         GUI.db.global.debug = not GUI.db.global.debug
         GUI:Print("Debug:", GUI.db.global.debug and "on" or "off")
+    elseif cmd == "setup" or cmd == "install" then
+        -- the setup wizard (UI scale, accent, start, modules)
+        if GUI.Welcome and GUI.Welcome.OpenSetup then GUI.Welcome:OpenSetup() end
     elseif cmd == "migrate" then
         -- hidden (testing): re-open the first-start welcome / import window
         if GUI.Migration then GUI.Migration:ShowWelcome(true) end

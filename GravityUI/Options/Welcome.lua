@@ -35,6 +35,18 @@ local pages = {}
 local WIN_NAME = "GravityUI_Welcome"
 local imported = false   -- import finished: hiding the window must not mark "skipped"
 
+-- first-start state: the setup has its own flag (global.setupDone); the
+-- migration flag is set too while the migration still exists
+local function SetupDone()
+    local g = GUI.sv and GUI.sv.global
+    return g and g.setupDone == true
+end
+local function Done()
+    local g = GUI.sv and GUI.sv.global
+    if g then g.setupDone = true end
+    if M and M.MarkDone then M:MarkDone(false) end
+end
+
 -------------------------------------------------------------------------------
 -- Building blocks
 -------------------------------------------------------------------------------
@@ -306,7 +318,7 @@ local function BuildWelcome(source)
     if source then
         ImportCard(p)
         p:Footer({
-            { "Start fresh", function() M:MarkDone(false) win:Hide() end, nil, 140 },
+            { "Start fresh", function() Done() win:Hide() end, nil, 140 },
             { "Import settings", DoImport, "primary", 170 },
         })
     else
@@ -314,7 +326,7 @@ local function BuildWelcome(source)
             .. "you use. Everything can be changed later in " .. T:AccentText(GUI.slash) .. ".", 12, "textDim", INNER)
         p:Place(hint, TextHeight(hint), GAP)
         p:Footer({
-            { "Skip setup", function() M:MarkDone(false) win:Hide() end, nil, 130 },
+            { "Skip setup", function() Done() win:Hide() end, nil, 130 },
             { "Set up GravityUI", function() Welcome:StartSetup() end, "primary", 170 },
         })
     end
@@ -670,7 +682,7 @@ function Welcome:FinishSetup()
         prof.modules = prof.modules or {}
         for name, on in pairs(setup.modules or {}) do prof.modules[name] = on end
     end
-    M:MarkDone(false)
+    Done()
     imported = true
     win.close:Hide()
     for i = #UISpecialFrames, 1, -1 do
@@ -713,7 +725,7 @@ local function Build()
     -- closing with X / Esc counts as "Start fresh": nothing is changed and
     -- the popup does not come back (no X / Esc on the post-import summary)
     win:HookScript("OnHide", function()
-        if not imported then M:MarkDone(false) end
+        if not imported then Done() end
     end)
     win:SetFrameStrata("DIALOG")
     win.titleBar:SetHeight(TITLE_H)
@@ -756,10 +768,11 @@ end
 Welcome.HasExistingSetup = HasExistingSetup
 
 function Welcome:Show(force)
-    if not force and M:IsDone() then return end
+    local source = M and M.ImportSource and M:ImportSource() or nil
+    if not force and M and M:IsDone() then return end
     -- the plain welcome / setup only for new installs; import offers stay
-    if not force and not M:ImportSource() and HasExistingSetup() then
-        M:MarkDone(false)
+    if not force and not source and HasExistingSetup() then
+        Done()
         return
     end
     if not win then Build() end
@@ -770,10 +783,43 @@ function Welcome:Show(force)
     win.close:Show()
     imported = false
     if not tContains(UISpecialFrames, WIN_NAME) then tinsert(UISpecialFrames, WIN_NAME) end
-    pages.welcome = BuildWelcome(M:ImportSource())
+    pages.welcome = BuildWelcome(source)
     ShowPage("welcome")
     win:Show()
 end
+
+-- /gui setup: the setup wizard on its own (any time; scale / accent apply
+-- live, "Finish" replaces the active profile after a backup)
+function Welcome:OpenSetup()
+    if InCombatLockdown() then
+        GUI:Print("The setup opens after combat.")
+        GUI:RunOOC(function() Welcome:OpenSetup() end, "welcome-setup")
+        return
+    end
+    if not win then Build() end
+    for k, p in pairs(pages) do
+        p:Hide()
+        pages[k] = nil
+    end
+    win.close:Show()
+    imported = false
+    if not tContains(UISpecialFrames, WIN_NAME) then tinsert(UISpecialFrames, WIN_NAME) end
+    pages.welcome = BuildWelcome(nil)
+    win:Show()
+    self:StartSetup()
+end
+
+-- first start without anything to import (independent of the migration,
+-- which goes away later): new installs get the welcome + setup once
+GUI:On("GUI_READY", Welcome, function()
+    if SetupDone() then return end
+    -- the migration offer (previous version / other UI) runs the window itself
+    if M and not M:IsDone() then return end
+    if HasExistingSetup() then Done() return end
+    C_Timer.After(2, function()
+        if not SetupDone() then GUI:RunOOC(function() Welcome:Show(true) end, "welcome-first") end
+    end)
+end)
 
 function Welcome:Hide()
     if win then win:Hide() end
