@@ -726,7 +726,7 @@ local function QueueRebuild()
 end
 
 function BAR:EnableTravel()
-    for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BAG_UPDATE_DELAYED", "LEARNED_SPELL_IN_TAB" }) do
+    for _, ev in ipairs({ "SPELLS_CHANGED", "TOYS_UPDATED", "NEW_TOY_ADDED", "BAG_UPDATE_DELAYED" }) do
         GUI:RegisterEvent(ev, TEV, QueueRebuild)
     end
     GUI:RegisterEvent("GET_ITEM_INFO_RECEIVED", TEV, function()

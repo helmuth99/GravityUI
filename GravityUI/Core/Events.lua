@@ -102,9 +102,15 @@ function GUI:RegisterEvent(event, owner, handler)
     local list = eventHandlers[event]
     if not list then
         if EventMissing(event) then return end
+        -- an unknown event (removed by a patch) must not leave a dead entry
+        -- behind: UnregisterAllEvents would error on it later
+        local ok, err = pcall(eventFrame.RegisterEvent, eventFrame, event)
+        if not ok then
+            geterrorhandler()(err)
+            return
+        end
         list = {}
         eventHandlers[event] = list
-        eventFrame:RegisterEvent(event)
     end
     list[owner] = handler or event
     NoteSite(owner)
