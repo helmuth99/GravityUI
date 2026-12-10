@@ -728,6 +728,15 @@ function NP:ApplySize()
         driver:SetEnemyInteractible(not c.enemyClickThrough)
         driver:SetSize(w, h)
         NP.sizeCheckAt = GetTime()
+        -- what the game reports for our size (compared later, never our numbers)
+        NP.gameW, NP.gameH = nil, nil
+        if IsLoggedIn() and C_NamePlate.GetNamePlateSize then
+            local ok, cw, ch = pcall(C_NamePlate.GetNamePlateSize)
+            if ok and type(cw) == "number" and type(ch) == "number"
+                and not (issecretvalue and (issecretvalue(cw) or issecretvalue(ch))) then
+                NP.gameW, NP.gameH = cw, ch
+            end
+        end
     end, "np-size")
 end
 
@@ -742,8 +751,10 @@ function NP:CheckSize()
     local ok, cw, ch = pcall(C_NamePlate.GetNamePlateSize)
     if not ok or type(cw) ~= "number" or type(ch) ~= "number" then return end
     if issecretvalue and (issecretvalue(cw) or issecretvalue(ch)) then return end
-    local w, h = self:PlateSize()
-    if math.abs(cw - w) > 1 or math.abs(ch - h) > 1 then self:ApplySize() end
+    -- only a size that changed since we set ours counts (a single correction,
+    -- no retry loop if the game reports it in other units)
+    if not self.gameW then return end
+    if math.abs(cw - self.gameW) > 1 or math.abs(ch - self.gameH) > 1 then self:ApplySize() end
 end
 
 -- debug view: tints the clickable area of every plate (not saved)
