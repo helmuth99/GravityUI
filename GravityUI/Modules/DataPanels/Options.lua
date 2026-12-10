@@ -626,13 +626,13 @@ DP:RefreshOptionsPanels()
 GUI.Options:RegisterPage({
     key = "datapanels", label = "Data Panels", order = 27, group = "Modules",
     module = "DataPanels",
-    desc = "Panels with data texts: the minimap panel and your own panels, data text settings and style.",
+    desc = "Designed Bars (ready-made info bars), your own panels incl. the minimap panel, data text settings and the panel style.",
     keywords = "datapanels data panels datatexts data texts databar info bar minimap time clock fps latency ms gold durability bags guild friends coords zone spec loot loadout item level xp reputation professions currency mythic keystone vault volume played combat mail difficulty stats speed broker ldb designed bar info bar xiv hearthstone teleports portals micro menu game menu",
     tabs = {
-        { key = "panels", label = "Panels",     build = BuildPanelsTab },
-        { key = "texts",  label = "Data Texts", build = BuildTextsTab },
-        { key = "style",  label = "Style",      build = BuildStyleTab },
         { key = "bar",    label = "Designed Bars", build = function(c, w) return DP.BuildBarTab(c, w) end },
+        { key = "panels", label = "Custom Panels", build = BuildPanelsTab },
+        { key = "texts",  label = "Data Texts",    build = BuildTextsTab },
+        { key = "style",  label = "Style",         build = BuildStyleTab },
     },
 })
 

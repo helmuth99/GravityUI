@@ -876,6 +876,11 @@ local MICRO_INFO = {
 function BAR.MicroButtons()
     local src = (type(MICRO_BUTTONS) == "table" and #MICRO_BUTTONS > 0) and MICRO_BUTTONS or MICRO_FALLBACK
     local out, seen = {}, {}
+    -- Retail: talents + spellbook are one button (PlayerSpells); the old
+    -- Spellbook / Talent buttons may still exist hidden - not listed then
+    if type(_G.PlayerSpellsMicroButton) == "table" then
+        seen.SpellbookMicroButton, seen.TalentMicroButton = true, true
+    end
     for _, name in ipairs(src) do
         if type(name) == "string" and not seen[name] and type(_G[name]) == "table" then
             seen[name] = true
