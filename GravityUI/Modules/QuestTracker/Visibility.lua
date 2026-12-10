@@ -159,23 +159,32 @@ local function EachValue(t, fn)
     end
 end
 
+-- hoisted callbacks (no closures per pass)
+local function BlockOff(block)
+    Off(block)
+    Off(block.HeaderButton)
+    Off(block.poiButton)
+    EachValue(block.usedLines, Off)
+end
+
+local function BarOff(pb)
+    Off(pb.Bar)
+end
+
+local function ModuleOff(m)
+    if m.Header then Off(m.Header.MinimizeButton) end
+    if QT.IsWidgetModule(m) then return end
+    QT.EachBlock(m, BlockOff)
+    EachValue(m.usedRightEdgeFrames, Off)
+    EachValue(m.usedProgressBars, BarOff)
+end
+
 local function SinksOff(otf)
     if otf.Header then
         Off(otf.Header.MinimizeButton)
         Off(otf.Header.FilterButton)
     end
-    QT.EachModule(function(m)
-        if m.Header then Off(m.Header.MinimizeButton) end
-        if QT.IsWidgetModule(m) then return end
-        QT.EachBlock(m, function(block)
-            Off(block)
-            Off(block.HeaderButton)
-            Off(block.poiButton)
-            EachValue(block.usedLines, Off)
-        end)
-        EachValue(m.usedRightEdgeFrames, Off)
-        EachValue(m.usedProgressBars, function(pb) Off(pb.Bar) end)
-    end)
+    QT.EachModule(ModuleOff)
 end
 
 function QT:IsInvisible()
@@ -199,13 +208,15 @@ end
 -- Events / lifecycle
 -------------------------------------------------------------------------------
 local clickPending = false
+local function FlushClickThrough()
+    clickPending = false
+    QT:UpdateClickThrough()
+end
+
 local function QueueClickThrough()
     if clickPending then return end
     clickPending = true
-    C_Timer.After(0, function()
-        clickPending = false
-        QT:UpdateClickThrough()
-    end)
+    C_Timer.After(0, FlushClickThrough)
 end
 
 function QT:HookVisibility(otf)

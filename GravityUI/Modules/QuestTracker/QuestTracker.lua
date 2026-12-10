@@ -198,7 +198,7 @@ end
 -- Quest classification cache: refreshed from quest log events only, never
 -- on the skin path (keeps quest APIs out of Blizzard's layout pass).
 -------------------------------------------------------------------------------
-local classes = {}        -- questID -> { key, done }
+local classes = {}        -- questID -> { key, done } (entries reused across refreshes)
 local superTracked        -- questID or nil
 
 local function Classify(questID, info)
@@ -220,25 +220,45 @@ local function Classify(questID, info)
         end
     end
     local done = C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) and true or false
-    return { key = key, done = done }
+    return key, done
 end
 
+-- returns true when anything the skin reads changed (class, done, quest
+-- list, super-tracked quest)
+local classSeen = {}
 function QT:RefreshClasses()
-    if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then return end
-    local seen = {}
+    if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo) then return false end
+    local changed = false
+    wipe(classSeen)
     for i = 1, C_QuestLog.GetNumQuestLogEntries() do
         local info = C_QuestLog.GetInfo(i)
         local id = info and not info.isHeader and QT.Num(info.questID)
         if id then
-            seen[id] = true
-            classes[id] = Classify(id, info)
+            classSeen[id] = true
+            local key, done = Classify(id, info)
+            local e = classes[id]
+            if not e then
+                classes[id] = { key = key, done = done }
+                changed = true
+            elseif e.key ~= key or e.done ~= done then
+                e.key, e.done = key, done
+                changed = true
+            end
         end
     end
     for id in pairs(classes) do
-        if not seen[id] then classes[id] = nil end
+        if not classSeen[id] then
+            classes[id] = nil
+            changed = true
+        end
     end
     local st = C_SuperTrack and C_SuperTrack.GetSuperTrackedQuestID and QT.Num(C_SuperTrack.GetSuperTrackedQuestID())
-    superTracked = (st and st ~= 0) and st or nil
+    st = (st and st ~= 0) and st or nil
+    if st ~= superTracked then
+        superTracked = st
+        changed = true
+    end
+    return changed
 end
 
 function QT.QuestClass(questID)
@@ -252,31 +272,61 @@ end
 -------------------------------------------------------------------------------
 -- Deferred work: hooks only queue; one flush per frame
 -------------------------------------------------------------------------------
+-- QT:Queue()        full sweep (settings, quest classes, tracker show, ...)
+-- QT:Queue(module)  only that tracker module changed (its Update / AddBlock)
+-- In combat the flush runs at most every COMBAT_GAP seconds (AddBlock still
+-- restyles its block right away, so nothing flashes Blizzard's colors).
+local COMBAT_GAP = 0.25
 local pending = false
+local fullPending = false
+local dirtyModules = {}   -- module -> true (modules are permanent frames)
+local lastFlush = 0
+
 local function Flush()
     pending = false
-    if not QT:IsEnabled() then return end
+    if not QT:IsEnabled() then
+        fullPending = false
+        wipe(dirtyModules)
+        return
+    end
+    if InCombatLockdown() then
+        local wait = lastFlush + COMBAT_GAP - GetTime()
+        if wait > 0 then
+            pending = true
+            C_Timer.After(wait, Flush)
+            return
+        end
+    end
+    lastFlush = GetTime()
+    local full = fullPending
+    fullPending = false
     QT:HookModules()
-    if QT.Sweep then QT:Sweep() end
+    if QT.Sweep then
+        if full then QT:Sweep() else QT:Sweep(dirtyModules) end
+    end
+    wipe(dirtyModules)
     if QT.UpdateVisibility then QT:UpdateVisibility() end
 end
 
-function QT:Queue()
+function QT:Queue(module)
+    if module then dirtyModules[module] = true else fullPending = true end
     if pending then return end
     pending = true
     C_Timer.After(0, Flush)
 end
 
 local classPending = false
+local function FlushClasses()
+    classPending = false
+    if not QT:IsEnabled() then return end
+    -- quest log events fire constantly; only a real change needs a sweep
+    if QT:RefreshClasses() then QT:Queue() end
+end
+
 function QT:QueueClasses()
     if classPending then return end
     classPending = true
-    C_Timer.After(0.25, function()
-        classPending = false
-        if not QT:IsEnabled() then return end
-        QT:RefreshClasses()
-        QT:Queue()
-    end)
+    C_Timer.After(0.25, FlushClasses)
 end
 
 -------------------------------------------------------------------------------
@@ -297,24 +347,32 @@ local function HookOnce(obj, method, fn)
 end
 QT.HookOnce = HookOnce
 
-local function OnModuleUpdate()
+-- tracker-wide changes (module added, tracker shown, a section collapsed)
+local function OnTrackerChange()
     if QT:IsEnabled() then QT:Queue() end
+end
+
+-- one module re-laid itself out: only that module is swept
+local function OnModuleUpdate(m)
+    if QT:IsEnabled() then QT:Queue(m) end
 end
 
 -- AddBlock: the cheap pass (fonts / colors of that block) runs right away so
 -- pooled blocks do not flash Blizzard's colors; everything else is queued
-local function OnAddBlock(_, block)
+local function OnAddBlock(m, block)
     if not QT:IsEnabled() then return end
     if QT.QuickStyleBlock and type(block) == "table" then QT:QuickStyleBlock(block) end
-    QT:Queue()
+    QT:Queue(m)
+end
+
+local function HookModule(m)
+    HookOnce(m, "Update", OnModuleUpdate)
+    if m.Header then HookOnce(m.Header, "SetCollapsed", OnTrackerChange) end
+    if not QT.IsWidgetModule(m) then HookOnce(m, "AddBlock", OnAddBlock) end
 end
 
 function QT:HookModules()
-    self.EachModule(function(m)
-        HookOnce(m, "Update", OnModuleUpdate)
-        if m.Header then HookOnce(m.Header, "SetCollapsed", OnModuleUpdate) end
-        if not QT.IsWidgetModule(m) then HookOnce(m, "AddBlock", OnAddBlock) end
-    end)
+    self.EachModule(HookModule)
 end
 
 local trackerHooked = false
@@ -323,9 +381,9 @@ function QT:HookTracker()
     if not otf or trackerHooked then return end
     trackerHooked = true
     -- modules are added after login: hook them one frame later
-    HookOnce(otf, "AddModule", OnModuleUpdate)
-    if otf.Header then HookOnce(otf.Header, "SetCollapsed", OnModuleUpdate) end
-    otf:HookScript("OnShow", OnModuleUpdate)
+    HookOnce(otf, "AddModule", OnTrackerChange)
+    if otf.Header then HookOnce(otf.Header, "SetCollapsed", OnTrackerChange) end
+    otf:HookScript("OnShow", OnTrackerChange)
     if self.HookPosition then self:HookPosition(otf) end
     if self.HookVisibility then self:HookVisibility(otf) end
 end

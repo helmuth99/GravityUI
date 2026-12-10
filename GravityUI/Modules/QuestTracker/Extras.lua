@@ -16,7 +16,8 @@ local DB = QT.DB
 -------------------------------------------------------------------------------
 -- Sounds
 -------------------------------------------------------------------------------
-local snap = {}          -- questID -> { done = n, complete = bool }
+local snap = {}          -- questID -> { done = n, complete = bool } (entries reused)
+local scanSeen = {}      -- scratch: quests seen by the running scan
 local snapReady = false
 
 local function Play(name)
@@ -33,7 +34,8 @@ local function ScanQuests()
     if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries) then return end
     local s = DB().sounds
     local objectiveDone, questDone = false, false
-    local seen = {}
+    local seen = scanSeen
+    wipe(seen)
     for i = 1, C_QuestLog.GetNumQuestLogEntries() do
         local info = C_QuestLog.GetInfo(i)
         local id = info and not info.isHeader and QT.Num(info.questID)
@@ -55,24 +57,31 @@ local function ScanQuests()
                     objectiveDone = true
                 end
             end
-            snap[id] = { done = n, complete = complete }
+            if prev then
+                prev.done, prev.complete = n, complete
+            else
+                snap[id] = { done = n, complete = complete }
+            end
         end
     end
     for id in pairs(snap) do
         if not seen[id] then snap[id] = nil end
     end
+    wipe(seen)
     snapReady = true
     if questDone then Play(s.quest) elseif objectiveDone then Play(s.objective) end
 end
 
 local scanPending = false
+local function FlushScan()
+    scanPending = false
+    if SoundsWanted() then ScanQuests() end
+end
+
 local function QueueScan()
     if scanPending then return end
     scanPending = true
-    C_Timer.After(0.3, function()
-        scanPending = false
-        if SoundsWanted() then ScanQuests() end
-    end)
+    C_Timer.After(0.3, FlushScan)
 end
 
 local Sounds = {}

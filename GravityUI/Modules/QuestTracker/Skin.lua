@@ -27,14 +27,14 @@ end
 -------------------------------------------------------------------------------
 -- Fonts: original font object remembered for the way back
 -------------------------------------------------------------------------------
-local fontGen = U.WeakTable()     -- fs -> gen .. kind
+local fontGen = U.WeakTable()     -- fs -> gen the font was applied in
+local fontKind = U.WeakTable()    -- fs -> kind it was applied as
 local fontOrig = U.WeakTable()    -- fs -> Blizzard font object
 
 local function StyleFont(fs, kind)
     if not (fs and fs.SetFont) then return end
     if On() then
-        local stamp = gen .. kind
-        if fontGen[fs] == stamp then return end
+        if fontGen[fs] == gen and fontKind[fs] == kind then return end
         if fontOrig[fs] == nil then
             local fo = fs:GetFontObject()
             -- only named font objects (an anonymous one could be the string's own instance)
@@ -42,9 +42,11 @@ local function StyleFont(fs, kind)
         end
         local cfg = DB().texts[kind]
         T:ApplyTextFont(fs, cfg, cfg.size)
-        fontGen[fs] = stamp
+        fontGen[fs] = gen
+        fontKind[fs] = kind
     elseif fontGen[fs] then
         fontGen[fs] = nil
+        fontKind[fs] = nil
         local fo = fontOrig[fs]
         if fo then
             fs:SetFontObject(fo)
@@ -179,6 +181,8 @@ end
 -------------------------------------------------------------------------------
 local bgFrame, decoFrame
 local dividers = U.WeakTable()    -- header -> texture
+local divGen = U.WeakTable()      -- divider texture -> gen its look was applied in
+local divPx = U.WeakTable()       -- divider texture -> pixel size it was applied with
 
 local function Deco(otf)
     if not decoFrame then
@@ -190,10 +194,16 @@ local function Deco(otf)
     return decoFrame
 end
 
-local function Divider(header, otf, show)
+-- px: GUI:Pixel(otf), computed once per sweep. The texture is anchored to its
+-- header, so it only needs a redo when the settings (gen) or the scale change.
+local function Divider(header, otf, show, px)
     local tex = dividers[header]
     if not show then
         if tex then tex:Hide() end
+        return
+    end
+    if tex and divGen[tex] == gen and divPx[tex] == px then
+        tex:Show()
         return
     end
     local d = DB().divider
@@ -204,7 +214,6 @@ local function Divider(header, otf, show)
         tex:SetTexelSnappingBias(0)
         dividers[header] = tex
     end
-    local px = GUI:Pixel(otf)
     local y = -(d.offset or 0) * px
     tex:ClearAllPoints()
     tex:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, y)
@@ -213,6 +222,8 @@ local function Divider(header, otf, show)
     local r, g, b = QT.ModeColor(d.color, d.custom)
     tex:SetVertexColor(r, g, b, d.alpha or 1)
     tex:Show()
+    divGen[tex] = gen
+    divPx[tex] = px
 end
 
 local function DividerWanted(header, visible)
@@ -247,12 +258,21 @@ local function ApplyNineSlice(otf, hide)
 end
 
 local bgShown = false
+local bgGen, bgTop, bgLevel, bgPx       -- inputs of the last full background pass
 function QT:UpdateBackground()
     local otf = self.Frame()
     if not otf then return end
     local bgdb = DB().background
     local show = On() and bgdb.show and otf.NineSlice ~= nil
     if show then
+        local level = otf:GetFrameLevel() or 0
+        local top = 0
+        if mainHidden and otf.Header then top = -(QT.Num(otf.Header:GetHeight()) or 0) end
+        local px = GUI:Pixel(otf)
+        -- nothing it depends on changed: the frame keeps its look (the NineSlice
+        -- stays hidden through its SetAlpha hook)
+        if bgShown and bgGen == gen and bgTop == top and bgLevel == level and bgPx == px then return end
+        bgGen, bgTop, bgLevel, bgPx = gen, top, level, px
         if not bgFrame then
             bgFrame = CreateFrame("Frame", nil, otf)
             bgFrame:EnableMouse(false)
@@ -261,10 +281,8 @@ function QT:UpdateBackground()
             bgFrame.line:SetSnapToPixelGrid(false)
             bgFrame.line:SetTexelSnappingBias(0)
         end
-        bgFrame:SetFrameLevel(otf:GetFrameLevel() or 0)
+        bgFrame:SetFrameLevel(level)
         local left = DB().poi.show and 6 or 20
-        local top = 0
-        if mainHidden and otf.Header then top = -(QT.Num(otf.Header:GetHeight()) or 0) end
         bgFrame:ClearAllPoints()
         bgFrame:SetPoint("TOPLEFT", otf.NineSlice, "TOPLEFT", left, top)
         bgFrame:SetPoint("BOTTOMRIGHT", otf.NineSlice, "BOTTOMRIGHT", 0, 0)
@@ -272,7 +290,7 @@ function QT:UpdateBackground()
         GUI:SetBackdropColor(bgFrame, QT.Color(bgdb.color))
         GUI:SetBorderSize(bgFrame, bgdb.border or 0)
         GUI:SetBorderColor(bgFrame, QT.Color(bgdb.borderColor, { 0, 0, 0, 1 }))
-        local px = GUI:Pixel(bgFrame)
+        px = GUI:Pixel(bgFrame)
         bgFrame.line:ClearAllPoints()
         bgFrame.line:SetPoint("TOPLEFT")
         bgFrame.line:SetPoint("TOPRIGHT")
@@ -285,6 +303,7 @@ function QT:UpdateBackground()
         bgShown = true
     elseif bgShown then
         bgShown = false
+        bgGen = nil
         if bgFrame then bgFrame:Hide() end
         ApplyNineSlice(otf, false)
     end
@@ -453,6 +472,7 @@ local ICONS = {
     meta      = { "Crosshair_Wrapper_48", "Crosshair_Wrapperturnin_48", 18 },
 }
 local icons = U.WeakTable()       -- block -> texture
+local iconAtlas = U.WeakTable()   -- texture -> atlas it shows (size + anchor set with it)
 
 local function TypeIcon(block, on)
     local ico = icons[block]
@@ -468,11 +488,15 @@ local function TypeIcon(block, on)
         ico = block:CreateTexture(nil, "OVERLAY")
         icons[block] = ico
     end
-    ico:SetAtlas(info.done and def[2] or def[1])
-    ico:SetSize(def[3], def[3])
-    ico:ClearAllPoints()
-    -- where Blizzard's POI button would sit: left of the title
-    ico:SetPoint("TOPRIGHT", block.HeaderText, "TOPLEFT", -4, 3)
+    local atlas = info.done and def[2] or def[1]
+    if iconAtlas[ico] ~= atlas then
+        iconAtlas[ico] = atlas
+        ico:SetAtlas(atlas)
+        ico:SetSize(def[3], def[3])
+        ico:ClearAllPoints()
+        -- where Blizzard's POI button would sit: left of the title
+        ico:SetPoint("TOPRIGHT", block.HeaderText, "TOPLEFT", -4, 3)
+    end
     ico:Show()
 end
 
@@ -555,6 +579,7 @@ end
 local ART_KEYS = { "BorderLeft", "BorderRight", "BorderMid", "BarFrame", "IconBG", "BarBG" }
 local barOrig = U.WeakTable()     -- statusbar -> { tex, r, g, b, a }
 local barArt = U.WeakTable()      -- statusbar -> { textures we hid }
+local barGen = U.WeakTable()      -- statusbar -> gen its texture / art / backdrop were applied in
 
 local function StyleBar(holder, on, isTimer)
     local bar = holder.Bar or holder
@@ -564,46 +589,52 @@ local function StyleBar(holder, on, isTimer)
     local label = (bar.Label) or holder.Label
     if label then StyleFont(label, "bar") end
     if want then
-        if not barOrig[bar] then
-            local st = bar:GetStatusBarTexture()
-            local r, g, b, a = bar:GetStatusBarColor()
-            barOrig[bar] = { tex = st and st:GetTexture(), r = r, g = g, b = b, a = a }
+        -- texture, art and backdrop: once per style generation (pooled bars
+        -- keep them); colors + icon crop on every pass like the rest of the skin
+        if barGen[bar] ~= gen then
+            barGen[bar] = gen
+            if not barOrig[bar] then
+                local st = bar:GetStatusBarTexture()
+                local r, g, b, a = bar:GetStatusBarColor()
+                barOrig[bar] = { tex = st and st:GetTexture(), r = r, g = g, b = b, a = a }
+            end
+            local tex = (cfg.texture and cfg.texture ~= "") and GUI.Media:Statusbar(cfg.texture) or T:Statusbar()
+            bar:SetStatusBarTexture(tex)
+            -- Blizzard art: named borders + anonymous background fills
+            local art = barArt[bar]
+            if not art then
+                art = {}
+                local fill = bar:GetStatusBarTexture()
+                for _, k in ipairs(ART_KEYS) do
+                    if bar[k] then art[#art + 1] = bar[k] end
+                end
+                for _, rg in ipairs({ bar:GetRegions() }) do
+                    if rg.IsObjectType and rg:IsObjectType("Texture") and rg ~= fill and rg ~= bar.Icon
+                        and rg:GetDrawLayer() == "BACKGROUND" then
+                        art[#art + 1] = rg
+                    end
+                end
+                barArt[bar] = art
+            end
+            for _, t in ipairs(art) do HideArt(t, true) end
+            GUI:CreateBackdrop(bar)
+            local d = GUI:GetBackdrop(bar)
+            d.bg:Show()
+            GUI:SetBackdropColor(bar, QT.Color(cfg.bg))
+            GUI:SetBorderSize(bar, cfg.border or 0)
+            GUI:SetBorderColor(bar, 0, 0, 0, 1)
         end
-        local tex = (cfg.texture and cfg.texture ~= "") and GUI.Media:Statusbar(cfg.texture) or T:Statusbar()
-        bar:SetStatusBarTexture(tex)
         if isTimer then
             bar:SetStatusBarColor(QT.Color(cfg.timer))
         else
             local r, g, b = QT.ModeColor(cfg.color, cfg.custom)
             bar:SetStatusBarColor(r, g, b, 1)
         end
-        -- Blizzard art: named borders + anonymous background fills
-        local art = barArt[bar]
-        if not art then
-            art = {}
-            local fill = bar:GetStatusBarTexture()
-            for _, k in ipairs(ART_KEYS) do
-                if bar[k] then art[#art + 1] = bar[k] end
-            end
-            for _, rg in ipairs({ bar:GetRegions() }) do
-                if rg.IsObjectType and rg:IsObjectType("Texture") and rg ~= fill and rg ~= bar.Icon
-                    and rg:GetDrawLayer() == "BACKGROUND" then
-                    art[#art + 1] = rg
-                end
-            end
-            barArt[bar] = art
-        end
-        for _, t in ipairs(art) do HideArt(t, true) end
-        GUI:CreateBackdrop(bar)
-        local d = GUI:GetBackdrop(bar)
-        d.bg:Show()
-        GUI:SetBackdropColor(bar, QT.Color(cfg.bg))
-        GUI:SetBorderSize(bar, cfg.border or 0)
-        GUI:SetBorderColor(bar, 0, 0, 0, 1)
         IconCrop(bar.Icon, true)
     elseif barOrig[bar] then
         local o = barOrig[bar]
         barOrig[bar] = nil
+        barGen[bar] = nil
         if o.tex then bar:SetStatusBarTexture(o.tex) end
         if o.r then bar:SetStatusBarColor(o.r, o.g, o.b, o.a or 1) end
         for _, t in ipairs(barArt[bar] or {}) do HideArt(t, false) end
@@ -630,7 +661,10 @@ local function StyleBars(m, on)
 end
 
 -------------------------------------------------------------------------------
--- Full pass (deferred, one frame after Blizzard's layout)
+-- Sweep (deferred, one frame after Blizzard's layout). Full: every module;
+-- partial: only the modules whose Update / AddBlock fired. The per-module
+-- callbacks are hoisted (no closures per pass); sweepOn / sweepOtf / sweepPx
+-- hold the state of the running pass.
 -------------------------------------------------------------------------------
 function QT:SkinBlock(block, on)
     self:QuickStyleBlock(block)
@@ -640,27 +674,44 @@ function QT:SkinBlock(block, on)
     if on then HookHover(block) end
 end
 
-function QT:Sweep()
+local sweepOn, sweepOtf, sweepPx = false, nil, 1
+
+local function SweepBlock(block)
+    QT:SkinBlock(block, sweepOn)
+end
+
+local function SweepModule(m)
+    local header = m.Header
+    if header then
+        QT:StyleHeader(header)
+        local visible = m:IsShown() and (m.hasContents and true or false)
+        Divider(header, sweepOtf, DividerWanted(header, visible), sweepPx)
+    end
+    if not QT.IsWidgetModule(m) then
+        QT.EachBlock(m, SweepBlock)
+        StyleBars(m, sweepOn)
+        StyleRightEdge(m, sweepOn)
+    end
+end
+
+-- dirty: nil = every module, else a set { module = true }
+function QT:Sweep(dirty)
     local otf = self.Frame()
     if not otf then return end
     local on = On()
+    sweepOn, sweepOtf, sweepPx = on, otf, GUI:Pixel(otf)
     self:ApplyMainHeader()
     if otf.Header then
-        Divider(otf.Header, otf, DividerWanted(otf.Header, otf:IsShown() and not mainHidden))
+        Divider(otf.Header, otf, DividerWanted(otf.Header, otf:IsShown() and not mainHidden), sweepPx)
     end
-    self.EachModule(function(m)
-        local header = m.Header
-        if header then
-            self:StyleHeader(header)
-            local visible = m:IsShown() and (m.hasContents and true or false)
-            Divider(header, otf, DividerWanted(header, visible))
+    if dirty then
+        for m in pairs(dirty) do
+            if type(m) == "table" and m.GetObjectType then SweepModule(m) end
         end
-        if not self.IsWidgetModule(m) then
-            self.EachBlock(m, function(block) self:SkinBlock(block, on) end)
-            StyleBars(m, on)
-            StyleRightEdge(m, on)
-        end
-    end)
+    else
+        self.EachModule(SweepModule)
+    end
+    sweepOtf = nil
     self:UpdateBackground()
     if not self:IsEnabled() then
         -- module off: POI buttons that went back to Blizzard's pool
