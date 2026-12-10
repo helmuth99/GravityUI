@@ -360,10 +360,11 @@ local function NewAuraElement(self, frame, unit, cfg, filter)
     local initial = (top and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT")
     local limit = self:UnitDB(unit).width
     if side then
-        -- beside the frame: rows growing away from it (one row unless "per row" is set)
+        -- beside the frame: rows growing away from it (one row unless "per row" is set);
+        -- further rows below the first (default) or above it
         left = cfg.anchor == "LEFT"
-        initial = "TOP" .. (left and "RIGHT" or "LEFT")
-        top = false
+        top = cfg.rowGrow == "UP"
+        initial = (top and "BOTTOM" or "TOP") .. (left and "RIGHT" or "LEFT")
     end
     limit = UF.AuraLineSize(cfg, limit)
     local ok, auras = pcall(frame.CreateAurasElement, frame, {
@@ -464,10 +465,12 @@ local function PlaceAuras(auras, frame, cfg, width)
     if cfg.anchor == "LEFT" or cfg.anchor == "RIGHT" then
         local w = line
         if auras.SetFlowLayoutMaximumLineSize then auras:SetFlowLayoutMaximumLineSize(w) end
+        -- rows downwards: the first row at the frame's top; upwards: at its bottom
+        local v = cfg.rowGrow == "UP" and "BOTTOM" or "TOP"
         if cfg.anchor == "LEFT" then
-            auras:SetPoint("TOPRIGHT", frame, "TOPLEFT", -4 + cfg.x, cfg.y)
+            auras:SetPoint(v .. "RIGHT", frame, v .. "LEFT", -4 + cfg.x, cfg.y)
         else
-            auras:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4 + cfg.x, cfg.y)
+            auras:SetPoint(v .. "LEFT", frame, v .. "RIGHT", 4 + cfg.x, cfg.y)
         end
         auras:SetSize(math.max(w, 1), cfg.size)
         return

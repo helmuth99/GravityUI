@@ -66,6 +66,7 @@ end
 local function Auras(enabled, size, max, anchor, onlyPlayer)
     return { enabled = enabled, size = size, max = max, anchor = anchor, growth = "RIGHT",
              perRow = 0,    -- icons per row (0 = automatic: frame width above / below, one row beside)
+             rowGrow = "DOWN",   -- beside the frame: further rows DOWN | UP (above / below: always away)
              x = 0, y = 0, spacing = 3, onlyPlayer = onlyPlayer, duration = true, durationFormat = "number",
              durationSize = 10, stackSize = 11, font = "", outline = "global",
              durationPoint = "TOPLEFT", stackPoint = "BOTTOMRIGHT" }
@@ -606,7 +607,7 @@ local function CopyInto(dst, src)
 end
 
 local function StructureKey(udb)
-    local function aura(a) return a and table.concat({ tostring(a.enabled), tostring(a.onlyPlayer), a.size, a.max, a.perRow, a.anchor, a.growth, a.spacing, tostring(a.duration), a.durationSize, a.stackSize, tostring(a.durationFormat), tostring(a.durationPoint), tostring(a.stackPoint) }, ",") or "" end
+    local function aura(a) return a and table.concat({ tostring(a.enabled), tostring(a.onlyPlayer), a.size, a.max, a.perRow, a.rowGrow, a.anchor, a.growth, a.spacing, tostring(a.duration), a.durationSize, a.stackSize, tostring(a.durationFormat), tostring(a.durationPoint), tostring(a.stackPoint) }, ",") or "" end
     return table.concat({ udb.portrait.mode, aura(udb.debuffs), aura(udb.buffs), udb.resting and udb.resting.style or "" }, "|")
 end
 

@@ -121,6 +121,12 @@ local function AuraSection(L, title, cfg, R, RB)
         S:Dropdown("Grow direction", Items({ { "RIGHT", "Right" }, { "LEFT", "Left" } }), Get(cfg, "growth"), Set(cfg, "growth", RB)),
         S:Slider("Spacing", 0, 12, 1, Get(cfg, "spacing"), Set(cfg, "spacing", RB), nil, W.PX),
         S:Toggle("Duration text", Get(cfg, "duration"), Set(cfg, "duration", RB)))
+    S:DependsOn(S:Dropdown("Rows grow", Items({ { "DOWN", "Down" }, { "UP", "Up" } }),
+        function() return cfg.rowGrow or "DOWN" end, Set(cfg, "rowGrow", RB),
+        "Left / right of the frame with more than one row: the next rows below the first (first row at the top "
+            .. "of the frame) or above it (first row at the bottom). Above / below the frame the rows always grow "
+            .. "away from it."),
+        function() return cfg.enabled and (cfg.anchor == "LEFT" or cfg.anchor == "RIGHT") and (tonumber(cfg.perRow) or 0) > 0 end)
     S:DependAll(dur,
         S:Slider("Duration font size", 6, 20, 1, Get(cfg, "durationSize"), Set(cfg, "durationSize", RB)),
         S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(cfg, "durationFormat"), Set(cfg, "durationFormat", RB),
