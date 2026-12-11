@@ -1457,8 +1457,10 @@ function O:Build()
         local site = GUI.WEBSITE_URL
         if site then
             local web = CreateFrame("Button", nil, footer)
-            web:SetSize(24, 24)
-            web:SetPoint("RIGHT", dc, "LEFT", -12, 0)
+            -- the globe fills its texture, the Discord logo has padding: 20 px
+            -- looks the same size as the 28 px Discord button
+            web:SetSize(20, 20)
+            web:SetPoint("RIGHT", dc, "LEFT", -10, 0)
             local wicon = web:CreateTexture(nil, "ARTWORK")
             wicon:SetAllPoints()
             wicon:SetTexture(GUI.Media.tex.web)
