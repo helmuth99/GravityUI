@@ -702,12 +702,12 @@ function DM:PlayerTargets(st)
         dg.enemies = #enemies
         for i, en in ipairs(enemies) do
             if i > 80 then break end
-            local g, cid = Plain(en.sourceGUID), Plain(en.sourceCreatureID)
+            local g, cid = en.sourceGUID, Plain(en.sourceCreatureID)   -- a secret GUID still works as API argument
             local ename = PlainString(en.name)
             -- the name may be secret (instances): merged by creature then,
             -- the secret name is only handed to SetFormattedText
-            local key = ename or (cid and ("cid:" .. tostring(cid))) or g
-            if g or cid then
+            local key = ename or (cid and ("cid:" .. tostring(cid))) or ("i:" .. i)
+            if DM.HasEnemyID(g, cid) then
                 dg.ids = dg.ids + 1
                 local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
                 local spells = data and data.combatSpells
@@ -723,7 +723,7 @@ function DM:PlayerTargets(st)
                         if un and #dg.units < 4 and not dg.units[un] then dg.units[un] = true; dg.units[#dg.units + 1] = un end
                         if MatchName(un, pname, short) then
                             dg.matched = dg.matched + 1
-                            local amt = tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0
+                            local amt = DM.EnemyEntryAmount(s)
                             if amt > 0 then
                                 t = t or byName[key]
                                 if not t then
@@ -777,8 +777,8 @@ function DM:SpellTargets(st)
     if type(enemies) == "table" then
         for i, en in ipairs(enemies) do
             if i > 40 then break end
-            local g, cid, ename = Plain(en.sourceGUID), Plain(en.sourceCreatureID), PlainString(en.name)
-            if (g or cid) and ename then
+            local g, cid, ename = en.sourceGUID, Plain(en.sourceCreatureID), PlainString(en.name)
+            if DM.HasEnemyID(g, cid) and ename then
                 local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
                 local spells = data and data.combatSpells
                 if type(spells) == "table" then
@@ -787,7 +787,7 @@ function DM:SpellTargets(st)
                         local un = d and PlainString(d.unitName)
                         local id = Plain(s.spellID)
                         if id and un and (un == pname or un == short or ((Ambiguate and Ambiguate(un, "short")) == short)) then
-                            local amt = tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0
+                            local amt = DM.EnemyEntryAmount(s)
                             if amt > 0 then
                                 local list = map[id] or {}
                                 map[id] = list
@@ -1034,6 +1034,7 @@ local function PaintTargetDetails(f, t, data)
         y = y - (FontSize() + 6)
     end
     y = y - 6
+    if #t.spells == 0 then return end
     det.tHead:ClearAllPoints()
     det.tHead:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y)
     det.tHead:SetText("Spells on this target")

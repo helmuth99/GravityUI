@@ -222,6 +222,26 @@ local function BarValue(v)
 end
 DM.IsSecret, DM.Plain, DM.PlainString, DM.BarValue = IsSecret, Plain, PlainString, BarValue
 
+-- Enemy Damage Taken: one entry per attacker of an enemy. The attacker's
+-- damage is the entry's totalAmount (combatSpellDetails.amount stays 0);
+-- plain number or 0
+function DM.EnemyEntryAmount(s)
+    if type(s) ~= "table" then return 0 end
+    local v = Plain(s.totalAmount)
+    v = tonumber(v)
+    if v and v > 0 then return v end
+    local d = s.combatSpellDetails
+    return tonumber(Plain(d and d.amount)) or 0
+end
+
+-- an enemy can be looked up (creature ID, or a GUID - a secret one works as
+-- API argument too; never tested directly)
+function DM.HasEnemyID(guid, cid)
+    if cid ~= nil then return true end
+    if issecretvalue(guid) then return true end
+    return guid ~= nil
+end
+
 -- plain number or the fallback (widget geometry can turn secret once a region
 -- in its anchor chain received a secret value - even out of combat)
 function DM.Num(v, d)

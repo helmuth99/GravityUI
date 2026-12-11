@@ -139,7 +139,7 @@ function DM:AttackerEntries(target, limit)
         for _, s in ipairs(spells) do
             local d = s.combatSpellDetails or {}
             local name = PlainString(d.unitName) or "?"
-            local amt = tonumber(d.amount) or tonumber(s.totalAmount) or 0
+            local amt = DM.EnemyEntryAmount(s)
             local a = byName[name]
             if not a then
                 a = { name = name, amount = 0, class = PlainString(d.unitClassFilename), spec = d.specIconID }
@@ -195,9 +195,9 @@ function DM:TargetEntries(target, limit)
     local hits = {}
     for i, en in ipairs(enemies) do
         if i > 40 then break end
-        local g, cid = Plain(en.sourceGUID), Plain(en.sourceCreatureID)
+        local g, cid = en.sourceGUID, Plain(en.sourceCreatureID)   -- a secret GUID still works as API argument
         local ename = PlainString(en.name)
-        if (g or cid) and ename then
+        if DM.HasEnemyID(g, cid) and ename then
             local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
             local spells = data and data.combatSpells
             if type(spells) == "table" then
@@ -206,7 +206,7 @@ function DM:TargetEntries(target, limit)
                     local d = s.combatSpellDetails
                     local un = d and PlainString(d.unitName)
                     if un and (un == pname or un == short or ((Ambiguate and Ambiguate(un, "short")) == short)) then
-                        sum = sum + (tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0)
+                        sum = sum + DM.EnemyEntryAmount(s)
                     end
                 end
                 if sum > 0 then
