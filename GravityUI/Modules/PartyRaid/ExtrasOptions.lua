@@ -472,7 +472,10 @@ function XB.ExtraFrame(L, kind)
     PreviewToggle(S, "extra")
     S:DependAll(On,
         S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL)),
-        S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL)))
+        S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL)),
+        S:Toggle("Hide offline players", Get(l, "hideOffline"), Set(l, "hideOffline", RL),
+            "Offline members get no extra frame (chosen players and automatic roles). Someone going on- or offline " ..
+            "(or changing the role) during combat is applied after the fight - the game allows no changes in combat."))
     FrameRows(S, l, On)
 
     S = L:Section("Automatic Roles")

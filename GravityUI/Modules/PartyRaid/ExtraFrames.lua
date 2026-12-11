@@ -49,6 +49,7 @@ local function Defaults()
     t.damagers = false            -- ... DAMAGER
     t.mainTanks = false           -- also the raid roles main tank / main assist
     t.excludeSelf = false         -- never show yourself
+    t.hideOffline = false         -- offline members are left out (applied out of combat)
     t.players = {}                -- chosen players (roster names, BREAK = next block)
     t.specs = {}                  -- [specID] = true; none of your class = every spec
     t.growth = "DOWN"             -- inside a column
@@ -128,6 +129,73 @@ local function SpecAllowed(l)
 end
 PR.ExtraSpecAllowed = function(_, l) return SpecAllowed(l) end
 
+-- roster name of a player unit ("Name" or "Name-Realm"), nil if unknown
+local function RosterName(unit)
+    if not (UnitExists(unit) and Plain(UnitIsPlayer(unit))) then return nil end
+    local name, realm = UnitName(unit)
+    if issecretvalue(name) or issecretvalue(realm) or not name then return nil end
+    if realm and realm ~= "" then name = name .. "-" .. realm end
+    return name
+end
+
+-- "Hide offline": the group read out of combat. members: in roster order
+-- { name, role, online }, online[name] (also by the short name)
+local function ReadRoster()
+    local members, online = {}, {}
+    local units = {}
+    local raid = Plain(IsInRaid())
+    if raid then
+        for i = 1, (GetNumGroupMembers() or 0) do units[#units + 1] = "raid" .. i end
+    else
+        units[1] = "player"
+        for i = 1, (GetNumSubgroupMembers and GetNumSubgroupMembers() or 0) do units[#units + 1] = "party" .. i end
+    end
+    for i, unit in ipairs(units) do
+        local name = RosterName(unit)
+        if name then
+            local con = UnitIsConnected and UnitIsConnected(unit)
+            local on = true
+            if con ~= nil and not issecretvalue(con) then on = con and true or false end
+            local role = Plain(UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)) or "NONE"
+            local raidRole
+            if raid and GetRaidRosterInfo then
+                local r = select(10, GetRaidRosterInfo(i))
+                if r and not issecretvalue(r) then raidRole = r end
+            end
+            members[#members + 1] = { name = name, role = role, raidRole = raidRole, online = on, isPlayer = Plain(UnitIsUnit(unit, "player")) and true or false }
+            online[name] = on
+            local short = name:match("^([^%-]+)")
+            if short and online[short] == nil then online[short] = on end
+        end
+    end
+    return members, online
+end
+
+-- the role header as a name list of the online members (tanks > healers >
+-- damage dealers); used while "Hide offline" is on
+local function RoleNames(l)
+    local members = ReadRoster()
+    local order = { TANK = 1, HEALER = 2, DAMAGER = 3 }
+    local want = { TANK = l.tanks, HEALER = l.healers, DAMAGER = l.damagers }
+    local picked = {}
+    for idx, m in ipairs(members) do
+        local ok = want[m.role]
+        local rank = order[m.role] or 1
+        if not ok and l.tanks and l.mainTanks and (m.raidRole == "MAINTANK" or m.raidRole == "MAINASSIST") then ok, rank = true, 1 end
+        if ok and m.online and not (l.excludeSelf and m.isPlayer) then
+            picked[#picked + 1] = { name = m.name, rank = rank, idx = idx }
+        end
+    end
+    table.sort(picked, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        return a.idx < b.idx
+    end)
+    local names = {}
+    for _, p in ipairs(picked) do names[#names + 1] = p.name end
+    return table.concat(names, ",")
+end
+PR.ExtraRoleNames = function(_, l) return RoleNames(l) end
+
 local function BaseAttrs(l, cap)
     local per, cols = Wrap(l, cap)
     local point, x, y = PR.UnitPoint(l.growth, PR:SpacingOf(KIND))
@@ -142,6 +210,16 @@ end
 
 local function TankAttrs(l)
     local a = BaseAttrs(l, RoleCap(l))
+    if l.hideOffline then
+        -- a name list of the online members (follows roles out of combat)
+        a.nameList = RoleNames(l)
+        a.groupFilter = false
+        a.sortMethod = "NAMELIST"
+        a.groupBy = false
+        a.groupingOrder = false
+        return a
+    end
+    a.nameList = false
     local f = RoleFilter(l)
     a.groupFilter = f ~= "" and f or "TANK"
     a.sortMethod = "INDEX"
@@ -160,7 +238,16 @@ end
 
 local function PlayerAttrs(l, i)
     local a = BaseAttrs(l, CAP_PLAYERS)
-    a.nameList = NameList(l, i)
+    local list = NameList(l, i)
+    if l.hideOffline and list ~= "" then
+        local _, online = ReadRoster()
+        local keep = {}
+        for name in list:gmatch("[^,]+") do
+            if online[name] ~= false then keep[#keep + 1] = name end
+        end
+        list = table.concat(keep, ",")
+    end
+    a.nameList = list
     a.sortMethod = "NAMELIST"
     return a
 end
@@ -267,10 +354,11 @@ function PR:LayoutExtra()
     local T = E.tanks
     local prev                    -- last shown header: the next one follows it
     if T then
-        local on = RoleFilter(l) ~= ""
+        local ta = TankAttrs(l)
+        local on = RoleFilter(l) ~= "" and (not l.hideOffline or ta.nameList ~= "")
         if on then Prespawn("tanks", RoleCap(l)) end
         X.SetStrata(T, KIND)
-        X.SetAttrs(T, TankAttrs(l))
+        X.SetAttrs(T, ta)
         T:ClearAllPoints()
         T:SetPoint(corner, c, corner, 0, 0)
         T:SetShown(on)
@@ -280,8 +368,9 @@ function PR:LayoutExtra()
     for i = 1, MAX_BLOCKS do
         local P = (i <= nBlocks) and EnsureBlock(l, i) or E[BlockKey(i)]
         if P then
+            local pa = PlayerAttrs(l, i)
             X.SetStrata(P, KIND)
-            X.SetAttrs(P, PlayerAttrs(l, i))
+            X.SetAttrs(P, pa)
             P:ClearAllPoints()
             if prev then
                 local p, rp, x, y = Follow(l, corner)
@@ -289,7 +378,7 @@ function PR:LayoutExtra()
             else
                 P:SetPoint(corner, c, corner, 0, 0)
             end
-            local on = i <= nBlocks
+            local on = i <= nBlocks and pa.nameList ~= ""
             P:SetShown(on)
             if on then prev = P end
         end
@@ -301,14 +390,13 @@ end
 
 PR:AddHook("groupLayout", function() PR:LayoutExtra() end)
 
--- roster name of a player unit ("Name" or "Name-Realm"), nil if unknown
-local function RosterName(unit)
-    if not (UnitExists(unit) and Plain(UnitIsPlayer(unit))) then return nil end
-    local name, realm = UnitName(unit)
-    if issecretvalue(name) or issecretvalue(realm) or not name then return nil end
-    if realm and realm ~= "" then name = name .. "-" .. realm end
-    return name
-end
+-- "Hide offline": a member going on- / offline re-reads the lists (the
+-- roster pass waits for the end of combat by itself)
+local CONN = {}
+GUI:RegisterEvent("UNIT_CONNECTION", CONN, function()
+    local l = PR:IsEnabled() and PR:L(KIND)
+    if l and l.enabled and l.hideOffline then PR:OnRosterChanged() end
+end)
 
 local function PlayerList(self)
     local l = self:L(KIND)
