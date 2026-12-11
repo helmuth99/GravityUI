@@ -73,6 +73,8 @@ local FT = EX:RegisterExtra({
         showTime = true,
         approx = true,              -- "~" in front of estimated times
         liveCorrection = true,      -- correct estimates from the position on the route
+        showIcon = true,            -- gryphon / wyvern icon left of the bar
+        layout = "split",           -- split: destination left, time right | center: "Destination - 1:23"
     },
     mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 18,
               default = { "TOP", "TOP", 0, -140 } },
@@ -97,8 +99,15 @@ local function Plain(v)
     return v
 end
 
+-- true / false, nil = unknown (secret or no answer: the control events decide)
+local function TaxiState()
+    local v = Call(rawget(_G, "UnitOnTaxi"), "player")
+    if v == nil or issecretvalue(v) then return nil end
+    return v and true or false
+end
+
 local function OnTaxi()
-    return Plain(Call(rawget(_G, "UnitOnTaxi"), "player")) and true or false
+    return TaxiState() == true
 end
 
 local function NodeName(slot)
@@ -119,9 +128,26 @@ end
 
 local function CurrentNode()
     local num = Plain(Call(rawget(_G, "NumTaxiNodes")))
-    if type(num) ~= "number" then return nil end
-    for i = 1, num do
-        if Plain(Call(rawget(_G, "TaxiNodeGetType"), i)) == "CURRENT" then return NodeName(i) end
+    if type(num) == "number" then
+        for i = 1, num do
+            if Plain(Call(rawget(_G, "TaxiNodeGetType"), i)) == "CURRENT" then
+                local n = NodeName(i)
+                if n then return n end
+            end
+        end
+    end
+    -- Retail flight map: the node list knows the current node too
+    local TM = rawget(_G, "C_TaxiMap")
+    local mapID = Plain(Call(rawget(_G, "GetTaxiMapID")))
+    local nodes = TM and type(mapID) == "number" and Call(TM.GetAllTaxiNodes, mapID)
+    local cur = Enum and Enum.FlightPathState and Enum.FlightPathState.Current
+    if type(nodes) == "table" and cur ~= nil then
+        for _, n in ipairs(nodes) do
+            if type(n) == "table" and Plain(n.state) == cur then
+                local name = Plain(n.name)
+                if type(name) == "string" and name ~= "" then return name end
+            end
+        end
     end
     return nil
 end
@@ -355,24 +381,40 @@ function FT:Build()
     f:SetFrameStrata("MEDIUM")
     f:EnableMouse(false)
     f:Hide()
-    GUI:CreateBackdrop(f)
     self.frame = f
 
-    local fill = CreateFrame("StatusBar", nil, f)
+    -- icon box (left) + bar box, like a timer bar
+    local iconBox = CreateFrame("Frame", nil, f)
+    GUI:CreateBackdrop(iconBox)
+    local icon = iconBox:CreateTexture(nil, "ARTWORK")
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    self.iconBox, self.icon = iconBox, icon
+
+    local barBox = CreateFrame("Frame", nil, f)
+    GUI:CreateBackdrop(barBox)
+    self.barBox = barBox
+
+    local fill = CreateFrame("StatusBar", nil, barBox)
     fill:SetMinMaxValues(0, 1)
     fill:SetValue(0)
     self.fill = fill
+    local spark = fill:CreateTexture(nil, "OVERLAY")
+    spark:SetColorTexture(1, 1, 1, 0.7)
+    self.spark = spark
 
-    local over = CreateFrame("Frame", nil, f)
-    over:SetAllPoints(f)
+    local over = CreateFrame("Frame", nil, barBox)
+    over:SetAllPoints(barBox)
     over:SetFrameLevel(fill:GetFrameLevel() + 2)
-    local text = over:CreateFontString(nil, "OVERLAY")
-    T:ApplyFont(text, 12, "OUTLINE")   -- a font before any SetText
-    text:SetPoint("LEFT", f, "LEFT", 4, 0)
-    text:SetPoint("RIGHT", f, "RIGHT", -4, 0)
-    text:SetJustifyH("CENTER")
-    text:SetWordWrap(false)
-    self.text = text
+    local function FS(justify)
+        local fs = over:CreateFontString(nil, "OVERLAY")
+        T:ApplyFont(fs, 12, "OUTLINE")   -- a font before any SetText
+        fs:SetJustifyH(justify)
+        fs:SetWordWrap(false)
+        return fs
+    end
+    self.text = FS("CENTER")     -- layout "center"
+    self.nameText = FS("LEFT")   -- layout "split"
+    self.timeText = FS("RIGHT")
 end
 
 function FT:FillColor()
@@ -385,6 +427,9 @@ function FT:FillColor()
     return c[1] or 0.2, c[2] or 0.6, c[3] or 1, c[4] or 1
 end
 
+local ICON_ALLIANCE = "Interface\\Icons\\Ability_Mount_Gryphon_01"
+local ICON_HORDE = "Interface\\Icons\\Ability_Mount_Wyvern_01"
+
 function FT:Layout()
     local db = self:DB()
     local w, h = db.width or 240, db.height or 18
@@ -393,24 +438,70 @@ function FT:Layout()
     self:SetHolderSize(w, h)
 
     local bar = db.showBar ~= false
-    if bar then
-        local r, g, b = T:Color("bg")
-        GUI:SetBackdropColor(f, r, g, b, 0.85)
-        GUI:SetBorderSize(f, 1)
-        GUI:SetBorderColor(f, T:Color("border"))
-    else
-        GUI:SetBackdropColor(f, 0, 0, 0, 0)
-        GUI:SetBorderSize(f, 0)
-    end
     local px = GUI:Pixel(f)
+    local gap = 2 * px
+    local showIcon = db.showIcon ~= false
+    local box = self.barBox
+    local bgR, bgG, bgB = T:Color("bg")
+    local function Boxed(fr, on)
+        if on then
+            GUI:SetBackdropColor(fr, bgR, bgG, bgB, 0.85)
+            GUI:SetBorderSize(fr, 1)
+            GUI:SetBorderColor(fr, T:Color("border"))
+        else
+            GUI:SetBackdropColor(fr, 0, 0, 0, 0)
+            GUI:SetBorderSize(fr, 0)
+        end
+    end
+    -- icon: square on the left, the bar takes the rest
+    self.iconBox:ClearAllPoints()
+    self.iconBox:SetShown(showIcon)
+    box:ClearAllPoints()
+    if showIcon then
+        self.iconBox:SetPoint("TOPLEFT", f, "TOPLEFT")
+        self.iconBox:SetSize(h, h)
+        self.icon:ClearAllPoints()
+        self.icon:SetPoint("TOPLEFT", self.iconBox, "TOPLEFT", px, -px)
+        self.icon:SetPoint("BOTTOMRIGHT", self.iconBox, "BOTTOMRIGHT", -px, px)
+        local faction = Plain(Call(rawget(_G, "UnitFactionGroup"), "player"))
+        self.icon:SetTexture(faction == "Horde" and ICON_HORDE or ICON_ALLIANCE)
+        Boxed(self.iconBox, true)
+        box:SetPoint("TOPLEFT", self.iconBox, "TOPRIGHT", gap, 0)
+    else
+        box:SetPoint("TOPLEFT", f, "TOPLEFT")
+    end
+    box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
+    Boxed(box, bar)
+
     self.fill:ClearAllPoints()
-    self.fill:SetPoint("TOPLEFT", f, "TOPLEFT", px, -px)
-    self.fill:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -px, px)
+    self.fill:SetPoint("TOPLEFT", box, "TOPLEFT", px, -px)
+    self.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -px, px)
     self.fill:SetStatusBarTexture(T:Statusbar())
     self.fill:SetShown(bar)
+    -- thin spark at the fill edge
+    local tex = self.fill:GetStatusBarTexture()
+    self.spark:ClearAllPoints()
+    if tex then
+        self.spark:SetPoint("TOPLEFT", tex, "TOPRIGHT", 0, 0)
+        self.spark:SetPoint("BOTTOMLEFT", tex, "BOTTOMRIGHT", 0, 0)
+    end
+    self.spark:SetWidth(max(px, 1))
 
-    T:ApplyTextFont(self.text, { font = db.font, outline = db.outline }, db.size or 12, "OUTLINE")
-    self.text:SetTextColor(1, 1, 1, 1)
+    local split = db.layout ~= "center"
+    local font = { font = db.font, outline = db.outline }
+    for _, fs in ipairs({ self.text, self.nameText, self.timeText }) do
+        T:ApplyTextFont(fs, font, db.size or 12, "OUTLINE")
+        fs:SetTextColor(1, 1, 1, 1)
+        fs:ClearAllPoints()
+    end
+    self.text:SetPoint("LEFT", box, "LEFT", 4, 0)
+    self.text:SetPoint("RIGHT", box, "RIGHT", -4, 0)
+    self.timeText:SetPoint("RIGHT", box, "RIGHT", -5, 0)
+    self.nameText:SetPoint("LEFT", box, "LEFT", 5, 0)
+    self.nameText:SetPoint("RIGHT", self.timeText, "LEFT", -6, 0)
+    self.text:SetShown(not split)
+    self.nameText:SetShown(split)
+    self.timeText:SetShown(split)
 end
 
 -------------------------------------------------------------------------------
@@ -427,14 +518,24 @@ function FT:SetDisplay(name, secs, progress, learning, approx)
         self.fill:SetStatusBarColor(r, g, b, a * 0.35)   -- learning: dim full bar
         self.fill:SetValue(1)
     end
-    local parts = {}
-    if db.showDestination ~= false and name and name ~= "" then parts[#parts + 1] = name end
+    local timeStr
     if db.showTime ~= false then
         local prefix = (approx and db.approx ~= false) and "~" or ""
-        parts[#parts + 1] = prefix .. FormatTime(secs) .. (learning and " (learning)" or "")
+        timeStr = prefix .. FormatTime(secs) .. (learning and " (learning)" or "")
     elseif learning then
-        parts[#parts + 1] = "(learning)"
+        timeStr = "(learning)"
     end
+    local showName = db.showDestination ~= false and name and name ~= ""
+    if db.layout ~= "center" then
+        self.nameText:SetText(showName and name or "")
+        self.timeText:SetText(timeStr or "")
+        self.spark:SetShown(progress ~= nil and progress > 0 and progress < 1)
+        return
+    end
+    self.spark:SetShown(progress ~= nil and progress > 0 and progress < 1)
+    local parts = {}
+    if showName then parts[#parts + 1] = name end
+    if timeStr then parts[#parts + 1] = timeStr end
     self.text:SetText(table.concat(parts, " – "))
 end
 
@@ -473,7 +574,7 @@ end
 -------------------------------------------------------------------------------
 -- Flight state
 -------------------------------------------------------------------------------
-function FT:StartFlight(p, resumed)
+function FT:StartFlight(p, resumed, byControl)
     self.pending = nil
     local mult = SpeedMult()
     local learned = p and self:Learned(p.key, mult)
@@ -490,22 +591,52 @@ function FT:StartFlight(p, resumed)
         nextLive = 0,
         resumed = resumed,
         seenTaxi = OnTaxi(),
+        byControl = byControl,
     }
     self:Build()
     self:Paint()
 end
 
--- landed (or the flight ended otherwise): learn unless it was cut short
+-- landed (or the flight ended otherwise): learn unless it was cut short.
+-- FT.last: what happened with the last flight (/gui flight)
 function FT:EndFlight()
     local fl = self.flight
     if not fl then return end
     self.flight = nil
     local secs = GetTime() - fl.start
-    if fl.seenTaxi and not fl.early and not fl.resumed then
-        if fl.key then self:Learn(fl.key, secs * (fl.mult or 1)) end
+    local why
+    if fl.resumed then why = "started before a reload / login"
+    elseif fl.early then why = "cut short (early landing)"
+    elseif not (fl.seenTaxi or fl.byControl) then why = "never confirmed on the taxi"
+    elseif not fl.key then why = "start node unknown"
+    elseif secs < MIN_LEARN then why = "shorter than " .. MIN_LEARN .. " s" end
+    if not why then
+        self:Learn(fl.key, secs * (fl.mult or 1))
         if fl.geo then self:Calibrate(fl.geo.yards, secs, fl.mult) end
     end
+    self.last = { name = fl.name, key = fl.key, secs = secs, eta = fl.eta, learned = fl.learned,
+                  stored = not why, why = why, geo = fl.geo ~= nil }
     self:Paint()
+end
+
+-- /gui flight: state of the flight timer (support)
+function FT:Report()
+    local P = function(...) GUI:Print("Flight Timer:", ...) end
+    local st = TaxiState()
+    P(("on taxi: %s  ·  learned routes: %d  ·  pace: %.1f yd/s"):format(
+        st == nil and "unknown" or tostring(st), self:LearnedCount(), self:Pace()))
+    if self.flight then
+        local fl = self.flight
+        P(("flying to %s (%s)  ·  %s  ·  elapsed %s"):format(fl.name, fl.key or "no route key",
+            fl.learned and "learned time" or (fl.geo and "estimate" or "no estimate"), FormatTime(GetTime() - fl.start)))
+    end
+    local l = self.last
+    if l then
+        P(("last flight: %s  ·  %s  ·  %s"):format(l.name or "?", FormatTime(l.secs or 0),
+            l.stored and "stored" or ("not stored: " .. tostring(l.why))))
+    elseif not self.flight then
+        P("no flight since the last reload.")
+    end
 end
 
 -- estimate only: re-time the rest from the position on the route (smoothed)
@@ -528,14 +659,17 @@ function FT:Tick()
         return
     end
     local now = GetTime()
-    local on = OnTaxi()
-    if on then
+    local st = TaxiState()
+    if st then
         fl.seenTaxi = true
         self:LiveCorrect(fl, now)
-    elseif now - fl.start > MISSED_LANDING then
+    elseif st == false and now - fl.start > MISSED_LANDING then
         -- the landing edge was missed (or the takeoff never happened)
         self:EndFlight()
         return
+    elseif st == nil then
+        -- taxi state not readable: the control events end the flight
+        self:LiveCorrect(fl, now)
     end
     self:PaintFlight()
 end
@@ -606,9 +740,10 @@ end
 function FT:OnEvent(event)
     if event == "PLAYER_CONTROL_LOST" then
         local p = self.pending
-        if p and not self.flight and GetTime() - p.clicked < PENDING_WINDOW then self:StartFlight(p) end
+        if p and not self.flight and GetTime() - p.clicked < PENDING_WINDOW then self:StartFlight(p, nil, true)
+        elseif self.flight and not self.flight.resumed then self.flight.byControl = true end
     elseif event == "PLAYER_CONTROL_GAINED" then
-        if self.flight and not OnTaxi() then self:EndFlight() end
+        if self.flight and TaxiState() ~= true then self:EndFlight() end
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- reload / login in the air: elapsed time only, nothing is learned
         if not self.flight and OnTaxi() then
@@ -689,9 +824,14 @@ function FT:Sections(L, O, edit)
     S:DangerButton(nil, "Reset learned times", function() FT:ResetLearned() end,
         "Forget every learned flight time and the calibrated pace of the account?",
         "Forgets every learned flight time and the calibrated pace of the account.")
+    S:Button(nil, "Show status", function() FT:Report() end, nil,
+        "Prints the state of the last flight to the chat (stored or why not) - also " .. GUI.slash .. " flight.")
     if not edit then S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end) end
 
     S = L:Section("Appearance")
+    S:Dropdown("Layout", { { value = "split", text = "Destination left, time right" }, { value = "center", text = "Centered: Destination - 1:23" } },
+        O.Get(r, "layout"), O.Set(self, r, "layout"))
+    S:Toggle("Icon", O.Get(r, "showIcon"), O.Set(self, r, "showIcon"), "Gryphon / wyvern icon left of the bar.")
     S:Slider("Width", 100, 500, 1, O.Get(r, "width"), O.Set(self, r, "width"), nil, GUI.Widgets.PX)
     S:Slider("Height", 8, 40, 1, O.Get(r, "height"), O.Set(self, r, "height"), nil, GUI.Widgets.PX)
     S:Slider("Font size", 8, 24, 1, O.Get(r, "size"), O.Set(self, r, "size"))

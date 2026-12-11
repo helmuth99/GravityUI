@@ -264,6 +264,11 @@ local function Main(msg)
     elseif cmd == "debug" then
         GUI.db.global.debug = not GUI.db.global.debug
         GUI:Print("Debug:", GUI.db.global.debug and "on" or "off")
+    elseif cmd == "flight" then
+        -- support: state of the flight timer (last flight stored or why not)
+        local EX = GUI:GetModule("Extras")
+        local ft = EX and EX.GetExtra and EX:GetExtra("flightTimer")
+        if ft and ft.Report then ft:Report() else GUI:Print("Flight Timer is not available.") end
     elseif cmd == "setup" or cmd == "install" then
         -- the setup wizard (UI scale, accent, start, modules)
         if GUI.Welcome and GUI.Welcome.OpenSetup then GUI.Welcome:OpenSetup() end
