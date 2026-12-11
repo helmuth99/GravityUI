@@ -23,6 +23,8 @@ local Window = DM.WindowMethods
 local MELEE_ICON = 135274
 local SECRET_MSG = "Details are secret during combat."
 local ENEMY_RED = { 0.87, 0.19, 0.19 }
+-- targets under a player's spells: a muted red next to the dark gray spell bars
+local TARGET_RED = { 0.42, 0.12, 0.12 }
 
 -------------------------------------------------------------------------------
 -- Caches
@@ -224,7 +226,7 @@ function DM:TargetEntries(target, limit)
     local dur = tonumber(Plain(session.durationSeconds)) or 0
     for i = 1, min(limit or 3, #order) do
         local h = order[i]
-        out[i] = { iconKind = "none", max = top, val = h.amount, color = ENEMY_RED, label = { "%s", h.name },
+        out[i] = { iconKind = "none", max = top, val = h.amount, color = TARGET_RED, label = { "%s", h.name },
                    value = dur > 0 and { "%s (%s)", self:Abbrev(h.amount), self:Abbrev(h.amount / dur) } or { "%s", self:Abbrev(h.amount) } }
     end
     self.targetCache[key] = out
