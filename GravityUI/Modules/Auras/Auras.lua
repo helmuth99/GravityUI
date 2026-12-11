@@ -282,13 +282,13 @@ function A:StyleButton(btn, frameKind)
             -- update; with a custom color we re-color right after. The color
             -- Blizzard passes is one of its constant font colors (plain).
             hooksecurefunc(dur, "SetVertexColor", function(fs, r, g)
-                if colorGuard then return end
+                if colorGuard or T.restoringText then return end
                 A:ColorDuration(fs, r, g)
             end)
             -- some durations (e.g. hours: "28 h") get their yellow through
             -- SetTextColor instead: same treatment
             hooksecurefunc(dur, "SetTextColor", function(fs, r, g)
-                if colorGuard then return end
+                if colorGuard or T.restoringText then return end
                 A:ColorDuration(fs, r, g)
             end)
             if _G.SMALLER_AURA_DURATION_FONT_MIN_THRESHOLD then
@@ -563,6 +563,12 @@ function A:OnEnable()
     for _, kind in ipairs(self.ORDER) do HookFrame(kind) end
     HookEditMode()
     self:Refresh()
+    -- fresh login: fonts and font colors settle late (see Theme: login texts);
+    -- once everything is loaded the buttons get their look once more
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", function(_, _, isInitialLogin)
+        if not isInitialLogin then return end
+        C_Timer.After(6, function() if A:IsEnabled() then A:StyleAll() end end)
+    end)
 end
 
 function A:OnDisable()

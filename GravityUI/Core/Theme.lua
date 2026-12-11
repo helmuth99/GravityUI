@@ -50,8 +50,21 @@ T.loginTexts = setmetatable({}, { __mode = "k" })
 local function RefreshLoginTexts()
     for fs in pairs(T.loginTexts or {}) do
         if fs.GetFont then
+            -- SetFont can bring back the font object's own text color (e.g.
+            -- Blizzard's yellow aura durations): colors and shadow are kept
             local p, s, f = fs:GetFont()
+            local r, g, b, a = fs:GetTextColor()
+            local sr, sg, sb, sa = fs:GetShadowColor()
+            local sx, sy = fs:GetShadowOffset()
             if p then fs:SetFont(p, s, f or "") end
+            T.restoringText = true      -- color hooks (e.g. aura durations) ignore this
+            if r then
+                local r2, g2, b2, a2 = fs:GetTextColor()
+                if r2 ~= r or g2 ~= g or b2 ~= b or a2 ~= a then fs:SetTextColor(r, g, b, a) end
+            end
+            if sr then fs:SetShadowColor(sr, sg, sb, sa) end
+            if sx then fs:SetShadowOffset(sx, sy) end
+            T.restoringText = false
             local t = fs:GetText()
             if t and not issecretvalue(t) and t ~= "" then
                 fs:SetText("")

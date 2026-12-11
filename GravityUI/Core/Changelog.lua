@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Kick Tracker colors",
         notes   = {
             { "new", "Mythic+ > Kick Tracker > Bars: bar color (class color as before, accent color or a custom color), border color, and colors for the name and the countdown (white as before, class color or custom). The darkened background follows the bar color." },
+            { "fixed", "Buffs & Debuffs: after a fresh login some durations of Blizzard's buff icons turned yellow again despite an own duration color (the login text refresh of 5.20 brought back the font's own color) - colors are kept now and the buttons are styled once more after the login." },
         },
     },
     {
