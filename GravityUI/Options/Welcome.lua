@@ -126,9 +126,9 @@ local function NewPage()
         t:SetText(title)
         self:Place(t, 24, sub and 4 or 14)
         if sub then
-            local s = W:Text(self, 12, "textDim")
-            s:SetText(sub)
-            self:Place(s, 14, 16)
+            -- wrapped: long subtitles must not run out of the window
+            local s = Para(self, sub, 12, "textDim", INNER)
+            self:Place(s, math.max(14, TextHeight(s)), 16)
         end
     end
 
@@ -682,7 +682,7 @@ function Welcome:BuildModulesPage()
     p:Place(sf, MOD_LIST_H, GAP)
     local colW = math.floor((INNER - 20 - GAP) / 2)
     child:SetWidth(INNER - 16)
-    local y, toggles = 0, {}
+    local y, toggles = 3, {}
     for _, g in ipairs(ORDER) do
         local list = groups[g]
         if list then
@@ -690,14 +690,20 @@ function Welcome:BuildModulesPage()
             head:SetTextColor(T:Accent())
             head:SetText(g)
             head:SetPoint("TOPLEFT", 2, -y)
-            local all = W:Button(child, "All on / off", 92, 20, function()
+            local all = W:Button(child, "All on / off", 84, 18, function()
                 local anyOff = false
                 for _, m in ipairs(list) do if not setup.modules[m.name] then anyOff = true end end
                 for _, m in ipairs(list) do setup.modules[m.name] = anyOff end
                 for _, t in ipairs(toggles) do t:Refresh() end
             end)
-            all:SetPoint("TOPRIGHT", child, "TOPRIGHT", -4, -y + 2)
-            y = y + 24
+            -- next to the category name, a faint line fills the rest of the row
+            all:SetPoint("LEFT", head, "RIGHT", 12, 0)
+            local line = W:Tex(child, "ARTWORK")
+            line:SetHeight(1)
+            line:SetPoint("LEFT", all, "RIGHT", 10, 0)
+            line:SetPoint("RIGHT", child, "RIGHT", -6, 0)
+            line:SetVertexColor(1, 1, 1, 0.07)
+            y = y + 26
             for i, m in ipairs(list) do
                 local col = (i - 1) % 2
                 local t = W:Toggle(child, m.info.label, function() return setup.modules[m.name] end,
