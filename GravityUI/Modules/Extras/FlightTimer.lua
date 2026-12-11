@@ -62,7 +62,7 @@ local FT = EX:RegisterExtra({
     defaults = {
         enabled = true,
         width = 240,
-        height = 18,
+        height = 22,
         size = 12,                  -- text size
         font = "",                  -- "" = theme font
         outline = "global",         -- "global" = outlined
@@ -76,7 +76,7 @@ local FT = EX:RegisterExtra({
         showIcon = true,            -- gryphon / wyvern icon left of the bar
         layout = "split",           -- split: destination left, time right | center: "Destination - 1:23"
     },
-    mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 18,
+    mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 22,
               default = { "TOP", "TOP", 0, -140 } },
     ownOptionalMover = true,   -- Edit Mode list entry registered below
 })
@@ -439,7 +439,7 @@ function FT:Layout()
 
     local bar = db.showBar ~= false
     local px = GUI:Pixel(f)
-    local gap = 2 * px
+    local gap = px
     local showIcon = db.showIcon ~= false
     local box = self.barBox
     local bgR, bgG, bgB = T:Color("bg")
@@ -472,6 +472,11 @@ function FT:Layout()
     end
     box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
     Boxed(box, bar)
+    if bar then
+        -- timer-bar look: the empty part is a dark shade of the bar color
+        local fr, fg, fb = self:FillColor()
+        GUI:SetBackdropColor(box, fr * 0.18, fg * 0.18, fb * 0.18, 0.85)
+    end
 
     self.fill:ClearAllPoints()
     self.fill:SetPoint("TOPLEFT", box, "TOPLEFT", px, -px)
@@ -492,6 +497,8 @@ function FT:Layout()
     for _, fs in ipairs({ self.text, self.nameText, self.timeText }) do
         T:ApplyTextFont(fs, font, db.size or 12, "OUTLINE")
         fs:SetTextColor(1, 1, 1, 1)
+        fs:SetShadowColor(0, 0, 0, 1)
+        fs:SetShadowOffset(1, -1)
         fs:ClearAllPoints()
     end
     self.text:SetPoint("LEFT", box, "LEFT", 4, 0)
@@ -513,7 +520,8 @@ function FT:SetDisplay(name, secs, progress, learning, approx)
     local r, g, b, a = self:FillColor()
     if progress then
         self.fill:SetStatusBarColor(r, g, b, a)
-        self.fill:SetValue(min(1, max(0, progress)))
+        -- the bar drains with the time left (like boss timer bars)
+        self.fill:SetValue(min(1, max(0, 1 - progress)))
     else
         self.fill:SetStatusBarColor(r, g, b, a * 0.35)   -- learning: dim full bar
         self.fill:SetValue(1)
