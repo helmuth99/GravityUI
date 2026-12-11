@@ -696,26 +696,41 @@ function DM:PlayerTargets(st)
     local session = self:GetSession({ meter = MT.EnemyDamageTaken, session = st.session, sessionID = st.sessionID })
     local enemies = session and session.combatSources
     local byName, list = {}, {}
+    -- diagnostics (shown when nothing could be matched)
+    local dg = { enemies = 0, ids = 0, sources = 0, spells = 0, secretUnit = 0, matched = 0, units = {} }
     if type(enemies) == "table" then
+        dg.enemies = #enemies
         for i, en in ipairs(enemies) do
             if i > 80 then break end
-            local g, cid, ename = Plain(en.sourceGUID), Plain(en.sourceCreatureID), PlainString(en.name)
-            if (g or cid) and ename then
+            local g, cid = Plain(en.sourceGUID), Plain(en.sourceCreatureID)
+            local ename = PlainString(en.name)
+            -- the name may be secret (instances): merged by creature then,
+            -- the secret name is only handed to SetFormattedText
+            local key = ename or (cid and ("cid:" .. tostring(cid))) or g
+            if g or cid then
+                dg.ids = dg.ids + 1
                 local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
                 local spells = data and data.combatSpells
                 if type(spells) == "table" then
+                    dg.sources = dg.sources + 1
                     local t
                     for _, s in ipairs(spells) do
+                        dg.spells = dg.spells + 1
                         local d = s.combatSpellDetails
-                        if MatchName(d and PlainString(d.unitName), pname, short) then
+                        local raw = d and d.unitName
+                        if issecretvalue(raw) then dg.secretUnit = dg.secretUnit + 1 end
+                        local un = PlainString(raw)
+                        if un and #dg.units < 4 and not dg.units[un] then dg.units[un] = true; dg.units[#dg.units + 1] = un end
+                        if MatchName(un, pname, short) then
+                            dg.matched = dg.matched + 1
                             local amt = tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0
                             if amt > 0 then
-                                t = t or byName[ename]
+                                t = t or byName[key]
                                 if not t then
                                     local cls = PlainString(en.classification)
-                                    t = { name = ename, amount = 0, count = 0, spells = {}, spellMap = {},
-                                          boss = (cls == "worldboss") or bossNames[ename] or false }
-                                    byName[ename] = t
+                                    t = { name = ename or "?", nameValue = ename or en.name, amount = 0, count = 0, spells = {}, spellMap = {},
+                                          boss = (cls == "worldboss") or (ename and bossNames[ename]) or false }
+                                    byName[key] = t
                                     list[#list + 1] = t
                                 end
                                 if not t.counted then t.counted, t.count = true, t.count + 1 end
@@ -741,7 +756,7 @@ function DM:PlayerTargets(st)
         table.sort(t.spells, function(a, b) return a.amount > b.amount end)
     end
     table.sort(list, function(a, b) return a.amount > b.amount end)
-    local out = { list = list, total = total, boss = bossAmt, duration = tonumber(Plain(session and session.durationSeconds)) or 0 }
+    local out = { list = list, total = total, boss = bossAmt, duration = tonumber(Plain(session and session.durationSeconds)) or 0, diag = dg }
     self.targetCache[key] = out
     return out
 end
@@ -946,7 +961,11 @@ local function PaintTargetList(self, f, st, data, fs)
             r.ps:ClearAllPoints(); r.ps:SetPoint("RIGHT", r.pct, "LEFT", -4, 0); r.ps:SetWidth(cw.ps)
             r.amount:ClearAllPoints(); r.amount:SetPoint("RIGHT", r.ps, "LEFT", -4, 0); r.amount:SetWidth(cw.amount)
             r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.bar, "LEFT", 4, 0); r.name:SetPoint("RIGHT", r.amount, "LEFT", -6, 0)
-            r.name:SetText(t.count > 1 and ("%s  |cff9ea2aax%d|r"):format(t.name, t.count) or t.name)
+            if t.count > 1 then
+                r.name:SetFormattedText("%s  |cff9ea2aax%d|r", t.nameValue, t.count)
+            else
+                r.name:SetFormattedText("%s", t.nameValue)
+            end
             r.amount:SetText(self:Abbrev(t.amount))
             r.ps:SetText(dur > 0 and self:Abbrev(t.amount / dur) or "")
             r.pct:SetText(total > 0 and ("%.1f%%"):format(t.amount / total * 100) or "")
@@ -959,7 +978,19 @@ local function PaintTargetList(self, f, st, data, fs)
     end
     for k = visible + 1, #f.rows do f.rows[k]:Hide() end
     if #view == 0 then
-        f.empty:SetText(InCombatLockdown() and "Targets are listed after combat." or "No enemies damaged by this player in this view.")
+        if InCombatLockdown() then
+            f.empty:SetText("Targets are listed after combat.")
+        else
+            -- what the game handed out (helps when nothing matches)
+            local dg = data and data.diag
+            local extra = ""
+            if dg then
+                extra = ("\n\n|cff808080enemies %d · readable %d · with data %d · entries %d · secret names %d · yours %d%s|r"):format(
+                    dg.enemies, dg.ids, dg.sources, dg.spells, dg.secretUnit, dg.matched,
+                    #dg.units > 0 and ("\nunits: " .. table.concat(dg.units, ", ")) or "")
+            end
+            f.empty:SetText("No enemies damaged by this player in this view." .. extra)
+        end
         f.empty:Show()
     else
         f.empty:Hide()
@@ -982,7 +1013,7 @@ local function PaintTargetDetails(f, t, data)
     end
     det.icon:SetTexCoord(0, 1, 0, 1)
     det.icon:SetTexture(t.boss and SKULL or nil)
-    det.title:SetText(t.name)
+    det.title:SetFormattedText("%s", t.nameValue)
     det.sub:SetText((t.boss and "Boss" or "Add") .. (t.count > 1 and (" - %d enemies of this name"):format(t.count) or ""))
     local total, dur = data.total or 0, data.duration or 0
     local rows = {
