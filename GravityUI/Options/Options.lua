@@ -371,19 +371,11 @@ function O:BuildNav()
         return b
     end
 
-    -- top block (no header): pinned pages (Info), Edit Mode, quick pages,
-    -- then a divider above the module categories
+    -- top block (no header): pinned pages (Info), quick pages, then a divider
+    -- above the module categories. Edit Mode sits fixed above the list (Build).
     if not self.filter or self.filter == "" then
         local quick = QuickPages()
         for _, p in ipairs(quick) do if p.pinTop then Button(p.label, p) end end
-        y = y - 4
-        local eb = nav.editBtn or EditModeButton(nav.child)
-        nav.editBtn = eb
-        eb:ClearAllPoints()
-        eb:SetPoint("TOPLEFT", 10, y)
-        eb:SetPoint("TOPRIGHT", -10, y)
-        eb:Show()
-        y = y - EDIT_H - 6
         for _, p in ipairs(quick) do if not p.pinTop then Button(p.label, p) end end
         y = y - 9
         local sep = nav.sep or NavDivider(nav.child)
@@ -394,7 +386,6 @@ function O:BuildNav()
         sep:Show()
         y = y - 9
     else
-        if nav.editBtn then nav.editBtn:Hide() end
         if nav.sep then nav.sep:Hide() end
     end
 
@@ -1332,10 +1323,15 @@ function O:Build()
         end)
     end)
 
+    -- Edit Mode: fixed below the search, stays in view while the list scrolls
+    local editBtn = EditModeButton(side)
+    editBtn:SetPoint("TOPLEFT", 10, -48)
+    editBtn:SetPoint("TOPRIGHT", -10, -48)
+
     local navScroll, navChild = W:ScrollArea(side)
-    navScroll:SetPoint("TOPLEFT", 0, -46)
+    navScroll:SetPoint("TOPLEFT", 0, -48 - EDIT_H - 6)
     navScroll:SetPoint("BOTTOMRIGHT", -1, 34)
-    self.nav = { scroll = navScroll, child = navChild }
+    self.nav = { scroll = navScroll, child = navChild, editBtn = editBtn }
 
     local foot = W:Text(side, 10, "textDim")
     foot:SetPoint("BOTTOMLEFT", 14, 12)
