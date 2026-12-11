@@ -647,7 +647,7 @@ local function IndicatorPicker(width, a)
             self.rows = {}
             for i, ind in ipairs(list) do
                 local id = ind.id
-                local label = (ind.enabled and "" or "|cff808080") .. tostring(ind.name) .. (ind.enabled and "" or "  (off)|r")
+                local label = tostring(ind.name) .. (ind.enabled and "" or "  |cff808080(off on party / raid)|r")
                 local tg = W:Toggle(child, label, function()
                     local ids = Ids()
                     return ids and ids[id] and true or false
@@ -686,8 +686,9 @@ function XB.ExtraAuras(L, kind)
     S = L:Section("Chosen Indicators")
     S:DependsOn(S:Custom(nil, IndicatorPicker(S:GetWidth() - 28, a), true),
         function() local t = a() return t and t.indicators == "chosen" end)
-    L:Text("Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) under Auras > Buff Indicators, " ..
-        "set its \"Show in\" to \"Only where chosen\" so the raid frames keep their look, and tick it here.")
+    L:Text("Chosen indicators show here even while they are switched off under Auras > Buff Indicators - switched off they stay " ..
+        "off the party and raid frames. Tip for Augmentation: create an indicator with only Ebon Might (or Prescience), " ..
+        "leave it switched off and tick it here.")
 end
 
 -------------------------------------------------------------------------------

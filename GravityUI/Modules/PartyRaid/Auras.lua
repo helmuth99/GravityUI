@@ -674,7 +674,8 @@ PR.IndicatorsOnKind = function(_, kind) return IndicatorsOnKind(kind) end
 -- indicators shown in a layout for the current spec. Views: the resolved
 -- spell list (direct + filters) in .spells, everything else from the saved
 -- indicator (._src). Extra groups with auras.indicators = "chosen" show only
--- the indicators ticked in auras.indicatorIds (whatever their "Show in").
+-- the indicators ticked in auras.indicatorIds (whatever their "Show in" and
+-- on / off switch - off keeps an indicator off the party / raid frames).
 local function ChosenIds(kind)
     if kind == "party" or kind == "raid" then return nil end
     local l = PR:L(kind)
@@ -695,7 +696,11 @@ local function ActiveIndicators(kind)
     local spec, role = PR:CurrentSpecID(), PR:CurrentRole()
     local chosen = ChosenIds(kind)
     for _, ind in ipairs(t.list) do
-        if ind.enabled and ShownOn(ind, kind, chosen) and InScope(ind, spec, role) then
+        -- chosen on an extra group: shown there even while switched off
+        -- (off = not on the party / raid frames)
+        local on
+        if chosen then on = ShownOn(ind, kind, chosen) else on = ind.enabled and ShownOn(ind, kind, nil) end
+        if on and InScope(ind, spec, role) then
             local spells = ResolveSpells(ind)
             if #spells > 0 then
                 out[#out + 1] = setmetatable({ spells = spells, _src = ind }, { __index = ind })
