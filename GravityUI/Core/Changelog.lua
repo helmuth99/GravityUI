@@ -25,6 +25,7 @@ CL.entries = {
             { "new", "Extra Frames > Auras (also in Edit Mode): buff indicators all / only the chosen ones / off, debuffs, big debuffs, private auras and buff icons switchable - e.g. only your Ebon Might on the extra frames. Chosen indicators show there even while switched off (off = not on the party / raid frames); the new \"Show in\" option \"Only where chosen (Extra Frames)\" does the same for switched-on ones." },
             { "new", "Extra Frames: \"Hide offline players\" - offline members get no extra frame (chosen players and automatic roles; changes during combat apply after the fight)." },
             { "new", "Extra Frames: favorites - a star on every chosen player. With \"Remove players who leave the group\" (off by default) players without a star leave the list once they left your group or raid; favorites always stay." },
+            { "fixed", "Fresh login (game start): texts that were set while the font was still loading stayed empty until they changed - e.g. Custom Panels (durability, gold, time ...) and the World Marks buttons. They are set again shortly after the login; /reload was not affected." },
         },
     },
     {
