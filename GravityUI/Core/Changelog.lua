@@ -22,6 +22,7 @@ CL.entries = {
         date    = "2026-12-11",
         title   = "Kick Tracker colors",
         notes   = {
+            { "new", "Damage Meter > player breakdown: new tab \"Targets\" - your damage per enemy (enemies of the same name merged, e.g. \"Add x12\"), with a Boss / Adds split in the summary (skull = encounter boss) and the spells you used on the selected target. Listed after combat (the values are secret during combat)." },
             { "new", "Mythic+ > Kick Tracker > Bars: bar color (class color as before, accent color or a custom color), border color, and colors for the name and the countdown (white as before, class color or custom). The darkened background follows the bar color." },
             { "fixed", "Buffs & Debuffs: after a fresh login some durations of Blizzard's buff icons turned yellow again despite an own duration color (the login text refresh of 5.20 brought back the font's own color) - colors are kept now and the buttons are styled once more after the login." },
         },

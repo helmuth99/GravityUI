@@ -5,7 +5,7 @@
 -- Shows one player for one meter type and segment:
 --   header   spec icon, name (class colored), previous / next player,
 --            player list, segment picker, close (X / Escape)
---   tabs     Damage | Healing | Absorbs | Taken | Avoidable | Interrupts | Dispels
+--   tabs     Damage | Targets | Healing | Absorbs | Taken | Avoidable | Interrupts | Dispels
 --   summary  total, per second, share, rank, duration
 --   list     every spell / ability: icon, bar, amount, per second, share;
 --            sortable while the values are plain (engine order in combat)
@@ -30,15 +30,19 @@ local NAME = "GravityUI_DamageMeterBreakdown"
 local MIN_W, MIN_H = 420, 260
 local HEAD_H, TABS_H, SUM_H, COLS_H = 30, 24, 22, 18
 
+local TARGETS = "targets"         -- pseudo tab: the player's damage per enemy
 local TABS = {
-    { MT.DamageDone, "Damage" }, { MT.HealingDone, "Healing" }, { MT.Absorbs, "Absorbs" },
+    { MT.DamageDone, "Damage" }, { TARGETS, "Targets" }, { MT.HealingDone, "Healing" }, { MT.Absorbs, "Absorbs" },
     { MT.DamageTaken, "Taken" }, { MT.AvoidableDamageTaken, "Avoidable" },
     { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" },
 }
 local TAB_OF = { [MT.Dps] = MT.DamageDone, [MT.Hps] = MT.HealingDone }
 local SUPPORTED = {}
-for _, t in ipairs(TABS) do SUPPORTED[t[1]] = true end
+for _, t in ipairs(TABS) do if t[1] ~= TARGETS then SUPPORTED[t[1]] = true end end
 DM.BREAKDOWN_TYPES = SUPPORTED
+
+-- the meter whose data a tab reads (Targets: damage done)
+local function DataMeter(meter) return meter == TARGETS and MT.DamageDone or meter end
 
 local BW = { state = nil, sort = "amount", desc = true, scroll = 0 }
 DM.BW = BW
@@ -656,6 +660,94 @@ end
 
 -- enemies hit per spell by a player (EnemyDamageTaken cross reference;
 -- out of combat, plain values only; cached until the data changes)
+-- encounter bosses seen this session (names of boss1..8), for boss / adds
+local bossNames, bossCount = {}, 0
+local function NoteBosses()
+    for i = 1, 8 do
+        local u = "boss" .. i
+        if UnitExists(u) then
+            local n = PlainString(UnitName(u))
+            if n and not bossNames[n] then
+                if bossCount > 200 then wipe(bossNames); bossCount = 0 end
+                bossNames[n] = true
+                bossCount = bossCount + 1
+            end
+        end
+    end
+end
+local BOSSEV = {}
+GUI:RegisterEvent("INSTANCE_ENCOUNTER_ENGAGE_UNIT", BOSSEV, NoteBosses)
+GUI:RegisterEvent("ENCOUNTER_START", BOSSEV, function() C_Timer.After(0.5, NoteBosses) end)
+
+local function MatchName(un, pname, short)
+    return un and (un == pname or un == short or ((Ambiguate and Ambiguate(un, "short")) == short))
+end
+
+-- the player's damage per enemy (Targets tab): enemies of the same name are
+-- merged (count), each with its spells; out of combat, plain values only
+function DM:PlayerTargets(st)
+    if InCombatLockdown() then return nil end
+    local pname = st.isPlayer and UnitName("player") or PlainString(st.name)
+    if not pname then return nil end
+    local short = (Ambiguate and Ambiguate(pname, "short")) or pname
+    local key = "ptargets:" .. tostring(st.sessionID or ("t" .. tostring(st.session))) .. ":" .. pname
+    local cached = self.targetCache[key]
+    if cached then return cached end
+    local session = self:GetSession({ meter = MT.EnemyDamageTaken, session = st.session, sessionID = st.sessionID })
+    local enemies = session and session.combatSources
+    local byName, list = {}, {}
+    if type(enemies) == "table" then
+        for i, en in ipairs(enemies) do
+            if i > 80 then break end
+            local g, cid, ename = Plain(en.sourceGUID), Plain(en.sourceCreatureID), PlainString(en.name)
+            if (g or cid) and ename then
+                local data = self:GetSource(st, g, cid, MT.EnemyDamageTaken)
+                local spells = data and data.combatSpells
+                if type(spells) == "table" then
+                    local t
+                    for _, s in ipairs(spells) do
+                        local d = s.combatSpellDetails
+                        if MatchName(d and PlainString(d.unitName), pname, short) then
+                            local amt = tonumber(Plain(d.amount)) or tonumber(Plain(s.totalAmount)) or 0
+                            if amt > 0 then
+                                t = t or byName[ename]
+                                if not t then
+                                    local cls = PlainString(en.classification)
+                                    t = { name = ename, amount = 0, count = 0, spells = {}, spellMap = {},
+                                          boss = (cls == "worldboss") or bossNames[ename] or false }
+                                    byName[ename] = t
+                                    list[#list + 1] = t
+                                end
+                                if not t.counted then t.counted, t.count = true, t.count + 1 end
+                                t.amount = t.amount + amt
+                                local id = Plain(s.spellID)
+                                if id then
+                                    local sp = t.spellMap[id]
+                                    if not sp then sp = { id = id, amount = 0 }; t.spellMap[id] = sp; t.spells[#t.spells + 1] = sp end
+                                    sp.amount = sp.amount + amt
+                                end
+                            end
+                        end
+                    end
+                    if t then t.counted = nil end
+                end
+            end
+        end
+    end
+    local total, bossAmt = 0, 0
+    for _, t in ipairs(list) do
+        total = total + t.amount
+        if t.boss then bossAmt = bossAmt + t.amount end
+        table.sort(t.spells, function(a, b) return a.amount > b.amount end)
+    end
+    table.sort(list, function(a, b) return a.amount > b.amount end)
+    local out = { list = list, total = total, boss = bossAmt, duration = tonumber(Plain(session and session.durationSeconds)) or 0 }
+    self.targetCache[key] = out
+    return out
+end
+
+-- enemies hit per spell by a player (EnemyDamageTaken cross reference;
+-- out of combat, plain values only; cached until the data changes)
 function DM:SpellTargets(st)
     if InCombatLockdown() then return nil end
     local pname = st.isPlayer and UnitName("player") or PlainString(st.name)
@@ -776,6 +868,162 @@ local function PaintSummary(self, f, st, session, list, entry, rank, fs)
 end
 
 -- spell list; returns the selected spell entry and the plain spell sum
+local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
+
+-- Targets tab: summary (total, boss / adds split, number of targets)
+local function PaintTargetSummary(self, f, st, data, fs)
+    DM:ApplyFont(f.summary, nil, fs)
+    if not data then
+        f.summary:SetText(InCombatLockdown() and "|cff9ea2aaTargets are listed after combat (the values are secret during combat).|r" or "")
+        return
+    end
+    local total = data.total or 0
+    local parts = { ("|cff9ea2aaTotal|r %s"):format(self:Abbrev(total)) }
+    if data.boss > 0 and total > 0 then
+        parts[#parts + 1] = ("|cff9ea2aaBoss|r %s (%.0f%%)"):format(self:Abbrev(data.boss), data.boss / total * 100)
+        local adds = total - data.boss
+        parts[#parts + 1] = ("|cff9ea2aaAdds|r %s (%.0f%%)"):format(self:Abbrev(adds), adds / total * 100)
+    end
+    parts[#parts + 1] = ("|cff9ea2aaTargets|r %d"):format(#data.list)
+    f.summary:SetText(table.concat(parts, "     "))
+end
+
+local function PaintTargetList(self, f, st, data, fs)
+    local list = data and data.list or {}
+    -- sort (plain values): name / amount / per second
+    local view = BW.view or {}
+    BW.view = view
+    wipe(view)
+    for i, t in ipairs(list) do view[i] = t end
+    BW.canSort = true
+    if BW.sort == "name" then
+        table.sort(view, function(a, b) if BW.desc then return a.name > b.name end return a.name < b.name end)
+    elseif not BW.desc then
+        table.sort(view, function(a, b) return a.amount < b.amount end)
+    end
+    self:PaintBreakdownColumns()
+    local dur = data and data.duration or 0
+    local total = data and data.total or 0
+    local maxV = list[1] and list[1].amount or 1
+    local rowH = BW.rowH or (fs + 9)
+    local listH = ListHeight(f)
+    local visible = max(1, math.ceil(listH / rowH))
+    BW.scroll = min(BW.scroll or 0, max(0, #view - floor(listH / rowH)))
+    local cw = BW.colW or { pct = 52, ps = 66, amount = 72 }
+    local barTex = self:Statusbar(self:DB().breakdown.texture)
+    local sel = BW.selectedIndex or 1
+    if sel > #view then sel = #view end
+    local ar, ag, ab = Accent()
+    for k = 1, visible do
+        local idx = BW.scroll + k
+        local t = view[idx]
+        local r = f.rows[k]
+        if t then
+            if not r then r = NewRow(f); f.rows[k] = r end
+            r:SetHeight(rowH - 1)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(k - 1) * rowH)
+            r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(k - 1) * rowH)
+            r.index, r.spellID = idx, nil
+            r.icon:ClearAllPoints()
+            r.icon:SetPoint("LEFT", 2, 0)
+            r.icon:SetSize(rowH - 3, rowH - 3)
+            r.icon:SetTexCoord(0, 1, 0, 1)
+            r.icon:SetTexture(t.boss and SKULL or nil)
+            r.bar:ClearAllPoints()
+            r.bar:SetPoint("TOPLEFT", rowH + 2, 0)
+            r.bar:SetPoint("BOTTOMRIGHT")
+            r.bar:SetStatusBarTexture(barTex)
+            r.bar:SetStatusBarColor(0.87, 0.19, 0.19, 0.55)
+            r.bar:SetMinMaxValues(0, maxV)
+            r.bar:SetValue(t.amount)
+            local pr, pg, pb = T:Color("panelLight")
+            r.bg:SetVertexColor(pr, pg, pb, idx == sel and 0.9 or 0.35)
+            r.sel:SetVertexColor(ar, ag, ab, 1)
+            r.sel:SetShown(idx == sel)
+            for _, x in ipairs({ r.name, r.amount, r.ps, r.pct }) do DM:ApplyFont(x, nil, fs) end
+            r.pct:ClearAllPoints(); r.pct:SetPoint("RIGHT", r, "RIGHT", -4, 0); r.pct:SetWidth(cw.pct)
+            r.ps:ClearAllPoints(); r.ps:SetPoint("RIGHT", r.pct, "LEFT", -4, 0); r.ps:SetWidth(cw.ps)
+            r.amount:ClearAllPoints(); r.amount:SetPoint("RIGHT", r.ps, "LEFT", -4, 0); r.amount:SetWidth(cw.amount)
+            r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.bar, "LEFT", 4, 0); r.name:SetPoint("RIGHT", r.amount, "LEFT", -6, 0)
+            r.name:SetText(t.count > 1 and ("%s  |cff9ea2aax%d|r"):format(t.name, t.count) or t.name)
+            r.amount:SetText(self:Abbrev(t.amount))
+            r.ps:SetText(dur > 0 and self:Abbrev(t.amount / dur) or "")
+            r.pct:SetText(total > 0 and ("%.1f%%"):format(t.amount / total * 100) or "")
+            r.ps:SetTextColor(0.75, 0.77, 0.8, 1)
+            r.pct:SetTextColor(0.75, 0.77, 0.8, 1)
+            r:Show()
+        elseif r then
+            r:Hide()
+        end
+    end
+    for k = visible + 1, #f.rows do f.rows[k]:Hide() end
+    if #view == 0 then
+        f.empty:SetText(InCombatLockdown() and "Targets are listed after combat." or "No enemies damaged by this player in this view.")
+        f.empty:Show()
+    else
+        f.empty:Hide()
+    end
+    return view[sel]
+end
+
+-- Targets tab details: the selected enemy and the spells used on it
+local function PaintTargetDetails(f, t, data)
+    local det = f.det
+    if not det:IsShown() then return end
+    for _, l in ipairs(det.lines) do l.l:SetText(""); l.v:SetText("") end
+    for _, l in ipairs(det.targets) do l.l:SetText(""); l.v:SetText("") end
+    det.tHead:SetText("")
+    if not t then
+        det.icon:SetTexture(nil)
+        det.title:SetText("Select a target")
+        det.sub:SetText("")
+        return
+    end
+    det.icon:SetTexCoord(0, 1, 0, 1)
+    det.icon:SetTexture(t.boss and SKULL or nil)
+    det.title:SetText(t.name)
+    det.sub:SetText((t.boss and "Boss" or "Add") .. (t.count > 1 and (" - %d enemies of this name"):format(t.count) or ""))
+    local total, dur = data.total or 0, data.duration or 0
+    local rows = {
+        { "Amount", DM:Abbrev(t.amount) },
+        { "Per second", dur > 0 and DM:Abbrev(t.amount / dur) or "-" },
+        { "Share of the player", total > 0 and ("%.1f%%"):format(t.amount / total * 100) or "-" },
+    }
+    local y = -54
+    for i, row in ipairs(rows) do
+        local l = det.lines[i]
+        l.l:ClearAllPoints(); l.v:ClearAllPoints()
+        l.l:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y)
+        l.v:SetPoint("TOPRIGHT", det, "TOPRIGHT", -10, y)
+        l.l:SetTextColor(0.62, 0.64, 0.68, 1)
+        l.v:SetTextColor(1, 1, 1, 1)
+        l.l:SetText(row[1])
+        l.v:SetText(row[2])
+        y = y - (FontSize() + 6)
+    end
+    y = y - 6
+    det.tHead:ClearAllPoints()
+    det.tHead:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y)
+    det.tHead:SetText("Spells on this target")
+    y = y - (FontSize() + 4)
+    for i, sp in ipairs(t.spells) do
+        local l = det.targets[i]
+        if not l then break end
+        l.l:ClearAllPoints(); l.v:ClearAllPoints()
+        l.l:SetPoint("TOPLEFT", det, "TOPLEFT", 14, y)
+        l.l:SetPoint("RIGHT", l.v, "LEFT", -6, 0)
+        l.v:SetPoint("TOPRIGHT", det, "TOPRIGHT", -10, y)
+        local n = DM.SpellName(sp.id)
+        l.l:SetText(type(n) == "string" and n or ("Spell " .. sp.id))
+        l.l:SetTextColor(0.85, 0.87, 0.9, 1)
+        l.v:SetFormattedText("%s  %.0f%%", DM:Abbrev(sp.amount), t.amount > 0 and sp.amount / t.amount * 100 or 0)
+        l.v:SetTextColor(1, 1, 1, 1)
+        y = y - (FontSize() + 5)
+    end
+end
+
+-- spell list; returns the selected spell entry and the plain spell sum
 local function PaintList(self, f, st, fs)
     local meter = st.meter
     local info = TYPE_INFO[meter] or {}
@@ -870,10 +1118,21 @@ function DM:RefreshBreakdownWindow()
     local fs = FontSize()
     st.meter = TabFor(st.meter)
     Safe(self.PaintBreakdownTabs, self)
-    local session = self:GetSession({ meter = st.meter, session = st.session, sessionID = st.sessionID })
+    local session = self:GetSession({ meter = DataMeter(st.meter), session = st.session, sessionID = st.sessionID })
     local list = session and session.combatSources
     local entry, rank = FindEntry(list, st)
     Safe(PaintHeader, self, f, st, entry, fs)
+    if st.meter == TARGETS then
+        f.colSpell.text:SetText("Target")
+        local data
+        Safe(function() data = self:PlayerTargets(st) end)
+        Safe(PaintTargetSummary, self, f, st, data, fs)
+        local sel
+        Safe(function() sel = PaintTargetList(self, f, st, data, fs) end)
+        Safe(PaintTargetDetails, f, sel, data)
+        return
+    end
+    f.colSpell.text:SetText("Spell")
     Safe(PaintSummary, self, f, st, session, list, entry, rank, fs)
     local sel, sum
     Safe(function() sel, sum = PaintList(self, f, st, fs) end)
@@ -886,7 +1145,7 @@ end
 -- players of the current view that can be opened (plain / bridged GUID)
 local function Candidates()
     local st = BW.state
-    local session = DM:GetSession({ meter = st.meter, session = st.session, sessionID = st.sessionID })
+    local session = DM:GetSession({ meter = DataMeter(st.meter), session = st.session, sessionID = st.sessionID })
     local list = session and session.combatSources
     local out = {}
     if type(list) ~= "table" then return out end
