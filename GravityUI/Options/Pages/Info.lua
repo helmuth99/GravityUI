@@ -76,6 +76,16 @@ local function CopyDiscord()
     end
 end
 
+local function CopyWebsite()
+    local link = GUI.WEBSITE_URL
+    if not link then return end
+    if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_COPY_LINK then
+        StaticPopup_Show("GRAVITYUI_COPY_LINK", "Gravity homepage - press Ctrl+C to copy", nil, link)
+    else
+        GUI:Print("Homepage: " .. link)
+    end
+end
+
 local function Cmd(text)
     return T:AccentText(text)
 end
@@ -342,6 +352,15 @@ local function HeroCard(parent, refresh)
     b2:SetPoint("LEFT", b1, "RIGHT", 8, 0)
     local b3 = DiscordButton(c)
     b3:SetPoint("LEFT", b2, "RIGHT", 8, 0)
+    if GUI.WEBSITE_URL then
+        local b4 = W:Button(c, "Homepage", 120, 26, CopyWebsite)
+        local wi = b4:CreateTexture(nil, "ARTWORK")
+        wi:SetTexture(GUI.Media.tex.web)
+        wi:SetSize(14, 14)
+        wi:SetPoint("LEFT", 9, 0)
+        W:SetTooltip(b4, "Visit our homepage", "Click to copy the link: " .. GUI.WEBSITE_URL)
+        b4:SetPoint("LEFT", b3, "RIGHT", 8, 0)
+    end
 
     refresh[#refresh + 1] = function()
         ver:SetLabel(VersionLabel())
@@ -629,8 +648,9 @@ local STEPS = {
       text = "UI Styling gives Blizzard's windows, popups and menus the GravityUI look in your accent color.",
       buttons = { GoBtn("UI Styling", "uistyling") } },
     { title = "Help and slash commands",
-      text = "All commands are listed below. Questions, ideas or a bug? Come and talk to us on Discord.",
-      buttons = { { label = "Print commands", fn = RunSlash("help") }, { label = "Join Discord", fn = CopyDiscord } } },
+      text = "All commands are listed below. Questions, ideas or a bug? Come and talk to us on Discord or visit our homepage.",
+      buttons = { { label = "Print commands", fn = RunSlash("help") }, { label = "Join Discord", fn = CopyDiscord },
+                  { label = "Homepage", fn = CopyWebsite } } },
 }
 
 local SL = GUI.slash

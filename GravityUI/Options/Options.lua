@@ -1452,6 +1452,32 @@ function O:Build()
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
             StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
         end)
+
+        -- homepage: globe icon left of Discord, same copy box
+        local site = GUI.WEBSITE_URL
+        if site then
+            local web = CreateFrame("Button", nil, footer)
+            web:SetSize(24, 24)
+            web:SetPoint("RIGHT", dc, "LEFT", -12, 0)
+            local wicon = web:CreateTexture(nil, "ARTWORK")
+            wicon:SetAllPoints()
+            wicon:SetTexture(GUI.Media.tex.web)
+            web:SetScript("OnEnter", function(self)
+                wicon:SetVertexColor(T:Accent())
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                GameTooltip:AddLine("Visit our homepage", T:Accent())
+                GameTooltip:AddLine("Click to copy the link: " .. T:AccentText(site), 1, 1, 1)
+                GameTooltip:Show()
+            end)
+            web:SetScript("OnLeave", function()
+                wicon:SetVertexColor(1, 1, 1, 1)
+                GameTooltip:Hide()
+            end)
+            web:SetScript("OnClick", function()
+                PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+                StaticPopup_Show("GRAVITYUI_COPY_LINK", "Gravity homepage - press Ctrl+C to copy", nil, site)
+            end)
+        end
     end
 
     -- closing the window counts as leaving the page (Info: "NEW" badge ends)

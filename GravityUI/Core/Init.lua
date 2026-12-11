@@ -13,6 +13,7 @@ if GUI.version:find("@") then GUI.version = "dev" end
 
 GUI.mediaPath   = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 GUI.DISCORD_URL = "https://discord.gg/nBwzzHc"
+GUI.WEBSITE_URL = "https://www.gravity-guild.eu"
 
 -- This addon is "GravityUI" and replaces v1 (same folder name), so v1 is
 -- never loaded next to it. isV1Replaced keeps the old side-by-side code
