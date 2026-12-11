@@ -330,15 +330,136 @@ local function PlayersSet(l)
         local t = l()
         if not t then return end
         local out, seen = {}, {}
+        local BREAK = PR.EXTRA_BREAK or "--"
         for name in tostring(v or ""):gmatch("[^,]+") do
             name = name:gsub("^%s+", ""):gsub("%s+$", "")
-            if name ~= "" and not seen[name] then
+            if name == BREAK then
+                if #out > 0 and out[#out] ~= BREAK then out[#out + 1] = BREAK end
+            elseif name ~= "" and not seen[name] then
                 seen[name] = true
                 out[#out + 1] = name
             end
         end
         t.players = out
         RL()
+    end
+end
+
+-- the chosen players as a list: order (up / down), breaks, remove. Fixed
+-- height with its own scrolling (the section layout does not change).
+local LIST_ROW, LIST_ROWS = 26, 6
+local function PlayerList(width, l)
+    local f = CreateFrame("Frame")
+    f:SetSize(width, LIST_ROW * LIST_ROWS + 20)
+    GUI:CreateBackdrop(f)
+    if GUI.Theme then
+        GUI.Theme:Bind(f, function(_, th)
+            local r, g, b = th:Color("panel")
+            GUI:SetBackdropColor(f, r * 0.8, g * 0.8, b * 0.8, 0.9)
+            GUI:SetBorderColor(f, th:Color("border"))
+        end, "style")
+    end
+    local sf, child = W:ScrollArea(f)
+    sf:SetPoint("TOPLEFT", 4, -4)
+    sf:SetPoint("BOTTOMRIGHT", -4, 4)
+    child:SetWidth(width - 8)
+    local empty = W:Text(f, 11, "textDim")
+    empty:SetPoint("CENTER")
+    empty:SetText("No players chosen yet - target a player and use \"Add my target\" or " .. GUI.slash .. " ef.")
+    f.rows = {}
+
+    local function After()
+        RL()
+        GUI:NotifySettingsChanged()
+    end
+    local function Row(i)
+        local r = f.rows[i]
+        if r then return r end
+        r = CreateFrame("Frame", nil, child)
+        r:SetHeight(LIST_ROW - 2)
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * LIST_ROW)
+        r:SetPoint("TOPRIGHT", -14, -(i - 1) * LIST_ROW)
+        r.bg = W:Tex(r, "BACKGROUND")
+        r.bg:SetAllPoints()
+        r.num = W:Text(r, 11, "textDim")
+        r.num:SetPoint("LEFT", 8, 0)
+        r.text = W:Text(r, 12)
+        r.text:SetPoint("LEFT", 32, 0)
+        r.line = W:Tex(r, "ARTWORK")
+        r.line:SetHeight(1)
+        r.line:SetPoint("LEFT", r.text, "RIGHT", 10, 0)
+        r.line:SetPoint("RIGHT", -190, 0)
+        r.remove = W:Button(r, "Remove", 70, 20, function() PR:RemoveExtraPlayer(r.index); After() end, "danger")
+        r.remove:SetPoint("RIGHT", -2, 0)
+        r.down = W:Button(r, "Down", 52, 20, function() PR:MoveExtraPlayer(r.index, 1); After() end)
+        r.down:SetPoint("RIGHT", r.remove, "LEFT", -6, 0)
+        r.up = W:Button(r, "Up", 44, 20, function() PR:MoveExtraPlayer(r.index, -1); After() end)
+        r.up:SetPoint("RIGHT", r.down, "LEFT", -4, 0)
+        f.rows[i] = r
+        return r
+    end
+
+    function f:Refresh()
+        local t = l()
+        local list = (t and type(t.players) == "table") and t.players or {}
+        local BREAK = PR.EXTRA_BREAK or "--"
+        local cr, cg, cb = GUI.Theme:Accent()
+        local n = 0
+        for _, r in ipairs(self.rows) do r:Hide() end
+        for i, name in ipairs(list) do
+            local r = Row(i)
+            r.index = i
+            local isBreak = name == BREAK
+            if isBreak then
+                r.num:SetText("")
+                r.text:SetText("New column")
+                r.text:SetTextColor(cr, cg, cb)
+                r.line:SetVertexColor(cr, cg, cb, 0.35)
+                r.line:Show()
+            else
+                n = n + 1
+                r.num:SetText(n .. ".")
+                r.text:SetText(name)
+                r.text:SetTextColor(1, 1, 1)
+                r.line:Hide()
+            end
+            r.bg:SetVertexColor(1, 1, 1, (i % 2 == 0) and 0.03 or 0)
+            W:SetEnabled(r.up, i > 1)
+            W:SetEnabled(r.down, i < #list)
+            r:Show()
+        end
+        empty:SetShown(#list == 0)
+        child:SetHeight(math.max(1, #list * LIST_ROW))
+        if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll()) end
+    end
+    f:Refresh()
+    return f
+end
+
+-- specializations of your class that show the extra frames
+local function SpecRows(S, l, on)
+    if GUI.isForever then return end
+    local _, class = UnitClass("player")
+    local list = (PR.CLASS_SPECS or {})[class or ""] or {}
+    for _, sid in ipairs(list) do
+        local name, icon
+        if GetSpecializationInfoByID then
+            local _, n, _, ic = GetSpecializationInfoByID(sid)
+            name, icon = n, ic
+        end
+        if name then
+            local label = (icon and ("|T%s:14:14:0:0:64:64:5:59:5:59|t "):format(icon) or "") .. name
+            S:DependsOn(S:Toggle(label, function()
+                local t = l()
+                return t and type(t.specs) == "table" and t.specs[sid] and true or false
+            end, function(v)
+                local t = l()
+                if not t then return end
+                if type(t.specs) ~= "table" then t.specs = {} end
+                t.specs[sid] = v and true or nil
+                RL()
+            end, "Show the extra frames while you play this specialization. None switched on = every specialization."), on)
+        end
     end
 end
 
@@ -351,25 +472,49 @@ function XB.ExtraFrame(L, kind)
     PreviewToggle(S, "extra")
     S:DependAll(On,
         S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL)),
-        S:Toggle("Tanks (assigned role)", Get(l, "tanks"), Set(l, "tanks", RL)),
+        S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL)))
+    FrameRows(S, l, On)
+
+    S = L:Section("Automatic Roles")
+    S:DependAll(On,
+        S:Toggle("Tanks", Get(l, "tanks"), Set(l, "tanks", RL), "Every member with the assigned role tank."),
         S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),
-            "Also members the raid leader marked as main tank or main assist."),
-        S:Toggle("Never show yourself", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL)),
-        S:Edit("Chosen players", PlayersGet(l), PlayersSet(l), true,
-            "Names separated by commas, as the raid shows them (Name or Name-Realm). Changes apply out of combat."),
+            "With Tanks: also members the raid leader marked as main tank or main assist."),
+        S:Toggle("Healers", Get(l, "healers"), Set(l, "healers", RL), "Every member with the assigned role healer."),
+        S:Toggle("Damage dealers", Get(l, "damagers"), Set(l, "damagers", RL),
+            "Every member with the assigned role damage (e.g. Prescience / Ebon Might targets). Follows role changes in combat. " ..
+            "A chosen player of the same role is shown twice."))
+
+    if not GUI.isForever then
+        S = L:Section("Specializations")
+        SpecRows(S, l, On)
+        L:Text("Show the extra frames only for the specializations switched on here (e.g. only as Augmentation). " ..
+            "None switched on = every specialization; other classes sharing this profile always show them.")
+    end
+
+    S = L:Section("Chosen Players")
+    S:DependsOn(S:Custom(nil, PlayerList(S:GetWidth() - 28, l), true), On)
+    S:DependAll(On,
         S:Button(nil, "Add my target", function()
             local ok, why = PR:AddExtraPlayer("target")
             if not ok then
                 PR:Print(why == "exists" and "This player is already on the list." or "Target a player of your group first.")
             end
             GUI:NotifySettingsChanged()
-        end, "primary"),
+        end, "primary", "Adds your target. Also with " .. GUI.slash .. " ef (adds or removes your target - handy as a macro)."),
+        S:Button(nil, "Add new column", function()
+            if not PR:AddExtraBreak() then
+                PR:Print("A new column needs a player before it (at most " .. ((PR.EXTRA_MAX_BLOCKS or 4) - 1) .. " breaks).")
+            end
+            GUI:NotifySettingsChanged()
+        end, nil, "The players after it start their own column (in the wrap direction) - e.g. your Prescience targets apart from the rest."),
+        S:Edit("Edit as text", PlayersGet(l), PlayersSet(l), true,
+            "Names separated by commas, as the raid shows them (Name or Name-Realm); -- starts a new column. Changes apply out of combat."),
         S:DangerButton(nil, "Clear the list", function()
             local t = l()
             if t then t.players = {} end
             RL()
         end, "Remove every chosen player from the list?"))
-    FrameRows(S, l, On)
     S = L:Section("Extra Layout")
     S:DependAll(On,
         S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),

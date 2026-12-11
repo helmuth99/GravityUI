@@ -206,6 +206,7 @@ local function Help()
     Line(c .. " kb", "Quick Keybind Mode")
     Line(c .. " profile <name>", "switch profile")
     Line(c .. " setup", "setup wizard (UI scale, accent color, start profile, modules)")
+    Line(c .. " ef", "Party & Raid extra frames: add / remove your target")
     Line(c .. " reset movers", "reset all frame positions")
     Line(c .. " reset window", "reset size, position and scale of the options window")
     Line(c .. " perf", "Performance Monitor")
@@ -297,6 +298,23 @@ local function Main(msg)
         else
             local PM = GUI:GetModule("PerformanceMonitor")
             if PM then PM:ToggleWindow() elseif P then P:Toggle() end
+        end
+    elseif cmd == "ef" or cmd == "extra" then
+        -- Party & Raid extra frames: add / remove your target (macro friendly)
+        local PR = GUI:GetModule("PartyRaid")
+        if not (PR and PR.ToggleExtraPlayer) then
+            GUI:Print("Party & Raid is not available.")
+        else
+            local what, name = PR:ToggleExtraPlayer("target")
+            if not what then
+                GUI:Print("Extra Frames: target a player of your group first.")
+            else
+                local l = PR:L("extra")
+                GUI:Print(("Extra Frames: %s %s.%s%s"):format(name, what == "added" and "|cff44ff88added|r" or "|cffff6644removed|r",
+                    InCombatLockdown() and " Applies after combat." or "",
+                    (l and not l.enabled) and " (Extra frames are off - Party & Raid > Extra Frames.)" or ""))
+                GUI:NotifySettingsChanged()
+            end
         end
     elseif cmd == "keys" then
         -- hidden (support): what the Cooldown Manager keybind scan sees

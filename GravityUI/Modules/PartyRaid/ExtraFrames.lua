@@ -1,17 +1,20 @@
 -------------------------------------------------------------------------------
--- GravityUI - Party & Raid: extra frames (tanks + chosen players)
+-- GravityUI - Party & Raid: extra frames (roles + chosen players)
 --
 -- A second copy of chosen raid members in its own mover ("Extra Frames"),
--- kind "extra" with a complete layout table of its own. Two oUF group
--- headers under one container (visibility driver on the container):
---   tanks    groupFilter on the assigned role TANK (optionally also the
---            raid roles MAINTANK / MAINASSIST); follows role changes in
---            combat by itself
+-- kind "extra" with a complete layout table of its own. oUF group headers
+-- under one container (visibility driver on the container):
+--   tanks    groupFilter on the assigned roles (tanks / healers / damage
+--            dealers, optionally also the raid roles MAINTANK /
+--            MAINASSIST); follows role changes in combat by itself
 --   players  nameList of the chosen players (names as the raid roster shows
---            them: "Name" or "Name-Realm"); changed out of combat only
--- The players header continues after the tanks header in the wrap
--- direction. Both headers are created and pre-spawned out of combat on the
--- first layout pass that wants them.
+--            them: "Name" or "Name-Realm"); changed out of combat only.
+--            A break entry ("--") in the list starts the next block: one
+--            header per block (players, players2 ... up to MAX_BLOCKS)
+-- Every header continues after the previous one in the wrap direction.
+-- Headers are created and pre-spawned out of combat on the first layout
+-- pass that wants them. l.specs (empty = every spec) hides the container
+-- for the other specializations of your class.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local PR = GUI:GetModule("PartyRaid")
@@ -24,7 +27,11 @@ local Plain = PR.Plain
 local KIND = "extra"
 local MOVER, LABEL = "PR_extra", "Extra Frames"
 local DEFAULT_POS = { "BOTTOMLEFT", "BOTTOMLEFT", 40, 520 }
-local CAP_TANKS, CAP_PLAYERS = 8, 10
+local CAP_TANKS, CAP_ROLES, CAP_PLAYERS = 8, 30, 10
+local MAX_BLOCKS = 4
+local BREAK = "--"                -- break entry in the chosen players list
+PR.EXTRA_BREAK = BREAK
+PR.EXTRA_MAX_BLOCKS = MAX_BLOCKS
 local COLUMN_ANCHOR = { RIGHT = "LEFT", LEFT = "RIGHT", DOWN = "TOP", UP = "BOTTOM" }
 
 -------------------------------------------------------------------------------
@@ -38,9 +45,12 @@ local function Defaults()
     t.enabled = false
     t.showIn = "raid"             -- raid | group (parties as well)
     t.tanks = true                -- members with the assigned role TANK
+    t.healers = false             -- ... HEALER
+    t.damagers = false            -- ... DAMAGER
     t.mainTanks = false           -- also the raid roles main tank / main assist
     t.excludeSelf = false         -- never show yourself
-    t.players = {}                -- chosen players (roster names)
+    t.players = {}                -- chosen players (roster names, BREAK = next block)
+    t.specs = {}                  -- [specID] = true; none of your class = every spec
     t.growth = "DOWN"             -- inside a column
     t.wrapAfter = 5               -- frames per column, 0 = no wrap
     t.wrapGrowth = "RIGHT"        -- where the next column goes
@@ -63,13 +73,60 @@ local function Wrap(l, cap)
     return per, math.ceil(cap / per)
 end
 
-local function NameList(l)
-    local names = {}
+-- chosen players split at the break entries: { { names }, ... } (at most
+-- MAX_BLOCKS; later breaks are ignored, empty blocks dropped)
+local function Blocks(l)
+    local blocks, cur = {}, {}
     for _, n in ipairs(type(l.players) == "table" and l.players or {}) do
-        if type(n) == "string" and n ~= "" then names[#names + 1] = n end
+        if n == BREAK then
+            if #cur > 0 and #blocks < MAX_BLOCKS - 1 then
+                blocks[#blocks + 1] = cur
+                cur = {}
+            end
+        elseif type(n) == "string" and n ~= "" then
+            cur[#cur + 1] = n
+        end
     end
-    return table.concat(names, ",")
+    if #cur > 0 then blocks[#blocks + 1] = cur end
+    return blocks
 end
+
+local function NameList(l, i)
+    local b = Blocks(l)[i or 1]
+    return b and table.concat(b, ",") or ""
+end
+
+local function BlockKey(i) return i == 1 and "players" or ("players" .. i) end
+
+-- assigned roles shown by the role header ("" = none)
+local function RoleFilter(l)
+    local f = {}
+    if l.tanks then f[#f + 1] = "TANK" end
+    if l.healers then f[#f + 1] = "HEALER" end
+    if l.damagers then f[#f + 1] = "DAMAGER" end
+    if l.tanks and l.mainTanks then f[#f + 1] = "MAINTANK"; f[#f + 1] = "MAINASSIST" end
+    return table.concat(f, ",")
+end
+
+local function RoleCap(l)
+    return (l.healers or l.damagers) and CAP_ROLES or CAP_TANKS
+end
+
+-- your specialization may show the frames (specs of other classes in the
+-- list do not count: a profile shared with another class shows everywhere)
+local function SpecAllowed(l)
+    local specs = type(l.specs) == "table" and l.specs or nil
+    if not specs or not next(specs) then return true end
+    local cur = PR.CurrentSpecID and PR:CurrentSpecID()
+    if not cur then return true end
+    if specs[cur] then return true end
+    local _, class = UnitClass("player")
+    for _, sid in ipairs((PR.CLASS_SPECS or {})[class or ""] or {}) do
+        if specs[sid] then return false end
+    end
+    return true
+end
+PR.ExtraSpecAllowed = function(_, l) return SpecAllowed(l) end
 
 local function BaseAttrs(l, cap)
     local per, cols = Wrap(l, cap)
@@ -84,21 +141,32 @@ local function BaseAttrs(l, cap)
 end
 
 local function TankAttrs(l)
-    local a = BaseAttrs(l, CAP_TANKS)
-    a.groupFilter = l.mainTanks and "TANK,MAINTANK,MAINASSIST" or "TANK"
+    local a = BaseAttrs(l, RoleCap(l))
+    local f = RoleFilter(l)
+    a.groupFilter = f ~= "" and f or "TANK"
     a.sortMethod = "INDEX"
+    -- several roles: tanks first, then healers, then damage dealers
+    local n = (l.tanks and 1 or 0) + (l.healers and 1 or 0) + (l.damagers and 1 or 0)
+    if n > 1 then
+        a.groupBy = "ASSIGNEDROLE"
+        a.groupingOrder = "TANK,HEALER,DAMAGER,NONE"
+    else
+        -- false (not nil): SetAttrs skips nil, a grouping set before must go
+        a.groupBy = false
+        a.groupingOrder = false
+    end
     return a
 end
 
-local function PlayerAttrs(l)
+local function PlayerAttrs(l, i)
     local a = BaseAttrs(l, CAP_PLAYERS)
-    a.nameList = NameList(l)
+    a.nameList = NameList(l, i)
     a.sortMethod = "NAMELIST"
     return a
 end
 
 local function Macro(l)
-    if not l.enabled then return "hide" end
+    if not l.enabled or not SpecAllowed(l) then return "hide" end
     if l.showIn == "group" then return "[@raid1,exists][@party1,exists] show; hide" end
     return "[@raid1,exists] show; hide"
 end
@@ -106,7 +174,7 @@ end
 local function Footprint(l)
     local w, h = X.Size(KIND)
     local per = Wrap(l, CAP_PLAYERS)
-    local total = 6
+    local total = (l.healers or l.damagers) and 10 or 6
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
     if X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth) then return X.LineSize(total, l.growth, w, h, s) end
     local along, across = math.min(per, total), math.ceil(total / per) + 1
@@ -158,8 +226,15 @@ local function Create(l)
     if not (oUF and oUF.SpawnHeader) then return end
     local fw, fh = Footprint(l)
     E.container = X.Container(MOVER, LABEL, "GravityUI_ExtraContainer", KIND, fw, fh, DEFAULT_POS)
-    NewHeader("tanks", "GravityUI_ExtraTanks", TankAttrs(l), CAP_TANKS)
-    NewHeader("players", "GravityUI_ExtraPlayers", PlayerAttrs(l), CAP_PLAYERS)
+    NewHeader("tanks", "GravityUI_ExtraTanks", TankAttrs(l), RoleCap(l))
+    NewHeader("players", "GravityUI_ExtraPlayers", PlayerAttrs(l, 1), CAP_PLAYERS)
+end
+
+-- further blocks of chosen players: created when the list first has them
+local function EnsureBlock(l, i)
+    local key = BlockKey(i)
+    if not E[key] then NewHeader(key, "GravityUI_ExtraPlayers" .. i, PlayerAttrs(l, i), CAP_PLAYERS) end
+    return E[key]
 end
 
 -------------------------------------------------------------------------------
@@ -189,25 +264,35 @@ function PR:LayoutExtra()
     local c = E.container
     X.SetStrata(c, KIND)
     local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
-    local T, P = E.tanks, E.players
+    local T = E.tanks
+    local prev                    -- last shown header: the next one follows it
     if T then
+        local on = RoleFilter(l) ~= ""
+        if on then Prespawn("tanks", RoleCap(l)) end
         X.SetStrata(T, KIND)
         X.SetAttrs(T, TankAttrs(l))
         T:ClearAllPoints()
         T:SetPoint(corner, c, corner, 0, 0)
-        T:SetShown(l.tanks and true or false)
+        T:SetShown(on)
+        if on then prev = T end
     end
-    if P then
-        X.SetStrata(P, KIND)
-        X.SetAttrs(P, PlayerAttrs(l))
-        P:ClearAllPoints()
-        if T and l.tanks then
-            local p, rp, x, y = Follow(l, corner)
-            P:SetPoint(p, T, rp, x, y)
-        else
-            P:SetPoint(corner, c, corner, 0, 0)
+    local nBlocks = #Blocks(l)
+    for i = 1, MAX_BLOCKS do
+        local P = (i <= nBlocks) and EnsureBlock(l, i) or E[BlockKey(i)]
+        if P then
+            X.SetStrata(P, KIND)
+            X.SetAttrs(P, PlayerAttrs(l, i))
+            P:ClearAllPoints()
+            if prev then
+                local p, rp, x, y = Follow(l, corner)
+                P:SetPoint(p, prev, rp, x, y)
+            else
+                P:SetPoint(corner, c, corner, 0, 0)
+            end
+            local on = i <= nBlocks
+            P:SetShown(on)
+            if on then prev = P end
         end
-        P:SetShown(NameList(l) ~= "")
     end
     X.SetDriver(c, Macro(l))
     GUI:SetMoverSize(MOVER, Footprint(l))
@@ -216,17 +301,72 @@ end
 
 PR:AddHook("groupLayout", function() PR:LayoutExtra() end)
 
--- adds your current target (a player) to the chosen players
-function PR:AddExtraPlayer(unit)
-    unit = unit or "target"
-    if not (UnitExists(unit) and Plain(UnitIsPlayer(unit))) then return false end
+-- roster name of a player unit ("Name" or "Name-Realm"), nil if unknown
+local function RosterName(unit)
+    if not (UnitExists(unit) and Plain(UnitIsPlayer(unit))) then return nil end
     local name, realm = UnitName(unit)
-    if issecretvalue(name) or issecretvalue(realm) or not name then return false end
+    if issecretvalue(name) or issecretvalue(realm) or not name then return nil end
     if realm and realm ~= "" then name = name .. "-" .. realm end
+    return name
+end
+
+local function PlayerList(self)
     local l = self:L(KIND)
     if type(l.players) ~= "table" then l.players = {} end
-    for _, n in ipairs(l.players) do if n == name then return false, "exists" end end
-    l.players[#l.players + 1] = name
+    return l.players
+end
+
+-- adds your current target (a player) to the chosen players
+function PR:AddExtraPlayer(unit)
+    local name = RosterName(unit or "target")
+    if not name then return false end
+    local list = PlayerList(self)
+    for _, n in ipairs(list) do if n == name then return false, "exists" end end
+    list[#list + 1] = name
+    self:RefreshLayout()
+    return true, name
+end
+
+-- adds the unit or removes it when it is on the list already (/gui ef)
+-- returns "added" | "removed" | nil, name
+function PR:ToggleExtraPlayer(unit)
+    local name = RosterName(unit or "target")
+    if not name then return nil end
+    local list = PlayerList(self)
+    for i, n in ipairs(list) do
+        if n == name then
+            table.remove(list, i)
+            self:RefreshLayout()
+            return "removed", name
+        end
+    end
+    list[#list + 1] = name
+    self:RefreshLayout()
+    return "added", name
+end
+
+-- list editing for the options (index based; breaks are entries too)
+function PR:MoveExtraPlayer(i, dir)
+    local list = PlayerList(self)
+    local j = i + dir
+    if not list[i] or not list[j] then return end
+    list[i], list[j] = list[j], list[i]
+    self:RefreshLayout()
+end
+
+function PR:RemoveExtraPlayer(i)
+    local list = PlayerList(self)
+    if not list[i] then return end
+    table.remove(list, i)
+    self:RefreshLayout()
+end
+
+function PR:AddExtraBreak()
+    local list = PlayerList(self)
+    local breaks = 0
+    for _, n in ipairs(list) do if n == BREAK then breaks = breaks + 1 end end
+    if breaks >= MAX_BLOCKS - 1 or #list == 0 or list[#list] == BREAK then return false end
+    list[#list + 1] = BREAK
     self:RefreshLayout()
     return true
 end
@@ -265,7 +405,11 @@ local function LayoutPreview()
     local w, h = X.Size(KIND)
     local list = {}
     if l.tanks then list[1], list[2] = FAKE[1], FAKE[2] end
-    local nPlayers = math.min(#(type(l.players) == "table" and l.players or {}), 3)
+    if l.healers then list[#list + 1] = FAKE[3] end
+    if l.damagers then list[#list + 1] = FAKE[4]; list[#list + 1] = FAKE[5] end
+    local nNames = 0
+    for _, b in ipairs(Blocks(l)) do nNames = nNames + #b end
+    local nPlayers = math.min(nNames, 3)
     -- nothing chosen yet: sample players, so the look can be set up
     if #list == 0 and nPlayers == 0 then nPlayers = 3 end
     for i = 1, nPlayers do list[#list + 1] = FAKE[2 + i] end

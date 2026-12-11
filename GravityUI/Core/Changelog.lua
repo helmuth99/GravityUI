@@ -18,6 +18,18 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.18",
+        date    = "2026-12-11",
+        title   = "Extra Frames like Spotlights",
+        notes   = {
+            { "new", "Party & Raid > Extra Frames: automatic roles - tanks, healers and / or damage dealers (e.g. every Prescience / Ebon Might target), sorted tanks > healers > damage; follow role changes in combat." },
+            { "new", "Extra Frames: show only for chosen specializations (e.g. only as Augmentation; none switched on = every spec)." },
+            { "new", "Extra Frames: the chosen players as a list with Up / Down / Remove and \"Add new column\" breaks - the players after a break get their own column (up to 4 blocks)." },
+            { "new", "/gui ef adds your target to the Extra Frames or removes it (handy as a macro; applies after combat when used in combat)." },
+            { "improved", "Options: the Edit Mode button sits fixed below the search and stays in view while the page list scrolls." },
+        },
+    },
+    {
         version = "5.17",
         date    = "2026-12-11",
         title   = "Designed Bars & Setup",
