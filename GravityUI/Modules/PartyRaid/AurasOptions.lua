@@ -33,7 +33,8 @@ local IND_TYPES = Items({ { "icon", "Icons" }, { "square", "Colored squares" }, 
                           { "healthcolor", "Health bar color" }, { "border", "Frame border" } })
 local TYPE_LABEL = {}
 for _, it in ipairs(IND_TYPES) do TYPE_LABEL[it.value] = it.text end
-local SHOW_IN = Items({ { "both", "Party and raid" }, { "party", "Party only" }, { "raid", "Raid only" } })
+local SHOW_IN = Items({ { "both", "Party and raid" }, { "party", "Party only" }, { "raid", "Raid only" },
+                       { "extra", "Only where chosen (Extra Frames)" } })
 local ORIENTATION = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
 local OUTLINES = T.OUTLINE_OVERRIDE_ITEMS
 

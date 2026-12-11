@@ -662,7 +662,7 @@ local function IndicatorsOnKind(kind)
     if kind == "party" or kind == "raid" then return true end
     local l = PR:L(kind)
     local mode = type(l) == "table" and type(l.auras) == "table" and l.auras.indicators or "auto"
-    if mode == "on" then return true end
+    if mode == "on" or mode == "chosen" then return true end
     if mode == "off" then return false end
     if kind == "targets" then return false end
     -- boss frames: your HoT spells never match on enemies, so friendly
@@ -673,14 +673,29 @@ PR.IndicatorsOnKind = function(_, kind) return IndicatorsOnKind(kind) end
 
 -- indicators shown in a layout for the current spec. Views: the resolved
 -- spell list (direct + filters) in .spells, everything else from the saved
--- indicator (._src)
+-- indicator (._src). Extra groups with auras.indicators = "chosen" show only
+-- the indicators ticked in auras.indicatorIds (whatever their "Show in").
+local function ChosenIds(kind)
+    if kind == "party" or kind == "raid" then return nil end
+    local l = PR:L(kind)
+    local a = type(l) == "table" and type(l.auras) == "table" and l.auras
+    if not a or a.indicators ~= "chosen" then return nil end
+    return type(a.indicatorIds) == "table" and a.indicatorIds or {}
+end
+
+local function ShownOn(ind, kind, chosen)
+    if chosen then return chosen[ind.id] and true or false end
+    return ind.showIn == "both" or ind.showIn == kind
+end
+
 local function ActiveIndicators(kind)
     local t = PR:AuraIndicators()
     local out = {}
     if not t or not IndicatorsOnKind(kind) then return out end
     local spec, role = PR:CurrentSpecID(), PR:CurrentRole()
+    local chosen = ChosenIds(kind)
     for _, ind in ipairs(t.list) do
-        if ind.enabled and (ind.showIn == "both" or ind.showIn == kind) and InScope(ind, spec, role) then
+        if ind.enabled and ShownOn(ind, kind, chosen) and InScope(ind, spec, role) then
             local spells = ResolveSpells(ind)
             if #spells > 0 then
                 out[#out + 1] = setmetatable({ spells = spells, _src = ind }, { __index = ind })
@@ -2357,7 +2372,7 @@ local function PaintIndicators(P, f, d, e)
         end
         if not focus then
             local src = PR:FindIndicator(fid)
-            if src and (src.showIn == "both" or src.showIn == d.kind) then
+            if src and ShownOn(src, d.kind, ChosenIds(d.kind)) then
                 local spells = ResolveSpells(src)
                 if #spells > 0 then
                     focus = setmetatable({ spells = spells, _src = src }, { __index = src })
