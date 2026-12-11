@@ -51,6 +51,8 @@ local function Defaults()
     t.excludeSelf = false         -- never show yourself
     t.hideOffline = false         -- offline members are left out (applied out of combat)
     t.players = {}                -- chosen players (roster names, BREAK = next block)
+    t.favorites = {}              -- [name] = true: stays on the list (auto remove)
+    t.autoRemove = false          -- players without star leave the list with the group
     t.specs = {}                  -- [specID] = true; none of your class = every spec
     t.growth = "DOWN"             -- inside a column
     t.wrapAfter = 5               -- frames per column, 0 = no wrap
@@ -195,6 +197,58 @@ local function RoleNames(l)
     return table.concat(names, ",")
 end
 PR.ExtraRoleNames = function(_, l) return RoleNames(l) end
+
+-- breaks only between players (no leading, trailing or double breaks)
+local function TidyBreaks(list)
+    for i = #list, 1, -1 do
+        if list[i] == BREAK and (i == 1 or i == #list or list[i - 1] == BREAK) then table.remove(list, i) end
+    end
+    if list[1] == BREAK then table.remove(list, 1) end
+end
+
+-- "Remove players who leave the group": a chosen player without star that
+-- was in the group this session and is gone for GRACE seconds (roster updates
+-- can miss a member for a moment) leaves the list. Never in combat; players
+-- never seen in the group stay (e.g. right after a login).
+local seen, missing = {}, {}
+local GRACE = 3
+local recheckQueued = false
+local function AutoRemove(l)
+    if not (l.enabled and l.autoRemove) or InCombatLockdown() then return false end
+    local list = type(l.players) == "table" and l.players
+    if not list or #list == 0 then return false end
+    local _, present = ReadRoster()
+    local fav = type(l.favorites) == "table" and l.favorites or {}
+    local now, changed, recheck = GetTime(), false, false
+    for i = #list, 1, -1 do
+        local n = list[i]
+        if n ~= BREAK then
+            if present[n] ~= nil then
+                seen[n], missing[n] = true, nil
+            elseif seen[n] and not fav[n] then
+                if not missing[n] then
+                    missing[n], recheck = now, true
+                elseif now - missing[n] >= GRACE then
+                    table.remove(list, i)
+                    seen[n], missing[n] = nil, nil
+                    changed = true
+                else
+                    recheck = true
+                end
+            end
+        end
+    end
+    if changed then TidyBreaks(list) end
+    if recheck and not recheckQueued then
+        recheckQueued = true
+        C_Timer.After(GRACE + 0.5, function()
+            recheckQueued = false
+            PR:OnRosterChanged()
+        end)
+    end
+    return changed
+end
+PR.ExtraAutoRemove = function(_, l) return AutoRemove(l) end
 
 local function BaseAttrs(l, cap)
     local per, cols = Wrap(l, cap)
@@ -343,6 +397,7 @@ end
 function PR:LayoutExtra()
     if InCombatLockdown() then return end
     local l = self:L(KIND)
+    if AutoRemove(l) then GUI:NotifySettingsChanged() end
     if not E.container then
         if not l.enabled then return end
         Create(l)
@@ -404,6 +459,24 @@ local function PlayerList(self)
     return l.players
 end
 
+local function Favorites(self)
+    local l = self:L(KIND)
+    if type(l.favorites) ~= "table" then l.favorites = {} end
+    return l.favorites
+end
+
+function PR:IsExtraFavorite(name)
+    return name and Favorites(self)[name] and true or false
+end
+
+-- star: the player stays on the list ("Remove players who leave the group")
+function PR:ToggleExtraFavorite(name)
+    if not name or name == BREAK then return end
+    local fav = Favorites(self)
+    fav[name] = not fav[name] or nil
+    return fav[name] and true or false
+end
+
 -- adds your current target (a player) to the chosen players
 function PR:AddExtraPlayer(unit)
     local name = RosterName(unit or "target")
@@ -424,6 +497,8 @@ function PR:ToggleExtraPlayer(unit)
     for i, n in ipairs(list) do
         if n == name then
             table.remove(list, i)
+            Favorites(self)[name] = nil
+            TidyBreaks(list)
             self:RefreshLayout()
             return "removed", name
         end
@@ -445,7 +520,8 @@ end
 function PR:RemoveExtraPlayer(i)
     local list = PlayerList(self)
     if not list[i] then return end
-    table.remove(list, i)
+    local name = table.remove(list, i)
+    if name ~= BREAK then Favorites(self)[name] = nil end
     self:RefreshLayout()
 end
 

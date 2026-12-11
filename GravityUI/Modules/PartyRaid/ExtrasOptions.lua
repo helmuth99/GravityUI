@@ -381,10 +381,29 @@ local function PlayerList(width, l)
         r:SetPoint("TOPRIGHT", -14, -(i - 1) * LIST_ROW)
         r.bg = W:Tex(r, "BACKGROUND")
         r.bg:SetAllPoints()
+        r.star = CreateFrame("Button", nil, r)
+        r.star:SetSize(18, 18)
+        r.star:SetPoint("LEFT", 6, 0)
+        r.star.tex = r.star:CreateTexture(nil, "ARTWORK")
+        r.star.tex:SetAllPoints()
+        r.star.tex:SetTexture(GUI.Media.tex.star)
+        r.star:SetScript("OnClick", function()
+            PR:ToggleExtraFavorite(r.name)
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            GUI:NotifySettingsChanged()
+        end)
+        r.star:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine("Favorite", 1, 1, 1)
+            GameTooltip:AddLine("Favorites stay on the list. Without a star a player leaves the list with the group " ..
+                "when \"Remove players who leave the group\" is on.", 0.75, 0.77, 0.8, true)
+            GameTooltip:Show()
+        end)
+        r.star:SetScript("OnLeave", GameTooltip_Hide)
         r.num = W:Text(r, 11, "textDim")
-        r.num:SetPoint("LEFT", 8, 0)
+        r.num:SetPoint("LEFT", 30, 0)
         r.text = W:Text(r, 12)
-        r.text:SetPoint("LEFT", 32, 0)
+        r.text:SetPoint("LEFT", 54, 0)
         r.line = W:Tex(r, "ARTWORK")
         r.line:SetHeight(1)
         r.line:SetPoint("LEFT", r.text, "RIGHT", 10, 0)
@@ -409,8 +428,10 @@ local function PlayerList(width, l)
         for i, name in ipairs(list) do
             local r = Row(i)
             r.index = i
+            r.name = name
             local isBreak = name == BREAK
             if isBreak then
+                r.star:Hide()
                 r.num:SetText("")
                 r.text:SetText("New column")
                 r.text:SetTextColor(cr, cg, cb)
@@ -422,6 +443,13 @@ local function PlayerList(width, l)
                 r.text:SetText(name)
                 r.text:SetTextColor(1, 1, 1)
                 r.line:Hide()
+                local fav = PR:IsExtraFavorite(name)
+                r.star:Show()
+                if fav then
+                    r.star.tex:SetVertexColor(1, 0.82, 0.2, 1)
+                else
+                    r.star.tex:SetVertexColor(1, 1, 1, 0.22)
+                end
             end
             r.bg:SetVertexColor(1, 1, 1, (i % 2 == 0) and 0.03 or 0)
             W:SetEnabled(r.up, i > 1)
@@ -513,6 +541,9 @@ function XB.ExtraFrame(L, kind)
         end, nil, "The players after it start their own column (in the wrap direction) - e.g. your Prescience targets apart from the rest."),
         S:Edit("Edit as text", PlayersGet(l), PlayersSet(l), true,
             "Names separated by commas, as the raid shows them (Name or Name-Realm); -- starts a new column. Changes apply out of combat."),
+        S:Toggle("Remove players who leave the group", Get(l, "autoRemove"), Set(l, "autoRemove", RL),
+            "Players without a star leave the list once they left your group or raid (or the group ends) - handy for " ..
+            "one-evening players added with " .. GUI.slash .. " ef. Favorites (star) always stay. Out of combat only."),
         S:DangerButton(nil, "Clear the list", function()
             local t = l()
             if t then t.players = {} end

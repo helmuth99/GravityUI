@@ -27,6 +27,7 @@ CL.entries = {
             { "new", "Extra Frames: the chosen players as a list with Up / Down / Remove and \"Add new column\" breaks - the players after a break get their own column (up to 4 blocks)." },
             { "new", "/gui ef adds your target to the Extra Frames or removes it (handy as a macro; applies after combat when used in combat)." },
             { "new", "Extra Frames: \"Hide offline players\" - offline members get no extra frame (chosen players and automatic roles; changes during combat apply after the fight)." },
+            { "new", "Extra Frames: favorites - a star on every chosen player. With \"Remove players who leave the group\" (off by default) players without a star leave the list once they left your group or raid; favorites always stay." },
             { "new", "Extra Frames > Auras (also in Edit Mode): buff indicators all / only the chosen ones / off, debuffs, big debuffs, private auras and buff icons switchable - e.g. only your Ebon Might on the extra frames. Chosen indicators show there even while switched off (off = not on the party / raid frames); the new \"Show in\" option \"Only where chosen (Extra Frames)\" does the same for switched-on ones." },
             { "improved", "Options: the Edit Mode button sits fixed below the search and stays in view while the page list scrolls." },
         },
