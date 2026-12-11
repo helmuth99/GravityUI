@@ -1202,6 +1202,10 @@ function DP:Layout(id)
         slot.index = i
         slot.shown = true
         T:ApplyTextFont(slot.fs, cfg, fsize)
+        -- font (re)applied: the text must be set again, also when unchanged -
+        -- on a fresh login a font that is still loading drops the text set
+        -- before it (the slot stayed empty until its value changed)
+        slot.lastText = nil
         FillSlot(p, slot, p.slots[i])
         local def = self:GetText(p.slots[i].text)
         slot.btn:EnableMouseWheel(def and def.wheel and true or false)
@@ -1407,7 +1411,17 @@ function DP:OnEnable()
     self:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED", Vis)
     self:RegisterEvent("PLAYER_ENTERING_WORLD", function()
         Vis()
-        C_Timer.After(1, function() if DP:IsEnabled() then DP:RenderAll() end end)
+        -- fresh login: fonts may finish loading only now - lay the panels
+        -- out again (fonts + texts set anew), once more a bit later
+        for _, delay in ipairs({ 1, 4 }) do
+            C_Timer.After(delay, function()
+                if not DP:IsEnabled() then return end
+                for id in pairs(DP.objects) do
+                    if DP.objects[id].active then DP:Layout(id) end
+                end
+                DP:RenderAll()
+            end)
+        end
     end)
     self:RegisterEvent("UI_SCALE_CHANGED", FullWidthChanged)
     self:RegisterEvent("DISPLAY_SIZE_CHANGED", FullWidthChanged)

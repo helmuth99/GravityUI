@@ -38,6 +38,44 @@ local function DB()
     return GUI.db and GUI.db.profile.theme or GUI.defaults.profile.theme
 end
 
+-------------------------------------------------------------------------------
+-- Fresh login: font files may still be loading while the frames are built.
+-- A text set in that moment stays blank until it changes (static texts like
+-- button labels or a durability value never come back; /reload is fine as
+-- the fonts are loaded then). Every text that gets a font until the world is
+-- shown is noted and set once more a moment after the first login.
+-------------------------------------------------------------------------------
+T.loginTexts = setmetatable({}, { __mode = "k" })
+
+local function RefreshLoginTexts()
+    for fs in pairs(T.loginTexts or {}) do
+        if fs.GetFont then
+            local p, s, f = fs:GetFont()
+            if p then fs:SetFont(p, s, f or "") end
+            local t = fs:GetText()
+            if t and not issecretvalue(t) and t ~= "" then
+                fs:SetText("")
+                fs:SetText(t)
+            end
+        end
+    end
+end
+
+local LOGIN = { done = false }
+GUI:RegisterEvent("PLAYER_ENTERING_WORLD", LOGIN, function(_, _, isInitialLogin)
+    if LOGIN.done then return end
+    LOGIN.done = true
+    if not isInitialLogin then
+        T.loginTexts = nil       -- /reload: fonts are loaded already
+        return
+    end
+    C_Timer.After(1.5, RefreshLoginTexts)
+    C_Timer.After(5, function()
+        RefreshLoginTexts()
+        T.loginTexts = nil       -- done: nothing is noted any more
+    end)
+end)
+
 function T:Get()
     return DB()
 end
@@ -83,6 +121,7 @@ function T:ApplyFont(fs, size, outline, colorKey, fontName)
     if not fs:GetFont() then
         fs:SetFont(STANDARD_TEXT_FONT, sz, flags)
     end
+    if T.loginTexts then T.loginTexts[fs] = true end
     if DB().fontShadow then
         fs:SetShadowColor(0, 0, 0, 0.85)
         fs:SetShadowOffset(1, -1)
