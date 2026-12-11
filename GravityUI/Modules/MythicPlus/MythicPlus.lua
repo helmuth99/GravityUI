@@ -91,6 +91,10 @@ local MP = GUI:NewModule("MythicPlus", {
             bars = {
                 show = true, width = 200, height = 22, spacing = 2, growUp = false,
                 texture = "", bgMode = "class", bgColor = { 0, 0, 0, 0.45 }, borderSize = 0,
+                barMode = "class", barColor = { 0.0, 0.64, 1.0, 1 },   -- class | accent | custom
+                borderColor = { 0, 0, 0, 1 },
+                nameColorMode = "white", nameColor = { 1, 1, 1 },      -- white | class | custom
+                timerColorMode = "white", timerColor = { 1, 1, 1 },
                 showIcon = true, iconRight = false, showName = true, showTimer = true, showMarker = true,
                 includeSelf = true,
                 name = Text(11), timer = Text(11),

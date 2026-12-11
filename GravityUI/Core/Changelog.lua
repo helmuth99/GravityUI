@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.21",
+        date    = "2026-12-11",
+        title   = "Kick Tracker colors",
+        notes   = {
+            { "new", "Mythic+ > Kick Tracker > Bars: bar color (class color as before, accent color or a custom color), border color, and colors for the name and the countdown (white as before, class color or custom). The darkened background follows the bar color." },
+        },
+    },
+    {
         version = "5.20",
         date    = "2026-12-11",
         title   = "Fix",

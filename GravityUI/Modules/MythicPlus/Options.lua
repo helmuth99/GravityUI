@@ -34,7 +34,9 @@ local TIME_POS = Items({ { "RIGHT", "Right of the name" }, { "LEFT", "Left of th
 local COMPARE = Items({ { "NONE", "Off" }, { "DUNGEON", "Same dungeon" }, { "LEVEL", "Same dungeon + level" },
                         { "LEVEL_AFFIX", "Same dungeon + level + affixes" } })
 local GROW = Items({ { false, "Down" }, { true, "Up" } })
-local BG_MODE = Items({ { "class", "Darkened class color" }, { "custom", "Custom color" } })
+local BG_MODE = Items({ { "class", "Darkened bar color" }, { "custom", "Custom color" } })
+local BAR_MODE = Items({ { "class", "Class color" }, { "accent", "Accent color" }, { "custom", "Custom color" } })
+local TEXT_COLOR = Items({ { "white", "White" }, { "class", "Class color" }, { "custom", "Custom color" } })
 local PLATE_STYLE = Items({ { "kick", "Interrupt spell" }, { "spec", "Specialization" }, { "class", "Class" } })
 local PLATE_ANCHOR = Items({ { "LEFT", "Left of the plate" }, { "RIGHT", "Right of the plate" }, { "TOP", "Above the plate" },
                              { "BOTTOM", "Below the plate" } })
@@ -404,6 +406,10 @@ function B.KickBars(L)
     S:Slider("Border size", 0, 5, 1, Get(b, "borderSize"), Set(b, "borderSize"), "0 = no border.", W.PX)
     S:Dropdown("Background", BG_MODE, Get(b, "bgMode"), Set(b, "bgMode"))
     Need(S, S:Color("Background color", CGet(b, "bgColor"), CSet(b, "bgColor"), true), All(bars, Is(b, "bgMode", "custom")))
+    S:Dropdown("Bar color", BAR_MODE, Get(b, "barMode"), Set(b, "barMode"), "The color of the bar that drains while the interrupt cools down.")
+    Need(S, S:Color("Custom bar color", CGet(b, "barColor"), CSet(b, "barColor"), true), All(bars, Is(b, "barMode", "custom")))
+    Need(S, S:Color("Border color", CGet(b, "borderColor"), CSet(b, "borderColor"), true),
+        All(bars, function() return (tonumber(b().borderSize) or 0) > 0 end))
     Sweep(S, kickOn, 1, 1)
     Sweep(S, bars, 2)
 
@@ -415,7 +421,13 @@ function B.KickBars(L)
     S:Toggle("Raid marker of the kicked mob", Get(b, "showMarker"), Set(b, "showMarker"), "Shown while that kick cools down.")
     S:Skip()
     NeedAll(S, All(bars, Get(b, "showName")), Fonts(S, Ref("kick", "bars", "name"), 6, 24, "Name"))
+    NeedAll(S, All(bars, Get(b, "showName")), S:Dropdown("Name color", TEXT_COLOR, Get(b, "nameColorMode"), Set(b, "nameColorMode")))
+    Need(S, S:Color("Custom name color", CGet(b, "nameColor"), CSet(b, "nameColor")),
+        All(bars, Get(b, "showName"), Is(b, "nameColorMode", "custom")))
     NeedAll(S, All(bars, Get(b, "showTimer")), Fonts(S, Ref("kick", "bars", "timer"), 6, 24, "Countdown"))
+    NeedAll(S, All(bars, Get(b, "showTimer")), S:Dropdown("Countdown color", TEXT_COLOR, Get(b, "timerColorMode"), Set(b, "timerColorMode")))
+    Need(S, S:Color("Custom countdown color", CGet(b, "timerColor"), CSet(b, "timerColor")),
+        All(bars, Get(b, "showTimer"), Is(b, "timerColorMode", "custom")))
     Sweep(S, bars)
 end
 

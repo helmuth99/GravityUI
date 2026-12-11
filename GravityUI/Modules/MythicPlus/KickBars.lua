@@ -70,10 +70,23 @@ local function NewVisual(parent, opaque)
 end
 
 -- e = { class, kick, name, unit }
+local function TextColor(mode, c, r, g, b)
+    if mode == "class" then return r, g, b end
+    if mode == "custom" and type(c) == "table" then return c[1] or 1, c[2] or 1, c[3] or 1 end
+    return 1, 1, 1
+end
+
 local function StyleVisual(v, e, w, h)
     local db = BDB()
     v:SetSize(w, h)
-    local r, g, b = MP.ClassColor(e.class)
+    local cr, cg, cb = MP.ClassColor(e.class)
+    -- bar color: class (default) / accent / custom; the background follows it
+    local r, g, b = cr, cg, cb
+    if db.barMode == "accent" then
+        r, g, b = T:Accent()
+    elseif db.barMode == "custom" and type(db.barColor) == "table" then
+        r, g, b = db.barColor[1] or 1, db.barColor[2] or 1, db.barColor[3] or 1
+    end
     local iconW = db.showIcon and h or 0
     v.icon:ClearAllPoints()
     v.bar:ClearAllPoints()
@@ -104,10 +117,11 @@ local function StyleVisual(v, e, w, h)
     end
     local tex = (db.texture and db.texture ~= "") and GUI.Media:Statusbar(db.texture) or T:Statusbar()
     v.bar:SetStatusBarTexture(tex)
-    v.bar:GetStatusBarTexture():SetVertexColor(r, g, b, 1)
+    v.bar:GetStatusBarTexture():SetVertexColor(r, g, b, (db.barMode == "custom" and type(db.barColor) == "table" and db.barColor[4]) or 1)
     if (db.borderSize or 0) > 0 then
         GUI:SetBorderSize(v.edge, db.borderSize)
-        GUI:SetBorderColor(v.edge, 0, 0, 0, 1)
+        local bc = type(db.borderColor) == "table" and db.borderColor or { 0, 0, 0, 1 }
+        GUI:SetBorderColor(v.edge, bc[1] or 0, bc[2] or 0, bc[3] or 0, bc[4] or 1)
         v.edge:Show()
     else
         v.edge:Hide()
@@ -124,7 +138,8 @@ local function StyleVisual(v, e, w, h)
     local reserve = db.showTimer and (db.timer.size or 11) * 2.4 or 0
     v.name:SetWidth(math.max(10, w - iconW - 8 - reserve))
     v.name:SetText(e.name or MP.ClassName(e.class) or "")
-    v.name:SetTextColor(1, 1, 1)
+    v.name:SetTextColor(TextColor(db.nameColorMode, db.nameColor, cr, cg, cb))
+    v.time:SetTextColor(TextColor(db.timerColorMode, db.timerColor, cr, cg, cb))
     v.name:SetShown(db.showName)
     v.time:SetShown(db.showTimer)
     -- marker: outside the row, on the side away from the icon
