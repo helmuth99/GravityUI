@@ -588,6 +588,18 @@ function DM:SegmentInfo(id)
     return nil
 end
 
+-- plain duration of the segment a view state shows (nil = unknown); the
+-- source tables of a session carry no duration of their own
+function DM:StateDuration(state)
+    if type(state) ~= "table" then return nil end
+    if state.sessionID then
+        local s = self:SegmentInfo(state.sessionID)
+        return s and tonumber(Plain(s.duration)) or nil
+    end
+    if (state.session or SESSION_CURRENT) == SESSION_CURRENT then return self:CurrentDuration() end
+    return ApiDuration(state.session)
+end
+
 function DM:ResetData()
     local fn = API("ResetAllCombatSessions")
     if fn then pcall(fn) end

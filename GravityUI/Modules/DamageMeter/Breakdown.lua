@@ -756,7 +756,7 @@ function DM:PlayerTargets(st)
         table.sort(t.spells, function(a, b) return a.amount > b.amount end)
     end
     table.sort(list, function(a, b) return a.amount > b.amount end)
-    local out = { list = list, total = total, boss = bossAmt, duration = tonumber(Plain(session and session.durationSeconds)) or 0, diag = dg }
+    local out = { list = list, total = total, boss = bossAmt, duration = tonumber(Plain(session and session.durationSeconds)) or tonumber(self:StateDuration(st)) or 0, diag = dg }
     self.targetCache[key] = out
     return out
 end

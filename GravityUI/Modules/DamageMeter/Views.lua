@@ -151,7 +151,7 @@ function DM:AttackerEntries(target, limit)
             a.amount = a.amount + amt
         end
         table.sort(order, function(x, y) return x.amount > y.amount end)
-        local dur = tonumber(Plain(data.durationSeconds)) or tonumber(Plain(target.src and target.src.durationSeconds)) or 0
+        local dur = tonumber(self:StateDuration(target.state)) or 0
         local top = order[1] and order[1].amount or 0
         for i, a in ipairs(order) do
             if limit and i > limit then break end
@@ -223,7 +223,7 @@ function DM:TargetEntries(target, limit)
     table.sort(order, function(a, b) return a.amount > b.amount end)
     local out = {}
     local top = order[1] and order[1].amount or 0
-    local dur = tonumber(Plain(session.durationSeconds)) or 0
+    local dur = tonumber(Plain(session.durationSeconds)) or tonumber(self:StateDuration(st)) or 0
     for i = 1, min(limit or 3, #order) do
         local h = order[i]
         out[i] = { iconKind = "none", max = top, val = h.amount, color = TARGET_RED, label = { "%s", h.name },
