@@ -62,7 +62,9 @@ local FT = EX:RegisterExtra({
     defaults = {
         enabled = true,
         width = 240,
-        height = 22,
+        height = 26,
+        style = "line",             -- line: dark box + thin bar at the bottom | full: the box is the bar
+        barHeight = 4,              -- thin bar (style "line")
         size = 12,                  -- text size
         font = "",                  -- "" = theme font
         outline = "global",         -- "global" = outlined
@@ -76,7 +78,7 @@ local FT = EX:RegisterExtra({
         showIcon = true,            -- gryphon / wyvern icon left of the bar
         layout = "split",           -- split: destination left, time right | center: "Destination - 1:23"
     },
-    mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 22,
+    mover = { key = "EX_FlightTimer", label = "Flight Timer", w = 240, h = 26,
               default = { "TOP", "TOP", 0, -140 } },
     ownOptionalMover = true,   -- Edit Mode list entry registered below
 })
@@ -471,19 +473,40 @@ function FT:Layout()
         box:SetPoint("TOPLEFT", f, "TOPLEFT")
     end
     box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
-    Boxed(box, bar)
-    if bar then
-        -- timer-bar look: the empty part is a dark shade of the bar color
+    -- style "line" (default, like boss timer bars): dark box with the texts,
+    -- a thin bar along its bottom edge. "full": the whole box is the bar.
+    local line = db.style ~= "full"
+    local lineH = max(2, db.barHeight or 4)
+    Boxed(box, true)
+    if not line and bar then
         local fr, fg, fb = self:FillColor()
         GUI:SetBackdropColor(box, fr * 0.18, fg * 0.18, fb * 0.18, 0.85)
+    elseif not bar then
+        Boxed(box, false)
     end
 
     self.fill:ClearAllPoints()
-    self.fill:SetPoint("TOPLEFT", box, "TOPLEFT", px, -px)
-    self.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -px, px)
+    if line then
+        self.fill:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", px, px)
+        self.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -px, px)
+        self.fill:SetHeight(lineH)
+    else
+        self.fill:SetPoint("TOPLEFT", box, "TOPLEFT", px, -px)
+        self.fill:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -px, px)
+    end
     self.fill:SetStatusBarTexture(T:Statusbar())
     self.fill:SetShown(bar)
-    -- thin spark at the fill edge
+    -- track behind the thin bar
+    if not self.track then
+        self.track = box:CreateTexture(nil, "BORDER")
+        self.track:SetColorTexture(1, 1, 1, 1)
+    end
+    self.track:ClearAllPoints()
+    self.track:SetPoint("TOPLEFT", self.fill, "TOPLEFT")
+    self.track:SetPoint("BOTTOMRIGHT", self.fill, "BOTTOMRIGHT")
+    self.track:SetVertexColor(0, 0, 0, 0.5)
+    self.track:SetShown(line and bar)
+    -- thin spark at the fill edge (full bar only)
     local tex = self.fill:GetStatusBarTexture()
     self.spark:ClearAllPoints()
     if tex then
@@ -491,6 +514,7 @@ function FT:Layout()
         self.spark:SetPoint("BOTTOMLEFT", tex, "BOTTOMRIGHT", 0, 0)
     end
     self.spark:SetWidth(max(px, 1))
+    self.sparkOff = line
 
     local split = db.layout ~= "center"
     local font = { font = db.font, outline = db.outline }
@@ -501,10 +525,12 @@ function FT:Layout()
         fs:SetShadowOffset(1, -1)
         fs:ClearAllPoints()
     end
-    self.text:SetPoint("LEFT", box, "LEFT", 4, 0)
-    self.text:SetPoint("RIGHT", box, "RIGHT", -4, 0)
-    self.timeText:SetPoint("RIGHT", box, "RIGHT", -5, 0)
-    self.nameText:SetPoint("LEFT", box, "LEFT", 5, 0)
+    -- texts centered in the space above the thin bar
+    local ty = (line and bar) and (lineH + px) / 2 or 0
+    self.text:SetPoint("LEFT", box, "LEFT", 6, ty)
+    self.text:SetPoint("RIGHT", box, "RIGHT", -6, ty)
+    self.timeText:SetPoint("RIGHT", box, "RIGHT", -6, ty)
+    self.nameText:SetPoint("LEFT", box, "LEFT", 6, ty)
     self.nameText:SetPoint("RIGHT", self.timeText, "LEFT", -6, 0)
     self.text:SetShown(not split)
     self.nameText:SetShown(split)
@@ -537,10 +563,10 @@ function FT:SetDisplay(name, secs, progress, learning, approx)
     if db.layout ~= "center" then
         self.nameText:SetText(showName and name or "")
         self.timeText:SetText(timeStr or "")
-        self.spark:SetShown(progress ~= nil and progress > 0 and progress < 1)
+        self.spark:SetShown(not self.sparkOff and progress ~= nil and progress > 0 and progress < 1)
         return
     end
-    self.spark:SetShown(progress ~= nil and progress > 0 and progress < 1)
+    self.spark:SetShown(not self.sparkOff and progress ~= nil and progress > 0 and progress < 1)
     local parts = {}
     if showName then parts[#parts + 1] = name end
     if timeStr then parts[#parts + 1] = timeStr end
@@ -783,6 +809,13 @@ function FT:Stop()
 end
 
 function FT:Apply()
+    -- timer-bar look (5.17): the old default heights (18 / 22) become the
+    -- new default once; a height set by the player stays
+    local db = self:DB()
+    if db.lookV ~= 2 then
+        if db.height == 18 or db.height == 22 then db.height = 26 end
+        db.lookV = 2
+    end
     self:Build()
     self:Layout()
     self:Paint()
@@ -839,6 +872,10 @@ function FT:Sections(L, O, edit)
     S = L:Section("Appearance")
     S:Dropdown("Layout", { { value = "split", text = "Destination left, time right" }, { value = "center", text = "Centered: Destination - 1:23" } },
         O.Get(r, "layout"), O.Set(self, r, "layout"))
+    S:Dropdown("Style", { { value = "line", text = "Thin bar below the texts" }, { value = "full", text = "Full bar behind the texts" } },
+        O.Get(r, "style"), O.Set(self, r, "style"))
+    S:DependsOn(S:Slider("Bar height", 2, 12, 1, O.Get(r, "barHeight"), O.Set(self, r, "barHeight"), nil, GUI.Widgets.PX),
+        function() return r().style ~= "full" end)
     S:Toggle("Icon", O.Get(r, "showIcon"), O.Set(self, r, "showIcon"), "Gryphon / wyvern icon left of the bar.")
     S:Slider("Width", 100, 500, 1, O.Get(r, "width"), O.Set(self, r, "width"), nil, GUI.Widgets.PX)
     S:Slider("Height", 8, 40, 1, O.Get(r, "height"), O.Set(self, r, "height"), nil, GUI.Widgets.PX)
