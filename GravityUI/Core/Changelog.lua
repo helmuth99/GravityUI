@@ -133,9 +133,8 @@ CL.entries = {
     {
         version = "5.16",
         date    = "2026-12-09",
-        title   = "Edit Mode search",
+        title   = "Fixes",
         notes   = {
-            { "new", "Edit Mode: the element list has a search field - type a few letters to find an element, Enter picks the first match. Long dropdowns everywhere (fonts, textures, ...) get the same search." },
             { "fixed", "Quest tracker: Lua error \"Cannot set tex coords when texture has mask\" on bonus objective progress bars with a round reward icon." },
             { "fixed", "Lua error \"Attempt to access forbidden object\" (Pixel.lua) when hovering some widgets with an item tooltip in instances." },
             { "improved", "Buff Reminder > Ready Check: the consumables bar closes together with Blizzard's ready check window once you answered (new option \"Hide once you answered\", on by default)." },
@@ -147,9 +146,8 @@ CL.entries = {
     {
         version = "5.15",
         date    = "2026-12-09",
-        title   = "Edit Mode search",
+        title   = "Fixes",
         notes   = {
-            { "new", "Edit Mode: the element list has a search field - type a few letters to find an element, Enter picks the first match. Long dropdowns everywhere (fonts, textures, ...) get the same search." },
             { "fixed", "Bags: items from the guild bank (and other item sources) can be dropped on the \"Free Slots\" tile; a tile whose slot was just filled uses the next free slot." },
         },
     },
@@ -185,9 +183,8 @@ CL.entries = {
     {
         version = "5.11",
         date    = "2026-12-08",
-        title   = "Edit Mode search",
+        title   = "Fixes",
         notes   = {
-            { "new", "Edit Mode: the element list has a search field - type a few letters to find an element, Enter picks the first match. Long dropdowns everywhere (fonts, textures, ...) get the same search." },
             { "improved", "Unit frames: the debuff type highlight (e.g. bleed) looks like on the party frames by default - overlay, opacity and border come from Party & Raid (Unit Frames > Auras > \"Same look as Party & Raid\")." },
             { "fixed", "Proc glows on action bars, Cooldown Manager and Buff Reminder: some buttons showed a thick, static yellow frame instead of the animated glow." },
             { "fixed", "Right-click menus of NPCs in instances looked greyed out / half transparent (especially after a player menu)." },
@@ -260,9 +257,8 @@ CL.entries = {
     {
         version = "5.04",
         date    = "2026-12-07",
-        title   = "Edit Mode search",
+        title   = "Fixes",
         notes   = {
-            { "new", "Edit Mode: the element list has a search field - type a few letters to find an element, Enter picks the first match. Long dropdowns everywhere (fonts, textures, ...) get the same search." },
             { "fixed", "Micro menu: buttons with a blue notification badge can be clicked again." },
             { "fixed", "Achievements: progress bars in a darkened accent color with white text, titles and values centered in the bar." },
             { "improved", "Reputation: bar colors darkened - standing colors stay, just less glaring." },
