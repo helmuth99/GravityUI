@@ -375,6 +375,7 @@ end
 -- with the same (localized) name count too.
 S.BOUNTY_ITEMS = { [228942] = true, [233116] = true }
 local bountyNames
+local bountyCache = {}   -- itemID -> is a bounty map (once all names are known)
 function S.IsBountyMap(itemID)
     itemID = Num(itemID)
     if not itemID then return false end
@@ -394,8 +395,13 @@ function S.IsBountyMap(itemID)
         local n = Str(AM.Call(C_Item.GetItemNameByID, itemID))
         return n and names[n] or false
     end
+    local cached = bountyCache[itemID]
+    if cached ~= nil then return cached end
     local n = Str(AM.Call(C_Item.GetItemNameByID, itemID))
-    return n and bountyNames[n] or false
+    if not n then return false end          -- name not loaded yet: ask again next time
+    cached = bountyNames[n] or false
+    bountyCache[itemID] = cached
+    return cached
 end
 
 -- active delve companion: name, level (nil when the API is missing)

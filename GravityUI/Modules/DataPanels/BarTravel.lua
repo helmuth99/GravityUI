@@ -1078,6 +1078,9 @@ function BAR:EnableTravel()
     -- of teleport items / the hearthstone in the bags changed
     BAR.tpBagSig = BagSignature()
     GUI:RegisterEvent("BAG_UPDATE_DELAYED", TEV, function()
+        -- no hearth / teleport button on a shown bar: nothing to rebuild
+        -- (BAR:Refresh re-applies both when the bar setup changes)
+        if not BAR:IsActive() or not (BAR.modules.hearth or BAR.modules.teleports) then return end
         local sig = BagSignature()
         if sig == BAR.tpBagSig then return end
         BAR.tpBagSig = sig
@@ -1102,6 +1105,7 @@ function BAR:HideTravel()
 end
 
 function BAR:RefreshTravel()
+    self.tpBagSig = BagSignature()
     if self.modules.hearth then self:ApplyHearth() end
     if self.modules.teleports then
         if InCombatLockdown() then self.tpDirty = true else self:BuildTeleports() end

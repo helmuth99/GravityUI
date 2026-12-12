@@ -827,16 +827,22 @@ local function Watched()
     for _, id in ipairs(D.ELIXIR_ITEMS or {}) do w[id] = "elixir" end   -- WoW Forever only
     return w
 end
-local watched
+local watched, watchedIDs
 local spare = {}
 
 function BR:SnapshotBags(compare)
-    watched = watched or Watched()
+    if not watched then
+        watched, watchedIDs = Watched(), {}
+        for id in pairs(watched) do watchedIDs[#watchedIDs + 1] = id end
+    end
     -- two buffers swap roles: no new table per bag update
     local now = spare
     wipe(now)
-    for id in pairs(watched) do
-        now[id] = (C_Item and Plain(Call(C_Item.GetItemCount, id))) or 0
+    local GetCount = C_Item and C_Item.GetItemCount
+    for i = 1, #watchedIDs do
+        local id = watchedIDs[i]
+        -- (plain item IDs: the call cannot fail, no pcall per item)
+        now[id] = (GetCount and Plain(GetCount(id))) or 0
     end
     if compare and snapshot then
         local last = DB().lastUsed

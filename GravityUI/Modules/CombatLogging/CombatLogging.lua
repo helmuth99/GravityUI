@@ -227,7 +227,15 @@ function CL:Evaluate()
     elseif not IsLogging() and CharDB().owned then
         CharDB().owned = false       -- stopped elsewhere (/combatlog, other addon)
     end
-    GUI:NotifySettingsChanged()
+    -- open settings views only need a refresh when the shown status changed
+    -- (a notify on every roster / zone event started needless rescans, e.g.
+    -- the Edit Mode layer scan over every frame)
+    local sig = tostring(IsLogging()) .. "|" .. tostring(CharDB().owned) .. "|" .. tostring(want) .. "|"
+        .. tostring(key) .. "|" .. tostring(stopTimer ~= nil) .. "|" .. tostring(self:InstanceKey())
+    if sig ~= self.lastSig then
+        self.lastSig = sig
+        GUI:NotifySettingsChanged()
+    end
 end
 
 local pending = false

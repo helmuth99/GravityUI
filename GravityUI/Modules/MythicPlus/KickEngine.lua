@@ -413,8 +413,15 @@ end
 -- hoisted timer callback (no closure per interrupted cast)
 local function FlushPlatesLater() KE:FlushPlates() end
 
+-- unit token -> is a nameplate unit (memo: no pattern match per stop event)
+local PLATE_UNIT = setmetatable({}, { __index = function(t, unit)
+    local v = unit:find("^nameplate%d") and true or false
+    t[unit] = v
+    return v
+end })
+
 function KE:PlateStop(event, unit, ...)
-    if type(unit) ~= "string" or not unit:find("^nameplate%d") then return end
+    if type(unit) ~= "string" or not PLATE_UNIT[unit] then return end
     local spellID, by
     if event == "UNIT_SPELLCAST_EMPOWER_STOP" then
         local _, sid, _, ib = ...

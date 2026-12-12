@@ -185,9 +185,13 @@ local function BuildCover()
                 return
             end
             self.text:SetFormattedText("Releasing in %.1f", left)
+            self.idleText = false
         else
             self.start = nil
-            self.text:SetText("Hold Alt to release")
+            if not self.idleText then
+                self.idleText = true
+                self.text:SetText("Hold Alt to release")
+            end
         end
     end)
     c:Hide()

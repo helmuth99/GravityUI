@@ -393,13 +393,15 @@ local function Build(key)
     -- only texts with a tooltip / click take the mouse (zone and coordinates
     -- let clicks and pings through to the map)
     f:EnableMouse(key == "clock" or key == "fps" or key == "difficulty")
+    -- ticks skip the text while the minimap is hidden: catch up when it shows
+    f:SetScript("OnShow", function(self) MM:UpdateText(self.key) end)
     frames[key] = MM:Own(f)
     return f
 end
 
 function MM:UpdateText(key)
     local f, cfg = frames[key], self.db.texts[key]
-    if not (f and cfg and cfg.show and f:IsShown()) then return end
+    if not (f and cfg and cfg.show and f:IsVisible()) then return end
     local fn = updaters[key]
     if fn then
         local ok, err = pcall(fn, f, cfg)

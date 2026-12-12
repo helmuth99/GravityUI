@@ -189,6 +189,13 @@ end
 local widgetGen, widgetID = U.WeakTable(), U.WeakTable()
 local gen = 0
 
+-- constant option tables (no new table per widget update)
+local OPT_KEEP, OPT_RECOLOR = { keepColor = true }, { keepColor = false }
+local OPT_BOX_KEEP = { box = true, inset = { -1, -1, -1, -1 }, keepColor = true }
+local OPT_BOX_RECOLOR = { box = true, inset = { -1, -1, -1, -1 }, keepColor = false }
+local OPT_OUTLINE = { outline = "OUTLINE" }
+local LABEL_ART = { "LabelBG", "LabelBGDivider" }
+
 local function SkinWidget(skin, w)
     if not IsStatusBarWidget(w) then return end
     local db = skin:DB()
@@ -197,15 +204,15 @@ local function SkinWidget(skin, w)
     if issecretvalue(id) then id = nil end
     if widgetGen[w] == gen and id ~= nil and widgetID[w] == id then
         -- already skinned: Blizzard may have reset the bar texture / color
-        skin:StatusBar(bar, { keepColor = db.keepTint ~= false })
+        skin:StatusBar(bar, (db.keepTint ~= false) and OPT_KEEP or OPT_RECOLOR)
         return
     end
     widgetGen[w], widgetID[w] = gen, id
     FadeKeys(skin, bar, BAR_ART)
-    FadeKeys(skin, w, { "LabelBG", "LabelBGDivider" })
-    skin:StatusBar(bar, { box = true, inset = { -1, -1, -1, -1 }, keepColor = db.keepTint ~= false })
+    FadeKeys(skin, w, LABEL_ART)
+    skin:StatusBar(bar, (db.keepTint ~= false) and OPT_BOX_KEEP or OPT_BOX_RECOLOR)
     if Usable(w.Label) then skin:Text(w.Label) end
-    if Usable(bar.Label) then skin:Text(bar.Label, { outline = "OUTLINE" }) end
+    if Usable(bar.Label) then skin:Text(bar.Label, OPT_OUTLINE) end
 end
 
 local function SkinContainer(skin, c)

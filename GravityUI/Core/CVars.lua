@@ -111,7 +111,11 @@ function CV:SetMany(list)
     return n
 end
 
--- Changes made elsewhere (Blizzard settings, other addons) refresh open pages
+-- Changes made elsewhere (Blizzard settings, other addons) refresh open pages.
+-- Only while a settings view is open: Blizzard / other addons set CVars all
+-- the time, and every notify started needless refresh work (layer rescans)
 GUI:RegisterEvent("CVAR_UPDATE", CV, function()
-    GUI:NotifySettingsChanged()
+    local O = GUI.Options
+    local open = (O and O.frame and O.frame:IsShown()) or (GUI.IsUnlocked and GUI:IsUnlocked())
+    if open then GUI:NotifySettingsChanged() end
 end)
