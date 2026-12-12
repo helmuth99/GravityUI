@@ -269,6 +269,7 @@
     <Script file="UIStyling\Skins\AuctionHouse.lua"/>
     <Script file="UIStyling\Skins\Trainer.lua"/>
     <Script file="UIStyling\Skins\BigWigs.lua"/>
+    <Script file="UIStyling\Skins\RCLootCouncil.lua"/>
     <Script file="UIStyling\Skins\Transmog.lua"/>
     <Script file="UIStyling\Skins\ItemUpgrades.lua"/>
     <Script file="UIStyling\Skins\Delves.lua"/>

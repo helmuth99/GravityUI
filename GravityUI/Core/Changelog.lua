@@ -20,8 +20,9 @@ CL.entries = {
     {
         version = "5.22",
         date    = "2026-12-12",
-        title   = "Fix",
+        title   = "RCLootCouncil skin",
         notes   = {
+            { "new", "UI Styling > RCLootCouncil: its windows in the GravityUI look - flat windows with the accent line, flat title tab in the theme font, flat buttons, tables with a flat background and a slim scroll bar (on by default when RCLootCouncil is loaded). RCLootCouncil's own skin setting stays and comes back when turned off." },
             { "fixed", "Lua error \"attempt to compare local 'r2' (a secret number value)\" (Theme.lua) shortly after a fresh login - texts whose color comes from hidden data are left alone by the login text refresh." },
         },
     },
@@ -39,8 +40,9 @@ CL.entries = {
     {
         version = "5.20",
         date    = "2026-12-11",
-        title   = "Fix",
+        title   = "RCLootCouncil skin",
         notes   = {
+            { "new", "UI Styling > RCLootCouncil: its windows in the GravityUI look - flat windows with the accent line, flat title tab in the theme font, flat buttons, tables with a flat background and a slim scroll bar (on by default when RCLootCouncil is loaded). RCLootCouncil's own skin setting stays and comes back when turned off." },
             { "fixed", "Fresh login (game start): texts that were set while the font was still loading stayed empty until they changed - e.g. Custom Panels (durability, gold, time ...), unit frame texts and the World Marks buttons. They are set again shortly after the login; /reload was not affected." },
         },
     },
