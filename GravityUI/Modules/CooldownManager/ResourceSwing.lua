@@ -103,6 +103,26 @@ end
 -------------------------------------------------------------------------------
 -- Visibility / layout
 -------------------------------------------------------------------------------
+-- mover / root size: the switched-on rows this character can use (the
+-- off-hand / ranged rows only with such a weapon equipped) - the same rows
+-- the Edit Mode sample shows; changes only with the gear, not per swing
+local function SizeSwing(db)
+    local total, n = 0, 0
+    for _, r in ipairs(ROWS) do
+        if db[r.opt] and Equipped(r) then
+            total = total + (db[r.hKey] or db.height)
+            n = n + 1
+        end
+    end
+    total = total + max(0, n - 1) * (db.spacing or 0)
+    if total <= 0 then total = db.height end
+    if SW.lastW ~= db.width or SW.lastH ~= total then
+        SW.lastW, SW.lastH = db.width, total
+        SW.root:SetSize(db.width, total)
+        GUI:SetMoverSize(MOVER, db.width, total)
+    end
+end
+
 local function RowWanted(r, db)
     if not db[r.opt] then return false end
     if GUI:IsUnlocked() then return Equipped(r) end
@@ -116,6 +136,7 @@ end
 function RES:LayoutSwing()
     if not SW.root then return end
     local db = DB()
+    SizeSwing(db)
     local y = 0
     local any = false
     for _, r in ipairs(ROWS) do
@@ -301,21 +322,7 @@ function RES:RefreshSwing()
     GUI:SetMoverEnabled(MOVER, db.enabled and true or false)
     SW.root:SetShown(db.enabled and true or false)
     SW.root:SetFrameStrata(db.strata or "MEDIUM")
-    -- mover / root: every switched-on row (stable size, no jumping mover)
-    local total, n = 0, 0
-    for _, r in ipairs(ROWS) do
-        if db[r.opt] then
-            total = total + (db[r.hKey] or db.height)
-            n = n + 1
-        end
-    end
-    total = total + max(0, n - 1) * (db.spacing or 0)
-    if total <= 0 then total = db.height end
-    SW.root:SetSize(db.width, total)
-    if SW.lastW ~= db.width or SW.lastH ~= total then
-        SW.lastW, SW.lastH = db.width, total
-        GUI:SetMoverSize(MOVER, db.width, total)
-    end
+    SizeSwing(db)
     for _, r in ipairs(ROWS) do
         local row = Row(r)
         StyleRow(row, db)
