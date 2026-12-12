@@ -323,6 +323,14 @@ end
 local list -- shared popup
 
 local MAX_ROWS, ROW_H = 12, 22
+local SEARCH_H = 28           -- search field on top of long lists
+local SEARCH_FROM = 20        -- lists with more items get the search field
+
+-- plain text of an item for the search (color codes stripped)
+local function ItemText(it)
+    local t = it.text or tostring(it.value)
+    return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower())
+end
 
 local function BuildList()
     list = CreateFrame("Frame", "GravityUI_DropdownList", UIParent)
@@ -349,15 +357,83 @@ local function BuildList()
         self.offset = U.Clamp(self.offset - delta, 0, maxOff)
         self:Render()
     end)
-    list:SetScript("OnHide", function(self) self.owner = nil end)
+    list.top = 4
+    list:SetScript("OnHide", function(self)
+        self.owner = nil
+        if self.search then
+            self.search:ClearFocus()
+            self.search:SetText("")
+        end
+    end)
+
+    -- search field (long lists): typing filters the rows, Enter picks the
+    -- first match, Escape clears / closes
+    local search = CreateFrame("EditBox", nil, list)
+    search:SetPoint("TOPLEFT", 4, -4)
+    search:SetPoint("TOPRIGHT", -4, -4)
+    search:SetHeight(SEARCH_H - 6)
+    search:SetAutoFocus(false)
+    search:SetTextInsets(8, 8, 0, 0)
+    GUI:Style(search, "control")
+    T:Bind(search, function(e, th)
+        e:SetFont(th:Font(12))
+        e:SetTextColor(th:Color("text"))
+    end, "font")
+    local hint = W:Text(search, 12, "textDim")
+    hint:SetPoint("LEFT", 8, 0)
+    hint:SetText("Search...")
+    search:SetScript("OnTextChanged", function(self)
+        hint:SetShown(self:GetText() == "")
+        list:Filter(self:GetText())
+    end)
+    search:SetScript("OnEscapePressed", function(self)
+        if self:GetText() ~= "" then self:SetText("") else list:Hide() end
+    end)
+    search:SetScript("OnEnterPressed", function()
+        local first = list.items and list.items[1]
+        local owner = list.owner
+        list:Hide()
+        if owner and first then
+            PlayClick()
+            owner.setter(first.value)
+            owner:Refresh()
+        end
+    end)
+    search:Hide()
+    list.search = search
+    local none = W:Text(list, 12, "textDim")
+    none:SetPoint("TOPLEFT", 12, -(4 + SEARCH_H) - 4)
+    none:SetText("No match")
+    none:Hide()
+    list.none = none
+
+    function list:Resize()
+        local rows = math.max(1, math.min(#self.items, MAX_ROWS))
+        self:SetHeight(self.top + rows * ROW_H + 4)
+    end
+
+    function list:Filter(q)
+        q = (q or ""):lower()
+        if q == "" then
+            self.items = self.allItems or {}
+        else
+            local out = {}
+            for _, it in ipairs(self.allItems or {}) do
+                if ItemText(it):find(q, 1, true) then out[#out + 1] = it end
+            end
+            self.items = out
+        end
+        self.offset = 0
+        self.none:SetShown(self.searching and #self.items == 0)
+        self:Resize()
+        self:Render()
+    end
 
     function list:Row(i)
         local r = self.rows[i]
         if r then return r end
         r = CreateFrame("Button", nil, self)
         r:SetHeight(ROW_H)
-        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ROW_H)
-        r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * ROW_H)
         r.hl = W:Tex(r, "BACKGROUND")
         r.hl:SetAllPoints()
         r.hl:Hide()
@@ -396,6 +472,9 @@ local function BuildList()
         for i = 1, MAX_ROWS do
             local item = self.items[i + self.offset]
             local r = self:Row(i)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 4, -self.top - (i - 1) * ROW_H)
+            r:SetPoint("TOPRIGHT", -4, -self.top - (i - 1) * ROW_H)
             if item then
                 r.item = item
                 r.text:SetText(item.text or tostring(item.value))
@@ -478,8 +557,17 @@ function W:Dropdown(parent, label, width, items, get, set)
         if not list then BuildList() end
         if list:IsShown() and list.owner == f then list:Hide() return end
         list.owner = f
-        list.items = GetItems()
+        list.allItems = GetItems()
+        list.items = list.allItems
+        if list.search:GetText() ~= "" then list.search:SetText("") end   -- (another dropdown was open)
         list.offset = 0
+        -- search field: on request (f.searchable = true) or for long lists
+        -- (f.searchable = false turns it off)
+        local searching = f.searchable == true or (f.searchable ~= false and #list.items > SEARCH_FROM)
+        list.searching = searching
+        list.top = searching and (4 + SEARCH_H) or 4
+        list.none:Hide()
+        list.search:SetShown(searching)
         -- scroll so the current value is visible
         local cur = get()
         for i, it in ipairs(list.items) do
@@ -488,12 +576,13 @@ function W:Dropdown(parent, label, width, items, get, set)
                 break
             end
         end
-        local rows = math.min(#list.items, MAX_ROWS)
-        list:SetSize(btn:GetWidth(), rows * ROW_H + 8)
+        list:SetWidth(btn:GetWidth())
+        list:Resize()
         list:ClearAllPoints()
         list:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
         list:Render()
         list:Show()
+        if searching then list.search:SetFocus() end
         PlayClick()
     end)
     -- owner hidden (window closed, Edit Mode): the shared list closes too

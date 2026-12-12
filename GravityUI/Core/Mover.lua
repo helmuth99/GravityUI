@@ -1380,6 +1380,7 @@ local function BuildPanel(bar)
     local picker = W:Dropdown(p, nil, 230, MoverItems,
         function() return selected and selected.key end,
         function(v) Select(movers[v]) end)
+    picker.searchable = true      -- type to find an element
     picker:SetPoint("TOPLEFT", 10, -10)
     -- collapse / expand the settings area (remembered); collapsed = only the
     -- header row, for when you just want to move things around
