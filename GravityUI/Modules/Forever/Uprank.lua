@@ -242,13 +242,21 @@ local function Place(slot, newID, fromPet)
     return false
 end
 
-local function SwapSlot(slot, withPlayer, withPet)
+-- notes (own bars on): new spell id -> { slots } instead of placing
+local function Note(notes, newID, slot)
+    local e = notes[newID]
+    if not e then e = {}; notes[newID] = e end
+    e[#e + 1] = slot
+end
+
+local function SwapSlot(slot, withPlayer, withPet, notes)
     local kind, id = GetActionInfo(slot)
     if kind ~= "spell" or not Plain(id) then return end
     local name = SpellName(id)
     if not name then return end
     local petNew = withPet and pending.pet[name] and petTop[name]
     if petNew and petNew ~= id and PlayerKnows(id) ~= true then
+        if notes then Note(notes, petNew, slot) return end
         Place(slot, petNew, true)
         return
     end
@@ -257,6 +265,7 @@ local function SwapSlot(slot, withPlayer, withPet)
         -- never "uprank" to a lower rank (book still loading)
         local rOld, rNew = RankOf(id), RankOf(new)
         if rOld and rNew and rOld >= rNew then return end
+        if notes then Note(notes, new, slot) return end
         Place(slot, new, false)
     end
 end
@@ -273,6 +282,50 @@ local function Report()
 end
 
 local retries = 0
+
+-------------------------------------------------------------------------------
+-- With GravityUI's Action Bars on, Blizzard's own (hidden) bars still follow
+-- every slot change. A slot changed from addon code (PlaceAction) runs their
+-- update tainted, and an update of those hidden bars is then blocked
+-- (ADDON_ACTION_BLOCKED ... MultiBar7Button1:SetShown). So with our bars
+-- nothing is placed automatically: the chat names the spell and the buttons,
+-- you drag the new rank yourself (a drag is your own action).
+-------------------------------------------------------------------------------
+-- action page -> GravityUI bar number (pages of Action Bars 1-10)
+local PAGE_BAR = { [1] = 1, [6] = 2, [5] = 3, [3] = 4, [4] = 5, [13] = 6, [14] = 7, [15] = 8, [2] = 9, [10] = 10 }
+
+local function OwnBarsActive()
+    local AB = GUI:GetModule("ActionBars")
+    return AB and AB:IsEnabled() and true or false
+end
+
+local function SlotText(slot)
+    local page = math.floor((slot - 1) / 12) + 1
+    local bar = PAGE_BAR[page]
+    local btn = (slot - 1) % 12 + 1
+    if bar then return ("Bar %d #%d"):format(bar, btn) end
+    return ("slot %d"):format(slot)
+end
+
+local function ReportNotes(notes, manual)
+    local any = false
+    for id, slots in pairs(notes) do
+        any = true
+        local CS = rawget(_G, "C_Spell")
+        local rank = Call(CS and CS.GetSpellSubtext, id)
+        local text = SpellLink(id)
+        if Plain(rank) and type(rank) == "string" and rank ~= "" then text = text .. " (" .. rank .. ")" end
+        local where = {}
+        for i, s in ipairs(slots) do
+            if i > 6 then where[#where + 1] = "..." break end
+            where[#where + 1] = SlotText(s)
+        end
+        GUI:Print(("Uprank: %s is new - drag it from your spellbook onto %s."):format(text, table.concat(where, ", ")))
+    end
+    if not any and manual then
+        GUI:Print("Uprank: your action bars already have the highest ranks.")
+    end
+end
 
 -- out of combat (GUI:RunOOC), empty cursor; returns the number of swaps
 function UP:Flush(manual)
@@ -299,6 +352,14 @@ function UP:Flush(manual)
     local withPet = next(pending.pet) ~= nil and ScanPet()
     if withPlayer then ScanPlayer() end
     wipe(counts)
+    if OwnBarsActive() then
+        local notes = {}
+        for slot = 1, MAX_ACTION_SLOT do SwapSlot(slot, withPlayer, withPet, notes) end
+        wipe(pending.player)
+        wipe(pending.pet)
+        ReportNotes(notes, manual)
+        return 0
+    end
     for slot = 1, MAX_ACTION_SLOT do SwapSlot(slot, withPlayer, withPet) end
     wipe(pending.player)
     wipe(pending.pet)
@@ -391,6 +452,8 @@ function UP:Sections(L, O)
     local S = L:Section("Uprank")
     O.Note(S, "When you or your pet learn a higher rank of a spell, the lower ranks of that spell on your action bars "
         .. "are replaced by the new rank. Only out of combat: learned in combat, the swap follows when the fight ends.")
+    O.Note(S, "|cffffd100With GravityUI's Action Bars on, nothing is placed automatically|r (the game blocks Blizzard's hidden bars "
+        .. "after a slot change from an addon): the chat names the new rank and the buttons, you drag it there yourself.")
     local ok, reason = self:IsAvailable()
     if not ok and reason then O.Note(S, "|cffff8800" .. reason .. ".|r") end
     S:Toggle("Enable Uprank", O.Get(r, "enabled"), O.Set(self, r, "enabled"))

@@ -22,7 +22,7 @@ CL.entries = {
         date    = "2026-12-13",
         title   = "More Forever helpers",
         notes   = {
-            { "new", "WoW Forever: five new extras in Utilities > Forever, each off by default: Uprank (a newly learned higher spell rank replaces the lower ranks on your action bars, out of combat, optional chat note), Quest Rewards (marks the reward with the highest vendor value), Gathering Skill (herb / ore tooltips show the required skill, colored by skill-up chance), Map Fade (map fades while moving, own opacity for the dark background behind the big map) and Auto Companion (summons your companion pet again after death, loading screens or flights - never in combat, instances, mounted or stealthed)." },
+            { "new", "WoW Forever: five new extras in Utilities > Forever, each off by default: Uprank (a newly learned higher spell rank replaces the lower ranks on your action bars, out of combat, optional chat note; with GravityUI's Action Bars on, the chat names the new rank and the buttons instead - the game blocks automatic swaps there), Quest Rewards (marks the reward with the highest vendor value), Gathering Skill (herb / ore tooltips show the required skill, colored by skill-up chance), Map Fade (map fades while moving, own opacity for the dark background behind the big map) and Auto Companion (summons your companion pet again after death, loading screens or flights - never in combat, instances, mounted or stealthed)." },
         },
     },
     {
