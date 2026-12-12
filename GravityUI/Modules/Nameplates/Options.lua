@@ -381,7 +381,15 @@ local function TypePage(ptype)
         end
 
         if ptype ~= "personal" then
-            TextSection(L, "Name", TypeRef(ptype, "name"), NAME_POS, R, nil, shown)
+            local nameExtra
+            if GUI.isForever and (ptype == "friendlyPlayer" or ptype == "enemyPlayer") then
+                local nref = TypeRef(ptype, "name")
+                nameExtra = function(SS, on)
+                    SS:DependsOn(SS:Toggle("Show surname", Get(nref, "surname"), Set(nref, "surname", R),
+                        "WoW Forever: the player's surname after the name (\"Name Surname\"), where the game uses surnames."), on)
+                end
+            end
+            TextSection(L, "Name", TypeRef(ptype, "name"), NAME_POS, R, nameExtra, shown)
         end
         TextSection(L, "Health Text", TypeRef(ptype, "health"), NAME_POS, R, function(SS, on)
             SS:DependAll(on,
