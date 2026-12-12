@@ -22,6 +22,7 @@ CL.entries = {
         date    = "2026-12-12",
         title   = "WoW Forever standard",
         notes   = {
+            { "new", "WoW Forever: new module Utilities > Forever (only loaded on WoW Forever) with three extras, each off by default: Threat (movable bar with your threat on the target, optional group list like a small threat meter), Mana Cost (the cost of the spell you are casting is marked on the player power bar) and Pet Happiness (hunter pet happiness icon on the pet frame or as its own element, with tooltip)." },
             { "improved", "WoW Forever: the GravityUI Standard (Fresh start in the setup wizard, Reset module) and the community profile \"Cronix - Forever\" use Cronix' current WoW Forever setup." },
         },
     },

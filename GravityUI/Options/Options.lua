@@ -44,6 +44,7 @@ local CATEGORY = {
     tooltip = "Interface", uistyling = "Interface", bags = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
     afkscreen = "Utilities", extras = "Utilities", perfmonitor = "Utilities",
+    forever = "Utilities",   -- (WoW Forever only)
 }
 local function PageGroup(p)
     if p.group == "Modules" and CATEGORY[p.key] then return CATEGORY[p.key] end
