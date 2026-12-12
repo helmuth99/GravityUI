@@ -47,30 +47,46 @@ end
 -------------------------------------------------------------------------------
 T.loginTexts = setmetatable({}, { __mode = "k" })
 
+local function AnySecret(...)
+    for i = 1, select("#", ...) do
+        if issecretvalue((select(i, ...))) then return true end
+    end
+    return false
+end
+
+local function RefreshText(fs)
+    if not fs.GetFont then return end
+    -- SetFont can bring back the font object's own text color (e.g.
+    -- Blizzard's yellow aura durations): colors and shadow are kept. A text
+    -- whose font or colors are secret (e.g. colored from secret data) keeps
+    -- its font untouched - those values can't be compared or restored.
+    local p, s, f = fs:GetFont()
+    local r, g, b, a = fs:GetTextColor()
+    local sr, sg, sb, sa = fs:GetShadowColor()
+    local sx, sy = fs:GetShadowOffset()
+    if p and not AnySecret(p, s, f, r, g, b, a, sr, sg, sb, sa, sx, sy) then
+        fs:SetFont(p, s, f or "")
+        T.restoringText = true      -- color hooks (e.g. aura durations) ignore this
+        if r then
+            local r2, g2, b2, a2 = fs:GetTextColor()
+            if AnySecret(r2, g2, b2, a2) or r2 ~= r or g2 ~= g or b2 ~= b or a2 ~= a then fs:SetTextColor(r, g, b, a) end
+        end
+        if sr then fs:SetShadowColor(sr, sg, sb, sa) end
+        if sx then fs:SetShadowOffset(sx, sy) end
+        T.restoringText = false
+    end
+    local t = fs:GetText()
+    if t and not issecretvalue(t) and t ~= "" then
+        fs:SetText("")
+        fs:SetText(t)
+    end
+end
+
 local function RefreshLoginTexts()
     for fs in pairs(T.loginTexts or {}) do
-        if fs.GetFont then
-            -- SetFont can bring back the font object's own text color (e.g.
-            -- Blizzard's yellow aura durations): colors and shadow are kept
-            local p, s, f = fs:GetFont()
-            local r, g, b, a = fs:GetTextColor()
-            local sr, sg, sb, sa = fs:GetShadowColor()
-            local sx, sy = fs:GetShadowOffset()
-            if p then fs:SetFont(p, s, f or "") end
-            T.restoringText = true      -- color hooks (e.g. aura durations) ignore this
-            if r then
-                local r2, g2, b2, a2 = fs:GetTextColor()
-                if r2 ~= r or g2 ~= g or b2 ~= b or a2 ~= a then fs:SetTextColor(r, g, b, a) end
-            end
-            if sr then fs:SetShadowColor(sr, sg, sb, sa) end
-            if sx then fs:SetShadowOffset(sx, sy) end
-            T.restoringText = false
-            local t = fs:GetText()
-            if t and not issecretvalue(t) and t ~= "" then
-                fs:SetText("")
-                fs:SetText(t)
-            end
-        end
+        -- one odd text must not stop the others (and the guard is reset)
+        local ok = pcall(RefreshText, fs)
+        if not ok then T.restoringText = false end
     end
 end
 

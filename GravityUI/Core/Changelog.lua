@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.22",
+        date    = "2026-12-12",
+        title   = "Fix",
+        notes   = {
+            { "fixed", "Lua error \"attempt to compare local 'r2' (a secret number value)\" (Theme.lua) shortly after a fresh login - texts whose color comes from hidden data are left alone by the login text refresh." },
+        },
+    },
+    {
         version = "5.21",
         date    = "2026-12-11",
         title   = "Kick Tracker colors",
