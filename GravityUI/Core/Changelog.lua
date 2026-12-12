@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Fixes",
         notes   = {
             { "fixed", "Buffs & Debuffs: some duration texts stayed Blizzard's yellow with an own duration color - durations Blizzard colors from hidden (secret) data were skipped; they get the own color now too." },
+            { "new", "WoW Forever: Forever > Surnames > Damage meter - group members (and you) get their surname in the damage meter rows, tooltips and breakdown (switchable)." },
         },
     },
     {

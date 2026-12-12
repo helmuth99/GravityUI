@@ -128,6 +128,16 @@ function C.Surname(unit, ctx)
 end
 C.ForeverUniqueNames = ForeverUniqueNames
 
+-- surname by (short, plain) character name - for lists that only know names
+-- (damage meter). GUI.surnameNames: name -> surname of the group members,
+-- filled by the Forever module while ctx is on.
+GUI.surnameNames = nil
+function C.SurnameByName(name, ctx)
+    local s, map = GUI.surnameCtx, GUI.surnameNames
+    if not (s and s[ctx] and map) or type(name) ~= "string" or issecret(name) then return nil end
+    return map[name]
+end
+
 function C.CharKey()
     if GUI.isForever and ForeverUniqueNames() then
         local name, surname = ForeverName()
