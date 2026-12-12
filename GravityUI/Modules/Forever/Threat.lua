@@ -269,7 +269,7 @@ end
 local function Add(list, n, sortable, unit)
     if not Flag(UnitExists(unit)) then return n, sortable end
     local tanking, status, pct = Threat(unit)
-    if status == nil then return n, sortable end
+    if not (issecretvalue and issecretvalue(status)) and status == nil then return n, sortable end
     n = n + 1
     local e = list[n]
     if not e then e = {}; list[n] = e end
@@ -360,7 +360,8 @@ function TH:Update()
     local f = self.frame
     if not (self.running and f) then return end
     local db = self:DB()
-    if self:InEditMode() then
+    if self:InEditMode() or FV.pageOpen then
+        -- sample: Edit Mode or while the Forever options page is open
         f:SetAlpha(1)
         f:Show()
         self:PaintSample()
@@ -369,7 +370,7 @@ function TH:Update()
     local tanking, status, pct
     local hasTarget = Flag(UnitExists("target"))
     if hasTarget then tanking, status, pct = Threat("player") end
-    local has = status ~= nil
+    local has = (issecretvalue and issecretvalue(status)) or status ~= nil
     local n = (hasTarget and db.list and (self.numRows or 0) > 0) and self:Collect() or 0
     if not self:Visible(has or n > 0) then
         f:Hide()

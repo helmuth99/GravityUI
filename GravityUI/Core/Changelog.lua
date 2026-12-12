@@ -25,6 +25,7 @@ CL.entries = {
             { "new", "UI Styling > Loot Rolls > Style \"Compact bar (GravityUI v1)\": slim strip with the item icon outside on the left (item level on it), name + BoE above a full-width timer in the item quality and small roll buttons in a row; height, background color, item level and BoE adjustable. The flat box stays the default." },
             { "new", "Edit Mode: the element list has a search field - type a few letters to find an element, Enter picks the first match. Long dropdowns everywhere (fonts, textures, ...) get the same search." },
             { "fixed", "WoW Forever: Surnames on party / raid frames were cut off by the frame's \"Max letters\" - the surname now follows the name after its format and letter limit." },
+            { "improved", "WoW Forever: Forever > Threat shows a sample bar while the Forever options page is open (in play it only appears in combat with a threat entry on your target)." },
         },
     },
     {
