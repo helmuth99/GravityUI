@@ -23,7 +23,7 @@ CL.entries = {
         title   = "WoW Forever standard",
         notes   = {
             { "new", "WoW Forever: new module Utilities > Forever (only loaded on WoW Forever) with three extras, each off by default: Threat (movable bar with your threat on the target, optional group list like a small threat meter), Mana Cost (the cost of the spell you are casting is marked on the player power bar) and Pet Happiness (hunter pet happiness icon on the pet frame or as its own element, with tooltip)." },
-            { "new", "WoW Forever: Nameplates > Friendly / Enemy Players > Name: \"Show surname\" shows the player's surname after the name (off by default)." },
+            { "new", "WoW Forever: Forever > Surnames shows the surname of players after their name (\"Name Surname\") on nameplates, unit frames (player, target, focus, ...) and party / raid frames - each switchable, off by default." },
             { "improved", "WoW Forever: the GravityUI Standard (Fresh start in the setup wizard, Reset module) and the community profile \"Cronix - Forever\" use Cronix' current WoW Forever setup." },
         },
     },

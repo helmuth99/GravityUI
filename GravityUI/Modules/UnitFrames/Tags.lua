@@ -29,8 +29,17 @@ local function Status(u)
     if Yes(UnitIsDead, u) then return DEAD end
 end
 
+-- WoW Forever surnames (Forever > Surnames): "Name Surname", joined by
+-- string.format (works with secret names too)
+local Surname = GUI.Compat.Surname
 Methods["gui:name"] = function(u, r)
-    return UnitName(r or u)
+    local unit = r or u
+    local name = UnitName(unit)
+    if name then
+        local has, surname = Surname(unit, "unitframes")
+        if has then return string.format("%s %s", name, surname) end
+    end
+    return name
 end
 Events["gui:name"] = "UNIT_NAME_UPDATE"
 

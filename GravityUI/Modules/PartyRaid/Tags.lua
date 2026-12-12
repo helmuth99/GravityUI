@@ -11,6 +11,7 @@ local PR = GUI:GetModule("PartyRaid")
 
 local Methods, Events = oUF.Tags.Methods, oUF.Tags.Events
 local issecretvalue = issecretvalue or function() return false end
+local Surname = GUI.Compat.Surname
 
 local OFFLINE = PLAYER_OFFLINE or "Offline"
 local DEAD    = DEAD or "Dead"
@@ -58,9 +59,17 @@ PR.FormatName = FormatName
 -- [pr:name(12)] / [pr:name(12,first)] - short name in a format, capped to n
 -- characters (secret names stay whole; the font string's width clips them)
 Methods["pr:name"] = function(u, r, maxLen, fmt)
-    local name = UnitName(r or u)
-    if not name or issecretvalue(name) then return name end
+    local unit = r or u
+    local name = UnitName(unit)
+    if not name then return name end
+    -- WoW Forever surnames (Forever > Surnames)
+    local has, surname = Surname(unit, "partyraid")
+    if issecretvalue(name) or (has and issecretvalue(surname)) then
+        if has then return string.format("%s %s", name, surname) end
+        return name
+    end
     name = Ambiguate(name, "short")
+    if has then name = name .. " " .. surname end
     if fmt and fmt ~= "" and fmt ~= "full" then name = FormatName(name, fmt) end
     local n = tonumber(maxLen)
     if n and n > 0 then name = Utf8Prefix(name, n) end

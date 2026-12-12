@@ -86,9 +86,6 @@ local friendlyPlayer = TypeDefaults({ width = 120, height = 8, healthColor = "cl
     castbar = false, auras = { debuffs = false, buffs = false, cc = false } })
 friendlyPlayer.name.color = "class"
 friendlyPlayer.health.show = false
--- WoW Forever: "Name Surname" on player plates (off by default)
-friendlyPlayer.name.surname = false
-enemyPlayer.name.surname = false
 local personal = TypeDefaults({ width = 180, height = 10, healthColor = "class", castbar = false, icons = false,
     auras = { debuffs = false, buffs = false, cc = false } })
 personal.name.show = false

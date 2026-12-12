@@ -220,11 +220,12 @@
     <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->
     <Script file="PerfMonitor\PerfMonitor.lua"/>
     <Script file="PerfMonitor\Options.lua"/>
-    <!-- Forever (WoW Forever only: threat bar, mana cost preview, pet happiness; every file returns on Retail) -->
+    <!-- Forever (WoW Forever only: threat bar, mana cost preview, pet happiness, surnames; every file returns on Retail) -->
     <Script file="Forever\Forever.lua"/>
     <Script file="Forever\Threat.lua"/>
     <Script file="Forever\PowerCost.lua"/>
     <Script file="Forever\PetHappiness.lua"/>
+    <Script file="Forever\Surnames.lua"/>
     <Script file="Forever\Options.lua"/>
     <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
     <Script file="Tooltip\Tooltip.lua"/>

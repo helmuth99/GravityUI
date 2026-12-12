@@ -618,22 +618,8 @@ end
 -------------------------------------------------------------------------------
 -- Content (texts / icons) for the current unit
 -------------------------------------------------------------------------------
--- WoW Forever with regional unique names: the second return of UnitName is
--- the surname (on Retail it is the realm - never used there). Checked once.
-local surnamesOn
-local function SurnamesOn()
-    if surnamesOn == nil then
-        surnamesOn = false
-        if GUI.isForever then
-            local fn = rawget(_G, "RegionalUniqueNamesEnabled")
-            local ok, on = false, nil
-            if type(fn) == "function" then ok, on = pcall(fn) end
-            surnamesOn = (ok and on == true) and true or false
-        end
-    end
-    return surnamesOn
-end
-
+-- WoW Forever surnames (Forever > Surnames): "Name Surname" on player plates
+local Surname = GUI.Compat.Surname
 local PLAYER_TYPE = { friendlyPlayer = true, enemyPlayer = true }
 
 function NP:UpdateName(frame)
@@ -643,20 +629,12 @@ function NP:UpdateName(frame)
     local fs = frame.GUIName
     local cfg = self:TypeDB(d.ptype).name
     -- UnitName may be secret: only handed to SetText / SetFormattedText
-    local name, surname = UnitName(unit)
-    if cfg.surname and PLAYER_TYPE[d.ptype] and SurnamesOn() then
-        local secretSur = issecretvalue(surname)
-        if secretSur or (type(surname) == "string" and surname ~= "") then
-            if secretSur or issecretvalue(name) then
-                if pcall(fs.SetFormattedText, fs, "%s %s", name, surname) then
-                    self:ColorText(fs, cfg, unit)
-                    return
-                end
-            else
-                fs:SetText(name .. " " .. surname)
-                self:ColorText(fs, cfg, unit)
-                return
-            end
+    local name = UnitName(unit)
+    if PLAYER_TYPE[d.ptype] and name then
+        local has, surname = Surname(unit, "nameplates")
+        if has and pcall(fs.SetFormattedText, fs, "%s %s", name, surname) then
+            self:ColorText(fs, cfg, unit)
+            return
         end
     end
     fs:SetText(name)

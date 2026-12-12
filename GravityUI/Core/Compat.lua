@@ -109,6 +109,25 @@ local function ForeverName()
     return name, surname
 end
 
+-- WoW Forever surnames on frames / plates. GUI.surnameCtx is set by the
+-- Forever module (Modules\Forever\Surnames.lua): { nameplates = true,
+-- unitframes = true, partyraid = true } - nil on Retail / when off.
+-- C.Surname(unit, ctx) -> has, surname (surname may be secret: only for
+-- string.format / SetFormattedText). On Retail the second UnitName return
+-- is the realm: never used (no surnameCtx there).
+GUI.surnameCtx = nil
+local issecret = issecretvalue or function() return false end
+function C.Surname(unit, ctx)
+    local s = GUI.surnameCtx
+    if not (s and s[ctx]) or unit == nil then return false end
+    local ok, _, sur = pcall(UnitName, unit)
+    if not ok then return false end
+    if issecret(sur) then return true, sur end
+    if type(sur) == "string" and sur ~= "" then return true, sur end
+    return false
+end
+C.ForeverUniqueNames = ForeverUniqueNames
+
 function C.CharKey()
     if GUI.isForever and ForeverUniqueNames() then
         local name, surname = ForeverName()

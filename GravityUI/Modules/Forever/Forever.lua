@@ -35,7 +35,7 @@ local DEFAULTS = {}
 
 local FV = GUI:NewModule("Forever", {
     label = "Forever",
-    desc  = "WoW Forever helpers: threat display, mana cost preview on the player frame, pet happiness. Each with its own switch.",
+    desc  = "WoW Forever helpers: threat display, mana cost preview on the player frame, pet happiness, surnames on frames and plates. Each with its own switch.",
     key   = "forever",
     order = 96,
     enabledByDefault = true,
