@@ -123,7 +123,10 @@ local WM = GUI:NewModule("WorldMarks", {
             dungeon      = { TANK = 0, HEALER = 0 },
             clearOnLeave = true,
             announce     = true,
-            button       = { width = 150, height = 26, text = Text(12) },
+            button       = { width = 150, height = 26, text = Text(12),
+                         -- placed at the ready check window (Edit Mode position: fallback
+                         -- when there is no window, e.g. for the player who started the check)
+                         rcAttach = true, rcSide = "below", rcGap = 6, rcOffset = 0 },
         },
     },
 })

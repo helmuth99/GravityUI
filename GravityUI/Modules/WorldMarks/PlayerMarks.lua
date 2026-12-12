@@ -234,6 +234,64 @@ function PM:Style()
     GUI:RunOOC(function() b:SetSize(w, h) end, "wm-marks-size")
 end
 
+-------------------------------------------------------------------------------
+-- Position: at Blizzard's ready check window (above / below / left / right,
+-- distance + offset), else at the Edit Mode position. Below the window the
+-- countdown bar of UI Styling counts as part of it. The secure button is
+-- NOT anchored to Blizzard's frame (that would tie the two together in
+-- combat): its spot is computed from the window's rectangle and set on
+-- UIParent, out of combat only.
+-------------------------------------------------------------------------------
+local function ReadyCheckWindow()
+    local f = _G.ReadyCheckListenerFrame
+    if type(f) == "table" and f.IsVisible and f:IsVisible() then return f end
+    return nil
+end
+
+-- rectangle of a frame in UIParent units (nil when not laid out yet)
+local function Rect(f)
+    local l, r, t, bt = f:GetLeft(), f:GetRight(), f:GetTop(), f:GetBottom()
+    if not (l and r and t and bt) then return nil end
+    local s = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return l * s, r * s, t * s, bt * s
+end
+
+function PM:Place()
+    local b = self.button
+    if not b then return end
+    if InCombatLockdown() then
+        GUI:RunOOC(function() PM:Place() end, "wm-marks-place")
+        return
+    end
+    local cfg = DB().button
+    local rc = cfg.rcAttach and ReadyCheckWindow()
+    local l, r, t, bt
+    if rc then l, r, t, bt = Rect(rc) end
+    b:ClearAllPoints()
+    if not l then
+        b:SetPoint("CENTER", self.holder, "CENTER")
+        return
+    end
+    local side = cfg.rcSide or "below"
+    local gap, off = cfg.rcGap or 6, cfg.rcOffset or 0
+    if side == "below" then
+        local US = GUI:GetModule("UIStyling")
+        local PT = US and US.PopupTimer
+        local bar = PT and PT.ShownFrame and PT.ShownFrame("readycheck")
+        if bar then
+            local _, _, _, bb = Rect(bar)
+            if bb and bb < bt then bt = bb end
+        end
+        b:SetPoint("TOP", UIParent, "BOTTOMLEFT", (l + r) / 2 + off, bt - gap)
+    elseif side == "above" then
+        b:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (l + r) / 2 + off, t + gap)
+    elseif side == "left" then
+        b:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", l - gap, (t + bt) / 2 + off)
+    else
+        b:SetPoint("LEFT", UIParent, "BOTTOMLEFT", r + gap, (t + bt) / 2 + off)
+    end
+end
+
 function PM:ShowButton(list, preview)
     if not self:Create() then return end
     self.shownList = list
@@ -245,9 +303,14 @@ function PM:ShowButton(list, preview)
         self:ApplyMacro(self:Lines(list))
     end
     self:Style()
+    self:Place()
     self.button:SetAlpha(1)
     self.button:Show()
     GUI:SetMoverEnabled(WM.MARKS_MOVER, true)
+    -- Blizzard's window and our countdown bar below it appear with the same
+    -- event: place again once both are laid out
+    C_Timer.After(0, function() PM:Place() end)
+    C_Timer.After(0.2, function() PM:Place() end)
     -- the ready check lasts 35 s: never linger longer
     local token = self.shownAt
     C_Timer.After(40, function()
@@ -356,6 +419,7 @@ function PM:Refresh()
         return
     end
     self:Style()
+    if self.button:IsShown() then self:Place() end
     local preview = WM:Previewing("marks") and DB().enabled
     if preview then
         if not (self.button:IsShown() and self.preview) then

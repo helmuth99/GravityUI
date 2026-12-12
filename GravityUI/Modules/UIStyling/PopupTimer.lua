@@ -353,6 +353,15 @@ function PT.Off(key)
     if key == "lfg" then PT.UpdateBigWigs() end
 end
 
+-- the visible countdown bar of a popup (nil: none shown) - read by other
+-- modules that place things below the popup (World Marks: Set Marks button)
+function PT.ShownFrame(key)
+    local st = timers[key]
+    local f = st and st.frame
+    if f and f:IsVisible() then return f end
+    return nil
+end
+
 local hooked = {}
 local function HookFrame(name, fn)
     local f = G(name)

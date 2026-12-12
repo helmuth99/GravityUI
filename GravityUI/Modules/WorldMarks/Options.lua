@@ -24,6 +24,7 @@ end
 local CLICK_MODE = Items({ { "TARGET", "Left: raid icon  ·  Shift: world marker" }, { "WORLD", "Left: world marker  ·  Shift: raid icon" } })
 local ORDER = Items({ { false, "Star to Skull" }, { true, "Skull to Star" } })
 local ORIENT = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
+local RC_SIDE = Items({ { "below", "Below" }, { "above", "Above" }, { "left", "Left" }, { "right", "Right" } })
 local LAYOUT = Items({ { "TWO_ROWS", "Utility buttons on their own line" }, { "ONE_ROW", "Everything on one line" } })
 local VIS_MODE = Items({ { "ALWAYS", "Always" }, { "GROUP", "In a group" }, { "RAID", "In a raid" },
                          { "CANMARK", "When you can mark (lead / assist in raids)" }, { "INSTANCE", "In dungeons / raids" } })
@@ -528,6 +529,17 @@ function B.MarksButton(L)
     S:Slider("Height", 18, 48, 1, Get(b, "height"), Set(b, "height"), nil, W.PX)
     Fonts(S, Ref("marks", "button", "text"), 8, 24)
     S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
+
+    S = L:Section("Position at the Ready Check")
+    S:Toggle("Attach to the ready check window", Get(b, "rcAttach"), Set(b, "rcAttach"),
+        "The button sits next to Blizzard's ready check window (and below its countdown bar). Without a window - "
+        .. "e.g. for the player who started the check - it uses its Edit Mode position.")
+    local function attached() return b().rcAttach end
+    S:DependAll(attached,
+        S:Dropdown("Side", RC_SIDE, Get(b, "rcSide"), Set(b, "rcSide")),
+        S:Slider("Distance", 0, 80, 1, Get(b, "rcGap"), Set(b, "rcGap"), "Space between the window and the button.", W.PX),
+        S:Slider("Offset", -300, 300, 1, Get(b, "rcOffset"), Set(b, "rcOffset"),
+            "Shift along the window edge (above / below: left - right, left / right: down - up).", W.PX))
 end
 
 -------------------------------------------------------------------------------
