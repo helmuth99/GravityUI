@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.25",
+        date    = "2026-12-12",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "Buffs & Debuffs: some duration texts stayed Blizzard's yellow with an own duration color - durations Blizzard colors from hidden (secret) data were skipped; they get the own color now too." },
+        },
+    },
+    {
         version = "5.24",
         date    = "2026-12-12",
         title   = "Edit Mode search",

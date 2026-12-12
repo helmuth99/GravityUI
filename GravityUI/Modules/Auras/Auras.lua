@@ -141,8 +141,11 @@ local colorGuard = false
 local durExpiring = U.WeakTable()
 
 function A:ColorDuration(fs, r, g)
-    if g ~= nil then
-        if issecretvalue and issecretvalue(g) then return end
+    local secret = issecretvalue and issecretvalue(g)
+    if not secret and g ~= nil then
+        -- (a secret color - Midnight colors some durations from hidden data -
+        -- keeps the expiring state as it was, but the own color still goes
+        -- on: returning there left Blizzard's yellow on those durations)
         durExpiring[fs] = (type(g) == "number" and g > 0.95) and true or false
     end
     if not self:IsEnabled() then return end
