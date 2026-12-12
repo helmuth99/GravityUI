@@ -170,7 +170,16 @@ function TH:Layout()
     local size = db.fontSize or 11
     -- drawing layer: Low unless the element has its own layer in Edit Mode
     local cs, cl = GUI:GetMoverLayer(self.mover.key)
-    if not (cs or cl) then
+    if FV.pageOpen and not self:InEditMode() then
+        -- options page sample: above the options window (HIGH), else it
+        -- hides behind it at its default spot
+        self.prevStrata = self.prevStrata or f:GetFrameStrata()
+        f:SetFrameStrata("DIALOG")
+    elseif self.prevStrata then
+        f:SetFrameStrata(self.prevStrata)
+        self.prevStrata = nil
+    end
+    if not (cs or cl) and not FV.pageOpen then
         f:SetFrameStrata("LOW")
         f:SetFrameLevel(1)
     end
