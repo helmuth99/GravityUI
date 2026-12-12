@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.23",
+        date    = "2026-12-12",
+        title   = "WoW Forever standard",
+        notes   = {
+            { "improved", "WoW Forever: the GravityUI Standard (Fresh start in the setup wizard, Reset module) and the community profile \"Cronix - Forever\" use Cronix' current WoW Forever setup." },
+        },
+    },
+    {
         version = "5.22",
         date    = "2026-12-12",
         title   = "RCLootCouncil skin",
