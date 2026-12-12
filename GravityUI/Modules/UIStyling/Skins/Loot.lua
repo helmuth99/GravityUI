@@ -788,7 +788,7 @@ US:RegisterSkin({
     restore = RestoreRolls,
     options = function(L, ref, H)
         local S = L:Section("Layout")
-        S:Dropdown("Style", H.Items({ { "box", "Flat box" }, { "compact", "Compact bar (GravityUI v1)" } }),
+        S:Dropdown("Style", H.Items({ { "box", "Flat box" }, { "compact", "Compact bar" } }),
             H.Get(ref, "layout"), H.Set(ref, "layout"),
             "Compact bar: slim strip with the icon outside on the left, item level, BoE, a full-width timer in the item quality and small roll buttons in a row.")
         local compact = function() return ref().layout == "compact" end

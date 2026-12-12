@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Forever
--- Small helpers for WoW Forever only (threat display, mana cost preview on
+-- Small helpers for WoW Forever only (mana cost preview on
 -- the player frame, hunter pet happiness). On Retail none of these files
 -- does anything: no module, no defaults, no options page, no Edit Mode
 -- elements (every file returns right away there).
@@ -11,10 +11,10 @@
 --
 -- Features register themselves (new feature = one file + its Modules.xml line):
 --   local X = FV:RegisterFeature({
---       key = "threat", label = "Threat", order = 10,
+--       key = "petHappiness", label = "Pet Happiness", order = 30,
 --       desc = "...", keywords = "...",
---       defaults = { enabled = false, ... },            -> profile.forever.threat
---       mover = { key = "FV_Threat", label = "Threat", w = 180, h = 16,
+--       defaults = { enabled = false, ... },            -> profile.forever.petHappiness
+--       mover = { key = "FV_PetHappiness", label = "Pet Happiness", w = 24, h = 24,
 --                 default = { "CENTER", "CENTER", 0, -200 } },   -- optional
 --       available = function(self) return ok, reason end,      -- optional (API / class)
 --   })
@@ -35,7 +35,7 @@ local DEFAULTS = {}
 
 local FV = GUI:NewModule("Forever", {
     label = "Forever",
-    desc  = "WoW Forever helpers: threat display, mana cost preview on the player frame, pet happiness, surnames on frames and plates. Each with its own switch.",
+    desc  = "WoW Forever helpers: mana cost preview on the player frame, pet happiness, surnames on frames and plates. Each with its own switch.",
     key   = "forever",
     order = 96,
     enabledByDefault = true,

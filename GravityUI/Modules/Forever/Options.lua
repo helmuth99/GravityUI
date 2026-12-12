@@ -95,8 +95,7 @@ for _, x in ipairs(FV.features) do
     if x.keywords then keywords[#keywords + 1] = x.keywords end
 end
 
--- while the Forever page is open the elements show samples (the threat bar
--- otherwise only appears in combat with a threat entry on the target)
+-- while the Forever page is open the elements may show samples (FV.pageOpen)
 local function SetPageOpen(on)
     on = on and true or false
     if FV.pageOpen == on then return end
@@ -115,7 +114,7 @@ end
 GUI.Options:RegisterPage({
     key = "forever", label = "Forever", order = 96, group = "Modules",
     module = "Forever",
-    desc = "WoW Forever helpers, each with its own switch: threat bar with group list, mana cost preview on the player frame, hunter pet happiness, surnames.",
+    desc = "WoW Forever helpers, each with its own switch: mana cost preview on the player frame, hunter pet happiness, surnames.",
     keywords = table.concat(keywords, " "),
     tabs = tabs,
     onEnter = function() HookWindow(); SetPageOpen(true) end,
