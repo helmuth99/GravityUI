@@ -1,7 +1,8 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Forever
 -- Small helpers for WoW Forever only (mana cost preview on
--- the player frame, hunter pet happiness). On Retail none of these files
+-- the player frame, hunter pet happiness, surnames, uprank, quest rewards,
+-- gathering skill, map fade, auto companion). On Retail none of these files
 -- does anything: no module, no defaults, no options page, no Edit Mode
 -- elements (every file returns right away there).
 --
@@ -35,7 +36,8 @@ local DEFAULTS = {}
 
 local FV = GUI:NewModule("Forever", {
     label = "Forever",
-    desc  = "WoW Forever helpers: mana cost preview on the player frame, pet happiness, surnames on frames and plates. Each with its own switch.",
+    desc  = "WoW Forever helpers: mana cost preview on the player frame, pet happiness, surnames on frames and plates, "
+        .. "uprank on the action bars, best quest reward, gathering skill in tooltips, map fade, auto companion. Each with its own switch.",
     key   = "forever",
     order = 96,
     enabledByDefault = true,

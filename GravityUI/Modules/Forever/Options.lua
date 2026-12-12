@@ -114,7 +114,8 @@ end
 GUI.Options:RegisterPage({
     key = "forever", label = "Forever", order = 96, group = "Modules",
     module = "Forever",
-    desc = "WoW Forever helpers, each with its own switch: mana cost preview on the player frame, hunter pet happiness, surnames.",
+    desc = "WoW Forever helpers, each with its own switch: mana cost preview on the player frame, hunter pet happiness, surnames, "
+        .. "uprank on the action bars, best quest reward, gathering skill in tooltips, map fade, auto companion.",
     keywords = table.concat(keywords, " "),
     tabs = tabs,
     onEnter = function() HookWindow(); SetPageOpen(true) end,
