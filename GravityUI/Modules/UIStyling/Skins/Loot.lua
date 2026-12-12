@@ -13,6 +13,8 @@
 --                element "Loot Rolls") with growth and spacing. The bonus
 --                roll window is moved by the Frame Mover module, not here.
 --   loothistory  loot roll results (GroupLootHistoryFrame + pooled rows)
+--   bonusroll    bonus roll window (BonusRollFrame): art faded, flat box on
+--                its background hoist, flat timer, theme fonts
 --
 -- Taint notes: nothing is written onto Blizzard frames (weak tables only),
 -- no Blizzard function is replaced or called for layout. The roll frames are
@@ -673,3 +675,76 @@ if US.OptionalElement then
         get = function(db) return db.ownPosition end,
         set = function(db, on) db.ownPosition = on end })
 end
+
+-------------------------------------------------------------------------------
+-- Bonus roll window (BonusRollFrame)
+-- Only art is faded and own textures are added - no own frames, no frame
+-- level / strata changes, no anchors (v1 lost the roll buttons' clicks to an
+-- own backdrop frame that ended up above them). Blizzard keeps the prompt's
+-- timer one level BELOW the window and the BlackBackgroundHoist one more
+-- below: the flat box is drawn on the hoist, so the timer and the buttons
+-- stay on top of it. The window lives in GroupLootContainer (managed layout):
+-- nothing here runs inside Blizzard's layout pass (OnShow -> next frame).
+-- Position: Frame Mover module. Roll confirmation: Quality of Life.
+-------------------------------------------------------------------------------
+local bonusWatcher = {}
+
+local function ApplyBonusRoll(skin)
+    local f = _G.BonusRollFrame
+    if not Usable(f) then return end
+    if f.Background then skin:Fade(f.Background) end
+    if f.IconBorder then skin:Fade(f.IconBorder) end
+    local hoist = f.BlackBackgroundHoist
+    if Usable(hoist) then
+        if hoist.Background then skin:Fade(hoist.Background) end
+        skin:Box(hoist, { kind = "window" })
+    end
+    local p = f.PromptFrame
+    if Usable(p) then
+        if p.Icon then skin:Icon(p.Icon, { parent = p }) end
+        local info = p.InfoFrame
+        if info then
+            TextIf(skin, info.Label)          -- keeps Blizzard's gold
+            TextIf(skin, info.Cost)
+        end
+        if Usable(p.Timer) then skin:StatusBar(p.Timer, { box = true, inset = { -1, -1, -1, -1 } }) end
+    end
+    local rf = f.RollingFrame
+    if rf then
+        TextIf(skin, rf.Label)
+        TextIf(skin, rf.LootSpinnerFinalText)
+    end
+    local cc = f.CurrentCountFrame
+    if cc then TextIf(skin, cc.Text) end
+end
+
+US:RegisterSkin({
+    key = "bonusroll", label = "Bonus Roll", order = 43,
+    desc = "Bonus roll window after a boss: flat window, flat timer bar, theme fonts.",
+    default = "gravity",
+    setup = function(skin)
+        local function Hook()
+            local f = _G.BonusRollFrame
+            if not Usable(f) then return false end
+            -- Blizzard re-levels timer + hoist on every show: re-apply one
+            -- frame later (outside the container layout pass)
+            skin:HookScript(f, "OnShow", function()
+                C_Timer.After(0, function()
+                    if skin:IsActive() then skin:Safe(ApplyBonusRoll, skin) end
+                end)
+            end)
+            return true
+        end
+        if Hook() then return end
+        -- defensive: window created later (load-on-demand UI)
+        local done = false
+        GUI:On("UISTYLING_ADDON_LOADED", bonusWatcher, function()
+            if done or not Hook() then return end
+            done = true
+            if skin:IsActive() then skin:Safe(ApplyBonusRoll, skin) end
+        end)
+    end,
+    apply = ApplyBonusRoll,
+    note = "Roll and pass buttons, the spec icon and the roll animation stay Blizzard's. "
+        .. "Position: Frame Mover module. Roll confirmation: Quality of Life > Looting.",
+})

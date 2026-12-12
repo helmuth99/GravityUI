@@ -22,6 +22,7 @@ CL.entries = {
         date    = "2026-12-12",
         title   = "WoW Forever standard",
         notes   = {
+            { "new", "UI Styling > Bonus Roll: the bonus roll window after a boss in the GravityUI look - flat window, flat timer bar, theme fonts (roll / pass buttons stay Blizzard's and keep working: no own frames above them)." },
             { "new", "WoW Forever: new module Utilities > Forever (only loaded on WoW Forever) with three extras, each off by default: Threat (movable bar with your threat on the target, optional group list like a small threat meter), Mana Cost (the cost of the spell you are casting is marked on the player power bar) and Pet Happiness (hunter pet happiness icon on the pet frame or as its own element, with tooltip)." },
             { "new", "WoW Forever: Forever > Surnames shows the surname of players after their name (\"Name Surname\") on nameplates, unit frames (player, target, focus, ...), party frames and raid frames - each switchable, off by default." },
             { "improved", "WoW Forever: the GravityUI Standard (Fresh start in the setup wizard, Reset module) and the community profile \"Cronix - Forever\" use Cronix' current WoW Forever setup." },
