@@ -1043,7 +1043,8 @@ local function ReanchorStance()
                 btn:ClearAllPoints()
                 btn:SetPoint(L.point, L.frame, L.point, L.x, L.y)
             end
-            btn:SetSize(L.w, L.h)
+            local cw, ch = btn:GetSize()
+            if Secret(cw) or Secret(ch) or cw ~= L.w or ch ~= L.h then btn:SetSize(L.w, L.h) end
             if L.show then
                 if not btn:IsShown() then btn:Show() end
             elseif btn:IsShown() then
@@ -1146,11 +1147,28 @@ local function UsableRecheck(delay)
     end)
 end
 
+-- action identity per slot: a flush whose slots kept their action (the
+-- assisted combat slot refreshes ~4 times a second with the same spell) needs
+-- no glow rescan / key route. Macros and secret answers always count as changed.
+local identKind, identId, identSub = {}, {}, {}
+local function IdentityChanged(slot)
+    local ok, kind, id, sub = pcall(GetActionInfo, slot)
+    if not ok or Secret(kind) or Secret(id) or Secret(sub) or kind == "macro" then
+        identKind[slot] = nil
+        return true
+    end
+    if identKind[slot] == kind and identId[slot] == id and identSub[slot] == sub and kind ~= nil then return false end
+    identKind[slot], identId[slot], identSub[slot] = kind, id, sub
+    return true
+end
+
 local function FlushSlots()
     if not next(dirtySlots) then return end
     local now = GetTime()
+    local anyChanged = false
     for slot in pairs(dirtySlots) do
         slotStamp[slot] = now
+        if IdentityChanged(slot) then anyChanged = true end
         local list = ButtonsForSlot(slot)
         if list then
             for _, btn in ipairs(list) do
@@ -1160,10 +1178,12 @@ local function FlushSlots()
         RangeForSlot(slot)
     end
     wipe(dirtySlots)
-    AB:QueueGlowRescan()
     AB:QueueAssist()
-    -- flyout slots route their key as a click
-    Later("bindroute", DoBindRoute)
+    if anyChanged then
+        AB:QueueGlowRescan()
+        -- flyout slots route their key as a click
+        Later("bindroute", DoBindRoute)
+    end
 end
 
 local function SlotTimerFlush()
@@ -1210,10 +1230,10 @@ local function OnEvent(_, event, arg1, arg2, arg3)
         QueueSyncChecked()
     elseif event == "SPELL_UPDATE_CHARGES" then
         InvalidateCharges()
-        CountPass()
+        Later("count", CountPass)   -- several per frame: one count pass
         RequestCooldownPass()
     elseif event == "BAG_UPDATE_DELAYED" then
-        CountPass()
+        Later("count", CountPass)
     elseif event == "SPELL_UPDATE_ICON" then
         InvalidateCharges()     -- an override spell can bring other charges
         IconPass()

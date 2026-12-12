@@ -383,6 +383,16 @@ function SS:Paint()
             showP = db.showPercent and pct ~= nil
         end
         local rPlain, pPlain = Plain(rating), Plain(pct)
+        -- unchanged plain values (and settings): the row keeps its text / bar
+        local plain = (rating == nil or rPlain ~= nil) and (pct == nil or pPlain ~= nil)
+        local same = plain and r.mKey == s.key and r.mR == rPlain and r.mP == pPlain and r.mSR == showR
+            and r.mSP == showP and r.mF == F and r.mBars == db.bars
+        if plain then
+            r.mKey, r.mR, r.mP, r.mSR, r.mSP, r.mF, r.mBars = s.key, rPlain, pPlain, showR, showP, F, db.bars
+        else
+            r.mKey = nil
+        end
+        if not same then
         if showR and showP then
             if rPlain and pPlain then
                 r.value:SetFormattedText(F.both, Thousands(rating), pct)
@@ -402,6 +412,7 @@ function SS:Paint()
             else
                 pcall(r.bar.SetValue, r.bar, pct)
             end
+        end
         end
     end
 end

@@ -1475,6 +1475,7 @@ function PR:Style(frame)
     power.colorPower = true
     power.colorDisconnected = true
     power.PostUpdateColor = PostPowerColor
+    power.skipTickColor = true     -- color unchanged by value ticks (oUF: GravityUI)
     frame.Power = power
 
     local ic = d.icons

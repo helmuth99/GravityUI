@@ -183,6 +183,8 @@ local function WakeIfCooldown()
     if ticker:IsShown() then return end
     local db = DB()
     if not db.enabled then return end
+    -- "only in combat": nothing to draw out of combat (combat start wakes it)
+    if db.onlyInCombat and not CDM.inCombat and not GUI:IsUnlocked() then return end
     if CDM.Swapping() then return end
     for _, id in ipairs(M.list) do
         if MaybeOnCooldown(id) then

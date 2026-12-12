@@ -96,7 +96,8 @@ function A:Category(spellID)
     local c = TRACKED[spellID]
     if c then return c end
     local custom = self:DB().customSpells
-    c = custom and (custom[spellID] or custom[tostring(spellID)])
+    if not (custom and next(custom)) then return nil end   -- untracked casts: no string per cast
+    c = custom[spellID] or custom[tostring(spellID)]
     if c and CAT[c] then return c end
     return nil
 end

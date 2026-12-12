@@ -396,10 +396,13 @@ function NP:RefreshStates(colorsToo)
     self.hasTarget = UnitExists("target") and true or false
     for frame in pairs(self.plates) do
         local d = self:FD(frame)
-        local wasT, wasF = d.isTarget, d.isFocus
+        local wasT, wasF, wasM = d.isTarget, d.isFocus, d.isMouse
         self:UpdateStates(frame, tb, fb, mb)
         if d.unit then
-            self:UpdateHighlight(frame)
+            -- the highlight only depends on these flags (+ settings, which
+            -- repaint through colorsToo / RefreshAll): untouched plates skip it
+            local changed = wasT ~= d.isTarget or wasF ~= d.isFocus or wasM ~= d.isMouse
+            if colorsToo or changed then self:UpdateHighlight(frame) end
             self:UpdateAlphaScale(frame)
             if colorsToo or wasT ~= d.isTarget or wasF ~= d.isFocus then self:UpdateHealthColor(frame) end
         end

@@ -327,15 +327,27 @@ local KEY_REPLACEMENTS = {
     { "BACKSPACE", "Bs" }, { "ESCAPE", "Esc" }, { "ENTER", "Ent" }, { "TAB", "Tab" },
 }
 
+-- memoized per key and mode: the text only depends on the key string and the
+-- abbreviate setting (called per button on every refresh / pet aura / stance)
+local keyCache = { [true] = {}, [false] = {} }
+
 function AB:FormatKey(key)
     if type(key) ~= "string" or key == "" then return "" end
-    if not self:Global().abbreviateKeys then
-        return (GetBindingText and GetBindingText(key)) or key
+    if issecretvalue and issecretvalue(key) then return key end
+    local abbr = self:Global().abbreviateKeys and true or false
+    local c = keyCache[abbr]
+    local v = c[key]
+    if v then return v end
+    if not abbr then
+        v = (GetBindingText and GetBindingText(key)) or key
+    else
+        v = key
+        for _, r in ipairs(KEY_REPLACEMENTS) do
+            v = v:gsub(r[1], r[2])
+        end
     end
-    for _, r in ipairs(KEY_REPLACEMENTS) do
-        key = key:gsub(r[1], r[2])
-    end
-    return key
+    c[key] = v
+    return v
 end
 
 -------------------------------------------------------------------------------

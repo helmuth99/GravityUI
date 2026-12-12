@@ -1566,13 +1566,25 @@ function CC:Init()
     local db = self:DB()
     GUI:RegisterEvent("PLAYER_ENTERING_WORLD", CC, function() CC:OnEnteringWorld() end)
     GUI:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", CC, function() CC:Apply() end, "player")
-    GUI:RegisterEvent("SPELLS_CHANGED", CC, function() CC:CheckChanged() end)
-    GUI:RegisterEvent("UPDATE_MACROS", CC, function() CC:CheckChanged() end)
-    GUI:RegisterEvent("BAG_UPDATE_DELAYED", CC, function() CC:CheckChanged() end)
+    -- bursts (SPELLS_CHANGED, bag updates while looting) build the plan once
+    -- per frame instead of once per event
+    local checkPending = false
+    local function RunCheck()
+        checkPending = false
+        CC:CheckChanged()
+    end
+    local function QueueCheck()
+        if checkPending then return end
+        checkPending = true
+        C_Timer.After(0, RunCheck)
+    end
+    GUI:RegisterEvent("SPELLS_CHANGED", CC, QueueCheck)
+    GUI:RegisterEvent("UPDATE_MACROS", CC, QueueCheck)
+    GUI:RegisterEvent("BAG_UPDATE_DELAYED", CC, QueueCheck)
     GUI:RegisterEvent("GROUP_ROSTER_UPDATE", CC, function() CC:CheckContext() end)
     GUI:RegisterEvent("ZONE_CHANGED_NEW_AREA", CC, function() CC:CheckContext() end)
     -- Command Demon follows the active / sacrificed demon
-    GUI:RegisterUnitEvent("UNIT_PET", CC, function() CC:CheckChanged() end, "player")
+    GUI:RegisterUnitEvent("UNIT_PET", CC, QueueCheck, "player")
     if db.enabled and self:CliqueLoaded() then
         PR:Print("Click casting stays off while Clique is loaded.")
     end

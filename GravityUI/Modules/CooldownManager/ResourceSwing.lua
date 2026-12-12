@@ -169,7 +169,7 @@ local function Tick(now)
                     local f = 1 - left / row.dur
                     row.sb:SetValue(db.deplete and (1 - f) or f)
                 end
-                if row.textOn then row.text:SetText(format("%.1f", left)) end
+                if row.textOn then row.text:SetFormattedText("%.1f", left) end
             end
         end
     end

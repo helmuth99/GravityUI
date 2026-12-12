@@ -281,6 +281,7 @@ function RES:SetupGCD()
         end
     end
     local function Stop()
+        if not G.active then return end      -- nothing to end (spammed FAILED, bar off)
         if Swapping() then return end
         local active = ReadGCD()
         if active == false and G.active then Idle() end

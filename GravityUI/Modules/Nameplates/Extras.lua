@@ -247,8 +247,11 @@ function NP:SetupExtras()
     f:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
     f:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
     f:RegisterEvent("SPELLS_CHANGED")
-    f:SetScript("OnEvent", function(_, event)
+    f:SetScript("OnEvent", function(_, event, _, token)
         if event == "UNIT_POWER_FREQUENT" then
+            -- only the class resource moves the pips (energy / mana ticks skip;
+            -- a secret token takes the old path)
+            if cp and cp.key and type(token) == "string" and not issecretvalue(token) and token ~= cp.key then return end
             FeedClassPower()
         elseif event == "SPELLS_CHANGED" then
             if NP.db.alpha.range.enabled then NP:UpdateRangeFade() end

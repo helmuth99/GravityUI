@@ -360,6 +360,11 @@ local function Path(self, ...)
 		(self.Power.Override or Update) (self, ...)
 	end
 
+	-- GravityUI: elements with skipTickColor keep their color on pure value
+	-- ticks (none of our color modes depends on the power value); display
+	-- type, connection, faction, flags and full updates still repaint
+	local event = ...
+	if(self.Power.skipTickColor and (event == 'UNIT_POWER_FREQUENT' or event == 'UNIT_POWER_UPDATE')) then return end
 	ColorPath(self, ...)
 end
 

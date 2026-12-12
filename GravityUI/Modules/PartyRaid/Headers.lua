@@ -727,16 +727,21 @@ function PR:UpdateLayout()
     if self.LayoutPreview then self:Step(self.LayoutPreview, self) end
 end
 
--- roster changes: debounced to one pass per frame
+-- roster changes: debounced to one pass per frame (one flag, no new timer /
+-- closure per event: raid forming fires dozens)
+local rosterPending = false
+local function RunRosterLayout()
+    rosterPending = false
+    GUI:RunOOC(function() PR:UpdateLayout() end, "pr-layout")
+end
+
 function PR:OnRosterChanged()
     -- range ticker only runs while grouped (not protected: also in combat)
     if self.UpdateRangeSpells then self:UpdateRangeSpells() end
     if InCombatLockdown() then self.layoutDirty = true return end
-    if self.rosterTimer then self.rosterTimer:Cancel() end
-    self.rosterTimer = C_Timer.NewTimer(0, function()
-        PR.rosterTimer = nil
-        GUI:RunOOC(function() PR:UpdateLayout() end, "pr-layout")
-    end)
+    if rosterPending then return end
+    rosterPending = true
+    C_Timer.After(0, RunRosterLayout)
 end
 
 function PR:QueueSortUpdate()

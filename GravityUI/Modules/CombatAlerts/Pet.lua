@@ -352,11 +352,20 @@ local function OnPetHealth(self)
     self.petDeadSeen = dead
     self:Request()
 end
--- warlock: Grimoire of Sacrifice buff decides whether a demon is needed
-local function OnPlayerAura(self) self.needsCache = nil; self:Request() end
+-- warlock: Grimoire of Sacrifice buff decides whether a demon is needed -
+-- only a change of that buff re-evaluates (UNIT_AURA fires for every aura);
+-- an unreadable answer (nil) always re-evaluates
+local function OnPlayerAura(self)
+    local has = CA.PlayerAura(A.SPELL.SACRIFICE_AURA)
+    if has ~= nil and has == self.sacrificeSeen then return end
+    self.sacrificeSeen = has
+    self.needsCache = nil
+    self:Request()
+end
 
 function A:Start()
     self.needsCache = nil
+    self.sacrificeSeen = nil
     if not self:DB().classes[CA.class] then return end   -- other classes: Edit Mode sample only
     for _, e in ipairs(EVENTS) do GUI:RegisterEvent(e, self, OnEvent) end
     if CA.class == "WARLOCK" then GUI:RegisterUnitEvent("UNIT_AURA", self, OnPlayerAura, "player") end

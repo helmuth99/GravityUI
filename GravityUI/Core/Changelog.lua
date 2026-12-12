@@ -24,6 +24,8 @@ CL.entries = {
         notes   = {
             { "new", "UI Styling > RCLootCouncil: its windows in the GravityUI look - flat windows with the accent line, flat title tab in the theme font, flat buttons, tables with a flat background and a slim scroll bar (on by default when RCLootCouncil is loaded). RCLootCouncil's own skin setting stays and comes back when turned off." },
             { "fixed", "Lua error \"attempt to compare local 'r2' (a secret number value)\" (Theme.lua) shortly after a fresh login - texts whose color comes from hidden data are left alone by the login text refresh." },
+            { "improved", "Performance (combat): unit frame texts check the unit before visibility, unit frame health / all power bars no longer repaint their color on every value tick, nameplates redraw the highlight only on the plates whose target / focus / mouseover state changed, the class resource on the target plate ignores energy / mana ticks, action bar key texts are cached, the assisted-combat slot no longer triggers full glow / key rescans when its spell stays the same, charge counts are counted once per frame, Grimoire of Sacrifice checks, GCD bar, raid warning and swing timer do less per event." },
+            { "improved", "Performance (idle): click casting rebuilds its bindings once per burst (looting, spell updates), group roster changes reuse one pending pass, Secondary Stats only rewrites rows whose values changed, the mobility tracker stays asleep out of combat with \"Only in combat\"." },
         },
     },
     {

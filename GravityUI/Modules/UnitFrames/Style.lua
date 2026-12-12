@@ -247,7 +247,14 @@ function UF:Style(frame, unit)
     health.colorReaction = true
     health.colorHealth = true
     health.PostUpdateColor = PostHealthColor
+    -- no Unit Frame color mode depends on the health value: pure health
+    -- events keep the color (oUF: GravityUI skipHealthOnlyColor)
+    health.skipHealthOnlyColor = true
     frame.Health = health
+    -- the border's classification color followed health ticks before
+    frame:RegisterEvent("UNIT_CLASSIFICATION_CHANGED", function(f, _, u)
+        if u == f.unit then UF:UpdateBorder(f, f.guiUnit, u, true) end
+    end)
     self:ApplyPrediction(frame)
 
     -- Power (+ separator line)
@@ -257,6 +264,7 @@ function UF:Style(frame, unit)
     power.colorDisconnected = true
     power.frequentUpdates = true
     power.PostUpdateColor = PostPowerColor
+    power.skipTickColor = true     -- color unchanged by value ticks (oUF: GravityUI)
     frame.GUIPower = power
     if udb.power.enabled then frame.Power = power end
     local sep = frame:CreateTexture(nil, "BORDER")

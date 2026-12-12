@@ -348,6 +348,12 @@ local function shouldUpdatePredictionSize(self)
 	end
 end
 
+local HEALTH_ONLY_EVENTS = {   -- GravityUI (see Path)
+	UNIT_HEALTH = true, UNIT_MAXHEALTH = true, UNIT_HEAL_PREDICTION = true,
+	UNIT_ABSORB_AMOUNT_CHANGED = true, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = true,
+	UNIT_MAX_HEALTH_MODIFIERS_CHANGED = true,
+}
+
 local function Path(self, ...)
 	--[[ Override: Health.UpdatePredictionSize(self, event, unit, ...)
 	Used to completely override the internal function for updating the healing prediction sub-widgets' size.
@@ -372,6 +378,10 @@ local function Path(self, ...)
 		(self.Health.Override or Update) (self, ...)
 	end
 
+	-- GravityUI: elements with skipHealthOnlyColor keep their color on pure
+	-- health value events (no color mode of theirs depends on the value);
+	-- connection, faction, flags and full updates still repaint
+	if(self.Health.skipHealthOnlyColor and HEALTH_ONLY_EVENTS[(...)]) then return end
 	ColorPath(self, ...)
 end
 

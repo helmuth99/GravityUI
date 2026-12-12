@@ -421,6 +421,7 @@ function NP:BuildPower(frame, level)
     local power = Bar(frame)
     power:SetFrameLevel(level + 2)
     power.colorPower = true
+    power.skipTickColor = true     -- color unchanged by value ticks (oUF: GravityUI)
     power:Hide()
     frame.GUIPower = power
 end
