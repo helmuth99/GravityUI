@@ -2,7 +2,7 @@
 -- GravityUI - Forever: Surnames
 -- WoW Forever characters can carry a surname ("Name Surname"). This feature
 -- adds it after the name on the GravityUI frames: player plates, unit frames
--- (player, target, focus, ...) and party / raid frames - each switchable.
+-- (player, target, focus, ...), party frames and raid frames - each switchable.
 -- The frames ask GUI.Compat.Surname(unit, ctx); this file only fills
 -- GUI.surnameCtx and refreshes the names. Needs the game's surname system
 -- (RegionalUniqueNamesEnabled), otherwise the tab says so.
@@ -18,13 +18,14 @@ local SN = FV:RegisterFeature({
     key = "surnames",
     label = "Surnames",
     order = 40,
-    desc = "Shows the surname of players after their name on nameplates, unit frames and party / raid frames.",
+    desc = "Shows the surname of players after their name on nameplates, unit frames, party and raid frames.",
     keywords = "surname last name family name nameplates unit frames party raid",
     defaults = {
         enabled = false,
         nameplates = true,
         unitframes = true,
-        partyraid = true,
+        party = true,
+        raid = false,            -- (small frames: off by default)
     },
     available = function()
         if GUI.Compat.ForeverUniqueNames() then return true end
@@ -32,7 +33,7 @@ local SN = FV:RegisterFeature({
     end,
 })
 
-local CONTEXTS = { "nameplates", "unitframes", "partyraid" }
+local CONTEXTS = { "nameplates", "unitframes", "party", "raid" }
 
 -- names on every GravityUI frame again (tags + plates)
 local function RefreshNames()
@@ -63,7 +64,8 @@ function SN:Apply()
     SetContexts({
         nameplates = db.nameplates and true or false,
         unitframes = db.unitframes and true or false,
-        partyraid = db.partyraid and true or false,
+        party = db.party and true or false,
+        raid = db.raid and true or false,
     })
 end
 
@@ -87,7 +89,9 @@ function SN:Sections(L, O)
             "Friendly and enemy player nameplates."),
         S:Toggle("Unit frames", O.Get(r, "unitframes"), O.Set(self, r, "unitframes"),
             "Player, target, target of target, focus and the other unit frames with a name text."),
-        S:Toggle("Party & raid frames", O.Get(r, "partyraid"), O.Set(self, r, "partyraid"),
-            "Party and raid frames whose name format shows the full name."))
+        S:Toggle("Party frames", O.Get(r, "party"), O.Set(self, r, "party"),
+            "Party frames whose name format shows the full name."),
+        S:Toggle("Raid frames", O.Get(r, "raid"), O.Set(self, r, "raid"),
+            "Raid frames whose name format shows the full name (raid frames are small: off by default)."))
     O.Note(S, "Long names are cut by the width of the name text: widen the text or pick a shorter name format where needed.")
 end

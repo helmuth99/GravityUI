@@ -111,7 +111,7 @@ end
 
 -- WoW Forever surnames on frames / plates. GUI.surnameCtx is set by the
 -- Forever module (Modules\Forever\Surnames.lua): { nameplates = true,
--- unitframes = true, partyraid = true } - nil on Retail / when off.
+-- unitframes = true, party = true, raid = true } - nil on Retail / when off.
 -- C.Surname(unit, ctx) -> has, surname (surname may be secret: only for
 -- string.format / SetFormattedText). On Retail the second UnitName return
 -- is the realm: never used (no surnameCtx there).

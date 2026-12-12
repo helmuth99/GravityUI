@@ -62,8 +62,9 @@ Methods["pr:name"] = function(u, r, maxLen, fmt)
     local unit = r or u
     local name = UnitName(unit)
     if not name then return name end
-    -- WoW Forever surnames (Forever > Surnames)
-    local has, surname = Surname(unit, "partyraid")
+    -- WoW Forever surnames (Forever > Surnames): raid frames (raidN units)
+    -- and party frames switch separately
+    local has, surname = Surname(unit, (type(u) == "string" and u:find("^raid")) and "raid" or "party")
     if issecretvalue(name) or (has and issecretvalue(surname)) then
         if has then return string.format("%s %s", name, surname) end
         return name
