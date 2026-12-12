@@ -27,6 +27,7 @@ CL.entries = {
             { "fixed", "WoW Forever: Surnames on party / raid frames were cut off by the frame's \"Max letters\" - the surname now follows the name after its format and letter limit." },
             { "fixed", "Swing Timer: the Edit Mode box counted the off-hand / ranged rows even without such a weapon (e.g. 30 px tall at a 10 px bar) - it now matches the rows your character actually shows." },
             { "improved", "WoW Forever: Forever > Threat removed - the game gives no reliable threat data there." },
+            { "improved", "WoW Forever: GravityUI Standard and the community profile \"Cronix - Forever\" updated to Cronix' current setup." },
         },
     },
     {
