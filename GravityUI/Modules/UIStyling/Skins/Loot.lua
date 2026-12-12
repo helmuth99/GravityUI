@@ -378,12 +378,15 @@ end
 
 local function PlaceRolls(skin)
     local db = skin:DB()
-    local holder = GUI:GetMover(MOVER)
-    if not (db.ownPosition and holder) then
+    local holder = db.ownPosition and GUI:GetMover(MOVER)
+    local c = Container()
+    -- compact strips in Blizzard's place: stacked from the container's
+    -- bottom (Blizzard's stack keeps the 67 px slots of its own frames)
+    if not holder and db.layout == "compact" then holder = c end
+    if not holder then
         if rollPlaced then RestoreRollAnchors() end
         return
     end
-    local c = Container()
     if not c then return end
     rollPlaced = true
     local up = db.growth ~= "DOWN"
@@ -420,14 +423,234 @@ local function RollNameFont(skin, f, db)
     if r then fs:SetTextColor(r, g, b, a or 1) end
 end
 
+-------------------------------------------------------------------------------
+-- Compact bar layout (the GravityUI v1 look): slim strip, item icon outside
+-- on the left with item level, name + BoE above a full-width timer in the
+-- item quality, small roll buttons in a row on the right. Own regions only
+-- (texts / timer background); Blizzard's buttons are re-anchored inside
+-- their container and put back (saved anchors) for the box layout / restore.
+-------------------------------------------------------------------------------
+local savedPoints = U.WeakTable()   -- region -> { {GetPoint(i)}, ... }
+local StyleCompact, UndoCompact     -- (defined below)
+local savedSize = U.WeakTable()     -- region -> { w, h }
+local compactExtra = U.WeakTable()  -- roll frame -> { ilvl, bind, timerBg }
+local compactOn = U.WeakTable()     -- roll frame -> compact layout applied
+
+local function SavePoints(r)
+    if not r or savedPoints[r] then return end
+    local pts = {}
+    for i = 1, r:GetNumPoints() do pts[i] = { r:GetPoint(i) } end
+    savedPoints[r] = pts
+    savedSize[r] = { r:GetSize() }
+end
+
+local function RestorePoints(r)
+    local pts = r and savedPoints[r]
+    if not pts then return end
+    savedPoints[r] = nil
+    r:ClearAllPoints()
+    for _, p in ipairs(pts) do
+        local point, rel, relPoint, x, y = p[1], p[2], p[3], p[4], p[5]
+        r:SetPoint(point, rel or r:GetParent(), relPoint, x or 0, y or 0)
+    end
+    local s = savedSize[r]
+    if s and Num(s[1]) and Num(s[2]) then r:SetSize(s[1], s[2]) end
+    savedSize[r] = nil
+end
+
+local function RollButtons(f)
+    local c = f.LootButtonContainer
+    if not Usable(c) then return nil end
+    return c, c.NeedButton, c.GreedButton, c.TransmogButton, c.PassButton
+end
+
+local function Extras(f)
+    local e = compactExtra[f]
+    if e then return e end
+    e = {}
+    local icon = f.IconFrame
+    e.ilvl = (Usable(icon) and icon or f):CreateFontString(nil, "OVERLAY", nil, 7)
+    e.bind = f:CreateFontString(nil, "OVERLAY")
+    if Usable(f.Timer) then
+        e.timerBg = f.Timer:CreateTexture(nil, "BACKGROUND", nil, -7)
+        e.timerBg:SetAllPoints(f.Timer)
+    end
+    compactExtra[f] = e
+    return e
+end
+
+-- item level + "BoE" / "BoU" of the rolled item (plain values only)
+local function ItemTexts(skin, f, e)
+    e.ilvl:SetText("")
+    e.bind:SetText("")
+    local id = f.rollID
+    if not Plain(id) then return end
+    local okL, link = pcall(GetLootRollItemLink, id)
+    if not okL or type(link) ~= "string" or issecretvalue(link) then return end
+    local db = skin:DB()
+    if db.showItemLevel ~= false then
+        local lvl = C_Item and C_Item.GetDetailedItemLevelInfo and Num((C_Item.GetDetailedItemLevelInfo(link)))
+        if lvl and lvl > 1 then
+            e.ilvl:SetText(lvl)
+        elseif Item and Item.CreateFromItemLink then
+            local it = Item:CreateFromItemLink(link)
+            if it and not it:IsItemEmpty() then
+                it:ContinueOnItemLoad(function()
+                    if f.rollID ~= id or not compactOn[f] then return end
+                    local l = Num(it:GetCurrentItemLevel())
+                    if l and l > 1 then e.ilvl:SetText(l) end
+                end)
+            end
+        end
+    end
+    if db.showBind ~= false then
+        local okI, _, _, _, _, bop = pcall(GetLootRollItemInfo, id)
+        if okI and Plain(bop) and not bop then
+            local bindType = C_Item and C_Item.GetItemInfo and select(14, C_Item.GetItemInfo(link))
+            if Plain(bindType) and bindType == 2 then
+                e.bind:SetText("|cff1eff00BoE|r")
+            elseif Plain(bindType) and bindType == 3 then
+                e.bind:SetText("|cff1eff00BoU|r")
+            end
+        end
+    end
+end
+
+local COMPACT_BTN, COMPACT_GAP = 22, 2
+
+function StyleCompact(skin, f, db)
+    compactOn[f] = true
+    if f.Background then skin:Fade(f.Background) end
+    if f.Border then skin:Fade(f.Border) end
+    local width = Clamp(db.width, 240, 420, 320)
+    local h = Clamp(db.height, 24, 60, 40)
+    local timerH = Clamp(db.timerHeight, 2, 14, 8)
+    f:SetSize(width, h)
+    -- optional background color, never a border (v1: plain strip)
+    local bgOn = db.compactBg and true or false
+    local c = type(db.compactBgColor) == "table" and db.compactBgColor or { 0, 0, 0, 0.5 }
+    local box = skin:Box(f, { kind = "window", accent = false, title = false, shadow = false, square = true,
+        alpha = bgOn and (c[4] or 0.5) or 0 })
+    if box then
+        if bgOn then box.bg:SetVertexColor(c[1] or 0, c[2] or 0, c[3] or 0, c[4] or 0.5) end
+        for _, t in pairs(box.border) do t:Hide() end
+    end
+    local e = Extras(f)
+    local qr, qg, qb = QualityFrom(f.Border)
+
+    -- icon: outside on the left, as tall as the strip, item level on it
+    local icon = f.IconFrame
+    if Usable(icon) then
+        if icon.Border then skin:Fade(icon.Border) end
+        icon:SetSize(h, h)
+        icon:ClearAllPoints()
+        icon:SetPoint("RIGHT", f, "LEFT", -5, 0)
+        if icon.Icon then
+            icon.Icon:SetSize(h, h)
+            skin:Icon(icon.Icon, { parent = icon })
+            if qr then skin:IconBorderColor(icon.Icon, qr, qg, qb, 1) else skin:IconBorderColor(icon.Icon, T:Color("border")) end
+        end
+        TextIf(skin, icon.Count, { outline = "OUTLINE" })
+    end
+    skin:Text(e.ilvl, { size = 10, outline = "OUTLINE" })
+    e.ilvl:SetTextColor(1, 0.82, 0, 1)
+    e.ilvl:ClearAllPoints()
+    e.ilvl:SetPoint("BOTTOM", Usable(icon) and icon or f, "BOTTOM", 0, 2)
+    e.ilvl:SetShown(db.showItemLevel ~= false)
+    skin:Text(e.bind, { size = 10, outline = "OUTLINE" })
+    e.bind:SetShown(db.showBind ~= false)
+    ItemTexts(skin, f, e)
+
+    -- roll buttons: one row on the right, above the timer
+    local cont, need, greed, tmog, pass = RollButtons(f)
+    local contW = 0
+    if cont then
+        local bs, gap = COMPACT_BTN, COMPACT_GAP
+        contW = bs * 3 + gap * 2
+        SavePoints(cont)
+        cont:ClearAllPoints()
+        cont:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, timerH + max(1, (h - timerH - bs) / 2))
+        cont:SetSize(contW, bs)
+        for _, b in ipairs({ need, greed, tmog, pass }) do
+            if Usable(b) then SavePoints(b); b:SetSize(bs, bs); b:ClearAllPoints() end
+        end
+        if Usable(pass) then pass:SetPoint("RIGHT", cont, "RIGHT", 0, 0) end
+        local mid = Usable(pass) and pass or cont
+        for _, b in ipairs({ greed, tmog }) do      -- one of the two is shown (same slot)
+            if Usable(b) then b:SetPoint("RIGHT", mid, mid == cont and "RIGHT" or "LEFT", mid == cont and 0 or -gap, 0) end
+        end
+        if Usable(need) then
+            local ref = (Usable(greed) and greed) or (Usable(tmog) and tmog) or mid
+            need:SetPoint("RIGHT", ref, "LEFT", -gap, 0)
+        end
+    end
+
+    -- name (+ BoE) left, vertically centered above the timer
+    local y = timerH / 2
+    local bindW = (e.bind:IsShown() and e.bind:GetText() ~= "") and (e.bind:GetStringWidth() + 6) or 0
+    e.bind:ClearAllPoints()
+    e.bind:SetPoint("RIGHT", f, "RIGHT", -(contW + 8), y)
+    if f.Name then
+        SavePoints(f.Name)
+        f.Name:ClearAllPoints()
+        f.Name:SetPoint("LEFT", f, "LEFT", 4, y)
+        f.Name:SetPoint("RIGHT", f, "RIGHT", -(contW + 8 + bindW), y)
+        f.Name:SetJustifyH("LEFT")
+        f.Name:SetWordWrap(false)
+        RollNameFont(skin, f, db)
+    end
+
+    -- timer: full width along the bottom, item quality, darker background
+    local timer = f.Timer
+    if Usable(timer) then
+        local byQuality = db.timerColor ~= "bar"
+        skin:StatusBar(timer, { keepColor = byQuality })
+        if type(db.timerTexture) == "string" and db.timerTexture ~= "" then
+            pcall(timer.SetStatusBarTexture, timer, GUI.Media:Statusbar(db.timerTexture))
+            ownTimerTex[timer] = true
+        end
+        local r, g, b = qr, qg, qb
+        if not r then r, g, b = 0.85, 0.85, 0.85 end
+        if byQuality then pcall(timer.SetStatusBarColor, timer, r, g, b, 1) end
+        if timer.Background then skin:Fade(timer.Background) end
+        if e.timerBg then
+            e.timerBg:SetColorTexture(r * 0.3, g * 0.3, b * 0.3, 1)
+            e.timerBg:Show()
+        end
+        timer:ClearAllPoints()
+        timer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+        timer:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+        timer:SetHeight(timerH)
+        timer:SetFrameLevel(f:GetFrameLevel() + 1)
+    end
+end
+
+-- back from the compact layout (box layout / skin off)
+function UndoCompact(skin, f)
+    if not compactOn[f] then return end
+    compactOn[f] = nil
+    local cont, need, greed, tmog, pass = RollButtons(f)
+    for _, b in ipairs({ need, greed, tmog, pass }) do RestorePoints(b) end
+    RestorePoints(cont)
+    RestorePoints(f.Name)
+    local e = compactExtra[f]
+    if e then
+        e.ilvl:Hide(); e.bind:Hide()
+        if e.timerBg then e.timerBg:Hide() end
+    end
+    if f.Timer and f.Timer.Background and skin then skin:Unfade(f.Timer.Background) end
+end
+
 local function StyleRoll(skin, f)
     local db = skin:DB()
     rollTouched[f] = true
+    if db.layout == "compact" then return StyleCompact(skin, f, db) end
+    UndoCompact(skin, f)
     if f.Background then skin:Fade(f.Background) end
     if f.Border then skin:Fade(f.Border) end      -- keeps Blizzard's quality tint (read below)
     local width = Clamp(db.width, 240, 420, ROLL_W)
     local nameW = max(60, width - (ROLL_W - ROLL_NAME_W))
-    f:SetWidth(width)
+    f:SetSize(width, ROLL_H)
     skin:Box(f, { kind = "window", accent = false, title = false })
     local px = GUI:Pixel(f)
     local timerH = Clamp(db.timerHeight, 2, 14, 8)
@@ -483,6 +706,7 @@ end
 local function RestoreRolls()
     for f in pairs(rollTouched) do
         if Usable(f) then
+            pcall(UndoCompact, nil, f)
             pcall(function()
                 f:SetSize(ROLL_W, ROLL_H)
                 if f.Name then
@@ -535,6 +759,12 @@ US:RegisterSkin({
         ownPosition = false,                  -- anchor the frames to the Edit Mode element "Loot Rolls"
         growth = "UP",                        -- UP | DOWN
         spacing = 6,
+        layout = "box",                       -- box | compact (slim strip, the GravityUI v1 look)
+        height = 40,                          -- compact: strip height (= icon size)
+        compactBg = false,                    -- compact: background color behind the strip
+        compactBgColor = { 0, 0, 0, 0.5 },
+        showItemLevel = true,                 -- compact: item level on the icon
+        showBind = true,                      -- compact: "BoE" / "BoU" after the name
     },
     v1 = "styling.lootRoll.enabled", v1Default = true,
     setup = function(skin)
@@ -550,15 +780,29 @@ US:RegisterSkin({
     apply = function(skin)
         local db = skin:DB()
         EachRollFrame(function(f) StyleRoll(skin, f) end)
-        GUI:SetMoverSize(MOVER, Clamp(db.width, 240, 420, ROLL_W), ROLL_H)
+        GUI:SetMoverSize(MOVER, Clamp(db.width, 240, 420, ROLL_W),
+            db.layout == "compact" and Clamp(db.height, 24, 60, 40) or ROLL_H)
         GUI:SetMoverEnabled(MOVER, db.ownPosition and true or false)
         PlaceRolls(skin)
     end,
     restore = RestoreRolls,
     options = function(L, ref, H)
-        local S = L:Section("Roll Frames")
+        local S = L:Section("Layout")
+        S:Dropdown("Style", H.Items({ { "box", "Flat box" }, { "compact", "Compact bar (GravityUI v1)" } }),
+            H.Get(ref, "layout"), H.Set(ref, "layout"),
+            "Compact bar: slim strip with the icon outside on the left, item level, BoE, a full-width timer in the item quality and small roll buttons in a row.")
+        local compact = function() return ref().layout == "compact" end
+        S:DependAll(compact,
+            S:Slider("Height", 24, 60, 1, H.Get(ref, "height"), H.Set(ref, "height"), "Strip height (also the icon size).", W.PX),
+            S:Toggle("Item level on the icon", H.Get(ref, "showItemLevel"), H.Set(ref, "showItemLevel")),
+            S:Toggle("BoE / BoU after the name", H.Get(ref, "showBind"), H.Set(ref, "showBind")),
+            S:Toggle("Background color", H.Get(ref, "compactBg"), H.Set(ref, "compactBg")))
+        S:DependsOn(S:Color("Color", H.CGet(ref, "compactBgColor"), H.CSet(ref, "compactBgColor"), true),
+            function() return compact() and ref().compactBg end)
+        S = L:Section("Roll Frames")
         S:Slider("Width", 240, 420, 1, H.Get(ref, "width"), H.Set(ref, "width"), "Blizzard: 277.", W.PX)
-        S:Slider("Icon size", 20, 44, 1, H.Get(ref, "iconSize"), H.Set(ref, "iconSize"), "Blizzard: 34.", W.PX)
+        S:DependsOn(S:Slider("Icon size", 20, 44, 1, H.Get(ref, "iconSize"), H.Set(ref, "iconSize"), "Blizzard: 34. Compact bar: the strip height.", W.PX),
+            function() return ref().layout ~= "compact" end)
         S:Slider("Timer height", 2, 14, 1, H.Get(ref, "timerHeight"), H.Set(ref, "timerHeight"), nil, W.PX)
         S:Dropdown("Timer texture", TimerTextures, H.Get(ref, "timerTexture"), H.Set(ref, "timerTexture"),
             "Global bar style = UI Styling > Window Skins > Bars > Bar style.")

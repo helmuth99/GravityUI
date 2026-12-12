@@ -22,6 +22,7 @@ CL.entries = {
         date    = "2026-12-12",
         title   = "Edit Mode search",
         notes   = {
+            { "new", "UI Styling > Loot Rolls > Style \"Compact bar (GravityUI v1)\": slim strip with the item icon outside on the left (item level on it), name + BoE above a full-width timer in the item quality and small roll buttons in a row; height, background color, item level and BoE adjustable. The flat box stays the default." },
             { "new", "Edit Mode: the element list has a search field - type a few letters to find an element, Enter picks the first match. Long dropdowns everywhere (fonts, textures, ...) get the same search." },
             { "fixed", "WoW Forever: Surnames on party / raid frames were cut off by the frame's \"Max letters\" - the surname now follows the name after its format and letter limit." },
         },
