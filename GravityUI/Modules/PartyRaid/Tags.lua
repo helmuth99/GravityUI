@@ -70,10 +70,12 @@ Methods["pr:name"] = function(u, r, maxLen, fmt)
         return name
     end
     name = Ambiguate(name, "short")
-    if has then name = name .. " " .. surname end
     if fmt and fmt ~= "" and fmt ~= "full" then name = FormatName(name, fmt) end
     local n = tonumber(maxLen)
     if n and n > 0 then name = Utf8Prefix(name, n) end
+    -- the surname comes after the format / letter limit of the name itself
+    -- (a short "Max letters" would cut it off completely otherwise)
+    if has then name = name .. " " .. surname end
     return name
 end
 Events["pr:name"] = "UNIT_NAME_UPDATE"

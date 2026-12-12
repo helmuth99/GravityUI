@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.24",
+        date    = "2026-12-12",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "WoW Forever: Surnames on party / raid frames were cut off by the frame's \"Max letters\" - the surname now follows the name after its format and letter limit." },
+        },
+    },
+    {
         version = "5.23",
         date    = "2026-12-12",
         title   = "Forever module, Bonus Roll skin",

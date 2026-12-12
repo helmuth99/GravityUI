@@ -90,8 +90,8 @@ function SN:Sections(L, O)
         S:Toggle("Unit frames", O.Get(r, "unitframes"), O.Set(self, r, "unitframes"),
             "Player, target, target of target, focus and the other unit frames with a name text."),
         S:Toggle("Party frames", O.Get(r, "party"), O.Set(self, r, "party"),
-            "Party frames whose name format shows the full name."),
+            "Party frames: the surname follows the name (after its format and letter limit)."),
         S:Toggle("Raid frames", O.Get(r, "raid"), O.Set(self, r, "raid"),
-            "Raid frames whose name format shows the full name (raid frames are small: off by default)."))
+            "Raid frames: the surname follows the name (raid frames are small: off by default)."))
     O.Note(S, "Long names are cut by the width of the name text: widen the text or pick a shorter name format where needed.")
 end
