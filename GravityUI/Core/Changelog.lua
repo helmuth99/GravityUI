@@ -20,7 +20,7 @@ CL.entries = {
     {
         version = "5.23",
         date    = "2026-12-12",
-        title   = "WoW Forever standard",
+        title   = "Forever module, Bonus Roll skin",
         notes   = {
             { "improved", "World Marks > Set Marks button: sits at Blizzard's ready check window now (below its countdown bar, no longer inside it) - side (below / above / left / right), distance and offset adjustable; without a window (the player who started the check) it keeps its Edit Mode position." },
             { "new", "UI Styling > Bonus Roll: the bonus roll window after a boss in the GravityUI look - flat window, flat timer bar, theme fonts (roll / pass buttons stay Blizzard's and keep working: no own frames above them)." },
