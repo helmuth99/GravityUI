@@ -258,6 +258,13 @@ local function SkinQuestLog(skin)
                     skin:HookScript(rcf.RewardsFrame, "OnSizeChanged", Full, "wm-rewardsfull")
                 end
                 skin:SecureHook("QuestMapFrame_ShowQuestDetails", Full, "wm-rewardsfull")
+                -- scrolling: Blizzard shrinks the box in the scroll script (its
+                -- callbacks); right after it, in the same script, it gets its full
+                -- height back - no visible jump while scrolling
+                if Usable(d.ScrollFrame) then
+                    skin:HookScript(d.ScrollFrame, "OnVerticalScroll", Apply, "wm-rewardsfull")
+                    skin:HookScript(d.ScrollFrame, "OnScrollRangeChanged", Apply, "wm-rewardsfull")
+                end
                 Full()
             end
             if Usable(d.BackFrame) then
