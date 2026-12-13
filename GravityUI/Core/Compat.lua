@@ -163,7 +163,39 @@ function C.SpellTargetName(unit)
             if okN and type(own) == "string" and not issecret(own) and own ~= "" then return own end
         end
     end
-    if type(n) ~= "string" or issecret(n) then return n end
+    if type(n) ~= "string" then return n end
+    if issecret(n) then
+        -- secret name (enemy casts): cannot be cut. Find the unit it is cast
+        -- at and show that unit's name (UnitName returns the surname apart)
+        local isTarget = rawget(_G, "UnitIsSpellTarget")
+        if type(isTarget) == "function" then
+            local prefix, count = "party", 4
+            if IsInRaid() then prefix, count = "raid", 40 end
+            for i = 1, count do
+                local u = prefix .. i
+                local okT, hit = pcall(isTarget, unit, u)
+                if okT and not issecret(hit) and hit == true then
+                    local okN, nm = pcall(UnitName, u)
+                    if okN and type(nm) ~= "nil" then return nm end
+                end
+            end
+        end
+        -- else the caster's own target when it is a player (not when both
+        -- classes are readable and differ - then it casts at someone else)
+        local tu = unit .. "target"
+        local okE, ex = pcall(UnitIsPlayer, tu)
+        if okE and not issecret(ex) and ex == true then
+            local okC, cls = pcall(UnitSpellTargetClass or function() return nil end, unit)
+            local okU, _, tcls = pcall(UnitClass, tu)
+            local differ = okC and okU and type(cls) == "string" and type(tcls) == "string"
+                and not issecret(cls) and not issecret(tcls) and cls ~= tcls
+            if not differ then
+                local okN, nm = pcall(UnitName, tu)
+                if okN and type(nm) ~= "nil" then return nm end
+            end
+        end
+        return n
+    end
     local first = n:match("^(%S+)%s")
     if not first then return n end
     -- players only (NPC names keep their spaces): class known, or your name
