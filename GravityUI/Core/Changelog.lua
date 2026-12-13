@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.29",
+        date    = "2026-12-13",
+        title   = "Surnames on castbars",
+        notes   = {
+            { "new", "WoW Forever: Surnames > Castbar targets - the target names on castbars (\"Spell > Target\" on unit frames and nameplates, Targeted Spells) show the surname only when switched on. Off by default: player targets show their name only, so the castbar text stays short." },
+        },
+    },
+    {
         version = "5.28",
         date    = "2026-12-13",
         title   = "Localization",

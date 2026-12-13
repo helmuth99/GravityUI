@@ -129,7 +129,7 @@ local function SetTarget(cb, unit)
     local fs = cb.GUITarget
     local cfg = NP.db.castbar.target
     if not cfg.show then fs:SetText("") return end
-    local ok, name = pcall(UnitSpellTargetName, unit)
+    local ok, name = pcall(GUI.Compat.SpellTargetName, unit)
     if not ok or type(name) == "nil" then fs:SetText("") return end
     fs:SetText(name)
     if cfg.color == "class" then
@@ -146,7 +146,7 @@ end
 local function CombinedText(cb, unit, displayName)
     local cfg = NP.db.castbar
     if not cfg.combineTarget or type(displayName) == "nil" then return false end
-    local ok, target = pcall(UnitSpellTargetName, unit)
+    local ok, target = pcall(GUI.Compat.SpellTargetName, unit)
     if not ok or type(target) == "nil" then return false end
     local tn = cfg.name
     local c = tn.color == "custom" and tn.customColor or { 1, 1, 1 }

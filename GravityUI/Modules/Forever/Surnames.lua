@@ -27,6 +27,7 @@ local SN = FV:RegisterFeature({
         party = true,
         raid = false,            -- (small frames: off by default)
         damagemeter = true,
+        castbars = false,        -- (cast target texts get long: off by default)
     },
     available = function()
         if GUI.Compat.ForeverUniqueNames() then return true end
@@ -34,7 +35,7 @@ local SN = FV:RegisterFeature({
     end,
 })
 
-local CONTEXTS = { "nameplates", "unitframes", "party", "raid", "damagemeter" }
+local CONTEXTS = { "nameplates", "unitframes", "party", "raid", "damagemeter", "castbars" }
 
 -- names on every GravityUI frame again (tags + plates)
 local function RefreshNames()
@@ -117,6 +118,7 @@ function SN:Apply()
         party = db.party and true or false,
         raid = db.raid and true or false,
         damagemeter = db.damagemeter and true or false,
+        castbars = db.castbars and true or false,
     })
 end
 
@@ -146,6 +148,8 @@ function SN:Sections(L, O)
         S:Toggle("Raid frames", O.Get(r, "raid"), O.Set(self, r, "raid"),
             "Raid frames: the surname follows the name (raid frames are small: off by default)."),
         S:Toggle("Damage meter", O.Get(r, "damagemeter"), O.Set(self, r, "damagemeter"),
-            "Damage meter rows and breakdown: on = players with their surname (you too), off = names only."))
+            "Damage meter rows and breakdown: on = players with their surname (you too), off = names only."),
+        S:Toggle("Castbar targets", O.Get(r, "castbars"), O.Set(self, r, "castbars"),
+            "Target names on castbars (\"Spell > Target\" on unit frames and nameplates, Targeted Spells): on = players with their surname, off = names only."))
     O.Note(S, "Long names are cut by the width of the name text: widen the text or pick a shorter name format where needed.")
 end

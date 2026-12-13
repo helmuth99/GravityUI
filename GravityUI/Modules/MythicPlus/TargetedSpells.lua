@@ -185,7 +185,7 @@ function TS:Scan(unit, fresh)
     end
     e.tName, e.tClass, e.me = nil, nil, nil
     if not e.noTarget then
-        local okN, n = pcall(UnitSpellTargetName, unit)
+        local okN, n = pcall(GUI.Compat.SpellTargetName, unit)
         if okN then e.tName = n end
         local okC, c = pcall(UnitSpellTargetClass, unit)
         if okC then e.tClass = c end

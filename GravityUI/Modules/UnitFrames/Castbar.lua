@@ -213,7 +213,7 @@ end
 local function CastTargetText(cb, unit, displayName)
     local cdb = UF:UnitDB(cb.guiUnit).castbar
     if not cdb.castTarget or type(displayName) == "nil" or not UnitSpellTargetName then return false end
-    local ok, target = pcall(UnitSpellTargetName, unit)
+    local ok, target = pcall(GUI.Compat.SpellTargetName, unit)
     if not ok or type(target) == "nil" then return false end
     local fs = cb.Text
     if not pcall(fs.SetFormattedText, fs, "|cff" .. NameHex(cdb.name) .. "%s|r |cff999999>|r %s", displayName, target) then

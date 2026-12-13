@@ -6481,4 +6481,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["Resources"] = "Ressources",
     -- Info page
     ["A modern, modular complete interface for World of Warcraft. Unit frames, action bars, cooldowns, nameplates, group tools and many quality-of-life modules - one consistent look, one Edit Mode, one place for every setting."] = "Une interface complète, moderne et modulaire pour World of Warcraft. Cadres d'unité, barres d'action, temps de recharge, barres d'info, outils de groupe et de nombreux modules de confort - un style cohérent, un seul Edit Mode, un seul endroit pour tous les paramètres.",
+    ["Castbar targets"] = "Cibles des barres d'incantation",
+    ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates, Targeted Spells): on = players with their surname, off = names only."] = "Noms des cibles sur les barres d'incantation (\"Sort > Cible\" sur les cadres d'unité et les barres de nom, Targeted Spells) : activé = joueurs avec leur nom de famille, désactivé = noms seuls.",
 } end)

@@ -146,6 +146,20 @@ function C.SurnameByName(name, ctx)
     return map[name]
 end
 
+-- UnitSpellTargetName for the castbar target texts. WoW Forever already
+-- delivers "Name Surname" for players: with Surnames on and its castbar
+-- switch off the name is cut to the first word (players only - NPC names
+-- keep their spaces). Secret values pass through unchanged.
+function C.SpellTargetName(unit)
+    local n = UnitSpellTargetName(unit)
+    local s = GUI.surnameCtx
+    if not s or s.castbars then return n end
+    if type(n) ~= "string" or issecret(n) or not UnitSpellTargetClass then return n end
+    local ok, cls = pcall(UnitSpellTargetClass, unit)
+    if not ok or type(cls) ~= "string" or issecret(cls) or cls == "" then return n end
+    return n:match("^(%S+)%s") or n
+end
+
 function C.CharKey()
     if GUI.isForever and ForeverUniqueNames() then
         local name, surname = ForeverName()
