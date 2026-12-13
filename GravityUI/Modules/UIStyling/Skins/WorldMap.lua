@@ -227,9 +227,8 @@ local function SkinQuestLog(skin)
             -- scroll content ends with a spacer as tall as the rewards)
             local rcf = d.RewardsFrameContainer
             if Usable(rcf) and type(rcf.SetHeight) == "function" then
-                local busy = false
-                local function Full()
-                    if busy or not skin:DB().fullRewards then return end
+                local function Apply()
+                    if not (skin:IsActive() and skin:DB().fullRewards) then return end
                     local rf = rcf.RewardsFrame
                     if not (rf and rf.GetHeight) then return end
                     local ok, h = pcall(rf.GetHeight, rf)
@@ -240,17 +239,25 @@ local function SkinQuestLog(skin)
                     local sf = d.ScrollFrame
                     local okS, sh = pcall(sf and sf.GetHeight or function() return nil end, sf)
                     if okS and type(sh) == "number" and sh > 150 and h > sh - 60 then h = sh - 60 end
-                    if h > 0 and cur < h - 0.5 then
-                        busy = true
-                        pcall(rcf.SetHeight, rcf, h)
-                        busy = false
-                    end
+                    if h > 0 and cur < h - 0.5 then pcall(rcf.SetHeight, rcf, h) end
                 end
-                -- size scripts (no method hook on Blizzard's frame)
+                -- resized on the next frame: a resize inside the size script (in
+                -- the middle of Blizzard's layout) left the clipped rewards empty
+                local queued = false
+                local function Full()
+                    if queued or not skin:DB().fullRewards then return end
+                    queued = true
+                    C_Timer.After(0, function()
+                        queued = false
+                        Apply()
+                    end)
+                end
+                -- size scripts (no method hook on Blizzard's frame) + a new quest
                 skin:HookScript(rcf, "OnSizeChanged", Full, "wm-rewardsfull")
                 if Usable(rcf.RewardsFrame) then
                     skin:HookScript(rcf.RewardsFrame, "OnSizeChanged", Full, "wm-rewardsfull")
                 end
+                skin:SecureHook("QuestMapFrame_ShowQuestDetails", Full, "wm-rewardsfull")
                 Full()
             end
             if Usable(d.BackFrame) then
