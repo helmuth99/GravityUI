@@ -232,6 +232,7 @@
     <Script file="Forever\QuestRewards.lua"/>
     <Script file="Forever\GatherSkill.lua"/>
     <Script file="Forever\MapFade.lua"/>
+    <Script file="Forever\QuestSparkles.lua"/>
     <Script file="Forever\PetSummon.lua"/>
     <Script file="Forever\Options.lua"/>
     <!-- Tooltip (anchor, style, player / NPC info, health bar, IDs) -->
