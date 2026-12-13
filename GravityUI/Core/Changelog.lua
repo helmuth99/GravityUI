@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.27",
+        date    = "2026-12-13",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "WoW Forever: Surnames in the damage meter now also show your own surname (only group members got theirs)." },
+        },
+    },
+    {
         version = "5.26",
         date    = "2026-12-13",
         title   = "Targeted Spells, waypoint arrow, more Forever helpers",

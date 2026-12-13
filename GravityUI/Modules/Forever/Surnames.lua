@@ -59,6 +59,14 @@ local names = {}
 local function AddUnit(unit)
     local ok, name, sur = pcall(UnitName, unit)
     if not ok or type(name) ~= "string" or issecretvalue(name) or issecretvalue(sur) then return end
+    if (type(sur) ~= "string" or sur == "") and unit == "player" then
+        -- your own surname: UnitNameUnmodified (as the character key reads it)
+        local fn = rawget(_G, "UnitNameUnmodified")
+        if type(fn) == "function" then
+            local ok2, _, s2 = pcall(fn, "player")
+            if ok2 and not issecretvalue(s2) then sur = s2 end
+        end
+    end
     if type(sur) == "string" and sur ~= "" then names[name] = sur end
 end
 

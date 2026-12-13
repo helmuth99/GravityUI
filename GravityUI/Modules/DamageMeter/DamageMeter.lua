@@ -355,18 +355,30 @@ end
 -- display name of a source (plain names only are shortened)
 function DM:SourceName(src)
     local n = self:SourceNameBase(src)
-    -- WoW Forever surnames (Forever > Surnames > Damage meter): plain names
-    -- of group members only, after the name format
-    if GUI.surnameCtx and type(n) == "string" and not issecretvalue(n) and n ~= "" and not n:find(" ", 1, true) then
-        local key = n
-        if src.isLocalPlayer ~= true then
+    -- WoW Forever surnames (Forever > Surnames > Damage meter)
+    if GUI.surnameCtx then
+        -- you: name + surname straight from the unit (as the unit frames do)
+        local me = src.isLocalPlayer
+        if not issecretvalue(me) and me == true then
+            local has, sur = GUI.Compat.Surname("player", "damagemeter")
+            if has and type(n) == "string" and not issecretvalue(n) and not issecretvalue(sur) then
+                return n .. " " .. sur
+            elseif has then
+                local ok, text = pcall(string.format, "%s %s", n, sur)
+                if ok then return text end
+            end
+            return n
+        end
+        -- group members: plain names only, after the name format
+        if type(n) == "string" and not issecretvalue(n) and n ~= "" and not n:find(" ", 1, true) then
+            local key = n
             local raw = src.name
             if type(raw) == "string" and not issecretvalue(raw) then
                 key = (Ambiguate and Ambiguate(raw, "short")) or (raw:gsub("%-.*$", ""))
             end
+            local sur = GUI.Compat.SurnameByName(key, "damagemeter")
+            if sur then return n .. " " .. sur end
         end
-        local sur = GUI.Compat.SurnameByName(key, "damagemeter")
-        if sur then return n .. " " .. sur end
     end
     return n
 end

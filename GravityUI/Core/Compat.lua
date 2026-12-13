@@ -124,6 +124,14 @@ function C.Surname(unit, ctx)
     if not ok then return false end
     if issecret(sur) then return true, sur end
     if type(sur) == "string" and sur ~= "" then return true, sur end
+    -- your own surname: UnitNameUnmodified (as the character key reads it)
+    if unit == "player" then
+        local fn = rawget(_G, "UnitNameUnmodified")
+        if type(fn) == "function" then
+            local ok2, _, sur2 = pcall(fn, "player")
+            if ok2 and not issecret(sur2) and type(sur2) == "string" and sur2 ~= "" then return true, sur2 end
+        end
+    end
     return false
 end
 C.ForeverUniqueNames = ForeverUniqueNames
