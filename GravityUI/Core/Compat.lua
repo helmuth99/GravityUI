@@ -154,10 +154,25 @@ function C.SpellTargetName(unit)
     local n = UnitSpellTargetName(unit)
     local s = GUI.surnameCtx
     if not s or s.castbars then return n end
-    if type(n) ~= "string" or issecret(n) or not UnitSpellTargetClass then return n end
+    -- cast on you: your own name (UnitName returns the surname separately);
+    -- also covers a secret target name
+    if PlayerIsSpellTarget then
+        local okM, me = pcall(PlayerIsSpellTarget, unit)
+        if okM and not issecret(me) and me == true then
+            local okN, own = pcall(UnitName, "player")
+            if okN and type(own) == "string" and not issecret(own) and own ~= "" then return own end
+        end
+    end
+    if type(n) ~= "string" or issecret(n) then return n end
+    local first = n:match("^(%S+)%s")
+    if not first then return n end
+    -- players only (NPC names keep their spaces): class known, or your name
+    local okP, own = pcall(UnitName, "player")
+    if okP and type(own) == "string" and not issecret(own) and first == own then return first end
+    if not UnitSpellTargetClass then return n end
     local ok, cls = pcall(UnitSpellTargetClass, unit)
     if not ok or type(cls) ~= "string" or issecret(cls) or cls == "" then return n end
-    return n:match("^(%S+)%s") or n
+    return first
 end
 
 function C.CharKey()

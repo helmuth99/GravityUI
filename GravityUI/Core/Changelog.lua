@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Fixes",
         notes   = {
             { "fixed", "UI Styling > World Map: long quest texts in the quest details no longer show through the rewards box while scrolling - the rewards box is opaque again (like Blizzard's art)." },
+            { "fixed", "WoW Forever: Surnames > Castbar targets off: casts aimed at you showed your surname on the castbars anyway (e.g. nameplate \"Spell > Target\") - now your name only." },
             { "improved", "UI Styling > World Map > Rewards after the text: the rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full - no text behind the rewards box any more. On by default, can be switched off." },
         },
     },
