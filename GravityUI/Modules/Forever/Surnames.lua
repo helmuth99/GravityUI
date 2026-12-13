@@ -146,6 +146,6 @@ function SN:Sections(L, O)
         S:Toggle("Raid frames", O.Get(r, "raid"), O.Set(self, r, "raid"),
             "Raid frames: the surname follows the name (raid frames are small: off by default)."),
         S:Toggle("Damage meter", O.Get(r, "damagemeter"), O.Set(self, r, "damagemeter"),
-            "Damage meter rows and breakdown: group members (and you) with their surname."))
+            "Damage meter rows and breakdown: on = players with their surname (you too), off = names only."))
     O.Note(S, "Long names are cut by the width of the name text: widen the text or pick a shorter name format where needed.")
 end

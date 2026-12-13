@@ -356,7 +356,20 @@ end
 function DM:SourceName(src)
     local n = self:SourceNameBase(src)
     -- WoW Forever surnames (Forever > Surnames > Damage meter)
-    if GUI.surnameCtx then
+    local ctx = GUI.surnameCtx
+    if ctx and not ctx.damagemeter then
+        -- Surnames on, damage meter switched off: Blizzard's data already
+        -- carries "Name Surname" for other players - cut it to the name
+        -- (players only: NPC names keep their spaces)
+        local cls = src.classFilename
+        if type(n) == "string" and not issecretvalue(n) and type(cls) == "string" and not issecretvalue(cls)
+            and cls ~= "" then
+            local first = n:match("^(%S+)%s")
+            if first then return first end
+        end
+        return n
+    end
+    if ctx then
         -- you: name + surname straight from the unit (as the unit frames do)
         local me = src.isLocalPlayer
         if not issecretvalue(me) and me == true then

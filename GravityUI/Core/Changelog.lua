@@ -22,7 +22,7 @@ CL.entries = {
         date    = "2026-12-13",
         title   = "Fixes",
         notes   = {
-            { "fixed", "WoW Forever: Surnames in the damage meter now also show your own surname (only group members got theirs)." },
+            { "fixed", "WoW Forever: Surnames in the damage meter: switched on, your own surname shows too; switched off, players show their name only (Blizzard's data already carries the surnames of others)." },
         },
     },
     {
