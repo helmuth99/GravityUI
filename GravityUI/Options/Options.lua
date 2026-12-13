@@ -481,12 +481,47 @@ local function LayoutBar(bar, list, small, onClick)
     local avail = bar:GetWidth()
     if not avail or avail < 100 then avail = WIDTH - SIDEBAR_W - 38 end
     local x, row = 0, 0
+    -- main tabs (one row): too many for the width -> less padding, then a
+    -- smaller text scale, so the last tabs never run past the window
+    local pad, scale = small and 26 or 28, 1
+    if not small then
+        local sumText, n = 0, #list
+        for i, tab in ipairs(list) do
+            local b = bar.buttons[i] or TabButton(bar, small, onClick)
+            bar.buttons[i] = b
+            b.text:SetText(tab.label)
+            if b.text.SetTextScale then b.text:SetTextScale(1) end
+            sumText = sumText + b.text:GetUnboundedStringWidth()
+        end
+        local gaps = math.max(0, n - 1) * 2
+        local natural = 0
+        for i = 1, n do
+            local w = bar.buttons[i].text:GetUnboundedStringWidth()
+            natural = natural + math.max(70, w + 28)
+        end
+        if natural + gaps > avail and n > 0 then
+            pad = math.max(10, math.floor((avail - gaps - sumText) / n))
+            if sumText + n * pad + gaps > avail and sumText > 0 then
+                scale = math.max(0.75, (avail - gaps - n * pad) / sumText)
+            end
+        end
+    end
     for i, tab in ipairs(list) do
         local b = bar.buttons[i] or TabButton(bar, small, onClick)
         bar.buttons[i] = b
         b.tabKey = tab.key
         b.text:SetText(tab.label)
-        b:SetWidth(math.max(small and 56 or 70, b.text:GetUnboundedStringWidth() + (small and 26 or 28)))
+        if b.text.SetTextScale then b.text:SetTextScale(scale) end
+        local minW = small and 56 or ((pad < 28) and 0 or 70)
+        local tw = b.text:GetUnboundedStringWidth()
+        -- (some clients report the width before the text scale)
+        if scale < 1 and b.text.GetTextScale and (b.text:GetTextScale() or 1) < 1 then
+            local unscaled = tw
+            b.text:SetTextScale(1)
+            if math.abs(b.text:GetUnboundedStringWidth() - unscaled) < 0.5 then tw = unscaled * scale end
+            b.text:SetTextScale(scale)
+        end
+        b:SetWidth(math.max(minW, tw + pad))
         if small and x > 0 and x + b:GetWidth() > avail then
             x, row = 0, row + 1
         end
