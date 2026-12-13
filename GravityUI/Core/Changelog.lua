@@ -24,6 +24,7 @@ CL.entries = {
         notes   = {
             { "fixed", "UI Styling > World Map: long quest texts in the quest details no longer show through the rewards box while scrolling - the rewards box is opaque again (like Blizzard's art)." },
             { "fixed", "WoW Forever: Surnames > Castbar targets off: casts aimed at you showed your surname on the castbars anyway (e.g. nameplate \"Spell > Target\") - now your name only." },
+            { "fixed", "Data Panels > Gold: WoW Forever and Retail list only their own characters (gold totals per client); WoW Forever has no WoW Token line any more, and leftovers of your Forever character from older versions are cleaned up." },
             { "improved", "UI Styling > World Map > Rewards after the text: the rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full - no text behind the rewards box any more. On by default, can be switched off." },
         },
     },

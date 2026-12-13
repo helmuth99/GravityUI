@@ -633,11 +633,36 @@ local function Money()
     return H.Num(H.Try(GetMoney)) or 0
 end
 
+local CLIENT = GUI.isForever and "forever" or "retail"
+
 local function SaveGold()
     local g = DP:GlobalDB()
     g.gold = g.gold or {}
     local _, class = UnitClass("player")
-    g.gold[U.PlayerKey()] = { money = Money(), class = class }
+    g.gold[U.PlayerKey()] = { money = Money(), class = class, client = CLIENT }
+    -- WoW Forever: older versions saved this character under other keys
+    -- ("Name -", "Name <server>"): those leftovers go (re-saved on login)
+    if GUI.isForever then
+        local me, own = U.PlayerKey(), UnitName("player")
+        if type(own) == "string" and own ~= "" and not (issecretvalue and issecretvalue(own)) then
+            for key, d in pairs(g.gold) do
+                if key ~= me and not (type(d) == "table" and d.client) and not tostring(key):match("^.- %- .+$")
+                    and tostring(key):sub(1, #own + 1) == own .. " " then
+                    g.gold[key] = nil
+                end
+            end
+        end
+    end
+end
+
+-- characters of this game client only (WoW Forever and Retail keep their own
+-- gold). Entries saved before the client was stored: Retail keys are
+-- "Name - Realm", Forever keys have no realm part.
+local function SameClient(key, d)
+    local c = type(d) == "table" and d.client or nil
+    if c then return c == CLIENT end
+    local retail = tostring(key):match("^.- %- .+$") ~= nil
+    return retail == (CLIENT == "retail")
 end
 
 local function WarbandMoney()
@@ -678,9 +703,11 @@ DP:RegisterText("gold", {
         end
         local list, total = {}, 0
         for key, d in pairs(DP:GlobalDB().gold or {}) do
-            local m = type(d) == "table" and tonumber(d.money) or tonumber(d) or 0
-            list[#list + 1] = { key = key, money = m, class = type(d) == "table" and d.class or nil }
-            total = total + m
+            if SameClient(key, d) then
+                local m = type(d) == "table" and tonumber(d.money) or tonumber(d) or 0
+                list[#list + 1] = { key = key, money = m, class = type(d) == "table" and d.class or nil }
+                total = total + m
+            end
         end
         if #list > 1 then
             table.sort(list, function(a, b) return a.money > b.money end)
@@ -705,7 +732,7 @@ DP:RegisterText("gold", {
             tt:AddLine(" ")
             H.Tooltip2(tt, "Total", H.Money(total), 1, 1, 1)
         end
-        if st.token ~= false and C_WowTokenPublic and C_WowTokenPublic.GetCurrentMarketPrice then
+        if st.token ~= false and not GUI.isForever and C_WowTokenPublic and C_WowTokenPublic.GetCurrentMarketPrice then
             local price = H.Num(H.Try(C_WowTokenPublic.GetCurrentMarketPrice))
             tt:AddLine(" ")
             if price and price > 0 then
@@ -723,7 +750,9 @@ DP:RegisterText("gold", {
             local entries = { { title = "Remove a character" } }
             local me = U.PlayerKey()
             local keys = {}
-            for key in pairs(DP:GlobalDB().gold or {}) do keys[#keys + 1] = key end
+            for key, d in pairs(DP:GlobalDB().gold or {}) do
+                if SameClient(key, d) then keys[#keys + 1] = key end
+            end
             table.sort(keys)
             for _, key in ipairs(keys) do
                 local d = DP:GlobalDB().gold[key]
@@ -740,8 +769,11 @@ DP:RegisterText("gold", {
             end
             entries[#entries + 1] = { divider = true }
             entries[#entries + 1] = { text = "|cffff6666Remove all others|r", fn = function()
-                local mine = DP:GlobalDB().gold[me]
-                DP:GlobalDB().gold = { [me] = mine }
+                -- only this client's characters (the other client's stay)
+                local gold = DP:GlobalDB().gold or {}
+                for key, d in pairs(gold) do
+                    if key ~= me and SameClient(key, d) then gold[key] = nil end
+                end
                 GUI:Print("Removed the gold data of all other characters.")
             end }
             H.Menu(btn, entries)
@@ -755,7 +787,9 @@ DP:RegisterText("gold", {
         if GUI:HasFeature("warbank") then
             S:Toggle("Warband bank in tooltip", function() return ref().warband end, set("warband"))
         end
-        S:Toggle("WoW Token price in tooltip", function() return ref().token end, set("token"))
+        if not GUI.isForever then
+            S:Toggle("WoW Token price in tooltip", function() return ref().token end, set("token"))
+        end
     end,
 })
 
