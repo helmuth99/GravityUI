@@ -150,6 +150,6 @@ function SN:Sections(L, O)
         S:Toggle("Damage meter", O.Get(r, "damagemeter"), O.Set(self, r, "damagemeter"),
             "Damage meter rows and breakdown: on = players with their surname (you too), off = names only."),
         S:Toggle("Castbar targets", O.Get(r, "castbars"), O.Set(self, r, "castbars"),
-            "Target names on castbars (\"Spell > Target\" on unit frames and nameplates, Targeted Spells): on = players with their surname, off = names only."))
+            "Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."))
     O.Note(S, "Long names are cut by the width of the name text: widen the text or pick a shorter name format where needed.")
 end

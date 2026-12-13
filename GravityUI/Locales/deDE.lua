@@ -6486,5 +6486,5 @@ GUI:RegisterLocale("deDE", function() return {
     -- Info page
     ["A modern, modular complete interface for World of Warcraft. Unit frames, action bars, cooldowns, nameplates, group tools and many quality-of-life modules - one consistent look, one Edit Mode, one place for every setting."] = "Ein modernes, modulares Komplett-Interface für World of Warcraft. Einheitenrahmen, Aktionsleisten, Cooldowns, Namensplaketten, Gruppenwerkzeuge und viele Komfort-Module – ein einheitlicher Look, ein Edit Mode, ein Ort für jede Einstellung.",
     ["Castbar targets"] = "Zauberziele",
-    ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates, Targeted Spells): on = players with their surname, off = names only."] = "Zielnamen auf Zauberleisten (\"Zauber > Ziel\" auf Einheitenrahmen und Namensplaketten, Targeted Spells): an = Spieler mit Nachnamen, aus = nur Namen.",
+    ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Zielnamen auf Zauberleisten (\"Zauber > Ziel\" auf Einheitenrahmen und Namensplaketten): an = Spieler mit Nachnamen, aus = nur Namen.",
 } end)

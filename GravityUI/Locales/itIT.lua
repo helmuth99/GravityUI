@@ -6499,5 +6499,5 @@ GUI:RegisterLocale("itIT", function() return {
     -- Info page
     ["A modern, modular complete interface for World of Warcraft. Unit frames, action bars, cooldowns, nameplates, group tools and many quality-of-life modules - one consistent look, one Edit Mode, one place for every setting."] = "Un'interfaccia completa, moderna e modulare per World of Warcraft. Riquadri delle unità, barre delle azioni, cooldown, targhette, strumenti di gruppo e tanti moduli Quality of Life - un aspetto coerente, un solo Edit Mode, un unico posto per ogni impostazione.",
     ["Castbar targets"] = "Bersagli barre di lancio",
-    ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates, Targeted Spells): on = players with their surname, off = names only."] = "Nomi dei bersagli sulle barre di lancio (\"Incantesimo > Bersaglio\" su riquadri delle unità e targhette, Targeted Spells): attivo = giocatori con il cognome, disattivo = solo nomi.",
+    ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Nomi dei bersagli sulle barre di lancio (\"Incantesimo > Bersaglio\" su riquadri delle unità e targhette): attivo = giocatori con il cognome, disattivo = solo nomi.",
 } end)
