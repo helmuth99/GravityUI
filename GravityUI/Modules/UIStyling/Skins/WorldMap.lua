@@ -24,6 +24,23 @@ local T = GUI.Theme
 local type, ipairs, pcall = type, ipairs, pcall
 local Usable = US.Usable
 local rewardShadow      -- { label, r, g, b, a }: Blizzard's shadow of the rewards label
+local issecret = issecretvalue or function() return false end
+
+-- the quest details' rewards box back to Blizzard's place (parent + anchors
+-- captured before it moved into the scroll text, see SkinQuestLog)
+local rewardsHome       -- { frame, parent, points }
+local function RewardsHome()
+    local home = rewardsHome
+    if not home then return end
+    rewardsHome = nil
+    local f = home.frame
+    pcall(function()
+        if f:GetParent() ~= home.parent then f:SetParent(home.parent) end
+        if home.level then f:SetFrameLevel(home.level) end
+        f:ClearAllPoints()
+        for _, p in ipairs(home.points) do f:SetPoint(unpack(p)) end
+    end)
+end
 
 -------------------------------------------------------------------------------
 -- Helpers
@@ -221,51 +238,60 @@ local function SkinQuestLog(skin)
                 end
             end
             LogBorder(skin, d.BorderFrame)
-            -- rewards always in full: Blizzard grows the rewards box while you
-            -- scroll (QuestLogQuestDetailsMixin:AdjustRewardsFrameContainer);
-            -- held at the full rewards height, only the quest text scrolls (the
-            -- scroll content ends with a spacer as tall as the rewards)
+            -- rewards after the text: Blizzard pins its rewards box over the
+            -- bottom of the text area (the text runs on behind it) and keeps the
+            -- same height free at the end of the text (QuestInfoSpacerFrame).
+            -- The box moves into that room inside the scroll child, so the
+            -- rewards scroll with the text like in the quest window, held at
+            -- full height (Blizzard shrinks it while not scrolled to the end).
+            -- Widget calls only on unprotected frames: parent, anchors, height.
             local rcf = d.RewardsFrameContainer
-            if Usable(rcf) and type(rcf.SetHeight) == "function" then
-                local function Apply()
-                    if not (skin:IsActive() and skin:DB().fullRewards) then return end
+            local contents = d.ScrollFrame and d.ScrollFrame.Contents
+            if Usable(rcf) and Usable(contents) then
+                local function Hold()
+                    if not (skin:IsActive() and skin:DB().fullRewards) or rcf:GetParent() ~= contents then return end
                     local rf = rcf.RewardsFrame
                     if not (rf and rf.GetHeight) then return end
                     local ok, h = pcall(rf.GetHeight, rf)
+                    if not ok or type(h) ~= "number" or issecret(h) or h <= 0 then return end
                     local ok2, cur = pcall(rcf.GetHeight, rcf)
-                    if not (ok and ok2 and type(h) == "number" and type(cur) == "number") then return end
-                    -- many rewards: at most most of the details height (the rest
-                    -- still grows in with Blizzard's scrolling)
-                    local sf = d.ScrollFrame
-                    local okS, sh = pcall(sf and sf.GetHeight or function() return nil end, sf)
-                    if okS and type(sh) == "number" and sh > 150 and h > sh - 60 then h = sh - 60 end
-                    if h > 0 and cur < h - 0.5 then pcall(rcf.SetHeight, rcf, h) end
+                    if ok2 and cur ~= h then pcall(rcf.SetHeight, rcf, h) end
                 end
-                -- resized on the next frame: a resize inside the size script (in
-                -- the middle of Blizzard's layout) left the clipped rewards empty
-                local queued = false
-                local function Full()
-                    if queued or not skin:DB().fullRewards then return end
-                    queued = true
-                    C_Timer.After(0, function()
-                        queued = false
-                        Apply()
-                    end)
+                local function Flow()
+                    if not (skin:IsActive() and skin:DB().fullRewards) then
+                        RewardsHome()
+                        return
+                    end
+                    local spacer = rawget(_G, "QuestInfoSpacerFrame")
+                    if not (Usable(spacer) and spacer:GetParent() == contents) then return end
+                    if not rewardsHome then
+                        local home = { parent = rcf:GetParent(), frame = rcf, points = {}, level = rcf:GetFrameLevel() }
+                        for i = 1, rcf:GetNumPoints() do home.points[i] = { rcf:GetPoint(i) } end
+                        rewardsHome = home
+                        skin:OnRestore(RewardsHome)
+                    end
+                    if rcf:GetParent() ~= contents then rcf:SetParent(contents) end
+                    rcf:ClearAllPoints()
+                    rcf:SetPoint("TOPLEFT", spacer, "TOPLEFT")
+                    Hold()
                 end
-                -- size scripts (no method hook on Blizzard's frame) + a new quest
-                skin:HookScript(rcf, "OnSizeChanged", Full, "wm-rewardsfull")
-                if Usable(rcf.RewardsFrame) then
-                    skin:HookScript(rcf.RewardsFrame, "OnSizeChanged", Full, "wm-rewardsfull")
-                end
-                skin:SecureHook("QuestMapFrame_ShowQuestDetails", Full, "wm-rewardsfull")
-                -- scrolling: Blizzard shrinks the box in the scroll script (its
-                -- callbacks); right after it, in the same script, it gets its full
-                -- height back - no visible jump while scrolling
+                -- after each quest's details (SetRewardsHeight runs inside) and
+                -- after Blizzard's sizing on every scroll (its callbacks run from
+                -- these scripts; ours run right after them)
+                skin:SecureHook("QuestMapFrame_ShowQuestDetails", Flow, "wm-rewardsflow")
                 if Usable(d.ScrollFrame) then
-                    skin:HookScript(d.ScrollFrame, "OnVerticalScroll", Apply, "wm-rewardsfull")
-                    skin:HookScript(d.ScrollFrame, "OnScrollRangeChanged", Apply, "wm-rewardsfull")
+                    skin:HookScript(d.ScrollFrame, "OnVerticalScroll", Hold, "wm-rewardsflow")
+                    skin:HookScript(d.ScrollFrame, "OnScrollRangeChanged", Hold, "wm-rewardsflow")
                 end
-                Full()
+                -- the quest window takes the shared spacer: the box stops following it
+                skin:SecureHook("QuestInfo_Display", function()
+                    local spacer = rawget(_G, "QuestInfoSpacerFrame")
+                    if rcf:GetParent() == contents and not (Usable(spacer) and spacer:GetParent() == contents) then
+                        rcf:ClearAllPoints()
+                        rcf:SetPoint("TOPLEFT", contents, "BOTTOMLEFT")
+                    end
+                end, "wm-rewardsflow")
+                if d:IsVisible() then Flow() end
             end
             if Usable(d.BackFrame) then
                 skin:FadeRegions(d.BackFrame)       -- top frame art (ARTWORK layer)
@@ -379,8 +405,8 @@ US:RegisterSkin({
                 if q and q:IsActive() then US:Call(q, "apply") end
             end
         end), "Blizzard's parchment page with dark text in the quest details of the map.")
-        S:Toggle("Always show all rewards", H.Get(ref, "fullRewards"), H.Set(ref, "fullRewards", function()
+        S:Toggle("Rewards after the text", H.Get(ref, "fullRewards"), H.Set(ref, "fullRewards", function()
             if skin:IsActive() then US:Call(skin, "apply") end
-        end), "The rewards box of the quest details always shows every reward; only the quest text scrolls. Off: Blizzard's box that grows while you scroll down.")
+        end), "The rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full. Off: Blizzard's box over the bottom of the text that grows while you scroll down.")
     end,
 })
