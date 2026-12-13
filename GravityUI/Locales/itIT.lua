@@ -6500,4 +6500,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["A modern, modular complete interface for World of Warcraft. Unit frames, action bars, cooldowns, nameplates, group tools and many quality-of-life modules - one consistent look, one Edit Mode, one place for every setting."] = "Un'interfaccia completa, moderna e modulare per World of Warcraft. Riquadri delle unità, barre delle azioni, cooldown, targhette, strumenti di gruppo e tanti moduli Quality of Life - un aspetto coerente, un solo Edit Mode, un unico posto per ogni impostazione.",
     ["Castbar targets"] = "Bersagli barre di lancio",
     ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Nomi dei bersagli sulle barre di lancio (\"Incantesimo > Bersaglio\" su riquadri delle unità e targhette): attivo = giocatori con il cognome, disattivo = solo nomi.",
+    ["Always show all rewards"] = "Mostra sempre tutte le ricompense",
+    ["The rewards box of the quest details always shows every reward; only the quest text scrolls. Off: Blizzard's box that grows while you scroll down."] = "Il riquadro delle ricompense nei dettagli della missione mostra sempre tutte le ricompense; scorre solo il testo della missione. Disattivo: il riquadro di Blizzard che cresce mentre scorri verso il basso.",
 } end)

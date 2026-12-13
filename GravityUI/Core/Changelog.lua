@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Fixes",
         notes   = {
             { "fixed", "UI Styling > World Map: long quest texts in the quest details no longer show through the rewards box while scrolling - the rewards box is opaque again (like Blizzard's art)." },
+            { "improved", "UI Styling > World Map > Always show all rewards: the rewards box of the quest details shows every reward right away, only the quest text scrolls (instead of Blizzard's box that grows while you scroll down). On by default, can be switched off." },
         },
     },
     {

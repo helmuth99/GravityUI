@@ -6487,4 +6487,6 @@ GUI:RegisterLocale("deDE", function() return {
     ["A modern, modular complete interface for World of Warcraft. Unit frames, action bars, cooldowns, nameplates, group tools and many quality-of-life modules - one consistent look, one Edit Mode, one place for every setting."] = "Ein modernes, modulares Komplett-Interface für World of Warcraft. Einheitenrahmen, Aktionsleisten, Cooldowns, Namensplaketten, Gruppenwerkzeuge und viele Komfort-Module – ein einheitlicher Look, ein Edit Mode, ein Ort für jede Einstellung.",
     ["Castbar targets"] = "Zauberziele",
     ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Zielnamen auf Zauberleisten (\"Zauber > Ziel\" auf Einheitenrahmen und Namensplaketten): an = Spieler mit Nachnamen, aus = nur Namen.",
+    ["Always show all rewards"] = "Immer alle Belohnungen zeigen",
+    ["The rewards box of the quest details always shows every reward; only the quest text scrolls. Off: Blizzard's box that grows while you scroll down."] = "Der Belohnungsbereich der Questdetails zeigt immer alle Belohnungen, nur der Questtext scrollt. Aus: Blizzards Bereich, der beim Herunterscrollen wächst.",
 } end)

@@ -221,6 +221,38 @@ local function SkinQuestLog(skin)
                 end
             end
             LogBorder(skin, d.BorderFrame)
+            -- rewards always in full: Blizzard grows the rewards box while you
+            -- scroll (QuestLogQuestDetailsMixin:AdjustRewardsFrameContainer);
+            -- held at the full rewards height, only the quest text scrolls (the
+            -- scroll content ends with a spacer as tall as the rewards)
+            local rcf = d.RewardsFrameContainer
+            if Usable(rcf) and type(rcf.SetHeight) == "function" then
+                local busy = false
+                local function Full()
+                    if busy or not skin:DB().fullRewards then return end
+                    local rf = rcf.RewardsFrame
+                    if not (rf and rf.GetHeight) then return end
+                    local ok, h = pcall(rf.GetHeight, rf)
+                    local ok2, cur = pcall(rcf.GetHeight, rcf)
+                    if not (ok and ok2 and type(h) == "number" and type(cur) == "number") then return end
+                    -- many rewards: at most most of the details height (the rest
+                    -- still grows in with Blizzard's scrolling)
+                    local sf = d.ScrollFrame
+                    local okS, sh = pcall(sf and sf.GetHeight or function() return nil end, sf)
+                    if okS and type(sh) == "number" and sh > 150 and h > sh - 60 then h = sh - 60 end
+                    if h > 0 and cur < h - 0.5 then
+                        busy = true
+                        pcall(rcf.SetHeight, rcf, h)
+                        busy = false
+                    end
+                end
+                -- size scripts (no method hook on Blizzard's frame)
+                skin:HookScript(rcf, "OnSizeChanged", Full, "wm-rewardsfull")
+                if Usable(rcf.RewardsFrame) then
+                    skin:HookScript(rcf.RewardsFrame, "OnSizeChanged", Full, "wm-rewardsfull")
+                end
+                Full()
+            end
             if Usable(d.BackFrame) then
                 skin:FadeRegions(d.BackFrame)       -- top frame art (ARTWORK layer)
                 Btn(skin, d.BackFrame.BackButton)
@@ -320,7 +352,7 @@ US:RegisterSkin({
     desc = "Map frame, title, maximize / minimize and the quest log side panel. The map itself stays untouched.",
     addon = "Blizzard_WorldMap",
     default = "gravity",
-    defaults = { keepDetailsParchment = false },
+    defaults = { keepDetailsParchment = false, fullRewards = true },
     apply = Apply,
     note = "Quest texts in the details are lightened by the Quest skin while the details parchment is faded.",
     options = function(L, ref, H, skin)
@@ -333,5 +365,8 @@ US:RegisterSkin({
                 if q and q:IsActive() then US:Call(q, "apply") end
             end
         end), "Blizzard's parchment page with dark text in the quest details of the map.")
+        S:Toggle("Always show all rewards", H.Get(ref, "fullRewards"), H.Set(ref, "fullRewards", function()
+            if skin:IsActive() then US:Call(skin, "apply") end
+        end), "The rewards box of the quest details always shows every reward; only the quest text scrolls. Off: Blizzard's box that grows while you scroll down.")
     end,
 })
