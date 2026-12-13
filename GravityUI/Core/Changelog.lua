@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.30",
+        date    = "2026-12-13",
+        title   = "Fixes",
+        notes   = {
+            { "fixed", "UI Styling > World Map: long quest texts in the quest details no longer show through the rewards box while scrolling - the rewards box is opaque again (like Blizzard's art)." },
+        },
+    },
+    {
         version = "5.29",
         date    = "2026-12-13",
         title   = "Surnames on castbars",

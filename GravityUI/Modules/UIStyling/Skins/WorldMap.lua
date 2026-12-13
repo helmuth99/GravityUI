@@ -193,9 +193,11 @@ local function SkinQuestLog(skin)
                     skin:FadeRegions(rc)
                     local rf = rc.RewardsFrame
                     if Usable(rf) then
-                        -- banner / tile art -> flat panel with an accent heading
+                        -- banner / tile art -> flat panel with an accent heading;
+                        -- opaque: the long quest text scrolls underneath (Blizzard's
+                        -- art covered it too)
                         FadeKeys(skin, rf, { "Top", "Bottom", "Background" }, true)
-                        skin:Box(rf, { kind = "panel", square = true })
+                        skin:Box(rf, { kind = "panel", square = true, alpha = 1 })
                         if rf.Label then
                             local r, g, b = T:Accent()
                             skin:Text(rf.Label, { color = { r, g, b } })
