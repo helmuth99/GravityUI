@@ -495,9 +495,10 @@ local function FillCard(c, key)
     local items = CDM:StripItems(key)
     local live = 0
     for _, it in ipairs(items) do if it.live then live = live + 1 end end
-    local kind = CDM.TYPE_LABEL[CDM:BarType(key)] or ""
-    local sync = CDM:IsBuiltin(key) and (CDM:IsSynced(key) and "  ·  synced with Blizzard" or "  ·  own list") or ""
-    c.sub:SetText(("%s  ·  %d icon%s (%d shown)%s"):format(kind, #items, #items == 1 and "" or "s", live, sync))
+    local kind = GUI:Tr(CDM.TYPE_LABEL[CDM:BarType(key)] or "")
+    local sync = CDM:IsBuiltin(key) and ("  ·  " .. GUI:Tr(CDM:IsSynced(key) and "synced with Blizzard" or "own list")) or ""
+    c.sub:SetText(("%s  ·  %s%s"):format(kind,
+        GUI:Tr(#items == 1 and "%d icon (%d shown)" or "%d icons (%d shown)"):format(#items, live), sync))
     if d.enabled then
         c.state:SetText(T:AccentText("On"))
     else

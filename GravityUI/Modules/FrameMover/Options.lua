@@ -62,23 +62,23 @@ end
 local STATUS_TEXT = { lod = "loads on demand", missing = "not in this client", open = "open" }
 
 local function RowLabel(e)
-    local text = e.label
+    local text = GUI:Tr(e.label)
     if FM:HasData(e.name) then
         local s = FM:GetScale(e.name)
-        local what = s and ("moved, %d%%"):format(math.floor(s * 100 + 0.5)) or "moved"
+        local what = s and GUI:Tr("moved, %d%%"):format(math.floor(s * 100 + 0.5)) or GUI:Tr("moved")
         text = ("%s  |cFF%s(%s)|r"):format(text, U.ToHex(T:Accent()), what)
     end
     local st = STATUS_TEXT[FM:WindowStatus(e)]
-    if st then text = ("%s  |cFF808080%s|r"):format(text, st) end
+    if st then text = ("%s  |cFF808080%s|r"):format(text, GUI:Tr(st)) end
     return text
 end
 
 local function RowTip(e)
-    local lines = { "Frame: " .. e.name }
-    if e.addon then lines[#lines + 1] = "Loaded with: " .. e.addon end
-    if e.secure then lines[#lines + 1] = "Protected: not movable in combat." end
-    if e.auto then lines[#lines + 1] = "Detected automatically." end
-    lines[#lines + 1] = "Switch: let Frame Mover handle this window. Reset: back to Blizzard's position."
+    local lines = { GUI:Tr("Frame: %s"):format(e.name) }
+    if e.addon then lines[#lines + 1] = GUI:Tr("Loaded with: %s"):format(e.addon) end
+    if e.secure then lines[#lines + 1] = GUI:Tr("Protected: not movable in combat.") end
+    if e.auto then lines[#lines + 1] = GUI:Tr("Detected automatically.") end
+    lines[#lines + 1] = GUI:Tr("Switch: let Frame Mover handle this window. Reset: back to Blizzard's position.")
     return table.concat(lines, "\n")
 end
 

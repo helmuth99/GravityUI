@@ -55,7 +55,7 @@ local function TextItems()
     for _, key in ipairs(DP.TextOrder) do
         local def = DP.Texts[key]
         if not def.barOnly then
-            list[#list + 1] = { value = key, text = def.label .. "  |cff8a8a8a" .. def.category .. "|r", cat = def.category, label = def.label }
+            list[#list + 1] = { value = key, text = GUI:Tr(def.label) .. "  |cff8a8a8a" .. GUI:Tr(def.category) .. "|r", cat = def.category, label = def.label }
         end
     end
     if DP.LDBNames then
@@ -322,17 +322,17 @@ local function FillCard(c, id)
     local p = DP:PanelDB(id)
     if not p then return end
     c.title:SetText(DP:PanelLabel(id))
-    local where = DP:IsBuiltin(id) and "Under the minimap" or (p.fullWidth and "Full width" or ("%d × %d"):format(p.width or 0, p.height or 0))
-    c.sub:SetText(("%s  ·  %d slot%s  ·  %s"):format(where, p.numSlots, p.numSlots == 1 and "" or "s",
-        p.orientation == "VERTICAL" and "vertical" or (p.sizing == "auto" and "auto sized" or "even")))
+    local where = DP:IsBuiltin(id) and GUI:Tr("Under the minimap") or (p.fullWidth and GUI:Tr("Full width") or ("%d × %d"):format(p.width or 0, p.height or 0))
+    c.sub:SetText(("%s  ·  %s  ·  %s"):format(where, GUI:Tr(p.numSlots == 1 and "%d slot" or "%d slots"):format(p.numSlots),
+        GUI:Tr(p.orientation == "VERTICAL" and "vertical" or (p.sizing == "auto" and "auto sized" or "even"))))
     local names = {}
     for i = 1, p.numSlots do
         local s = p.slots[i]
         local def = s and s.text ~= "" and DP:GetText(s.text)
-        if def then names[#names + 1] = def.label end
+        if def then names[#names + 1] = GUI:Tr(def.label) end
     end
-    c.texts:SetText(#names > 0 and table.concat(names, "  ·  ") or "|cff8a8a8ano data texts|r")
-    c.state:SetText(p.enabled and T:AccentText("On") or "|cffff5555Off|r")
+    c.texts:SetText(#names > 0 and table.concat(names, "  ·  ") or ("|cff8a8a8a" .. GUI:Tr("no data texts") .. "|r"))
+    c.state:SetText(p.enabled and T:AccentText(GUI:Tr("On")) or ("|cffff5555" .. GUI:Tr("Off") .. "|r"))
 end
 
 local function PanelHeader(parent, width, id, D)
