@@ -2,4 +2,8 @@
     <!-- Translations (English is the source language and needs no file).
          Every file calls GUI:RegisterLocale(code, { [english] = translation }). -->
     <Script file="deDE.lua"/>
+    <Script file="frFR.lua"/>
+    <Script file="esES.lua"/>
+    <Script file="itIT.lua"/>
+    <Script file="ptBR.lua"/>
 </Ui>

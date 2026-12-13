@@ -22,8 +22,8 @@ CL.entries = {
         date    = "2026-12-13",
         title   = "Localization",
         notes   = {
-            { "new", "Global Settings > Theme > Language: the GravityUI options can now be shown in other languages - Automatic (game language), English or Deutsch. A change needs a reload." },
-            { "new", "German (Deutsch) is the first translation (options, tooltips, Edit Mode). Texts without a translation yet stay English; more languages (e.g. Simplified Chinese) can follow." },
+            { "new", "Global Settings > Theme > Language: the GravityUI options can now be shown in other languages - Automatic (game language), English, Deutsch, Français, Español, Italiano or Português (BR). A change needs a reload." },
+            { "new", "Translations for German, French, Spanish (also used for Mexican Spanish clients), Italian and Brazilian Portuguese: options, dropdowns, tooltips and Edit Mode. Texts without a translation yet stay English; more languages (e.g. Simplified Chinese) can follow." },
             { "improved", "The community profile \"Cronix - DK\" is updated to Cronix' current Retail setup." },
         },
     },
