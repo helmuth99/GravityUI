@@ -294,6 +294,13 @@ function A:StyleButton(btn, frameKind)
                 if colorGuard or T.restoringText then return end
                 A:ColorDuration(fs, r, g)
             end)
+            -- SetFont brings back the font object's own (yellow) text color -
+            -- also from other refresh passes (theme / scale): re-color right
+            -- after, like GravityUI v1 did
+            hooksecurefunc(dur, "SetFont", function(fs)
+                if colorGuard or T.restoringText then return end
+                A:ColorDuration(fs)
+            end)
             if _G.SMALLER_AURA_DURATION_FONT_MIN_THRESHOLD then
                 hooksecurefunc(dur, "SetPoint", function()
                     if not placeGuard and d.durPlaced then A:PlaceDuration(btn, d) end

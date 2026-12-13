@@ -44,6 +44,7 @@ local UP = FV:RegisterFeature({
     defaults = {
         enabled = false,
         report = true,          -- chat line per upranked spell
+        auto = true,            -- swap on the bars (off: chat names spell + buttons only)
     },
     available = function()
         local B = Book()
@@ -284,19 +285,16 @@ end
 local retries = 0
 
 -------------------------------------------------------------------------------
--- With GravityUI's Action Bars on, Blizzard's own (hidden) bars still follow
--- every slot change. A slot changed from addon code (PlaceAction) runs their
--- update tainted, and an update of those hidden bars is then blocked
--- (ADDON_ACTION_BLOCKED ... MultiBar7Button1:SetShown). So with our bars
--- nothing is placed automatically: the chat names the spell and the buttons,
--- you drag the new rank yourself (a drag is your own action).
+-- "Swap automatically" off: nothing is placed, the chat names the spell and
+-- the buttons and you drag the new rank yourself (a drag is your own action;
+-- fallback if the game ever blocks Blizzard's hidden bars after a swap).
 -------------------------------------------------------------------------------
 -- action page -> GravityUI bar number (pages of Action Bars 1-10)
 local PAGE_BAR = { [1] = 1, [6] = 2, [5] = 3, [3] = 4, [4] = 5, [13] = 6, [14] = 7, [15] = 8, [2] = 9, [10] = 10 }
 
 local function OwnBarsActive()
-    local AB = GUI:GetModule("ActionBars")
-    return AB and AB:IsEnabled() and true or false
+    -- (name kept: "hints only" mode) automatic swaps unless switched off
+    return UP:DB().auto == false
 end
 
 local function SlotText(slot)
@@ -452,14 +450,16 @@ function UP:Sections(L, O)
     local S = L:Section("Uprank")
     O.Note(S, "When you or your pet learn a higher rank of a spell, the lower ranks of that spell on your action bars "
         .. "are replaced by the new rank. Only out of combat: learned in combat, the swap follows when the fight ends.")
-    O.Note(S, "|cffffd100With GravityUI's Action Bars on, nothing is placed automatically|r (the game blocks Blizzard's hidden bars "
-        .. "after a slot change from an addon): the chat names the new rank and the buttons, you drag it there yourself.")
+    O.Note(S, "|cffffd100Swap automatically|r off: nothing is placed, the chat names the new rank and the buttons and you drag it there yourself "
+        .. "(use this if the game ever reports blocked action bar calls after a swap).")
     local ok, reason = self:IsAvailable()
     if not ok and reason then O.Note(S, "|cffff8800" .. reason .. ".|r") end
     S:Toggle("Enable Uprank", O.Get(r, "enabled"), O.Set(self, r, "enabled"))
     local function on() return r().enabled end
     S:DependsOn(S:Toggle("Report in chat", O.Get(r, "report"), O.Set(self, r, "report"),
         "One chat line per upranked spell and the number of action slots."), on)
+    S:DependsOn(S:Toggle("Swap automatically", O.Get(r, "auto"), O.Set(self, r, "auto"),
+        "Replaces the lower ranks on your bars by itself. Off: only a chat hint where to drag the new rank."), on)
 
     S = L:Section("Action Bars")
     O.Note(S, "A lower rank you place on a bar yourself stays until the next rank is learned. "
