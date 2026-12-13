@@ -23,6 +23,8 @@ Libs\oUF\oUF.xml
 # Core
 Core\Init.lua
 Core\Compat.lua
+Core\Locale.lua
+Locales\Locales.xml
 Core\Changelog.lua
 Core\Utils.lua
 Core\Events.lua

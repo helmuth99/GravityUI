@@ -33,6 +33,7 @@ function W:Button(parent, text, width, height, onClick, variant)
     fs:SetJustifyH("CENTER")
     fs:SetText(text or "")
     b.text = fs
+    b.guiLabel = text          -- (untranslated: options search)
 
     T:Bind(b, function(f, th)
         if variant == "primary" then
@@ -185,7 +186,7 @@ function W:Slider(parent, label, minV, maxV, step, get, set, width, fmt)
     -- "35%") or a function(v) -> text
     local function Format(v)
         if fmt == W.PCT then return ("%d%%"):format(math.floor(v * 100 + 0.5)) end
-        if type(fmt) == "function" then return fmt(v) end
+        if type(fmt) == "function" then return GUI:Tr(fmt(v)) end
         if fmt then return fmt:format(v) end
         if step < 1 then
             local dec = (step < 0.1) and 2 or 1
@@ -326,10 +327,41 @@ local MAX_ROWS, ROW_H = 12, 22
 local SEARCH_H = 28           -- search field on top of long lists
 local SEARCH_FROM = 20        -- lists with more items get the search field
 
--- plain text of an item for the search (color codes stripped)
+-- plain text of an item for the search (color codes stripped); translated
+-- items are found by their shown and their English text
+local function Plain(t)
+    return GUI:Lower((t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+end
+
+-- media names (LibSharedMedia fonts, textures, sounds ...) and items marked
+-- raw = true (language names, user input) are never translated
+local mediaNames
+local function IsMedia(it)
+    if it.font or it.texture or it.media or it.raw then return true end
+    local t = it.text
+    if t == nil or t ~= it.value or type(t) ~= "string" or t == "None" then return false end
+    if not mediaNames then
+        mediaNames = {}
+        if GUI.Media and GUI.Media.List then
+            for _, mt in ipairs({ "font", "statusbar", "background", "border", "sound" }) do
+                local ok, names = pcall(GUI.Media.List, GUI.Media, mt)
+                if ok and type(names) == "table" then
+                    for _, n in ipairs(names) do mediaNames[n] = true end
+                end
+            end
+        end
+    end
+    return mediaNames[t] or false
+end
+W.IsMediaItem = IsMedia
+
 local function ItemText(it)
     local t = it.text or tostring(it.value)
-    return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower())
+    local plain = Plain(t)
+    if IsMedia(it) then return plain end
+    local tr = GUI:Tr(t)
+    if tr ~= t then plain = plain .. "\n" .. Plain(tr) end
+    return plain
 end
 
 local function BuildList()
@@ -413,7 +445,7 @@ local function BuildList()
     end
 
     function list:Filter(q)
-        q = (q or ""):lower()
+        q = GUI:Lower(q or "")
         if q == "" then
             self.items = self.allItems or {}
         else
@@ -477,6 +509,7 @@ local function BuildList()
             r:SetPoint("TOPRIGHT", -4, -self.top - (i - 1) * ROW_H)
             if item then
                 r.item = item
+                r.text.guiNoTr = IsMedia(item)
                 r.text:SetText(item.text or tostring(item.value))
                 if item.font then
                     r.text:SetFont(item.font, 12, "")
@@ -546,9 +579,15 @@ function W:Dropdown(parent, label, width, items, get, set)
     function f:Refresh()
         local cur = get()
         local text = tostring(cur or "")
+        local raw = false
         for _, it in ipairs(GetItems()) do
-            if it.value == cur then text = it.text or tostring(it.value) break end
+            if it.value == cur then
+                text = it.text or tostring(it.value)
+                raw = IsMedia(it)
+                break
+            end
         end
+        value.guiNoTr = raw
         value:SetText(text)
     end
 
@@ -600,7 +639,7 @@ end
 -- medium is registered. Callers must not modify the returned list.
 local mediaCache = {}
 if GUI.LSM and GUI.LSM.RegisterCallback then
-    GUI.LSM.RegisterCallback(mediaCache, "LibSharedMedia_Registered", function() wipe(mediaCache) end)
+    GUI.LSM.RegisterCallback(mediaCache, "LibSharedMedia_Registered", function() wipe(mediaCache); mediaNames = nil end)
 end
 
 function W:MediaItems(mediaType)
@@ -608,7 +647,7 @@ function W:MediaItems(mediaType)
     if cached then return cached end
     local out = {}
     for _, name in ipairs(GUI.Media:List(mediaType)) do
-        local item = { value = name, text = name }
+        local item = { value = name, text = name, media = true }
         local path = GUI.LSM:Fetch(mediaType, name, true)
         if mediaType == "font" then item.font = path
         elseif mediaType == "statusbar" then item.texture = path end
@@ -920,10 +959,11 @@ function W:Layout(parent, width)
         ctx.bannerDone = true
         local m = ctx.banner
         local S = L:Section("Module Disabled")
-        S:Custom(nil, W:Label(S, ("|cffff5555%s is turned off.|r Its settings can still be changed and apply once it "
-            .. "is on. Turning it on may need a reload."):format(m.info.label or m.name), 12, "text",
+        local mlabel = GUI:Tr(m.info.label or m.name)
+        S:Custom(nil, W:Label(S, GUI:Tr("|cffff5555%s is turned off.|r Its settings can still be changed and apply once it "
+            .. "is on. Turning it on may need a reload."):format(mlabel), 12, "text",
             S:GetWidth() - 28), true)
-        S:Button(nil, "Enable " .. (m.info.label or m.name), function()
+        S:Button(nil, GUI:Tr("Enable %s"):format(mlabel), function()
             GUI:SetModuleEnabled(m.name, true)
             if O.InvalidatePages then O:InvalidatePages() end
         end, "primary")

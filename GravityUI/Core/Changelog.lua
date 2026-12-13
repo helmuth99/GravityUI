@@ -18,6 +18,15 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.28",
+        date    = "2026-12-13",
+        title   = "Localization",
+        notes   = {
+            { "new", "Global Settings > Theme > Language: the GravityUI options can now be shown in other languages - Automatic (game language), English or Deutsch. A change needs a reload." },
+            { "new", "German (Deutsch) is the first translation (options, tooltips, Edit Mode). Texts without a translation yet stay English; more languages (e.g. Simplified Chinese) can follow." },
+        },
+    },
+    {
         version = "5.27",
         date    = "2026-12-13",
         title   = "Fixes",

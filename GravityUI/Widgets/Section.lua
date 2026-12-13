@@ -109,10 +109,12 @@ function Section:Row(label, control, tip, full)
         end
     end
     self.widgets[#self.widgets + 1] = control
-    -- make the row findable by the options search
+    -- make the row findable by the options search (English label: the
+    -- search translates it and matches both)
     local O = GUI.Options
     if O and O.buildCtx then
         local text = label
+        if not text and control.guiLabel then text = control.guiLabel end
         if not text and control.text and control.text.GetText then text = control.text:GetText() end
         O:RegisterRow(text, self.title, cell)
     end
@@ -203,7 +205,7 @@ end
 -- Destructive action: red button that always asks first
 function Section:DangerButton(label, text, fn, confirmText, tip)
     return self:Button(label, text, function()
-        W:Confirm(confirmText or (text .. "?"), fn)
+        W:Confirm(confirmText or (GUI:Tr(text) .. "?"), fn)
     end, "danger", tip)
 end
 
@@ -235,7 +237,7 @@ function W:Section(parent, title, width)
     -- in undefined order on theme changes)
     local head = W:AccentText(s, 11)
     head:SetPoint("TOPLEFT", 2, -10)
-    head:SetText((title or ""):upper())
+    head:SetText(GUI:Upper(GUI:Tr(title or "")))
     local line = W:Tex(s, "ARTWORK")
     line:SetHeight(1)
     line:SetPoint("LEFT", head, "RIGHT", 10, 0)

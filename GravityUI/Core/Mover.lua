@@ -432,7 +432,7 @@ local function CreateOverlay(m)
     local label = o:CreateFontString(nil, "OVERLAY")
     T:ApplyFont(label, 11, "OUTLINE")
     label:SetPoint("CENTER")
-    label:SetText(m.label)
+    label:SetText(GUI:Tr(m.label))
     o.label = label
 
     o:SetScript("OnDragStart", function()
@@ -450,10 +450,10 @@ local function CreateOverlay(m)
     o:SetScript("OnClick", function() Select(m) end)
     o:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(m.label, 1, 1, 1)
-        GameTooltip:AddLine("Click: select  ·  Drag: move", 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("Arrow keys: 1 pixel  ·  Shift: 10 pixels", 0.7, 0.7, 0.7)
-        GameTooltip:AddLine("Hold Shift while dragging: no snapping", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(GUI:Tr(m.label), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr("Click: select  ·  Drag: move"), 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(GUI:Tr("Arrow keys: 1 pixel  ·  Shift: 10 pixels"), 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(GUI:Tr("Hold Shift while dragging: no snapping"), 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     o:SetScript("OnLeave", GameTooltip_Hide)
@@ -1101,7 +1101,7 @@ function GUI:SetMoverLabel(key, label)
     local m = movers[key]
     if not m or not label or m.label == label then return end
     m.label = label
-    if m.overlay and m.overlay.label then m.overlay.label:SetText(label) end
+    if m.overlay and m.overlay.label then m.overlay.label:SetText(GUI:Tr(label)) end
     if panel and panel:IsShown() then panel:Refresh() end
 end
 
@@ -1408,11 +1408,11 @@ local function BuildPanel(bar)
         if not o then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         if o.position then
-            GameTooltip:AddLine("Disable moving", 1, 1, 1)
-            GameTooltip:AddLine("Turns the element's own position off: the frame goes back to its default (Blizzard) position. Enable it again under \"Show\" > Elements.", 0.75, 0.77, 0.8, true)
+            GameTooltip:AddLine(GUI:Tr("Disable moving"), 1, 1, 1)
+            GameTooltip:AddLine(GUI:Tr("Turns the element's own position off: the frame goes back to its default (Blizzard) position. Enable it again under \"Show\" > Elements."), 0.75, 0.77, 0.8, true)
         else
-            GameTooltip:AddLine("Turn off", 1, 1, 1)
-            GameTooltip:AddLine("Switches " .. (o.label or "the element") .. " off (same as its option). Turn it on again under \"Show\" > Elements.", 0.75, 0.77, 0.8, true)
+            GameTooltip:AddLine(GUI:Tr("Turn off"), 1, 1, 1)
+            GameTooltip:AddLine(GUI:Tr("Switches %s off (same as its option). Turn it on again under \"Show\" > Elements."):format(GUI:Tr(o.label or "the element")), 0.75, 0.77, 0.8, true)
         end
         GameTooltip:Show()
     end)
@@ -1562,8 +1562,8 @@ local function BuildPanel(bar)
         end
         local w, h = m.holder:GetSize()
         local pos = GetPos(m)
-        local relText = (pos.rel == "UIParent" or not pos.rel) and "Screen"
-            or (pos.rel:sub(1, 6) == "mover:" and (movers[pos.rel:sub(7)] and movers[pos.rel:sub(7)].label or pos.rel))
+        local relText = (pos.rel == "UIParent" or not pos.rel) and GUI:Tr("Screen")
+            or (pos.rel:sub(1, 6) == "mover:" and (movers[pos.rel:sub(7)] and GUI:Tr(movers[pos.rel:sub(7)].label) or pos.rel))
             or pos.rel
         info:SetText(("%d × %d   ·   %s → %s %s   ·   X %s  Y %s"):format(w + 0.5, h + 0.5,
             pos.point:lower(), relText, pos.relPoint:lower(), Fmt(pos.x), Fmt(pos.y)))
@@ -1728,7 +1728,7 @@ local function BuildBar()
         local db = FilterDB()
         if db.preset and db.preset ~= "custom" then
             for _, p in ipairs(EDIT_PRESETS) do
-                if p.key == db.preset then return "Show: " .. p.label end
+                if p.key == db.preset then return GUI:Tr("Show: %s"):format(GUI:Tr(p.label)) end
             end
         end
         local any = next(db.hidden) ~= nil
@@ -1743,7 +1743,7 @@ local function BuildBar()
             end
             if m.group then seen[m.group] = seen[m.group] + 1 end
         end
-        table.sort(out)
+        table.sort(out, function(a, b) return GUI:Lower(GUI:Tr(a)) < GUI:Lower(GUI:Tr(b)) end)
         return out, seen
     end
 
@@ -1828,8 +1828,8 @@ local function BuildBar()
                 r.btn:HookScript("OnEnter", function(self)
                     if not r.tipTitle then return end
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                    GameTooltip:AddLine(r.tipTitle, 1, 1, 1)
-                    if r.tipText then GameTooltip:AddLine(r.tipText, 0.75, 0.77, 0.8, true) end
+                    GameTooltip:AddLine(GUI:Tr(r.tipTitle), 1, 1, 1)
+                    if r.tipText then GameTooltip:AddLine(GUI:Tr(r.tipText), 0.75, 0.77, 0.8, true) end
                     GameTooltip:Show()
                 end)
                 r.btn:HookScript("OnLeave", GameTooltip_Hide)
@@ -1863,7 +1863,7 @@ local function BuildBar()
                     r.btn.text:SetText("Off")
                     r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, false) end
                     if o.position then
-                        r.tipTitle, r.tipText = "Disable moving", "Back to the default position. " .. (o.desc or "")
+                        r.tipTitle, r.tipText = "Disable moving", GUI:Tr("Back to the default position.") .. " " .. GUI:Tr(o.desc or "")
                     else
                         r.tipTitle, r.tipText = "Turn off", (o.desc or "")
                     end
@@ -1891,7 +1891,7 @@ local function BuildBar()
                 r.btn:Show()
             else
                 r.btn.text:SetText("Enable")
-                r.tipTitle = o.position and ("Move " .. it.label .. " with GravityUI") or ("Turn " .. it.label .. " on")
+                r.tipTitle = o.position and GUI:Tr("Move %s with GravityUI"):format(GUI:Tr(it.label)) or GUI:Tr("Turn %s on"):format(GUI:Tr(it.label))
                 r.onClick = function() GUI:SetOptionalMoverEnabled(it.key, true) end
                 r.btn:Show()
             end
@@ -1899,19 +1899,22 @@ local function BuildBar()
 
         function e:UpdateCount()
             local n = HiddenElementCount()
-            count:SetText(n > 0 and ("%d hidden"):format(n) or "")
+            count:SetText(n > 0 and GUI:Tr("%d hidden"):format(n) or "")
         end
 
         local function Matches(q, label, group)
-            return q == "" or tostring(label):lower():find(q, 1, true)
-                or tostring(group or ""):lower():find(q, 1, true)
+            if q == "" then return true end
+            for _, t in ipairs({ tostring(label), tostring(group or "") }) do
+                if GUI:Lower(t):find(q, 1, true) or GUI:Lower(GUI:Tr(t)):find(q, 1, true) then return true end
+            end
+            return false
         end
 
         -- items: active elements (visibility switch) + optional elements that
         -- are not active right now (Enable / Options)
         function e:RefreshList()
             local db = FilterDB()
-            local q = (self.search.editBox:GetText() or ""):lower()
+            local q = GUI:Lower(self.search.editBox:GetText() or "")
             q = (q:gsub("^%s+", ""):gsub("%s+$", ""))
             wipe(self.items)
             local stats = {}   -- group -> { n, hidden, optional }
@@ -1945,10 +1948,11 @@ local function BuildBar()
                     end
                 end
             end
+            -- (sorted by the shown, translated names)
             table.sort(self.items, function(a, b)
-                if a.group ~= b.group then return a.group < b.group end
+                if a.group ~= b.group then return GUI:Lower(GUI:Tr(a.group)) < GUI:Lower(GUI:Tr(b.group)) end
                 if a.kind ~= b.kind then return a.kind == "active" end
-                return a.label < b.label
+                return GUI:Lower(GUI:Tr(a.label)) < GUI:Lower(GUI:Tr(b.label))
             end)
             for _, h in ipairs(heads) do h:Hide() end
             for _, r in ipairs(rows) do r:Hide(); r.key = nil end
@@ -1961,12 +1965,12 @@ local function BuildBar()
                     local h = Head(nh)
                     local s = stats[g] or { 0, 0, 0 }
                     local parts = { tostring(s[1]) }
-                    if s[2] > 0 then parts[#parts + 1] = s[2] .. " hidden" end
-                    if s[3] > 0 then parts[#parts + 1] = s[3] .. " optional" end
-                    if db.hidden[g] then parts[#parts + 1] = "category hidden" end
+                    if s[2] > 0 then parts[#parts + 1] = GUI:Tr("%d hidden"):format(s[2]) end
+                    if s[3] > 0 then parts[#parts + 1] = GUI:Tr("%d optional"):format(s[3]) end
+                    if db.hidden[g] then parts[#parts + 1] = GUI:Tr("category hidden") end
                     h:ClearAllPoints()
                     h:SetPoint("TOPLEFT", 8, y - 6)
-                    h:SetText(g .. "  |cFF808080" .. table.concat(parts, " \194\183 ") .. "|r")
+                    h:SetText(GUI:Tr(g) .. "  |cFF808080" .. table.concat(parts, " \194\183 ") .. "|r")
                     h:Show()
                     y = y - HEAD_H
                 end
@@ -2086,7 +2090,7 @@ local function BuildBar()
             for i, g in ipairs(groups) do
                 local col = (i - 1) % 2
                 local row = math.floor((i - 1) / 2)
-                local t = W:Toggle(self, ("%s  |cFF808080(%d)|r"):format(g, counts[g] or 0),
+                local t = W:Toggle(self, ("%s  |cFF808080(%d)|r"):format(GUI:Tr(g), counts[g] or 0),
                     function() return not db.hidden[g] end,
                     function(v)
                         db.hidden[g] = (not v) or nil
@@ -2130,7 +2134,7 @@ local function BuildBar()
     hint:Hide()
     hiddenHintRefresh = function()
         local n = HiddenElementCount()
-        hint.text:SetText(("%d hidden"):format(n))
+        hint.text:SetText(GUI:Tr("%d hidden"):format(n))
         hint:SetShown(n > 0)
         showBtn.text:SetText(FilterLabel())
         if filterPanel and filterPanel:IsShown() and filterPanel.tab == "elements" and filterPanel.elements then

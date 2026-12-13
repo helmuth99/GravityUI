@@ -45,7 +45,23 @@ StaticPopupDialogs["GRAVITYUI_CONFIRM"] = StaticPopupDialogs["GRAVITYUI_CONFIRM"
     preferredIndex = 3,
 }
 function W:Confirm(text, fn)
-    StaticPopup_Show("GRAVITYUI_CONFIRM", text, nil, { fn = fn })
+    StaticPopup_Show("GRAVITYUI_CONFIRM", GUI:Tr(text), nil, { fn = fn })
+end
+
+-- Localization: font strings of the widgets translate what they are given
+-- (GUI:Tr, Core/Locale.lua), so pages and modules keep writing English.
+-- fs.guiNoTr = true shows texts as they are (media names, user input).
+-- English: nothing is wrapped (no cost).
+local function TrSetText(self, text)
+    if not self.guiNoTr then text = GUI:Tr(text) end
+    return self.guiSetText(self, text)
+end
+function W:Translatable(fs)
+    if fs.guiSetText then return fs end
+    if GUI.db and GUI.Locale and not GUI.Locale:IsActive() then return fs end
+    fs.guiSetText = fs.SetText
+    fs.SetText = TrSetText
+    return fs
 end
 
 -- Font string bound to the theme font
@@ -56,7 +72,7 @@ function W:Text(parent, size, colorKey, layer)
     end, "font")
     fs:SetJustifyH("LEFT")
     fs:SetWordWrap(false)
-    return fs
+    return W:Translatable(fs)
 end
 
 -- Accent-colored font string
@@ -67,7 +83,7 @@ function W:AccentText(parent, size)
         f:SetTextColor(T:Accent())
     end, "font")
     fs:SetJustifyH("LEFT")
-    return fs
+    return W:Translatable(fs)
 end
 
 -- Solid texture helper
@@ -97,8 +113,8 @@ function W:SetTooltip(frame, title, text)
     frame:HookScript("OnEnter", function(self)
         if not title then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(title, 1, 1, 1)
-        if text then GameTooltip:AddLine(text, 0.75, 0.77, 0.8, true) end
+        GameTooltip:AddLine(GUI:Tr(title), 1, 1, 1)
+        if text then GameTooltip:AddLine(GUI:Tr(text), 0.75, 0.77, 0.8, true) end
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", GameTooltip_Hide)

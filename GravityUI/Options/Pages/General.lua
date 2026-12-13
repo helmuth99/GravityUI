@@ -221,7 +221,28 @@ end
 local function BuildTheme(content, width)
     local L = W:Layout(content, width)
 
-    local S = L:Section("Accent")
+    -- Language: texts are set while frames are built, so a change needs a
+    -- reload (Core/Locale.lua). Language names are never translated.
+    local S = L:Section("Language")
+    S:Dropdown("Language", function()
+            local LC = GUI.Locale
+            local out = { { value = "auto", text = "Automatic (game language)" } }
+            for _, code in ipairs(LC:Available()) do
+                out[#out + 1] = { value = code, text = LC.NAMES[code] or code, raw = true }
+            end
+            return out
+        end,
+        function() return GUI.db.global.language or "auto" end,
+        function(v)
+            local old = GUI.db.global.language or "auto"
+            GUI.db.global.language = (v ~= "auto") and v or nil
+            if v ~= old then
+                W:Confirm("The language changes after a reload. Reload the UI now?", ReloadUI)
+            end
+        end,
+        "Language of the GravityUI options and texts. Automatic uses the language of the game. Needs a reload.")
+
+    S = L:Section("Accent")
     S:DependsOn(S:Color("Accent color", ColorGetter("accent"), ColorSetter("accent"), false,
         "Used by every module: borders, highlights, bars and text accents."), function() return not db().useClassAccent end)
     S:Toggle("Use class color", function() return db().useClassAccent end,
@@ -313,6 +334,7 @@ GUI.Options:RegisterPage({
     desc = "Theme, colors, color picker, UI scale, performance, combat and buff settings shared by every GravityUI module.",
     keywords = "theme accent color font texture shadow class power resource reaction runes combo "
         .. "scale ui scale razor-sharp resolution fps performance graphics shadow cvar preset "
-        .. "combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent",
+        .. "combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent "
+        .. "language sprache locale translation",
     tabs = GlobalTabs(),
 })

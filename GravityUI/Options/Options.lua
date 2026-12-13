@@ -65,10 +65,15 @@ end
 -------------------------------------------------------------------------------
 local function MatchesFilter(p, filter)
     if not filter or filter == "" then return true end
-    filter = filter:lower()
-    if p.label:lower():find(filter, 1, true) then return true end
-    if p.desc and p.desc:lower():find(filter, 1, true) then return true end
-    if p.keywords and p.keywords:lower():find(filter, 1, true) then return true end
+    filter = GUI:Lower(filter)
+    -- shown (translated) texts and the English originals / keywords
+    for _, t in ipairs({ p.label, p.desc, p.keywords }) do
+        if type(t) == "string" then
+            if GUI:Lower(t):find(filter, 1, true) then return true end
+            local tr = GUI:Tr(t)
+            if tr ~= t and GUI:Lower(tr):find(filter, 1, true) then return true end
+        end
+    end
     return false
 end
 
@@ -82,9 +87,10 @@ local function SortedGroups(filter)
         end
     end
     -- A-Z inside every category (easier to find a module); categories keep their order
+    -- (sorted by the shown, translated label)
     for _, list in pairs(groups) do
         table.sort(list, function(a, b)
-            local la, lb = a.label:lower(), b.label:lower()
+            local la, lb = GUI:Lower(GUI:Tr(a.label)), GUI:Lower(GUI:Tr(b.label))
             if la ~= lb then return la < lb end
             return a.order < b.order
         end)
@@ -177,8 +183,8 @@ local function EditModeButton(parent)
         self.hover = true
         O:UpdateEditButton()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine("Edit Mode", 1, 1, 1)
-        GameTooltip:AddLine("Unlock every GravityUI element to move it. The options come back when you leave Edit Mode.", 0.75, 0.77, 0.8, true)
+        GameTooltip:AddLine(GUI:Tr("Edit Mode"), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr("Unlock every GravityUI element to move it. The options come back when you leave Edit Mode."), 0.75, 0.77, 0.8, true)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function(self)
@@ -266,11 +272,11 @@ local function PowerToggle(parent, moduleName)
     b:SetScript("OnEnter", function(self)
         local m = GUI:GetModule(self.moduleName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(m and m.info.label or self.moduleName, 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr(m and m.info.label or self.moduleName), 1, 1, 1)
         if m and not m:IsSupported() then
-            GameTooltip:AddLine(GUI.UNSUPPORTED_TEXT, 0.6, 0.6, 0.62)
+            GameTooltip:AddLine(GUI:Tr(GUI.UNSUPPORTED_TEXT), 0.6, 0.6, 0.62)
         else
-            GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+            GameTooltip:AddLine(GUI:Tr((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable"), 0.75, 0.77, 0.8)
         end
         GameTooltip:Show()
     end)
@@ -558,7 +564,7 @@ end
 
 local function UnsupportedBuild(content, width, page)
     local L = W:Layout(content, width)
-    L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r The settings of this module are kept in the profile.")
+    L:Text("|cff888888" .. GUI:Tr(GUI.UNSUPPORTED_TEXT) .. ".|r " .. GUI:Tr("The settings of this module are kept in the profile."))
     return L
 end
 
@@ -735,7 +741,7 @@ local function ResetToDefaults(page, key)
     end
     GUI:NotifySettingsChanged()
     O:InvalidatePages()
-    GUI:Print(page.label .. " settings reset to the defaults.")
+    GUI:Print(GUI:Tr(page.label) .. " settings reset to the defaults.")
 end
 
 -- Reset module: back to GravityUI Standard (settings, on / off, positions),
@@ -748,14 +754,15 @@ function O:ResetCurrentModule()
     local P = GUI.Profiles
     local hasStd = P and P.HasStandard and P:HasStandard()
     local hasBase = P and P.GetBaseline and P:GetBaseline() ~= nil
+    local Tr = function(s) return GUI:Tr(s) end
     StaticPopupDialogs["GRAVITYUI_RESET_MODULE"] = {
-        text = "Reset %s\n\n|cffa0a0a0GravityUI Standard: the shipped setup (settings, on / off and positions)."
-            .. (hasBase and "\nStarting point: the copy you saved for this profile." or "")
-            .. "\nDefaults: the plain addon defaults.\nThe profile is backed up first.|r",
-        button1 = hasStd and "GravityUI Standard" or "Defaults",
+        text = Tr("Reset %s") .. "\n\n|cffa0a0a0" .. Tr("GravityUI Standard: the shipped setup (settings, on / off and positions).")
+            .. (hasBase and ("\n" .. Tr("Starting point: the copy you saved for this profile.")) or "")
+            .. "\n" .. Tr("Defaults: the plain addon defaults.") .. "\n" .. Tr("The profile is backed up first.") .. "|r",
+        button1 = hasStd and Tr("GravityUI Standard") or Tr("Defaults"),
         button2 = CANCEL or "Cancel",
-        button3 = hasBase and "Starting point" or nil,
-        button4 = hasStd and "Defaults" or nil,
+        button3 = hasBase and Tr("Starting point") or nil,
+        button4 = hasStd and Tr("Defaults") or nil,
         OnShow = function(self) self:SetFrameStrata("FULLSCREEN_DIALOG") end,
         OnHide = function(self) self:SetFrameStrata("DIALOG") end,
         OnAccept = function()
@@ -777,7 +784,7 @@ function O:ResetCurrentModule()
         end,
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
     }
-    StaticPopup_Show("GRAVITYUI_RESET_MODULE", page.label)
+    StaticPopup_Show("GRAVITYUI_RESET_MODULE", GUI:Tr(page.label))
 end
 
 -- After a profile switch every built page is rebuilt (values/structure may differ)
@@ -805,15 +812,28 @@ end
 -- Settings search: indexes every row of every page (built hidden on first use)
 -- and jumps straight to the setting, flashing it in the accent color.
 -------------------------------------------------------------------------------
+-- label / section / ctx.path are English; the entry shows them translated and
+-- the search matches the translated AND the English words
 function O:RegisterRow(label, sectionTitle, cell)
     local ctx = self.buildCtx
     if not ctx or not label or label == "" then return end
-    local path = {}
-    for _, p in ipairs(ctx.path) do path[#path + 1] = p end
-    if sectionTitle and sectionTitle ~= "" then path[#path + 1] = sectionTitle end
+    local path, raw = {}, {}
+    for _, p in ipairs(ctx.path) do
+        path[#path + 1] = GUI:Tr(p)
+        raw[#raw + 1] = p
+    end
+    if sectionTitle and sectionTitle ~= "" then
+        path[#path + 1] = GUI:Tr(sectionTitle)
+        raw[#raw + 1] = sectionTitle
+    end
+    local shown = GUI:Tr(label)
+    local hay = shown .. " " .. table.concat(path, " ")
+    if shown ~= label then hay = hay .. "\n" .. label end
+    local rawPath = table.concat(raw, " ")
+    if rawPath ~= table.concat(path, " ") then hay = hay .. "\n" .. rawPath end
     local entry = {
-        label = label, path = table.concat(path, "  ›  "),
-        haystack = (label .. " " .. table.concat(path, " ")):lower(),
+        label = shown, path = table.concat(path, "  ›  "),
+        haystack = GUI:Lower(hay),
         cell = cell, holder = ctx.holder,
     }
     self.index[#self.index + 1] = entry
@@ -868,7 +888,7 @@ end
 
 function O:Search(text)
     local out = {}
-    text = (text or ""):lower()
+    text = GUI:Lower(text or "")
     if #text < 2 then return out end
     self:StartIndexing()
     local words = {}
@@ -879,7 +899,7 @@ function O:Search(text)
             if not e.haystack:find(w, 1, true) then ok = false break end
         end
         if ok then
-            local score = e.label:lower():find(words[1], 1, true) and 0 or 1
+            local score = GUI:Lower(e.label):find(words[1], 1, true) and 0 or 1
             out[#out + 1] = { e = e, score = score }
         end
     end
@@ -975,11 +995,11 @@ end
 
 function O:SearchPage(page, text)
     local out = {}
-    text = (text or ""):lower()
+    text = GUI:Lower(text or "")
     if not page or #text < 2 then return out end
     local words = {}
     for w in text:gmatch("%S+") do words[#words + 1] = w end
-    local prefix = (page.label or "") .. "  ›  "
+    local prefix = GUI:Tr(page.label or "") .. "  ›  "
     for _, e in ipairs(self.index) do
         if e.holder and e.holder.page == page.key then
             local ok = true
@@ -989,7 +1009,7 @@ function O:SearchPage(page, text)
             if ok then
                 local path = e.path
                 if path:sub(1, #prefix) == prefix then path = path:sub(#prefix + 1) end
-                local score = e.label:lower():find(words[1], 1, true) and 0 or 1
+                local score = GUI:Lower(e.label):find(words[1], 1, true) and 0 or 1
                 out[#out + 1] = { e = e, score = score, path = path }
             end
         end
@@ -1075,7 +1095,7 @@ function O:BuildPageSearch(header, reset)
                 r.label:SetText("Searching…")
                 r.path:SetText("Going through the tabs of this module.")
             else
-                r.label:SetText("Nothing found in " .. (page.label or "this module"))
+                r.label:SetText(GUI:Tr("Nothing found in %s"):format(GUI:Tr(page.label or "this module")))
                 r.path:SetText("The search box at the top left searches every module.")
             end
             r:Show()
@@ -1107,7 +1127,7 @@ function O:BuildPageSearch(header, reset)
         else
             box:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
         end
-        ph:SetText("Search in " .. ((page and page.label) or "module") .. "…")
+        ph:SetText(GUI:Tr("Search in %s…"):format(GUI:Tr((page and page.label) or "module")))
     end
 
     eb:HookScript("OnTextChanged", function(self)
@@ -1445,8 +1465,8 @@ function O:Build()
         dc:SetScript("OnEnter", function(self)
             icon:SetVertexColor(T:Accent())
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:AddLine("Join our Discord", T:Accent())
-            GameTooltip:AddLine("Click to copy the link: " .. T:AccentText(link), 1, 1, 1)
+            GameTooltip:AddLine(GUI:Tr("Join our Discord"), T:Accent())
+            GameTooltip:AddLine(GUI:Tr("Click to copy the link:") .. " " .. T:AccentText(link), 1, 1, 1)
             GameTooltip:Show()
         end)
         dc:SetScript("OnLeave", function()
@@ -1455,7 +1475,7 @@ function O:Build()
         end)
         dc:SetScript("OnClick", function()
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-            StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+            StaticPopup_Show("GRAVITYUI_COPY_LINK", GUI:Tr("GravityUI Discord - press Ctrl+C to copy"), nil, link)
         end)
 
         -- homepage: globe icon left of Discord, same copy box
@@ -1472,8 +1492,8 @@ function O:Build()
             web:SetScript("OnEnter", function(self)
                 wicon:SetVertexColor(T:Accent())
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                GameTooltip:AddLine("Visit our homepage", T:Accent())
-                GameTooltip:AddLine("Click to copy the link: " .. T:AccentText(site), 1, 1, 1)
+                GameTooltip:AddLine(GUI:Tr("Visit our homepage"), T:Accent())
+                GameTooltip:AddLine(GUI:Tr("Click to copy the link:") .. " " .. T:AccentText(site), 1, 1, 1)
                 GameTooltip:Show()
             end)
             web:SetScript("OnLeave", function()
@@ -1482,7 +1502,7 @@ function O:Build()
             end)
             web:SetScript("OnClick", function()
                 PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-                StaticPopup_Show("GRAVITYUI_COPY_LINK", "Gravity homepage - press Ctrl+C to copy", nil, site)
+                StaticPopup_Show("GRAVITYUI_COPY_LINK", GUI:Tr("Gravity homepage - press Ctrl+C to copy"), nil, site)
             end)
         end
     end

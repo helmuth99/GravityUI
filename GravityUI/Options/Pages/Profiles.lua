@@ -20,7 +20,7 @@ local function ProfileItems(exceptCurrent)
     local out = {}
     for _, name in ipairs(GUI:GetProfiles()) do
         if not (exceptCurrent and name == GUI:GetProfileName()) then
-            out[#out + 1] = { value = name, text = name }
+            out[#out + 1] = { value = name, text = name, raw = true }   -- (names: never translated)
         end
     end
     return out
@@ -219,7 +219,7 @@ local function SectionTitle(parent, text, width)
     f:SetSize(width, 30)
     local head = W:AccentText(f, 11)
     head:SetPoint("TOPLEFT", 2, -10)
-    head:SetText(text:upper())
+    head:SetText(GUI:Upper(GUI:Tr(text)))
     local line = W:Tex(f, "ARTWORK")
     line:SetHeight(1)
     line:SetPoint("LEFT", head, "RIGHT", 10, 0)
@@ -234,8 +234,8 @@ end
 local function Tip(frame, title, text)
     frame:HookScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(title, 1, 1, 1)
-        GameTooltip:AddLine(type(text) == "function" and text() or text, 0.75, 0.77, 0.8, true)
+        GameTooltip:AddLine(GUI:Tr(title), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr(type(text) == "function" and text() or text), 0.75, 0.77, 0.8, true)
         GameTooltip:Show()
     end)
     frame:HookScript("OnLeave", GameTooltip_Hide)

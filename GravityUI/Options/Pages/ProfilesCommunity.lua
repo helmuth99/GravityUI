@@ -149,7 +149,7 @@ end
 local function OpenDiscord()
     local link = GUI.DISCORD_URL
     if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_COPY_LINK then
-        StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+        StaticPopup_Show("GRAVITYUI_COPY_LINK", GUI:Tr("GravityUI Discord - press Ctrl+C to copy"), nil, link)
     else
         GUI:Print("Discord: " .. link)
     end

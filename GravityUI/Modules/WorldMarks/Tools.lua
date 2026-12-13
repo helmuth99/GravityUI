@@ -439,7 +439,7 @@ local function SectionHeader(parent, s)
     local cfg = DB().header
     T:ApplyTextFont(fs, cfg, cfg.size)
     fs:SetPoint("LEFT", 6, 0)
-    fs:SetText(s.title:upper())
+    fs:SetText(GUI:Upper(GUI:Tr(s.title)))
     h.label = fs
     local line = W:Tex(h, "ARTWORK")
     line:SetHeight(1)

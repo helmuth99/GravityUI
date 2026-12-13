@@ -70,7 +70,7 @@ end
 local function CopyDiscord()
     local link = GUI.DISCORD_URL
     if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_COPY_LINK then
-        StaticPopup_Show("GRAVITYUI_COPY_LINK", "GravityUI Discord - press Ctrl+C to copy", nil, link)
+        StaticPopup_Show("GRAVITYUI_COPY_LINK", GUI:Tr("GravityUI Discord - press Ctrl+C to copy"), nil, link)
     else
         GUI:Print("Discord: " .. link)
     end
@@ -80,7 +80,7 @@ local function CopyWebsite()
     local link = GUI.WEBSITE_URL
     if not link then return end
     if StaticPopupDialogs and StaticPopupDialogs.GRAVITYUI_COPY_LINK then
-        StaticPopup_Show("GRAVITYUI_COPY_LINK", "Gravity homepage - press Ctrl+C to copy", nil, link)
+        StaticPopup_Show("GRAVITYUI_COPY_LINK", GUI:Tr("Gravity homepage - press Ctrl+C to copy"), nil, link)
     else
         GUI:Print("Homepage: " .. link)
     end
@@ -142,7 +142,7 @@ local function ColorText(parent, size, getColor)
         th:ApplyFont(f, size)
         f:SetTextColor(f.getColor(th))
     end, "font")
-    return fs
+    return W:Translatable(fs)
 end
 
 local function Card(parent, accentEdge)
@@ -170,7 +170,7 @@ local function Pill(parent, size, getColor)
     local bg = p:CreateTexture(nil, "ARTWORK")
     bg:SetTexture(GUI.Media.tex.pill)
     bg:SetAllPoints()
-    local fs = p:CreateFontString(nil, "OVERLAY")
+    local fs = W:Translatable(p:CreateFontString(nil, "OVERLAY"))
     fs:SetPoint("CENTER", 0, 0)
     fs:SetJustifyH("CENTER")
     fs:SetWordWrap(false)
@@ -200,7 +200,7 @@ local function Heading(parent, text)
     mark:SetRotation(math.rad(45))
     local fs = W:Text(f, 12)
     fs:SetPoint("LEFT", mark, "RIGHT", 9, 0)
-    fs:SetText(text:upper())
+    fs:SetText(GUI:Upper(GUI:Tr(text)))
     local line = W:Tex(f, "ARTWORK")
     line:SetHeight(1)
     line:SetPoint("LEFT", fs, "RIGHT", 12, 0)
@@ -789,7 +789,7 @@ local function StatusSwitch(parent, moduleName)
     dot:SetTexture(GUI.Media.tex.circle)
     dot:SetSize(6, 6)
     dot:SetPoint("LEFT", 9, 0)
-    local fs = s:CreateFontString(nil, "OVERLAY")
+    local fs = W:Translatable(s:CreateFontString(nil, "OVERLAY"))
     fs:SetPoint("LEFT", dot, "RIGHT", 5, 0)
     function s:Refresh()
         local m = GUI:GetModule(moduleName)
@@ -825,11 +825,11 @@ local function StatusSwitch(parent, moduleName)
     s:SetScript("OnEnter", function(self)
         local m = GUI:GetModule(moduleName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(m and m.info and m.info.label or moduleName, 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr(m and m.info and m.info.label or moduleName), 1, 1, 1)
         if m and not m:IsSupported() then
-            GameTooltip:AddLine(GUI.UNSUPPORTED_TEXT, 0.6, 0.6, 0.62)
+            GameTooltip:AddLine(GUI:Tr(GUI.UNSUPPORTED_TEXT), 0.6, 0.6, 0.62)
         else
-            GameTooltip:AddLine((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable", 0.75, 0.77, 0.8)
+            GameTooltip:AddLine(GUI:Tr((m and m:IsEnabledInProfile()) and "Enabled - click to disable" or "Disabled - click to enable"), 0.75, 0.77, 0.8)
         end
         GameTooltip:Show()
     end)
