@@ -165,6 +165,10 @@ local function BuildGeneral(content, width)
         .. "its junk list is used instead (Bags > Junk): items you marked as junk are sold too, gray items you unmarked are kept.")
     Dropdown(S, "Auto repair", REPAIR_ITEMS, P, "autoRepair", "merchant",
         "Repairs at repair merchants. Guild bank first falls back to your own gold.")
+    Toggle(S, "Bulk buy (Shift-click)", P, "bulkBuy", "bulkBuy",
+        "Shift-click on a merchant item opens a quantity window instead of the stack split: amount, \"Max\" "
+        .. "(gold, bag space and stock) and the total price. Buys past the stack size in several purchases. "
+        .. "Items that cost currencies or tokens keep Blizzard's behavior.")
     Toggle(S, "Auction house: current expansion", P, "ahCurrentExpansion", "ahCurrentExpansion",
         "Turns on the \"Current Expansion Only\" filter when the auction house opens.")
 
@@ -415,7 +419,7 @@ GUI.Options:RegisterPage({
     key = "qol", label = "Quality of Life", order = 55, group = "Modules",
     module = "QualityOfLife",
     desc = "Automation and convenience for the default interface, plus hiding Blizzard elements.",
-    keywords = "qol automation loot containers repair junk vendor quest gossip cinematic movie skip delete release "
+    keywords = "qol automation loot containers repair junk vendor merchant bulk buy stack quest gossip cinematic movie skip delete release "
         .. "resurrection invite whisper keystone group finder lfg reset auction trainer transform bonus roll prey "
         .. "coordinates durability repair warning edit mode autohide quest tracker objective tracker talking head error tutorial privacy toast "
         .. "lua script errors addon errors friendly nameplates loot roll results history minigame pet battle",

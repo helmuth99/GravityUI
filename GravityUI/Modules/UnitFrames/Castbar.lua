@@ -181,11 +181,56 @@ local function OnPlayerCastStart(_, event, _, _, spellID)
     LayoutTicks(cb, TickCount(spellID))
 end
 
-local function PostCastStart(element, unit, _, notInterruptible)
+-------------------------------------------------------------------------------
+-- "Spell > Target" (optional per castbar, same technique as the nameplates):
+-- the spell part keeps the spell name color, the target part is drawn in the
+-- target's class color. UnitSpellTargetName / UnitSpellTargetClass can be
+-- secret: the values only go into SetFormattedText / C_ClassColor (engine
+-- side), every call is protected, nothing is compared.
+-------------------------------------------------------------------------------
+local function NameHex(n)
+    local c = n.color or { 1, 1, 1 }
+    local function B(v) return math.floor((tonumber(v) or 1) * 255 + 0.5) end
+    return ("%02x%02x%02x"):format(B(c[1]), B(c[2]), B(c[3]))
+end
+
+local function ResetTextColor(cb)
+    cb.guiCombined = nil
+    local c = UF:UnitDB(cb.guiUnit).castbar.name.color
+    cb.Text:SetTextColor(c[1], c[2], c[3])
+end
+
+local function SpellTargetColor(unit)
+    if not (UnitSpellTargetClass and C_ClassColor and C_ClassColor.GetClassColor) then return nil end
+    local okC, cls = pcall(UnitSpellTargetClass, unit)
+    if not okC or type(cls) == "nil" then return nil end
+    local okG, col = pcall(C_ClassColor.GetClassColor, cls)
+    if okG then return col end
+    return nil
+end
+
+-- true when the text shows "Spell > Target"
+local function CastTargetText(cb, unit, displayName)
+    local cdb = UF:UnitDB(cb.guiUnit).castbar
+    if not cdb.castTarget or type(displayName) == "nil" or not UnitSpellTargetName then return false end
+    local ok, target = pcall(UnitSpellTargetName, unit)
+    if not ok or type(target) == "nil" then return false end
+    local fs = cb.Text
+    if not pcall(fs.SetFormattedText, fs, "|cff" .. NameHex(cdb.name) .. "%s|r |cff999999>|r %s", displayName, target) then
+        return false
+    end
+    local col = SpellTargetColor(unit)
+    if not (col and pcall(fs.SetTextColor, fs, col:GetRGB())) then fs:SetTextColor(1, 1, 1) end
+    cb.guiCombined = true
+    return true
+end
+
+local function PostCastStart(element, unit, _, notInterruptible, displayName)
     if element.TimeText then element.TimeText:SetAlpha(1) end
     -- class color follows the current caster (target / focus change)
     if UF:UnitDB(element.guiUnit).castbar.colorMode == "class" then UpdateColors(element, element.guiUnit) end
     ColorCastbar(element, unit, notInterruptible)
+    if not CastTargetText(element, unit, displayName) and element.guiCombined then ResetTextColor(element) end
 end
 
 local function PostCastInterruptible(element, unit, _, notInterruptible)
@@ -196,6 +241,7 @@ end
 -- remaining-time number (it reappears with the next cast)
 local function PostCastFail(element)
     HideTicks(element)
+    if element.guiCombined then ResetTextColor(element) end
     element:SetStatusBarColor(Colors(element).failed:GetRGBA())
     if element.TimeText then element.TimeText:SetAlpha(0) end
 end
@@ -411,7 +457,18 @@ function UF:ShowTestCast(cb, unit)
     cb:SetMinMaxValues(0, 1)
     cb:SetValue(0.62)
     cb:SetStatusBarColor(Colors(cb).fill:GetRGBA())
-    cb.Text:SetText(self.INFO[unit].label .. " Cast")
+    if cdb.castTarget then
+        -- "Spell > Target" sample: you as the target, in your class color
+        local _, cls = UnitClass("player")
+        local col = cls and C_ClassColor and C_ClassColor.GetClassColor(cls)
+        cb.Text:SetFormattedText("|cff%s%s|r |cff999999>|r %s", NameHex(cdb.name), self.INFO[unit].label .. " Cast",
+            UnitName("player") or "Target")
+        if col then cb.Text:SetTextColor(col:GetRGB()) else cb.Text:SetTextColor(1, 1, 1) end
+        cb.guiCombined = true
+    else
+        cb.Text:SetText(self.INFO[unit].label .. " Cast")
+        if cb.guiCombined then ResetTextColor(cb) end
+    end
     cb.TimeText:SetText("1.4")
     cb.Icon:SetTexture(136243)   -- generic spell icon
     if unit == "player" then LayoutTicks(cb, PREVIEW_TICKS) end

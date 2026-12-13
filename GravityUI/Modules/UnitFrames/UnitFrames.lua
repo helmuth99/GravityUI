@@ -121,6 +121,7 @@ local function Castbar(w, h)
         reverse = false, spark = true,
         latency = true, latencyColor = { 1, 0.2, 0.2, 0.35 },   -- player castbar only
         failHold = 0.6,                     -- seconds "Interrupted"/"Failed" stays visible
+        castTarget = false,                 -- "Spell > Target" in the spell name text (Castbar.lua)
         name = { show = true, size = 11, x = 6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
         time = { show = true, size = 11, x = -6, y = 0, color = { 1, 1, 1 }, font = "", outline = "global" },
     }

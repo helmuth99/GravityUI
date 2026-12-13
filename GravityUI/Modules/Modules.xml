@@ -82,6 +82,7 @@
     <Script file="MythicPlus\KickEngine.lua"/>
     <Script file="MythicPlus\KickBars.lua"/>
     <Script file="MythicPlus\KickPlates.lua"/>
+    <Script file="MythicPlus\TargetedSpells.lua"/>
     <Script file="MythicPlus\Dungeons.lua"/>
     <Script file="MythicPlus\Teleports.lua"/>
     <Script file="MythicPlus\Keys.lua"/>
@@ -124,6 +125,7 @@
     <Script file="QualityOfLife\Dialogs.lua"/>
     <Script file="QualityOfLife\Interface.lua"/>
     <Script file="QualityOfLife\Autohide.lua"/>
+    <Script file="QualityOfLife\BulkBuy.lua"/>
     <Script file="QualityOfLife\Options.lua"/>
     <!-- Combat Logging -->
     <Script file="CombatLogging\CombatLogging.lua"/>
@@ -216,6 +218,7 @@
     <Script file="Extras\QuickSalvage.lua"/>
     <Script file="Extras\FlightTimer.lua"/>
     <Script file="Extras\SecondaryStats.lua"/>
+    <Script file="Extras\Waypoint.lua"/>
     <Script file="Extras\Options.lua"/>
     <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->
     <Script file="PerfMonitor\PerfMonitor.lua"/>

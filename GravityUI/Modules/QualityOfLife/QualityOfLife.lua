@@ -42,6 +42,7 @@ local Q = GUI:NewModule("QualityOfLife", {
         -- Merchants & Repair
         sellJunk = true,
         autoRepair = "personal",            -- "off" | "personal" | "guild"
+        bulkBuy = false,                    -- Shift-click: quantity window, buys past the stack size (BulkBuy.lua)
         -- Auction House
         ahCurrentExpansion = false,
         -- Collections & Trainers

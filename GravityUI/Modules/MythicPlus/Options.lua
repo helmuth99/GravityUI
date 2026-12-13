@@ -2,6 +2,7 @@
 -- GravityUI - Mythic+ options
 -- Tabs: Timer (General | Clock & Bar | Thresholds | Forces | Bosses) |
 --       Kick Tracker (General | Bars | Nameplates) |
+--       Targeted Spells (General | Bars | Text) |
 --       Teleports (Teleporter | Group List | Reminder)
 -- The same section builders feed the Edit Mode panels of the timer and the
 -- kick bars, so both always edit the same values. Getters resolve the
@@ -42,6 +43,7 @@ local PLATE_ANCHOR = Items({ { "LEFT", "Left of the plate" }, { "RIGHT", "Right 
                              { "BOTTOM", "Below the plate" } })
 local TIMER_POS = Items({ { "CENTER", "Center" }, { "TOPLEFT", "Top left" }, { "TOPRIGHT", "Top right" },
                           { "BOTTOMLEFT", "Bottom left" }, { "BOTTOMRIGHT", "Bottom right" } })
+local CAST_WHERE = Items({ { "mythic", "Mythic & Mythic+ dungeons" }, { "dungeon", "All dungeons" }, { "all", "Everywhere" } })
 
 local function MarkerItems()
     local out = { { value = 0, text = "None" } }
@@ -113,6 +115,7 @@ local teleOn = Get(Ref("teleports"), "enabled")
 local keysOn = Get(Ref("keys"), "enabled")
 local reminderOn = Get(Ref("reminder"), "enabled")
 local gfOn = Get(Ref("groupfinder"), "enabled")
+local castsOn = Get(Ref("casts"), "enabled")
 
 local function Note(S, text)
     S:Custom(nil, W:Label(S, text, 11, "textDim", S:GetWidth() - 28), true)
@@ -462,6 +465,75 @@ function B.KickPlates(L)
 end
 
 -------------------------------------------------------------------------------
+-- Targeted Spells
+-------------------------------------------------------------------------------
+function B.CastsGeneral(L)
+    local c = Ref("casts")
+    local S = L:Section("Targeted Spell Bars")
+    S:Toggle("Enable targeted spell bars", Get(c, "enabled"), Set(c, "enabled"),
+        "A bar for every cast of the enemies around you (their nameplates): spell, target, time left, raid marker.")
+    S:Toggle("Preview", function() return MP.previewCasts end, function(v) MP:SetPreview("casts", v) end,
+        "Shows sample bars while the options are open.")
+    S:Dropdown("Show in", CAST_WHERE, Get(c, "where"), Set(c, "where"))
+    S:Slider("Max. bars", 1, 15, 1, Get(c, "maxBars"), Set(c, "maxBars"))
+    Sweep(S, castsOn, 2)
+    S:Button(nil, "Open Edit Mode", function() GUI:SetUnlocked(true) end)
+
+    S = L:Section("Filters")
+    S:Toggle("Only casts on me", Get(c, "onlyMe"), Set(c, "onlyMe"), "Only spells whose target is you.")
+    S:Toggle("Only interruptible casts", Get(c, "onlyInterruptible"), Set(c, "onlyInterruptible"))
+    Need(S, S:Slider("Opacity of unreadable casts", 0, 1, 0.05, Get(c, "fadeAlpha"), Set(c, "fadeAlpha"),
+        "Where the game keeps the answer secret (Mythic+), a filtered cast can't be hidden; its bar is faded to this opacity instead.", W.PCT),
+        All(castsOn, function() local t = c() return t.onlyMe or t.onlyInterruptible end))
+    Sweep(S, castsOn)
+
+    S = L:Section("How It Works")
+    Note(S, "The bars follow the casts of enemy nameplates in range (turn enemy nameplates on). Order: shortest time left first "
+        .. "where the game tells the times; in Mythic+ the times are secret, so the bars keep the order the casts started in. "
+        .. "Spell, target and time are drawn by the game itself and stay secret-safe.")
+end
+
+function B.CastsBars(L)
+    local c = Ref("casts")
+    local S = L:Section("Bars")
+    S:Slider("Width", 100, 600, 1, Get(c, "width"), Set(c, "width"))
+    S:Slider("Bar height", 10, 50, 1, Get(c, "height"), Set(c, "height"))
+    S:Slider("Spacing", 0, 20, 1, Get(c, "spacing"), Set(c, "spacing"))
+    S:Dropdown("Grow", GROW, Get(c, "growUp"), Set(c, "growUp"))
+    S:Dropdown("Texture", BarTextures, Get(c, "texture"), Set(c, "texture"))
+    S:Color("Background color", CGet(c, "bgColor"), CSet(c, "bgColor"), true)
+    S:Slider("Border size", 0, 5, 1, Get(c, "borderSize"), Set(c, "borderSize"), "0 = no border.", W.PX)
+    Need(S, S:Color("Border color", CGet(c, "borderColor"), CSet(c, "borderColor"), true),
+        All(castsOn, function() return (tonumber(c().borderSize) or 0) > 0 end))
+    Sweep(S, castsOn)
+
+    S = L:Section("Colors")
+    S:Color("Interruptible", CGet(c, "interruptColor"), CSet(c, "interruptColor"))
+    S:Color("Not interruptible", CGet(c, "lockedColor"), CSet(c, "lockedColor"))
+    S:Toggle("Tint when my interrupt is ready", Get(c, "kickTint"), Set(c, "kickTint"),
+        "Interruptible casts use the color below while your interrupt is off cooldown.")
+    Need(S, S:Color("Interrupt ready", CGet(c, "kickColor"), CSet(c, "kickColor")), All(castsOn, Get(c, "kickTint")))
+    Sweep(S, castsOn)
+end
+
+function B.CastsText(L)
+    local c = Ref("casts")
+    local S = L:Section("Elements")
+    S:Toggle("Spell icon", Get(c, "showIcon"), Set(c, "showIcon"))
+    S:Toggle("Raid marker of the caster", Get(c, "showMarker"), Set(c, "showMarker"))
+    S:Toggle("Target", Get(c, "showTarget"), Set(c, "showTarget"), "Who the spell is cast at.")
+    Need(S, S:Toggle("Target in class color", Get(c, "targetClass"), Set(c, "targetClass")), All(castsOn, Get(c, "showTarget")))
+    S:Toggle("Time left", Get(c, "showTimer"), Set(c, "showTimer"))
+    Sweep(S, castsOn)
+
+    S = L:Section("Fonts")
+    Fonts(S, Ref("casts", "name"), 6, 24, "Spell")
+    NeedAll(S, All(castsOn, Get(c, "showTarget")), Fonts(S, Ref("casts", "target"), 6, 24, "Target"))
+    NeedAll(S, All(castsOn, Get(c, "showTimer")), Fonts(S, Ref("casts", "timer"), 6, 24, "Time"))
+    Sweep(S, castsOn)
+end
+
+-------------------------------------------------------------------------------
 -- Teleports
 -------------------------------------------------------------------------------
 function B.Teleporter(L)
@@ -621,14 +693,22 @@ function MP:KickEditTabs()
     }
 end
 
+function MP:CastsEditTabs()
+    return {
+        { key = "bars", label = "Bars", build = Tab(B.CastsBars) },
+        { key = "general", label = "General", build = Tab(B.CastsGeneral) },
+        { key = "text", label = "Text", build = Tab(B.CastsText) },
+    }
+end
+
 -------------------------------------------------------------------------------
 -- Page
 -------------------------------------------------------------------------------
 GUI.Options:RegisterPage({
     key = "mythicplus", label = "Mythic+", order = 45, group = "Modules",
     module = "MythicPlus",
-    desc = "Mythic+ timer, party kick tracker, dungeon teleports, group keys and the Group Finder teleport reminder.",
-    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker teleport port portal group keys !keys score great vault reminder lfg group finder premade groups rating score sort applicants raider.io rio arena preview",
+    desc = "Mythic+ timer, party kick tracker, targeted spell bars, dungeon teleports, group keys and the Group Finder teleport reminder.",
+    keywords = "mythic plus m+ keystone key timer chest deaths bosses splits enemy forces pull kick interrupt tracker cooldown focus marker teleport port portal group keys !keys score great vault reminder lfg group finder premade groups rating score sort applicants raider.io rio arena preview targeted spells enemy casts cast bars incoming spells spell target",
     tabs = {
         { key = "timer", label = "Timer", subtabs = {
             { key = "general", label = "General", build = Tab(B.TimerGeneral, B.Title, B.Deaths) },
@@ -641,6 +721,11 @@ GUI.Options:RegisterPage({
             { key = "general", label = "General", build = Tab(B.KickGeneral) },
             { key = "bars", label = "Bars", build = Tab(B.KickBars) },
             { key = "plates", label = "Nameplates", build = Tab(B.KickPlates) },
+        } },
+        { key = "casts", label = "Targeted Spells", subtabs = {
+            { key = "general", label = "General", build = Tab(B.CastsGeneral) },
+            { key = "bars", label = "Bars", build = Tab(B.CastsBars) },
+            { key = "text", label = "Text", build = Tab(B.CastsText) },
         } },
         { key = "teleports", label = "Teleports", subtabs = {
             { key = "teleporter", label = "Teleporter", build = Tab(B.Teleporter) },
@@ -678,6 +763,8 @@ if GUI.RegisterOptionalMover and GUI:ClientSupports({ retailOnly = true }) then
         "Keystones of your group (with teleport buttons).", Ref("keys"))
     Optional(MP.REMINDER_MOVER, "Teleport Reminder", "teleports",
         "Teleport button for the dungeon of a joined Group Finder group.", Ref("reminder"))
+    Optional(MP.CASTS_MOVER, "Targeted Spells", "casts",
+        "Running casts of nearby enemies as bars (spell, target, time left).", Ref("casts"))
     -- kick bars: on = kick tracker + its bars, off = bars only (the tracker
     -- keeps feeding the nameplate icons)
     local kick, bars = Ref("kick"), Ref("kick", "bars")

@@ -96,7 +96,7 @@ end
 GUI.Options:RegisterPage({
     key = "extras", label = "Extras", order = 95, group = "Modules",
     module = "Extras",
-    desc = "Small standalone extras, each with its own switch: Liquid Luster potion bar, Quick Salvage, Flight Timer, Secondary Stats window.",
+    desc = "Small standalone extras, each with its own switch: Liquid Luster potion bar, Quick Salvage, Flight Timer, Secondary Stats window, Waypoint Arrow (/way).",
     keywords = table.concat(keywords, " "),
     tabs = tabs,
 })

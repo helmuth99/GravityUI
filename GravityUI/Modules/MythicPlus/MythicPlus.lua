@@ -5,6 +5,8 @@
 --                                   bosses with splits, enemy forces + pull
 --   * Kick Tracker (Kick*.lua)      party interrupt cooldowns as bars and as
 --                                   icons on the kicked enemy's nameplate
+--   * Targeted Spells (TargetedSpells.lua) running enemy casts as bars
+--                                   (spell, target, time left, marker)
 --   * Teleports    (Dungeons.lua, Teleports.lua, Keys.lua, Reminder.lua)
 --                                   clickable dungeon icons in the Mythic+ tab,
 --                                   group key list + !keys responder, Group
@@ -106,6 +108,18 @@ local MP = GUI:NewModule("MythicPlus", {
                 swipe = true, classBorder = true, desaturate = false, onTop = true,
             },
         },
+        casts = {
+            enabled = false,               -- targeted spell bars (off by default)
+            where = "dungeon",             -- mythic | dungeon | all
+            maxBars = 6,
+            onlyMe = false, onlyInterruptible = false, fadeAlpha = 0.25,
+            width = 240, height = 20, spacing = 2, growUp = false,
+            texture = "", bgColor = { 0, 0, 0, 0.5 }, borderSize = 1, borderColor = { 0, 0, 0, 1 },
+            interruptColor = { 0.95, 0.65, 0.15 }, lockedColor = { 0.55, 0.55, 0.6 },
+            kickTint = false, kickColor = { 0.25, 0.85, 0.35 },
+            showIcon = true, showTarget = true, targetClass = true, showTimer = true, showMarker = true,
+            name = Text(11), target = Text(11), timer = Text(11),
+        },
         teleports = {
             enabled = true,                -- clickable dungeon icons in the Mythic+ tab
             labels = true, label = Text(12),
@@ -147,10 +161,12 @@ MP.TIMER_MOVER = "MP_Timer"
 MP.KICK_MOVER  = "MP_KickBars"
 MP.KEYS_MOVER  = "MP_GroupKeys"
 MP.REMINDER_MOVER = "MP_TeleportReminder"
+MP.CASTS_MOVER = "MP_TargetedSpells"
 
 function MP:DB() return GUI.db.profile.mythicplus end
 function MP:TimerDB() return GUI.db.profile.mythicplus.timer end
 function MP:KickDB() return GUI.db.profile.mythicplus.kick end
+function MP:CastsDB() return GUI.db.profile.mythicplus.casts end
 
 -------------------------------------------------------------------------------
 -- Secret-value helpers (Midnight): never compare / do math on a secret
@@ -232,11 +248,14 @@ MP.previewTimer = false
 MP.previewKick = false
 MP.previewKeys = false
 MP.previewReminder = false
+MP.previewCasts = false
 
-local PREVIEW_FLAG = { timer = "previewTimer", kick = "previewKick", keys = "previewKeys", reminder = "previewReminder" }
+local PREVIEW_FLAG = { timer = "previewTimer", kick = "previewKick", keys = "previewKeys", reminder = "previewReminder",
+                       casts = "previewCasts" }
 
 function MP:PreviewTimer() return self.previewTimer or GUI:IsUnlocked() end
 function MP:PreviewKick() return self.previewKick or GUI:IsUnlocked() end
+function MP:PreviewCasts() return self.previewCasts or GUI:IsUnlocked() end
 
 function MP:SetPreview(kind, on)
     self:HookOptionsWindow()
@@ -247,11 +266,11 @@ function MP:SetPreview(kind, on)
 end
 
 local function AnyPreview()
-    return MP.previewTimer or MP.previewKick or MP.previewKeys or MP.previewReminder
+    return MP.previewTimer or MP.previewKick or MP.previewKeys or MP.previewReminder or MP.previewCasts
 end
 
 local function ClearPreviews()
-    MP.previewTimer, MP.previewKick, MP.previewKeys, MP.previewReminder = false, false, false, false
+    MP.previewTimer, MP.previewKick, MP.previewKeys, MP.previewReminder, MP.previewCasts = false, false, false, false, false
 end
 
 -- the options window closing ends the preview
@@ -427,7 +446,7 @@ end
 -------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
-local parts = { "Timer", "KE", "KB", "KP", "Teleporter", "Keys", "Reminder", "GroupFinder" }
+local parts = { "Timer", "KE", "KB", "KP", "TS", "Teleporter", "Keys", "Reminder", "GroupFinder" }
 
 local function Each(method, ...)
     for _, k in ipairs(parts) do

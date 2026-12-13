@@ -20,8 +20,12 @@ CL.entries = {
     {
         version = "5.26",
         date    = "2026-12-13",
-        title   = "More Forever helpers",
+        title   = "Targeted Spells, waypoint arrow, more Forever helpers",
         notes   = {
+            { "new", "Mythic+ > Targeted Spells: every enemy cast in range as a bar list - spell, target (class color), remaining time, raid marker, interruptible / not interruptible colors, optional \"kick ready\" tint; filters \"only casts on me\" / \"only interruptible\", dungeons only by default. Off by default." },
+            { "new", "Extras > Waypoint Arrow: /way x y [title], /way zone x y, /way clear set Blizzard's map pin (TomTom keeps /way when loaded); a movable arrow points to the tracked waypoint, quest or your corpse with distance and time, hidden on arrival and in instances. Off by default." },
+            { "new", "Unit Frames > Castbar Texts: \"Spell > Target\" shows who the cast is aimed at (target in class color), per castbar, off by default." },
+            { "new", "Quality of Life > Bulk buy: Shift-click an item at a merchant opens an amount window (Max button, price preview) and buys beyond the stack limit. Off by default." },
             { "new", "WoW Forever: five new extras in Utilities > Forever, each off by default: Uprank (a newly learned higher spell rank replaces the lower ranks on your action bars, out of combat, optional chat note; with GravityUI's Action Bars on, the chat names the new rank and the buttons instead - the game blocks automatic swaps there), Quest Rewards (marks the reward with the highest vendor value), Gathering Skill (herb / ore tooltips show the required skill, colored by skill-up chance), Map Fade (map fades while moving, own opacity for the dark background behind the big map) and Auto Companion (summons your companion pet again after death, loading screens or flights - never in combat, instances, mounted or stealthed)." },
         },
     },

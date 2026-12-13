@@ -555,6 +555,9 @@ function B.Castbar(L, unit)
         "Override the global font for the cast time."), tOn)
     S:DependsOn(S:Dropdown("Spell name outline", OUTLINES, Get(n, "outline"), Set(n, "outline", R)), nOn)
     S:DependsOn(S:Dropdown("Cast time outline", OUTLINES, Get(t, "outline"), Set(t, "outline", R)), tOn)
+    S:DependsOn(S:Toggle("Spell > Target", Get(cb, "castTarget"), Set(cb, "castTarget", R),
+        "Adds the target of the cast to the spell name (\"Spell > Target\"), the target in its class color. "
+        .. "Shows nothing extra when the cast has no target."), nOn)
 
     if unit == "focus" then
         local fs = UF.db.focusSound
