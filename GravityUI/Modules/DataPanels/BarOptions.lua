@@ -268,6 +268,7 @@ local function ModuleRow(S, id, sec, j)
         local it = Cur()
         local desc = it and BAR:Desc(it.key)
         if not desc then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
         GameTooltip:AddLine(BAR:Label(it.key), 1, 1, 1)
         GameTooltip:AddLine(desc, 0.75, 0.77, 0.8, true)

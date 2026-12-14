@@ -20,6 +20,9 @@ function UF:CreateIndicators(frame, unit)
     local layer = frame.TextLayer
 
     local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
+    -- 12.2: the secret raid target index has no Quantity tag: own update
+    -- (inline texture glyph) instead of oUF's SetRaidTargetIconTexture
+    if GUI.is122 then raid.Override = GUI.Compat.RaidMarkerOverride end
     frame.GUIRaid = raid
     if udb.raidMarker.enabled then frame.RaidTargetIndicator = raid end
 

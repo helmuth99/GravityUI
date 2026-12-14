@@ -344,7 +344,8 @@ local function SlotSource(id, token, spellID, kind, maxStacks, nominal)
             return false
         end
         local cur = RES.Field(a, "applications", 0)
-        RES:SetBar(w, cur, maxStacks or 1)
+        -- 12.2: untagged secret stacks leave the bar empty (RES.Fill122); the text keeps them
+        if GUI.is122 then RES:SetBar(w, RES.Fill122(cur), maxStacks or 1) else RES:SetBar(w, cur, maxStacks or 1) end
         if RES:BarDB(w.key).textFormat ~= "none" then RES:SetText(w, "%s", cur) end
         return false
     end
@@ -373,6 +374,20 @@ local function Charges()
     if ok and type(info) == "table" then return info end
 end
 
+-- 12.2: plain lower bound of the Fire Blast charges while currentCharges is
+-- secret (see FireBlastSource); 0 when the flags are secret as well
+local function FireBlastFloor(info, n)
+    local active = info and info.isActive
+    if not Plain(active) then return 0 end
+    if active == false then return n end
+    local cd = C_Spell.GetSpellCooldown and Num(C_Spell.GetSpellCooldown, SPELL_FIRE_BLAST)
+    if type(cd) ~= "table" or issecretvalue(cd) then return 0 end
+    local cdActive, onGCD = cd.isActive, cd.isOnGCD
+    if not (Plain(cdActive) and Plain(onGCD)) then return 0 end
+    if cdActive == true and onGCD ~= true then return 0 end
+    return 1
+end
+
 local function FireBlastSource()
     local info = Charges()
     local n = info and info.maxCharges
@@ -396,7 +411,15 @@ local function FireBlastSource()
         if info and Plain(info.maxCharges) and info.maxCharges ~= s.n and info.maxCharges > 0 then
             RES:QueueResolve(0)
         end
-        RES:SetPips(w, cur)
+        if GUI.is122 then
+            -- 12.2: currentCharges has no Quantity tag; while secret the pips
+            -- come from the plain flags: all when no recharge runs, none while
+            -- the spell itself cools down (past the GCD), else at least one.
+            -- The text keeps the exact count.
+            RES:SetPips(w, RES.Fill122(cur, FireBlastFloor(info, s.n)))
+        else
+            RES:SetPips(w, cur)
+        end
         RES.PipText(w, cur, s.n)
         local bar, fs = Recharge(w)
         local db = RES:BarDB(w.key)

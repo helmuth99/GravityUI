@@ -192,6 +192,7 @@ end
 local function ClockTooltip(f)
     local cfg = MM.db.texts.clock
     if RequestRaidInfo and not InCombatLockdown() then pcall(RequestRaidInfo) end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, f) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(f, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine("Time", 1, 1, 1)
     local lh, lm = LocalTime()
@@ -283,6 +284,7 @@ end
 
 local function PerfTooltip(f)
     local _, _, home, world = GetNetStats()
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, f) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(f, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine("Performance", 1, 1, 1)
     GameTooltip:AddDoubleLine("Frame rate", ("%.0f fps"):format(GetFramerate() or 0), 0.8, 0.8, 0.8, 1, 1, 1)
@@ -348,6 +350,7 @@ end
 local function DifficultyTooltip(f)
     local ok, name, _, _, diffName = pcall(GetInstanceInfo)
     if not ok or not Safe(name) then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, f) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(f, "ANCHOR_BOTTOMLEFT")
     GameTooltip:AddLine(name, 1, 1, 1)
     if Safe(diffName) then GameTooltip:AddLine(diffName, 0.8, 0.8, 0.8) end

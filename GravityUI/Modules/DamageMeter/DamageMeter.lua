@@ -222,6 +222,22 @@ local function BarValue(v)
 end
 DM.IsSecret, DM.Plain, DM.PlainString, DM.BarValue = IsSecret, Plain, PlainString, BarValue
 
+-- 12.2: C_DamageMeter amounts and C_DeathRecap health are secret in combat
+-- and carry no Quantity tag, so StatusBar:SetMinMaxValues / SetValue refuse
+-- them from addon code (no tagged share / percentage exists either). A bar
+-- whose value or max is secret gets a fixed fill instead (full by default,
+-- like the Deaths rows); the row text still shows the amount. Plain values
+-- (out of combat) keep their proportional fill. Only called behind GUI.is122.
+function DM.SetBar122(bar, v, maxV, secretFill)
+    if issecretvalue(v) or issecretvalue(maxV) then
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(secretFill or 1)
+        return
+    end
+    bar:SetMinMaxValues(0, maxV)
+    bar:SetValue(v)
+end
+
 -- Enemy Damage Taken: one entry per attacker of an enemy. The attacker's
 -- damage is the entry's totalAmount (combatSpellDetails.amount stays 0);
 -- plain number or 0

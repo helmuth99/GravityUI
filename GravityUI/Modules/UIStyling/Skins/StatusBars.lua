@@ -193,6 +193,7 @@ end
 
 local function ShowTooltip(skin)
     if skin:DB().tooltip == false then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, frame) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(frame, "ANCHOR_TOP")
     local x, r = XPData(), RepData()
     local hn = HonorData(skin:DB())

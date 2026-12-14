@@ -270,6 +270,7 @@ local function FreeTooltip(hit)
     local w = hit.widget
     local tip = w and w.freeKind and FREE_TIP[w.freeKind]
     if not tip then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, hit) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(hit, "ANCHOR_RIGHT")
     GameTooltip:AddLine(tip[1], 1, 1, 1)
     GameTooltip:AddLine(("%d free"):format(w.freeCount or 0), 0.75, 0.77, 0.8)
@@ -405,6 +406,7 @@ function S:SetMarkMode(w, on)
             B:Refresh("items", 0)
         end)
         m:SetScript("OnEnter", function(self)
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetBagItem(w.bag, w.slot)
             GameTooltip:AddLine(" ")

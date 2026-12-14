@@ -352,7 +352,10 @@ function PR:PaintPreview(f)
     I.leader:SetShown(ic.leader.enabled and e.leader or false)
     I.assist:SetShown(ic.leader.enabled and ic.leader.assist and e.index == 10 or false)
     I.raidMarker:SetTexture([[Interface\TargetingFrame\UI-RaidTargetingIcons]])
-    if SetRaidTargetIconTexture then SetRaidTargetIconTexture(I.raidMarker, e.marker or 1) end
+    if GUI.is122 then
+        -- 12.2: same glyph path as the live marker (its texture is held at alpha 0)
+        GUI.Compat.SetRaidMarker(I.raidMarker, e.marker or 1)
+    elseif SetRaidTargetIconTexture then SetRaidTargetIconTexture(I.raidMarker, e.marker or 1) end
     I.raidMarker:SetShown(ic.raidMarker.enabled and e.marker and true or false)
     I.readyCheck:SetAtlas("UI-LFG-ReadyMark-Raid")
     I.readyCheck:SetShown(ic.readyCheck.enabled and e.ready or false)

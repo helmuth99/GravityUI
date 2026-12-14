@@ -316,6 +316,7 @@ end
 
 local function CostEnter(btn)
     if not btn.link then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, btn) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     pcall(GameTooltip.SetHyperlink, GameTooltip, btn.link)
     local s = btn.stock

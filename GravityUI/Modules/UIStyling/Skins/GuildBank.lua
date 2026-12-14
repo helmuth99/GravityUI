@@ -171,6 +171,8 @@ local function Apply(skin)
         local tab = G("GuildBankFrameTab" .. i)
         if Usable(tab) then skin:Tab(tab) end
     end
+    -- 12.2: the four bottom tabs (bank / logs / info) became one dropdown
+    if GUI.is122 and Usable(f.tabDropdown) then skin:Dropdown(f.tabDropdown) end
 
     local search = G("GuildItemSearchBox")
     if Usable(search) then skin:EditBox(search) end

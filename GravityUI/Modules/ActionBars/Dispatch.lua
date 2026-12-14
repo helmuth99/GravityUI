@@ -22,6 +22,9 @@ local function Secret(v) return issecretvalue(v) end
 
 -- WoW Forever: dual spec switch window (always false on Retail, see ActionBars.lua)
 local FOREVER = GUI.isForever and true or false
+-- Retail 12.2 (PTR): secret tags + access restricted proc alerts (see the 12.2 spots)
+local IS122 = GUI.is122 and true or false
+local CanAccess = GUI.Compat.CanAccess
 local Hold = AB.Swapping
 -- Retail content the Forever client does not have
 local HAS_ASSIST = GUI:HasFeature("assistedCombat")
@@ -166,6 +169,9 @@ end
 
 local function IconDesatValue(icon, fd, v)
     if Secret(v) then
+        -- 12.2: SetDesaturation refuses untagged secrets (RefreshCooldownVisual
+        -- never sends one there; kept as a guard)
+        if IS122 then return end
         -- secret: passed straight to the setter, never compared or cached
         iconWriting = true
         icon:SetDesaturation(v)
@@ -259,6 +265,17 @@ local function ForeverRealCooldown(info)
     return false
 end
 
+-- 12.2: SetDesaturation takes a secret only with the Quantity tag, and a
+-- duration object's curve result carries none. With the result secret the
+-- plain (never secret) isOnGCD of the same cooldown read decides: grey
+-- unless only the global cooldown runs. Returns ok, value.
+local function PlainDesat122(info)
+    if type(info) ~= "table" or not info.isActive then return false, nil end
+    local gcd = info.isOnGCD
+    if Secret(gcd) then return false, nil end
+    return true, (gcd == true) and 0 or 1
+end
+
 function AB:RefreshCooldownVisual(btn)
     local fd = self:FD(btn)
     fd.cdDesatVal, fd.cdDesatSet = nil, nil
@@ -266,6 +283,7 @@ function AB:RefreshCooldownVisual(btn)
         local curve = fd.cdDur and DimCurve()
         if curve and fd.cdDur.EvaluateTotalDuration then
             local ok, v = pcall(fd.cdDur.EvaluateTotalDuration, fd.cdDur, curve, 0)
+            if IS122 and ok and Secret(v) then ok, v = PlainDesat122(fd.cdInfo) end
             if ok then fd.cdDesatVal, fd.cdDesatSet = v, true end
         elseif FOREVER then
             local real = ForeverRealCooldown(fd.cdInfo)
@@ -333,7 +351,8 @@ function AB:PushCooldown(btn, a)
     local fd = self:FD(btn)
     local cd = btn.cooldown
     local info = CAB.GetActionCooldown and CAB.GetActionCooldown(a)
-    if FOREVER then fd.cdInfo = info end
+    -- (12.2: its plain isOnGCD stands in for a secret curve result, RefreshCooldownVisual)
+    if FOREVER or IS122 then fd.cdInfo = info end
     -- isActive is never secret; the duration object carries the secret timing
     if info and info.isActive then
         local dur = CAB.GetActionCooldownDuration and CAB.GetActionCooldownDuration(a)
@@ -1377,7 +1396,17 @@ function AB:StartDispatcher()
     -- (not hidden - its durations keep running)
     if _G.ActionButtonSpellAlertManager and _G.ActionButtonSpellAlertManager.ShowAlert then
         hooksecurefunc(_G.ActionButtonSpellAlertManager, "ShowAlert", function(_, btn)
-            if btn and AB:FD(btn).own and btn.SpellActivationAlert then btn.SpellActivationAlert:SetAlpha(0) end
+            if btn and AB:FD(btn).own and btn.SpellActivationAlert then
+                if IS122 then
+                    -- 12.2: the alert (ActionButtonSpellAlertTemplate) refuses addon
+                    -- calls while auras are secret; our buttons never request one
+                    -- there (AB:Own122, Buttons.lua), this only fades older ones
+                    local alert = btn.SpellActivationAlert
+                    if CanAccess(alert) then alert:SetAlpha(0) end
+                else
+                    btn.SpellActivationAlert:SetAlpha(0)
+                end
+            end
         end)
     end
     HookAssist()

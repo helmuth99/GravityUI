@@ -1109,8 +1109,13 @@ local function PaintList(self, f, st, fs)
             r.bar:SetPoint("BOTTOMRIGHT")
             r.bar:SetStatusBarTexture(barTex)
             r.bar:SetStatusBarColor(cr, cg, cb, 0.55)
-            r.bar:SetMinMaxValues(0, maxV)
-            r.bar:SetValue(BarValue(s.totalAmount))
+            if GUI.is122 then
+                -- 12.2: untagged secret amounts: fixed fill (DM.SetBar122)
+                DM.SetBar122(r.bar, BarValue(s.totalAmount), maxV)
+            else
+                r.bar:SetMinMaxValues(0, maxV)
+                r.bar:SetValue(BarValue(s.totalAmount))
+            end
             local pr, pg, pb = T:Color("panelLight")
             r.bg:SetVertexColor(pr, pg, pb, idx == sel and 0.9 or 0.35)
             r.sel:SetVertexColor(ar, ag, ab, 1)

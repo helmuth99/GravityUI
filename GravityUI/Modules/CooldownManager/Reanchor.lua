@@ -47,11 +47,12 @@ local function CooldownID(f)
 end
 
 -- returns the frame's clean id list and its canonical (base) spell id
-function CDM:ResolveFrame(f)
+-- fieldsOnly (12.2): never call the frame's methods, its plain fields only
+function CDM:ResolveFrame(f, fieldsOnly)
     local d = self:FD(f)
     local cdID = CooldownID(f)
     local live
-    if f.GetSpellID then
+    if f.GetSpellID and not fieldsOnly then
         local ok, v = pcall(f.GetSpellID, f)
         if ok then live = ID(v) end
     end

@@ -359,6 +359,7 @@ local function TabButton(win)
     end)
     b:SetScript("OnEnter", function(self)
         local tab = btn.tab
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if tab == "all" then
             GameTooltip:AddLine(("All tabs (%s)"):format(TYPE_LABEL[win.kind]), 1, 1, 1)
@@ -423,6 +424,7 @@ local function BagSlotButton(win)
     b:SetScript("OnClick", Drop)
     b:SetScript("OnReceiveDrag", Drop)
     b:SetScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(BANK_BAG or "Bank bag slot", 1, 1, 1)
         GameTooltip:AddLine("Drop a bag here to use it as a bank tab.", 0.6, 0.6, 0.6, true)
@@ -446,6 +448,7 @@ local function PurchaseButton(win)
     hl:SetTexture(GUI.Media.tex.white)
     hl:SetVertexColor(1, 1, 1, 0.15)
     b:HookScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(GUI.isForever and (BANK_BAG_PURCHASE or "Purchase bank bag slot") or (BANKSLOTPURCHASE or "Purchase"), 1, 1, 1)
         local data

@@ -464,6 +464,7 @@ local function OnLinkEnter(frame, link)
     if type(link) ~= "string" or issecretvalue(link) then return end
     local kind = link:match("^(%a+):")
     if not (kind and TIP_TYPES[kind]) then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, frame) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(frame, "ANCHOR_CURSOR")
     if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
         GameTooltip:Show()

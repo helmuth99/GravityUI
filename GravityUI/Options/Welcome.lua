@@ -546,6 +546,7 @@ local function BuildAccentPage()
             for _, s in ipairs(swatches) do s:Refresh() end
         end)
         b:SetScript("OnEnter", function(self)
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(GUI:Tr(a[1]))
             GameTooltip:Show()

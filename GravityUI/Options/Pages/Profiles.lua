@@ -233,6 +233,7 @@ end
 
 local function Tip(frame, title, text)
     frame:HookScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(GUI:Tr(title), 1, 1, 1)
         GameTooltip:AddLine(GUI:Tr(type(text) == "function" and text() or text), 0.75, 0.77, 0.8, true)

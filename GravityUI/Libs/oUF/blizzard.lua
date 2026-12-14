@@ -115,6 +115,13 @@ function oUF:DisableBlizzard(unit)
 			for i = 1, MAX_BOSS_FRAMES do
 				handleFrame('Boss' .. i .. 'TargetFrame')
 			end
+
+			-- 12.2: (GravityUI) the compact boss frame container (own Edit Mode
+			-- system, shown instead of the frames above while the CVar
+			-- useLegacyBossFrames is off)
+			if(ns.is122 and _G.BossFrameContainer) then
+				handleFrame(_G.BossFrameContainer)
+			end
 		end
 	elseif(unit:match('party%d?$')) then
 		if(not isPartyHooked) then

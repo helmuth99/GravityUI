@@ -71,17 +71,28 @@ local function FrameActive(item)
     return false
 end
 
+-- 12.2: the items refuse our calls while auras are secret. An icon item's
+-- twin carries its clean identity (Twins.lua, resolved by the pass); a bar
+-- item that refuses is resolved from its plain fields only.
+local ICON_VIEWER = "BuffIconCooldownViewer"
+local function ItemIds122(item, name)
+    local tw = name == ICON_VIEWER and CDM.TwinOf and CDM:TwinOf(item)
+    if tw then return CDM:ResolveFrame(tw) end
+    return CDM:ResolveFrame(item, not GUI.Compat.CanAccess(item))
+end
+
 local activeViewers
 local function RebuildActive()
     wipe(activeCache)
-    activeViewers = activeViewers or { "BuffIconCooldownViewer", CDM.BUFFBAR_VIEWER }
+    activeViewers = activeViewers or { ICON_VIEWER, CDM.BUFFBAR_VIEWER }
     for _, name in ipairs(activeViewers) do
         local v = CDM:Viewer(name)
         local pool = v and v.itemFramePool
         if pool and pool.EnumerateActive then
             for item in pool:EnumerateActive() do
                 if FrameActive(item) then
-                    local ids = CDM:ResolveFrame(item)
+                    local ids
+                    if GUI.is122 then ids = ItemIds122(item, name) else ids = CDM:ResolveFrame(item) end
                     for _, id in ipairs(ids) do activeCache[id] = true end
                 end
             end

@@ -84,6 +84,7 @@ local function ShowTooltip(self)
     if not GetUnitPowerBarStrings then return end
     local name, tip = GetUnitPowerBarStrings("player")
     if not Plain(name) then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(name, 1, 1, 1)
     if Plain(tip) and tip ~= "" then GameTooltip:AddLine(tip, nil, nil, nil, true) end

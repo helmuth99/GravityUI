@@ -824,6 +824,7 @@ local function StatusSwitch(parent, moduleName)
     end)
     s:SetScript("OnEnter", function(self)
         local m = GUI:GetModule(moduleName)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(GUI:Tr(m and m.info and m.info.label or moduleName), 1, 1, 1)
         if m and not m:IsSupported() then

@@ -491,6 +491,7 @@ end
 function Units:LateUpdate(guid)
     local tt = GameTooltip
     if not tt or TT.Forbidden(tt) or not tt:IsShown() then return end
+    if GUI.is122 and not TT.Usable(tt) then return end   -- 12.2: protected in combat
     local st = TT:State(tt)
     if st.guid ~= guid or not st.info then return end
     local db = TT:DB()
@@ -517,6 +518,7 @@ end
 function Units:OnCombatEnd()
     local tt = GameTooltip
     if not TT:IsEnabled() or not tt or TT.Forbidden(tt) or not tt:IsShown() then return end
+    if GUI.is122 and not TT.Usable(tt) then return end   -- 12.2: protected (still locked)
     local st = TT:State(tt)
     if not (st.info and st.info.isPlayer and st.unit and st.guid) then return end
     if not PlainBool(Call(UnitExists, st.unit)) then return end

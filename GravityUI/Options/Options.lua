@@ -182,6 +182,7 @@ local function EditModeButton(parent)
     b:SetScript("OnEnter", function(self)
         self.hover = true
         O:UpdateEditButton()
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(GUI:Tr("Edit Mode"), 1, 1, 1)
         GameTooltip:AddLine(GUI:Tr("Unlock every GravityUI element to move it. The options come back when you leave Edit Mode."), 0.75, 0.77, 0.8, true)
@@ -271,6 +272,7 @@ local function PowerToggle(parent, moduleName)
     end)
     b:SetScript("OnEnter", function(self)
         local m = GUI:GetModule(self.moduleName)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(GUI:Tr(m and m.info.label or self.moduleName), 1, 1, 1)
         if m and not m:IsSupported() then
@@ -1385,6 +1387,7 @@ function O:Build()
     header:SetScript("OnEnter", function(h)
         local fs = O.pageDesc
         if not (fs and fs:IsTruncated()) then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, h) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(h, "ANCHOR_BOTTOMLEFT", 0, 0)
         GameTooltip:SetText(fs:GetText() or "", 0.85, 0.87, 0.9, 1, true)
         GameTooltip:Show()
@@ -1464,6 +1467,7 @@ function O:Build()
         icon:SetTexture(GUI.Media.tex.discord)
         dc:SetScript("OnEnter", function(self)
             icon:SetVertexColor(T:Accent())
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:AddLine(GUI:Tr("Join our Discord"), T:Accent())
             GameTooltip:AddLine(GUI:Tr("Click to copy the link:") .. " " .. T:AccentText(link), 1, 1, 1)
@@ -1491,6 +1495,7 @@ function O:Build()
             wicon:SetTexture(GUI.Media.tex.web)
             web:SetScript("OnEnter", function(self)
                 wicon:SetVertexColor(T:Accent())
+                if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
                 GameTooltip:SetOwner(self, "ANCHOR_TOP")
                 GameTooltip:AddLine(GUI:Tr("Visit our homepage"), T:Accent())
                 GameTooltip:AddLine(GUI:Tr("Click to copy the link:") .. " " .. T:AccentText(site), 1, 1, 1)

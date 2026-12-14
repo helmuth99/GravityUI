@@ -123,6 +123,7 @@ end
 
 function S:Restore(tt)
     if TT.Forbidden(tt) then return end
+    if GUI.is122 and not TT.Usable(tt) then return end   -- 12.2: protected in combat
     skinned[tt] = nil
     if styled[tt] then
         SetArtAlpha(tt, 1)
@@ -201,6 +202,7 @@ end
 
 function S:Apply(tt)
     if not TT:IsEnabled() or not tt or TT.Forbidden(tt) then return end
+    if GUI.is122 and not TT.Usable(tt) then return end   -- 12.2: protected in combat
     known[tt] = true
     if not self:Eligible(tt) then
         if styled[tt] or scaled[tt] then self:Restore(tt) end
@@ -307,6 +309,9 @@ function HB:Layout()
     if not TT:IsEnabled() then return end
     local bar = self:Bar()
     if not bar then return end
+    -- 12.2: the bar belongs to GameTooltip (protected in combat while owned
+    -- by a secure button): laid out again with the next Refresh
+    if GUI.is122 and not (TT.Usable(GameTooltip) and TT.Usable(bar)) then return end
     self:Capture(bar)
     self.active = true
     local db = TT:DB()
@@ -362,6 +367,7 @@ function HB:Restore()
     self.unit, self.guid = nil, nil
     local bar = self:Bar()
     if not bar then return end
+    if GUI.is122 and not (TT.Usable(GameTooltip) and TT.Usable(bar)) then return end   -- 12.2: protected in combat
     self:ShowExtras(false)
     local o = self.orig
     if o then

@@ -273,6 +273,8 @@ function DM:RecapEntries(recapID, limit)
         local hp, mh = e.currentHP, maxHP
         if (issecretvalue(hp) or type(hp) == "number") and (issecretvalue(mh) or (type(mh) == "number" and mh > 0)) then
             entry.max, entry.val = mh, hp
+            -- 12.2: a secret recap health draws an empty bar (a full one would read as full health)
+            if GUI.is122 then entry.secretFill = 0 end
         else
             entry.max, entry.val = 1, 0
         end
@@ -396,8 +398,14 @@ local function PaintEntry(r, e)
     local m, v = e.max, e.val
     if not issecretvalue(m) and m == nil then m = 1 end
     if not issecretvalue(v) and v == nil then v = 0 end
-    r.bar:SetMinMaxValues(0, m)
-    r.bar:SetValue(v)
+    if GUI.is122 then
+        -- 12.2: untagged secret amounts / recap health: fixed fill
+        -- (e.secretFill: 0 for death recap health, else full)
+        DM.SetBar122(r.bar, v, m, e.secretFill)
+    else
+        r.bar:SetMinMaxValues(0, m)
+        r.bar:SetValue(v)
+    end
     local c = e.color or { 0.5, 0.5, 0.5 }
     r.bar:SetStatusBarColor(c[1], c[2], c[3], 1)
     Fmt(r.label, e.label)

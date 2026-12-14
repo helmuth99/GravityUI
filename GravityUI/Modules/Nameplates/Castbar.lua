@@ -225,6 +225,20 @@ local function SampleKick(k, unit, spell, notInt, cd)
     local dur = CastDuration(unit, k.mode)
     cd = cd or C_Spell.GetSpellCooldownDuration(spell)
     local total = dur:GetTotalDuration()
+    if GUI.is122 then
+        -- 12.2: duration object times carry no Quantity tag and the bars refuse
+        -- them while secret: the marker hides then (false), plain times still
+        -- place it. A ready interrupt hides the tick anyway (cd:IsZero below).
+        local at = k.mode == "channel" and dur:GetRemainingDuration() or dur:GetElapsedDuration()
+        local left = cd:GetRemainingDuration()
+        if issecretvalue(total) or issecretvalue(at) or issecretvalue(left) then return false end
+        k.pos:SetMinMaxValues(0, total)
+        k.mark:SetMinMaxValues(0, total)
+        k.pos:SetValue(at)
+        k.mark:SetValue(left)
+        k.tick:SetAlpha(Fold(cd:IsZero(), 0, Fold(notInt, 0, 1)))
+        return true
+    end
     k.pos:SetMinMaxValues(0, total)
     k.mark:SetMinMaxValues(0, total)
     if k.mode == "channel" then
@@ -250,7 +264,8 @@ function NP:UpdateKick(cb, cd)
         kickBars[cb] = nil
         return false
     end
-    local ok = pcall(SampleKick, k, d.unit, self.kickSpell, d.notInt, cd)
+    local ok, shown = pcall(SampleKick, k, d.unit, self.kickSpell, d.notInt, cd)
+    if GUI.is122 then ok = ok and shown == true end    -- 12.2: secret times hide the marker
     k:SetShown(ok)
     kickBars[cb] = ok or nil
     return ok

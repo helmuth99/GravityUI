@@ -441,7 +441,15 @@ local function OnLayoutWritten(serializer, data)
     end
     if out then
         writing = true
-        local okSet, err = pcall(C_CooldownViewer.SetLayoutData, out)
+        local okSet, err
+        if GUI.is122 then
+            -- 12.2: SetLayoutData takes autoReload (default false; true reloads
+            -- Blizzard's settings from it right away, then under our taint).
+            -- Asked for explicitly: Blizzard reads the patch at the next reload.
+            okSet, err = pcall(C_CooldownViewer.SetLayoutData, out, false)
+        else
+            okSet, err = pcall(C_CooldownViewer.SetLayoutData, out)
+        end
         writing = false
         if not okSet then
             SA:Print("Could not store the GravityUI sound in Blizzard's layout: " .. tostring(err))

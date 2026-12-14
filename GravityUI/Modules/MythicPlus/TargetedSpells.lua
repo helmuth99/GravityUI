@@ -439,6 +439,13 @@ end
 
 local function SetMarker(r, index)
     if type(index) == "nil" or not DB().showMarker then r.marker:Hide() return end
+    if GUI.is122 then
+        -- 12.2: the secret index has no Quantity tag and SetTexture refuses a
+        -- secret path: drawn as an inline texture glyph
+        GUI.Compat.SetRaidMarker(r.marker, index)
+        r.marker:Show()
+        return
+    end
     if not issecretvalue(index) then
         r.marker:SetTexture(RAID_ICONS)
         r.marker:SetShown(pcall(SetRaidTargetIconTexture, r.marker, index))

@@ -350,6 +350,7 @@ local function Placeholder(key, label, icon, cfgFn, isText)
         SaveDrop(self)
     end)
     ph:SetScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(label, 1, 1, 1)
         GameTooltip:AddLine("Drag onto the minimap. Snaps to the nearest corner / edge.", 0.7, 0.7, 0.7)

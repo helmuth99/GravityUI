@@ -578,6 +578,7 @@ local function CreateOverlay(m)
         end
     end)
     o:SetScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(GUI:Tr(m.label), 1, 1, 1)
         GameTooltip:AddLine(GUI:Tr("Click: select  ·  Drag: move"), 0.7, 0.7, 0.7)
@@ -1539,6 +1540,7 @@ local function BuildPanel(bar)
     offBtn:HookScript("OnEnter", function(self)
         local o = selected and optional[selected.key]
         if not o then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         if o.position then
             GameTooltip:AddLine(GUI:Tr("Disable moving"), 1, 1, 1)
@@ -1960,6 +1962,7 @@ local function BuildBar()
                 r.btn:SetPoint("RIGHT", -2, 0)
                 r.btn:HookScript("OnEnter", function(self)
                     if not r.tipTitle then return end
+                    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                     GameTooltip:AddLine(GUI:Tr(r.tipTitle), 1, 1, 1)
                     if r.tipText then GameTooltip:AddLine(GUI:Tr(r.tipText), 0.75, 0.77, 0.8, true) end

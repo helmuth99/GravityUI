@@ -201,6 +201,16 @@ function TT.Forbidden(frame)
     return (not ok) or forbidden == true
 end
 
+-- 12.2: tainted code may not call most methods of a protected tooltip (one
+-- owned by a secure button) in combat, and access-restricted owners (Cooldown
+-- Manager items) refuse every call. false = leave the tooltip as Blizzard
+-- drew it right now (styled again on its next show / after combat).
+local TooltipUsable = U.TooltipUsable
+function TT.Usable(tt, owner)
+    if not GUI.is122 then return true end
+    return TooltipUsable(tt, owner)
+end
+
 -- left / right line font strings of a tooltip (found ones cached per
 -- tooltip: no name concatenation per line and call)
 local lineCache = U.WeakTable()      -- tooltip -> { L = { [i] = fs }, R = { [i] = fs } }
@@ -326,6 +336,9 @@ end
 function TT:Context(owner)
     if owner == nil or owner == UIParent or owner == WorldFrame then return "npcs" end
     if type(owner) ~= "table" then return ResolveContext(owner) end
+    -- 12.2: owners that refuse our calls are Cooldown Manager items (not
+    -- cached: the name match is only possible while they are accessible)
+    if GUI.is122 and not GUI.Compat.CanAccess(owner) then return "cdm" end
     local ctx = ctxCache[owner]
     if not ctx then
         ctx = ResolveContext(owner)
@@ -367,13 +380,19 @@ local SHOPPING = { "ShoppingTooltip1", "ShoppingTooltip2" }
 local function SetShoppingAlpha(a)
     for _, n in ipairs(SHOPPING) do
         local t = _G[n]
-        if t and not TT.Forbidden(t) and t:IsShown() then t:SetAlpha(a) end
+        if t and not TT.Forbidden(t) and t:IsShown() then
+            -- 12.2: protected in combat (compare tooltips of a secure button)
+            if not GUI.is122 or TooltipUsable(t) then t:SetAlpha(a) end
+        end
     end
 end
 
 function TT:EvaluateVisibility()
     local tt = GameTooltip
     if not tt or TT.Forbidden(tt) then return end
+    -- 12.2: a protected tooltip in combat cannot be faded / restored by us;
+    -- the state is evaluated again on its next show / after combat
+    if GUI.is122 and not TooltipUsable(tt) then return end
     if not self:IsEnabled() or not tt:IsShown() then
         if self.suppressed then self:Unsuppress() end
         return
@@ -396,7 +415,11 @@ function TT:Unsuppress()
     self.suppressed = false
     self:WatchModifiers(false)
     local tt = GameTooltip
-    if tt and not TT.Forbidden(tt) then tt:SetAlpha(1) end
+    if tt and not TT.Forbidden(tt) then
+        -- 12.2: blocked on a protected tooltip in combat (alpha comes back
+        -- with the next EvaluateVisibility / show)
+        if not GUI.is122 or TooltipUsable(tt) then tt:SetAlpha(1) end
+    end
     SetShoppingAlpha(1)
 end
 
@@ -507,6 +530,9 @@ end
 function TT:OnDefaultAnchor(tt, parent)
     if not self:IsEnabled() or not tt or TT.Forbidden(tt) then return end
     if parent and TT.Forbidden(parent) then return end
+    -- 12.2: an owner that refuses our calls (a hovered Cooldown Manager item)
+    -- or a protected tooltip in combat: Blizzard's anchoring stands
+    if GUI.is122 and not TooltipUsable(tt, parent) then return end
     local db = self:DB()
     if db.anchor == "CURSOR" then
         local a = CURSOR_ANCHORS[db.cursorAnchor] and db.cursorAnchor or "ANCHOR_CURSOR_RIGHT"
@@ -531,6 +557,7 @@ TT.STATIC_TOOLTIPS = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "Sho
 -- every data tooltip (all types): style + visibility
 function TT:OnAnyData(tt)
     if not self:IsEnabled() or TT.Forbidden(tt) then return end
+    if GUI.is122 and not TooltipUsable(tt) then return end   -- 12.2: protected in combat
     self:HookTooltip(tt)
     self.Style:Apply(tt)
     if tt == GameTooltip then self:EvaluateVisibility() end
@@ -538,6 +565,7 @@ end
 
 function TT:OnShowTooltip(tt)
     if not self:IsEnabled() or TT.Forbidden(tt) then return end
+    if GUI.is122 and not TooltipUsable(tt) then return end   -- 12.2: protected in combat
     self:HookTooltip(tt)
     self.Style:Apply(tt)
     if tt == GameTooltip then
@@ -552,7 +580,10 @@ function TT:OnHideTooltip(tt)
     if tt == GameTooltip and self.suppressed then
         self:Unsuppress()
     elseif tt == _G.ShoppingTooltip1 or tt == _G.ShoppingTooltip2 then
-        if not TT.Forbidden(tt) and tt:GetAlpha() == 0 then tt:SetAlpha(1) end
+        if not TT.Forbidden(tt) and tt:GetAlpha() == 0 then
+            -- 12.2: protected in combat (reset on its next show)
+            if not GUI.is122 or TooltipUsable(tt) then tt:SetAlpha(1) end
+        end
     end
 end
 
@@ -566,6 +597,9 @@ local function PostCall(kind, fn)
     if not (TDP and TDP.AddTooltipPostCall) or kind == nil then return end
     TDP.AddTooltipPostCall(kind, function(tt, data)
         if not TT:IsEnabled() or not tt or TT.Forbidden(tt) then return end
+        -- 12.2: no lines / colors on a protected tooltip in combat (e.g. a
+        -- unit tooltip of a secure unit frame): it stays as Blizzard drew it
+        if GUI.is122 and not TooltipUsable(tt) then return end
         TT:Safe(fn, tt, data)
     end)
 end
@@ -652,7 +686,8 @@ local function StyleShownTooltips()
     for _, name in ipairs(TT.STATIC_TOOLTIPS) do
         local tt = _G[name]
         if type(tt) == "table" and tt.IsShown and not TT.Forbidden(tt) and tt:IsShown() then
-            TT.Style:Apply(tt)
+            -- 12.2: protected in combat (styled on its next show)
+            if not GUI.is122 or TooltipUsable(tt) then TT.Style:Apply(tt) end
         end
     end
 end
@@ -676,7 +711,16 @@ function TT:OnEnable()
     self:InstallHooks()
     self:RegisterEvent("INSPECT_READY", function(_, _, guid) TT.Units:OnInspectReady(guid) end)
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() TT:EvaluateVisibility() end)
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", function() TT:EvaluateVisibility(); TT.Units:OnCombatEnd() end)
+    if GUI.is122 then
+        -- 12.2: tooltips shown in combat may have been left unstyled
+        -- (protected): style the ones still up
+        self:RegisterEvent("PLAYER_REGEN_ENABLED", function()
+            TT:EvaluateVisibility(); TT.Units:OnCombatEnd()
+            TT:Safe(StyleShownTooltips)
+        end)
+    else
+        self:RegisterEvent("PLAYER_REGEN_ENABLED", function() TT:EvaluateVisibility(); TT.Units:OnCombatEnd() end)
+    end
     self:RegisterEvent("ENCOUNTER_START", function() TT:EvaluateVisibility() end)
     self:RegisterEvent("ENCOUNTER_END", function() TT:EvaluateVisibility() end)
     self:Refresh()

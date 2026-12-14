@@ -387,6 +387,7 @@ function GravityUI_OnCompartmentClick(_, button)
 end
 
 function GravityUI_OnCompartmentEnter(_, frame)
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, frame) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(frame, "ANCHOR_LEFT")
     GameTooltip:AddLine("|cFF30D1FFGravity|rUI")
     GameTooltip:AddLine("Left-click: options", 0.8, 0.8, 0.8)

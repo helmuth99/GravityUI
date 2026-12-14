@@ -416,6 +416,19 @@ function AB:RemoveFromBroadcaster(btn)
     end
 end
 
+-- 12.2: take one of OUR buttons out of the broadcasters' shownFrames lists
+-- (filled by the template's OnShow under addon execution, see AB:Own122 in
+-- Buttons.lua). Keyed by the button: a nil write removes the entry, nothing
+-- of Blizzard's moves.
+function AB:RemoveFromShownLists(btn)
+    local abef = _G.ActionBarButtonEventsFrame
+    local list = abef and abef.shownFrames
+    if type(list) == "table" and list[btn] ~= nil then list[btn] = nil end
+    local aaef = _G.ActionBarActionEventsFrame
+    list = aaef and aaef.shownFrames
+    if type(list) == "table" and list[btn] ~= nil then list[btn] = nil end
+end
+
 -- Paint the cooldown of a Blizzard-owned button we do not rebuild
 -- (OverrideActionBarButton1-6, ExtraActionButton1). Secret-safe: duration
 -- objects only; the slot is read from the attribute (reading btn.action in

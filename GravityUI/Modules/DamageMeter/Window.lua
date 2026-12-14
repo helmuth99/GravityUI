@@ -267,6 +267,9 @@ local function PaintRow(w, r, src, rank, maxV, meter, count, plainRank)
     if meter == MT.Deaths then
         r.bar:SetMinMaxValues(0, 1)
         r.bar:SetValue(1)
+    elseif GUI.is122 then
+        -- 12.2: untagged secret amounts: fixed fill (DM.SetBar122)
+        DM.SetBar122(r.bar, BarValue(src.totalAmount), maxV)
     else
         r.bar:SetMinMaxValues(0, maxV)
         r.bar:SetValue(BarValue(src.totalAmount))

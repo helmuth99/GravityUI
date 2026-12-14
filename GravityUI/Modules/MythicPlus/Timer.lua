@@ -376,7 +376,11 @@ function TM:ReadPull(r)
         if UnitExists(unit) and Bool(UnitCanAttack("player", unit)) and Bool(UnitAffectingCombat(unit))
             and not Bool(UnitIsDead(unit), true) then
             local v = C_ScenarioInfo.GetUnitCriteriaProgressValues(unit)
-            if type(v) == "number" then out[#out + 1] = v end
+            if GUI.is122 then
+                -- 12.2: these values carry no Quantity tag; StatusBar:SetValue
+                -- refuses them while secret, so a secret one adds no pull bar
+                if type(v) == "number" and Plain(v) ~= nil then out[#out + 1] = v end
+            elseif type(v) == "number" then out[#out + 1] = v end
         end
     end
     return PullChanged(old, out)

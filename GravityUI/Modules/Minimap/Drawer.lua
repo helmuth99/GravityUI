@@ -190,6 +190,7 @@ function MM:EnsureOwnButton()
         end
     end)
     b:SetScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("|cFF30D1FFGravity|rUI")
         GameTooltip:AddLine("Left-click: options", 0.8, 0.8, 0.8)
@@ -244,6 +245,7 @@ function MM:SyncCompartment()
                     if info.funcOnEnter then
                         pcall(info.funcOnEnter, self)
                     else
+                        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
                         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
                         GameTooltip:AddLine(text, 1, 1, 1)
                         GameTooltip:Show()
@@ -618,6 +620,7 @@ end
 -------------------------------------------------------------------------------
 local function ToggleTooltip(self)
     local cfg = CDB()
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine(T:AccentText("Icon Catcher"))
     GameTooltip:AddLine(("%d addon buttons"):format((MM.drawerCount or 0) + (MM.rowCount or 0)), 1, 1, 1)

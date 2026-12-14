@@ -308,6 +308,7 @@ local GEM = 10
 local function GemEnter(f)
     local g = gemInfo[f]
     if not g then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, f) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
     if g.id then
         GameTooltip:SetItemByID(g.id)

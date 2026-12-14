@@ -730,6 +730,11 @@ function NP:UpdateRaidMarker(frame)
     local index = GetRaidTargetIndex(unit)
     if type(index) == "nil" then
         tex:Hide()
+    elseif GUI.is122 then
+        -- 12.2: the secret index has no Quantity tag (SetRaidTargetIconTexture
+        -- refuses it): drawn as an inline texture glyph at the marker size
+        GUI.Compat.SetRaidMarker(tex, index, self.db.icons.raidMarker.size)
+        tex:Show()
     else
         SetRaidTargetIconTexture(tex, index)
         tex:Show()

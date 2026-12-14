@@ -74,6 +74,7 @@ local function IconButton(parent, icon, tip, onClick)
     T:Bind(b, function(_, th) b.tex:SetVertexColor(th:Color("textDim")) end, "style")
     b:SetScript("OnEnter", function(self)
         self.tex:SetVertexColor(T:Accent())
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(type(tip) == "function" and tip() or tip, 1, 1, 1)
         GameTooltip:Show()
@@ -276,6 +277,7 @@ end
 local tp
 
 local function HeaderTooltip(owner, col)
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, owner) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
     if col.headerTip then
         local ok, err = pcall(col.headerTip, GameTooltip)
@@ -458,6 +460,7 @@ function Win:Build()
     corner.sub:SetPoint("TOPLEFT", corner.fs, "BOTTOMLEFT", 0, -4)
     corner.sub:SetPoint("RIGHT", -6, 0)
     corner:SetScript("OnEnter", function(self)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine("Characters", 1, 1, 1)
         GameTooltip:AddLine("Drag a character header to change the order (custom order).", 0.85, 0.87, 0.9, true)
@@ -578,6 +581,7 @@ end
 -------------------------------------------------------------------------------
 local function Tooltip(owner, fn, c, ctx)
     if not fn or not c then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, owner) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     local ok, err = pcall(fn, c, ctx, GameTooltip)
     if not ok then geterrorhandler()(err) end

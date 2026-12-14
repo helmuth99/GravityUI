@@ -1483,6 +1483,9 @@ function PR:Style(frame)
     frame.LeaderIndicator = ic.leader
     frame.AssistantIndicator = ic.assist
     frame.RaidTargetIndicator = ic.raidMarker
+    -- 12.2: the secret raid target index has no Quantity tag: own update
+    -- (inline texture glyph) instead of oUF's SetRaidTargetIconTexture
+    if GUI.is122 then ic.raidMarker.Override = GUI.Compat.RaidMarkerOverride end
     frame.ReadyCheckIndicator = ic.readyCheck
     frame.SummonIndicator = ic.summon
     frame.ResurrectIndicator = ic.resurrect

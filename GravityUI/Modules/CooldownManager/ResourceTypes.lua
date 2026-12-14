@@ -807,7 +807,8 @@ local function AuraPipSource(id, auraID, maxFallback, token, overflowAt)
     end
     src.update = function(_, w, s)
         local cur = RES.Field(Aura(auraID), "applications", 0)
-        RES:SetPips(w, cur)
+        -- 12.2: untagged secret stacks fill no pip (RES.Fill122); the text keeps them
+        if GUI.is122 then RES:SetPips(w, RES.Fill122(cur)) else RES:SetPips(w, cur) end
         PipText(w, cur, s.realMax or s.n)
     end
     return src
@@ -821,7 +822,9 @@ local function VengeanceSource()
         local cur
         if C_Spell and C_Spell.GetSpellCastCount then cur = Num(C_Spell.GetSpellCastCount, SPELL_SPIRIT_BOMB) end
         cur = RES.Val(cur, 0)
-        RES:SetPips(w, cur)
+        -- 12.2: the cast count has no Quantity tag: empty pips while secret,
+        -- the text keeps the count (RES.Fill122)
+        if GUI.is122 then RES:SetPips(w, RES.Fill122(cur)) else RES:SetPips(w, cur) end
         PipText(w, cur, s.n)
     end
     -- fragments spawn without a reliable event: poll in combat
@@ -862,7 +865,8 @@ local function DevourerSource()
             w.meta = meta
             RES:FillColor(w, RES:BaseColor(w.key))
         end
-        RES:SetBar(w, cur, mx)
+        -- 12.2: untagged secret stacks leave the bar empty (RES.Fill122); the text keeps them
+        if GUI.is122 then RES:SetBar(w, RES.Fill122(cur), mx) else RES:SetBar(w, cur, mx) end
         local card = RES:Card(w.key)
         if card.enabled and Plain(cur) then
             local r, g, b = RES:BaseColor(w.key)

@@ -461,6 +461,7 @@ end
 local function EntryTooltip(b)
     local e = b.data
     if not e then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, b) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(b, "ANCHOR_NONE")
     GameTooltip:ClearAllPoints()
     local x = b:GetCenter()
@@ -934,6 +935,7 @@ function BAR:NewMenuModule(inst)
             BAR.SetHot(sub, true)
             inst:Hover(true)
             if GUI:IsUnlocked() then return end
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
             local tt = DP:TooltipOwner(self)
             tt:ClearLines()
             tt:AddLine(BAR.MicroLabel(name), T:Accent())

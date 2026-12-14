@@ -171,6 +171,7 @@ local function NewRow(parent, i)
     end
     r:SetScript("OnEnter", function(self)
         if not self.data then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(self.data.name, 1, 1, 1, true)
         local c = LIGHT[self.data.level]

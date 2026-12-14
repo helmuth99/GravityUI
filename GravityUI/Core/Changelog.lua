@@ -23,6 +23,7 @@ CL.entries = {
         title   = "12.2 preparation",
         notes   = {
             { "improved", "Retail 12.2 (PTR): Cooldown Manager prepared - Blizzard's cooldown icons refuse addon access in instanced combat on 12.2, so GravityUI shows its own copies of them there (same look, cooldowns, charges, procs and tracked bars). Live 12.1 and WoW Forever are unchanged." },
+            { "improved", "Retail 12.2 (PTR): the rest prepared as well - raid markers, damage meter bars, Mythic+ (enemy forces, kick tracker, targeted spells), castbar kick marker, resources, boss frames, action bars (cooldown desaturation, proc glows, pings), Skyriding, tooltips in combat and the guild bank skin follow the new 12.2 rules. Live 12.1 and WoW Forever are unchanged." },
         },
     },
     {

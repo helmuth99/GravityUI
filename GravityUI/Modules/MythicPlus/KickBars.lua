@@ -186,6 +186,14 @@ local function SetMarker(v, index, ref)
         return
     end
     if ref ~= nil and v.markerRef == ref then return end
+    if GUI.is122 then
+        -- 12.2: the secret index has no Quantity tag (SetRaidTargetIconTexture
+        -- refuses it): drawn as an inline texture glyph
+        GUI.Compat.SetRaidMarker(v.marker, index)
+        v.marker:Show()
+        v.markerRef = ref
+        return
+    end
     -- the index may be secret inside dungeons: handed to Blizzard as is
     local ok = pcall(SetRaidTargetIconTexture, v.marker, index)
     v.marker:SetShown(ok)
@@ -434,7 +442,12 @@ function handlers.gate(t, units, before, after)
     for _, u in ipairs(units) do
         local r = KB.rowByUnit[u]
         local m = KE:Member(u)
-        if r and r.entry and m and before[u] ~= nil and after[u] ~= nil then
+        -- 12.2: the counts are C_DamageMeter amounts without a Quantity tag;
+        -- the gate StatusBar refuses them while secret, so such a kick stays
+        -- unattributed (no overlay; sure kicks are unaffected)
+        local usable = true
+        if GUI.is122 then usable = not (Secret(before[u]) or Secret(after[u])) end
+        if usable and r and r.entry and m and before[u] ~= nil and after[u] ~= nil then
             local L = KB:AcquireLayer(r)
             L.guid, L.start, L.dur = m.guid, t, KE:KickDuration(u) or 15
             StyleVisual(L.vis, r.entry, BDB().width, BDB().height)

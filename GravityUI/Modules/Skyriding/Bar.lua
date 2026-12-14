@@ -256,6 +256,18 @@ end
 local function PaintRowValue(row, d, smooth, sound)
     if row.n == 0 then return end
     if d and d.secret then
+        if GUI.is122 then
+            -- 12.2: StatusBar:SetValue takes a secret only with the Quantity tag
+            -- and SpellChargeInfo.currentCharges carries none: the pips stay
+            -- empty, the count text and the recharge strip show the state
+            for i = 1, row.n do
+                local p = row.pips[i]
+                p.sb:SetValue(0)
+                p.rc:SetValue(0)
+            end
+            row.lastCur, row.lastRc = nil, nil
+            return
+        end
         local cur = d.cur   -- secret: only handed to the status bars
         for i = 1, row.n do
             local p = row.pips[i]
@@ -651,7 +663,10 @@ function B:PaintSpeed()
         raw = SR:RawSpeed(st.gliding, st.speed)
         if raw ~= nil and issecretvalue(raw) then
             -- secret: the bar takes the value as is, no text
-            if self.speedShown then self.speed.bar:SetValue(raw, Interp(true)) end
+            -- (12.2: unit speed is an untagged secret, refused by SetValue: empty bar)
+            if self.speedShown then
+                if GUI.is122 then self.speed.bar:SetValue(0) else self.speed.bar:SetValue(raw, Interp(true)) end
+            end
             if needText then self.speedText:SetText("") end
             self.speedSmoothing = nil
             local thrill = SR:ThrillActive(nil)

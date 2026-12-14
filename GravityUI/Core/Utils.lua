@@ -207,6 +207,34 @@ end
 GUI.AuraDurationFormatter = U.AuraDurationFormatter
 
 -------------------------------------------------------------------------------
+-- 12.2: tainted code may not call most methods of a protected tooltip frame
+-- in combat (a tooltip owned by a secure button is protected), and objects
+-- with access restrictions (Cooldown Manager items) refuse every call while
+-- their data is secret. true = our code may change / own the tooltip right
+-- now. owner (optional): the frame the tooltip is about to be anchored to; a
+-- protected owner in combat (secure action button) would make the tooltip
+-- protected as well. Callers check GUI.is122 first (before 12.2 always true).
+-------------------------------------------------------------------------------
+local issecret = issecretvalue or function() return false end
+local function Allowed(obj)
+    local RA = C_RestrictedActions
+    local check = RA and RA.CheckAllowProtectedFunctions
+    if type(check) ~= "function" then return true end
+    local ok, allowed = pcall(check, obj, true)        -- silent: no blocked-action report
+    return not (ok and not issecret(allowed) and allowed == false)
+end
+
+function U.TooltipUsable(tt, owner)
+    if not GUI.is122 then return true end
+    if type(tt) ~= "table" then return false end
+    local C = GUI.Compat
+    if not C.CanAccess(tt) or not Allowed(tt) then return false end
+    if type(owner) == "table" and not (C.CanAccess(owner) and Allowed(owner)) then return false end
+    return true
+end
+GUI.TooltipUsable = U.TooltipUsable
+
+-------------------------------------------------------------------------------
 -- LibCustomGlow proc glow without the start flipbook (startAnim = false).
 -- A frame the library's pool has just created is already "shown", so its
 -- OnShow (hide the start sheet, play the loop) never runs: the whole start

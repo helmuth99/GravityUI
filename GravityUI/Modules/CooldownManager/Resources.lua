@@ -65,6 +65,16 @@ function RES.Field(t, k, default)
     return RES.Val(t[k], default)
 end
 
+-- 12.2: aura stacks (AuraData.applications), spell charges and cast counts
+-- carry no Quantity tag, so StatusBar:SetValue / SetMinMaxValues refuse them
+-- while secret (power / health values are tagged and pass). Fill value for
+-- such a count: the count when plain, else `fallback` (default 0: empty pips /
+-- bar; the text still shows the count). Only called behind GUI.is122.
+function RES.Fill122(v, fallback)
+    if issecretvalue(v) then return fallback or 0 end
+    return v
+end
+
 -------------------------------------------------------------------------------
 -- Defaults (merged into the Cooldown Manager defaults, profile key `resources`)
 -------------------------------------------------------------------------------

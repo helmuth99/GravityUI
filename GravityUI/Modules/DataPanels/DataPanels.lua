@@ -916,6 +916,9 @@ function DP:ShowTooltip(btn, key)
     local def = self:GetText(key)
     if not def then return end
     if InCombatLockdown() and self:DB().tooltipCombat == false then return end
+    -- 12.2: no tooltip for a secure slot (hearth, travel) / protected
+    -- GameTooltip in combat: our lines would be blocked
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, btn) then return end
     if def.enter then
         local ok, handled = pcall(def.enter, btn, self:TextDB(key), def)
         if not ok then geterrorhandler()(handled) end

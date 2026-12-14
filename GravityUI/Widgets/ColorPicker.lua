@@ -387,6 +387,7 @@ local function MakeDraggable(f, onPos)
 end
 
 local function ShowTip(owner, title, ...)
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, owner) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
     GameTooltip:AddLine(title, 1, 1, 1)
     for i = 1, select("#", ...) do

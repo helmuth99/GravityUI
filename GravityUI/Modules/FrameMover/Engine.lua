@@ -460,6 +460,7 @@ end
 local function ShowHint(h)
     local st = h.fmState
     if not (st and DB().hint and Active(st)) then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, h) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(h, "ANCHOR_TOP")
     GameTooltip:AddLine(st.entry.label, 1, 1, 1)
     GameTooltip:AddLine("Drag: move window", 0.75, 0.77, 0.8)

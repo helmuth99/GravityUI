@@ -399,6 +399,7 @@ local function BagButton(win, bag)
     end)
     b:SetScript("OnEnter", function(self)
         HighlightBag(win, bag)
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         local id = InvID(bag)
         if id and GetInventoryItemTexture("player", id) then

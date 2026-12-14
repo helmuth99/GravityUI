@@ -863,6 +863,8 @@ function DP:ResolveDynamicText(key)
                 return true
             end
             if obj.OnTooltipShow then
+                -- 12.2: protected tooltip / owner in combat (handled: no tooltip)
+                if GUI.is122 and not GUI.TooltipUsable(GameTooltip, btn) then return true end
                 local tt = DP:TooltipOwner(btn)
                 tt:ClearLines()
                 obj.OnTooltipShow(tt)

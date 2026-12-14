@@ -153,6 +153,68 @@ function AB:UnregisterButtonEvents(btn, list, unitEvents)
     end
 end
 
+-------------------------------------------------------------------------------
+-- 12.2: Blizzard's action button changes, on our own buttons only
+--   * Proc alert: ActionButtonSpellAlertTemplate refuses addon calls while
+--     auras are secret. An alert the mixin requested then could neither be
+--     faded (ShowAlert hook, Dispatch.lua) nor hidden again: the proc end
+--     never reaches our buttons (ActionBarActionEventsFrame is quiet, and
+--     12.2 keeps a requested alert across Update / charge / cooldown events).
+--     Our buttons never request one; our own glow (Dispatch.lua) covers procs.
+--   * Ping attribute: with the request replaced, the rest of Blizzard's
+--     UpdateAction runs as our code and its write of "ping-receiver" is
+--     refused in combat. Our buttons write it themselves (Blizzard's rule:
+--     an action takes pings, an empty slot lets them through), in combat
+--     once combat ends.
+--   * Shown lists: the broadcasters send cooldown / loss of control / icon
+--     events only to buttons in their new shownFrames lists, which the
+--     template's OnShow fills under our execution (tainted entries, as in the
+--     frames list: AB:RemoveFromBroadcaster). Taken out on every show.
+-------------------------------------------------------------------------------
+if GUI.is122 then
+    local function NoSpellAlert(self)
+        self.spellAlertRequested = false
+    end
+
+    local pingOwed = {}
+    local function ApplyPing(btn)
+        local a = btn:GetAttribute("action")
+        local ok, has = pcall(HasAction, a)
+        if not ok or issecretvalue(has) then has = true end    -- unknown: takes pings
+        if has then
+            btn:SetAttribute("ping-receiver", true)
+        else
+            btn:SetAttribute("ping-receiver", nil)
+        end
+    end
+    local function FlushPing()
+        for btn in pairs(pingOwed) do
+            pingOwed[btn] = nil
+            ApplyPing(btn)
+        end
+    end
+    local function OwnPingAttributes(self)
+        if InCombatLockdown() then
+            pingOwed[self] = true
+            GUI:RunOOC(FlushPing, "ab-ping122")
+            return
+        end
+        pingOwed[self] = nil
+        ApplyPing(self)
+    end
+
+    local function DropFromShownLists(btn) AB:RemoveFromShownLists(btn) end
+
+    -- once per button, out of combat (CreateActionButton)
+    function AB:Own122(btn)
+        btn.UpdateSpellAlert = NoSpellAlert
+        btn.RequestSpellAlert = NoSpellAlert
+        btn.UpdatePingAttributes = OwnPingAttributes
+        btn:HookScript("OnShow", DropFromShownLists)
+        self:RemoveFromShownLists(btn)
+    end
+end
+
 -- out of combat only
 function AB:CreateActionButton(info, index, parent)
     local slot = (info.page - 1) * 12 + index
@@ -172,6 +234,10 @@ function AB:CreateActionButton(info, index, parent)
         -- right after secure page swaps and the per-button events keep checked
         -- and usable state live. We never call them ourselves.
         btn.UpdateButtonArt = NOOP
+        -- 12.2: no Blizzard proc alert / own ping attribute / out of the
+        -- broadcasters' shown lists (AB:Own122). Before the action attribute,
+        -- whose change runs the mixin's Update.
+        if GUI.is122 then self:Own122(btn) end
 
         -- the central dispatcher owns slot changes and cooldowns
         btn:UnregisterEvent("ACTIONBAR_SLOT_CHANGED")
@@ -269,7 +335,8 @@ function AB:HookButton(btn)
         local d = AB:FD(self)
         local mode = d.barKey and AB:BarDB(d.barKey).tooltip
         if mode == "never" or (mode == "ooc" and InCombatLockdown()) then
-            if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+            -- 12.2: a protected tooltip (combat) refuses our calls - Blizzard's tooltip stays then
+            if (not GUI.is122 or GUI.TooltipUsable(GameTooltip, self)) and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
         end
         AB:QueueHotkey(self)
         AB:ApplyIconColor(self, true)   -- forced: Blizzard's hover code may have reset it
@@ -315,7 +382,8 @@ function AB:AdoptBlizzardButton(info, index, parent)
         btn:HookScript("OnEnter", function(self)
             local mode = AB:BarDB(info.key).tooltip
             if mode == "never" or (mode == "ooc" and InCombatLockdown()) then
-                if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+                -- 12.2: a protected tooltip (combat) refuses our calls
+                if (not GUI.is122 or GUI.TooltipUsable(GameTooltip, self)) and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
             else
                 AB:ShowAdoptedTooltip(self, info)
             end
@@ -339,6 +407,8 @@ end
 -- fallback when Blizzard's own OnEnter showed nothing.
 function AB:ShowAdoptedTooltip(btn, info)
     if btn:IsForbidden() or GameTooltip:IsForbidden() then return end
+    -- 12.2: no calls on a protected tooltip / secure owner in combat
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, btn) then return end
     local id = self:FD(btn).index or btn:GetID()
     if info.isPetBar then
         -- empty pet slot: no tooltip (an empty box otherwise)

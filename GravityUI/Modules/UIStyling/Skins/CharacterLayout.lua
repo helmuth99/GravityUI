@@ -223,6 +223,7 @@ local function MythicTooltip(owner)
     if not unit then return end
     local score, r, g, b, runs = L.MythicPlus(unit)
     if not score then return end
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, owner) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
     GameTooltip:AddDoubleLine(DUNGEON_SCORE or "Mythic+ Rating", tostring(floor(score + 0.5)), 1, 1, 1, r, g, b)
     if runs and #runs > 0 then

@@ -33,6 +33,7 @@ local function Tip(frame, title, text)
     frame:HookScript("OnEnter", function(self)
         local t1 = type(title) == "function" and title() or title
         if not t1 then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(t1, 1, 1, 1)
         local t2 = type(text) == "function" and text() or text
@@ -512,6 +513,7 @@ end
 -- Footer: money, tracked currencies, free slots, buttons
 -------------------------------------------------------------------------------
 function Win:MoneyTooltip(owner)
+    if GUI.is122 and not GUI.TooltipUsable(GameTooltip, owner) then return end   -- 12.2: protected tooltip / owner in combat
     GameTooltip:SetOwner(owner, "ANCHOR_TOPLEFT")
     B:GoldTooltip(GameTooltip)
     if self.def.moneyTooltip then self.def.moneyTooltip(self, GameTooltip) end
@@ -534,6 +536,7 @@ local function CurrencyWidget(win, i)
     c = { frame = b, icon = icon, text = text }
     b:SetScript("OnEnter", function(self)
         if not c.id then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         if GameTooltip.SetCurrencyByID then
             GameTooltip:SetCurrencyByID(c.id)
@@ -570,6 +573,7 @@ function Win:LayoutFooter()
         hit:EnableMouse(true)
         hit:SetScript("OnEnter", function(h)
             if not self.def.freeTip then return end
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, h) then return end   -- 12.2: protected tooltip / owner in combat
             GameTooltip:SetOwner(h, "ANCHOR_TOPRIGHT")
             self.def.freeTip(self, GameTooltip)
             GameTooltip:Show()

@@ -296,6 +296,7 @@ local function FlatButton(parent, size, icon)
     b:SetScript("OnEnter", function(self)
         GUI:SetBorderColor(self, T:Accent())
         if self.tip then
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
             GameTooltip:SetText(self.tip, 1, 1, 1)
             GameTooltip:Show()

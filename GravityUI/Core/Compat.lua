@@ -58,6 +58,87 @@ function C.CanAccess(obj)
     return v == true
 end
 
+-- 12.2: raid target markers. GetRaidTargetIndex is secret for addon code and
+-- carries no Quantity tag: SetRaidTargetIconTexture (sprite cell / tex
+-- coords) refuses it and SetTexture refuses a secret path. The marker is drawn
+-- as an inline texture in a FontString of ours instead (SetFormattedText
+-- formats the secret on the C side), centred on the marker texture. The
+-- texture stays the box: anchors, size and Show / Hide (mirrored onto the
+-- glyph) remain the caller's; its own art is held at alpha 0. Only for our
+-- own textures, only called behind GUI.is122.
+--   C.SetRaidMarker(tex, index, size)  index: plain or secret (nil clears);
+--                                      size: glyph size (nil = follow the
+--                                      texture height)
+--   C.RaidMarkerOverride               oUF RaidTargetIndicator.Override
+do
+    local MARKER_FMT = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_%d:0|t"
+    local glyphs = setmetatable({}, { __mode = "k" })     -- texture -> font string
+    local sizes = setmetatable({}, { __mode = "k" })      -- font string -> font size
+    local fixed = setmetatable({}, { __mode = "k" })      -- texture -> caller passes the size
+
+    local function PlainSize(v)
+        if (issecretvalue and issecretvalue(v)) or type(v) ~= "number" or v <= 0 then return nil end
+        return v
+    end
+
+    local function SetGlyphSize(fs, size)
+        if sizes[fs] == size then return end
+        sizes[fs] = size
+        fs:SetFont(STANDARD_TEXT_FONT, size, "")
+    end
+
+    local function Glyph(tex)
+        local fs = glyphs[tex]
+        if fs then return fs end
+        local layer, sub = tex:GetDrawLayer()
+        fs = tex:GetParent():CreateFontString(nil, layer or "OVERLAY")
+        if sub then pcall(fs.SetDrawLayer, fs, layer or "OVERLAY", sub) end
+        fs:SetPoint("CENTER", tex, "CENTER", 0, 0)
+        fs:SetJustifyH("CENTER")
+        fs:SetShown(tex:IsShown())
+        hooksecurefunc(tex, "Show", function() fs:Show() end)
+        hooksecurefunc(tex, "Hide", function() fs:Hide() end)
+        hooksecurefunc(tex, "SetShown", function(_, shown) fs:SetShown(shown) end)
+        -- re-layouts resize the box: the glyph follows unless sized by the caller
+        hooksecurefunc(tex, "SetSize", function(_, _, h)
+            h = PlainSize(h)
+            if h and not fixed[tex] then SetGlyphSize(fs, h) end
+        end)
+        hooksecurefunc(tex, "SetHeight", function(_, h)
+            h = PlainSize(h)
+            if h and not fixed[tex] then SetGlyphSize(fs, h) end
+        end)
+        tex:SetAlpha(0)
+        glyphs[tex] = fs
+        return fs
+    end
+
+    function C.SetRaidMarker(tex, index, size)
+        local fs = Glyph(tex)
+        size = PlainSize(size)
+        fixed[tex] = size and true or nil
+        SetGlyphSize(fs, size or PlainSize(tex:GetHeight()) or 16)
+        if type(index) == "nil" then fs:SetText("") return end
+        fs:SetFormattedText(MARKER_FMT, index)
+    end
+
+    -- oUF's own element update tests the index and hands it to
+    -- SetRaidTargetIconTexture, both refused for the secret index on 12.2
+    function C.RaidMarkerOverride(frame)
+        local el = frame.RaidTargetIndicator
+        if not el then return end
+        local unit = frame.__unit
+        local index
+        if unit then index = GetRaidTargetIndex(unit) end
+        if type(index) == "nil" then
+            el:Hide()
+        else
+            C.SetRaidMarker(el, index)
+            el:Show()
+        end
+    end
+end
+
 GUI.UNSUPPORTED_TEXT = "Not available in WoW Forever"
 
 -------------------------------------------------------------------------------

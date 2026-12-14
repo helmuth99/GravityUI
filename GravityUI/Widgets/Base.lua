@@ -112,6 +112,7 @@ end
 function W:SetTooltip(frame, title, text)
     frame:HookScript("OnEnter", function(self)
         if not title then return end
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(GUI:Tr(title), 1, 1, 1)
         if text then GameTooltip:AddLine(GUI:Tr(text), 0.75, 0.77, 0.8, true) end
