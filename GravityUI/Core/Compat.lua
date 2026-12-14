@@ -41,6 +41,23 @@ GUI.isForever = (toc >= 16000 and toc < 20000)
 if GUI.isForever then GUI.isRetail = false end
 GUI.game = GUI.isForever and "forever" or "retail"
 
+-- Retail 12.2 (PTR, toc 120200 and up). Every change made for 12.2 checks
+-- GUI.is122, so live 12.1 and WoW Forever keep running exactly the code they
+-- run today. At the 12.2 launch the old paths go and the flag with them.
+GUI.is122 = (not GUI.isForever) and toc >= 120200 or false
+
+-- 12.2: Blizzard frames with access restrictions (e.g. the Cooldown Manager
+-- items) refuse every call from addon code while their cooldowns / auras are
+-- secret. true = our code may call the object's methods right now.
+function C.CanAccess(obj)
+    if type(obj) ~= "table" then return false end
+    local fn = obj.CanBeAccessedInContext
+    if type(fn) ~= "function" then return true end      -- (before 12.2: no restrictions)
+    local ok, v = pcall(fn, obj)
+    if not ok or (issecretvalue and issecretvalue(v)) then return false end
+    return v == true
+end
+
 GUI.UNSUPPORTED_TEXT = "Not available in WoW Forever"
 
 -------------------------------------------------------------------------------
