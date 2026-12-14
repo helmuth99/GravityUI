@@ -581,6 +581,16 @@ function Inst:EnsureFrame()
     f:Hide()
     self.frame = f
     if BAR.EditTabs then GUI:SetMoverSettings(self.mover, BAR:EditTabs(self.id)) end
+    -- "Match anchor width" (Edit Mode) while attached, e.g. under the minimap
+    local inst = self
+    GUI:SetMoverResizeHandler(self.mover, function(w)
+        local cfg = inst:DB()
+        if cfg and not cfg.fullWidth and w and w > 10 and math.abs((tonumber(cfg.width) or 0) - w) > 0.5 then
+            cfg.width = U.Round(w)
+            inst:Layout()
+            GUI:NotifySettingsChanged()
+        end
+    end)
     return f
 end
 

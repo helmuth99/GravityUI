@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Edit Mode: right-click opens the options",
         notes   = {
             { "new", "Edit Mode: right-click an element to open the options page of its module - right on the matching tab where there is one (e.g. Unit Frames > Player, Cooldown Manager > Resources). Left-click selects as before." },
+            { "new", "Data Panels > Designed Bars: \"Match anchor width\" in Edit Mode works for designed bars too (like data panels) - e.g. a bar under the minimap takes the minimap's width." },
         },
     },
     {
