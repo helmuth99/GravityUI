@@ -583,7 +583,6 @@ local BOSS_DEBUFFS = Items({ { "auto", "Auto (all debuffs)" }, { "mine", "Only m
                              { "all", "All" }, { "dispel", "Only dispellable" }, { "off", "Off" } })
 local BOSS_BUFFS = Items({ { "auto", "Auto (off - the buff indicators show your HoTs)" }, { "all", "All buffs" },
                            { "mine", "Only mine" }, { "off", "Off" } })
-local IND_MODES = Items({ { "auto", "Auto (on)" }, { "on", "On" }, { "off", "Off" } })
 local AURA_GROWTH = Items({ { "LEFT", "Left" }, { "RIGHT", "Right" }, { "UP", "Up" }, { "DOWN", "Down" }, { "CENTER", "Centered" } })
 
 local function RA()
@@ -632,77 +631,17 @@ function XB.BossAuras(L, kind)
     S:Dropdown("Buffs", BOSS_BUFFS, function() local t = a() return t and t.bossBuffs or "auto" end,
         Set(a, "bossBuffs", RA), "Buffs on the NPC, except the spells of your buff indicators.")
     S:Toggle("Big boss debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
-    S:Dropdown("Buff indicators", IND_MODES, function() local t = a() return t and t.indicators or "auto" end,
-        Set(a, "indicators", RA), "Your buff indicators (HoTs etc., Auras > Buff Indicators).")
     AuraRowSection(L, "Debuff Icons", d, function() local t = d() return t and t.enabled end)
     AuraRowSection(L, "Buff Icons", b, function() local t = b() return t and t.enabled end)
+    if PR.IndicatorKindSection then PR:IndicatorKindSection(L, kind) end
 end
 
 -------------------------------------------------------------------------------
 -- Extra frames: which auras show (e.g. only your Ebon Might)
 -------------------------------------------------------------------------------
-local EXTRA_IND_MODES = Items({ { "auto", "All (like the raid frames)" }, { "party", "All (like the party frames)" },
-    { "chosen", "Only the chosen ones" }, { "off", "Off" } })
-local IND_ROW = 26
-
--- one switch per buff indicator; rebuilt when the indicator list changes
-local function IndicatorPicker(width, a)
-    local f = CreateFrame("Frame")
-    f:SetSize(width, IND_ROW * 5 + 12)
-    GUI:CreateBackdrop(f)
-    GUI.Theme:Bind(f, function(_, th)
-        local r, g, b = th:Color("panel")
-        GUI:SetBackdropColor(f, r * 0.8, g * 0.8, b * 0.8, 0.9)
-        GUI:SetBorderColor(f, th:Color("border"))
-    end, "style")
-    local sf, child = W:ScrollArea(f)
-    sf:SetPoint("TOPLEFT", 4, -4)
-    sf:SetPoint("BOTTOMRIGHT", -4, 4)
-    child:SetWidth(width - 8)
-    local empty = W:Text(f, 11, "textDim")
-    empty:SetPoint("CENTER")
-    empty:SetText("No buff indicators yet (Auras > Buff Indicators).")
-    f.rows, f.sig = {}, nil
-
-    local function Ids()
-        local t = a()
-        if not t then return nil end
-        if type(t.indicatorIds) ~= "table" then t.indicatorIds = {} end
-        return t.indicatorIds
-    end
-    function f:Refresh()
-        local t = PR:AuraIndicators()
-        local list = t and t.list or {}
-        local parts = {}
-        for _, ind in ipairs(list) do parts[#parts + 1] = ind.id .. "=" .. tostring(ind.name) .. tostring(ind.enabled) end
-        local sig = table.concat(parts, ",")
-        if sig ~= self.sig then
-            self.sig = sig
-            for _, r in ipairs(self.rows) do r:Hide() end
-            self.rows = {}
-            for i, ind in ipairs(list) do
-                local id = ind.id
-                local label = tostring(ind.name) .. (ind.enabled and "" or "  |cff808080(off on party / raid)|r")
-                local tg = W:Toggle(child, label, function()
-                    local ids = Ids()
-                    return ids and ids[id] and true or false
-                end, function(v)
-                    local ids = Ids()
-                    if not ids then return end
-                    ids[id] = v and true or nil
-                    RA()
-                end)
-                tg:SetPoint("TOPLEFT", 8, -(i - 1) * IND_ROW - 2)
-                self.rows[i] = tg
-            end
-            child:SetHeight(math.max(1, #list * IND_ROW))
-            empty:SetShown(#list == 0)
-        end
-        for _, r in ipairs(self.rows) do W:Refresh(r) end
-        if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll()) end
-    end
-    f:Refresh()
-    return f
+-- buff indicators on a frame group (each indicator's "Show on" tick)
+function XB.KindIndicators(L, kind)
+    if PR.IndicatorKindSection then PR:IndicatorKindSection(L, kind) end
 end
 
 function XB.ExtraAuras(L, kind)
@@ -710,20 +649,14 @@ function XB.ExtraAuras(L, kind)
     local d, big, b, pv = LRef(kind, "auras", "debuffs"), LRef(kind, "auras", "bigDebuffs"),
         LRef(kind, "auras", "buffs"), LRef(kind, "auras", "private")
     local S = L:Section("Auras on Extra Frames")
-    S:Dropdown("Buff indicators", EXTRA_IND_MODES, function() local t = a() return t and t.indicators or "auto" end,
-        Set(a, "indicators", RA), "Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). " ..
-        "Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might).")
     S:Toggle("Debuffs", Get(d, "enabled"), Set(d, "enabled", RA), "The debuff icons like on the raid frames.")
     S:Toggle("Big debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
     S:Toggle("Private auras", Get(pv, "enabled"), Set(pv, "enabled", RA))
     S:Toggle("Buff icons", Get(b, "enabled"), Set(b, "enabled", RA), "Other buffs as icons (Party & Raid > Auras > Raid Buffs).")
 
-    S = L:Section("Chosen Indicators")
-    S:DependsOn(S:Custom(nil, IndicatorPicker(S:GetWidth() - 28, a), true),
-        function() local t = a() return t and t.indicators == "chosen" end)
-    L:Text("Chosen indicators show here even while they are switched off under Auras > Buff Indicators - switched off they stay " ..
-        "off the party and raid frames. Tip for Augmentation: create an indicator with only Ebon Might (or Prescience), " ..
-        "leave it switched off and tick it here.")
+    if PR.IndicatorKindSection then PR:IndicatorKindSection(L, kind) end
+    L:Text("Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" "
+        .. "under \"Show on\" - it then shows only here.")
 end
 
 -------------------------------------------------------------------------------
@@ -734,7 +667,8 @@ PR.optionTabs = PR.optionTabs or {}
 PR.optionTabs.extras = {
     key = "extras", label = "Extra Frames", subtabs = {
         { key = "pets", label = "Pets",
-          build = Tab("pets", XB.PetsFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
+          build = Tab("pets", XB.PetsFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel",
+              XB.KindIndicators) },
         { key = "boss", label = "Healable NPCs",
           build = Tab("boss", XB.BossFrame, XB.BossAuras, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
         { key = "extra", label = "Extra Frames",

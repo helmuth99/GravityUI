@@ -234,7 +234,8 @@ end
 -- one indicator (filled into every saved indicator by the validation)
 local IND_DEFAULTS = {
     id = 0, name = "New Indicator", enabled = true,
-    showIn = "both",                     -- both | party | raid
+    -- frame groups it shows on (PR.INDICATOR_KINDS); party targets never
+    showOn = { party = true, raid = true, extra = false, boss = false, pets = false },
     specs = {},                          -- [specID] = true
     roles = {},                          -- [TANK | HEALER | DAMAGER | NONHEALER] = true; specs + roles empty = all
     type = "icon",                       -- icon | square | bar | healthcolor | border
@@ -479,6 +480,7 @@ local function ValidateIndicators(t)
     local out, seen, maxId = {}, {}, 0
     for _, ind in ipairs(t.list) do
         if type(ind) == "table" then
+            if type(ind.showOn) ~= "table" then PR.MigrateShowOn(ind) end
             U.MergeDefaults(ind, IND_DEFAULTS)
             local id = tonumber(ind.id)
             if not id or id < 1 or seen[id] then id = nil end
@@ -491,10 +493,6 @@ local function ValidateIndicators(t)
                 if type(ind.roles) == "table" and ind.roles[r] then roles[r] = true end
             end
             ind.roles = roles
-            -- "Show in: only where chosen" is gone: the same as switched off
-            -- (off the party / raid frames, still shown where chosen on Extra Frames)
-            if ind.showIn == "extra" then ind.showIn, ind.enabled = "both", false end
-            if ind.showIn ~= "party" and ind.showIn ~= "raid" then ind.showIn = "both" end
             out[#out + 1] = ind
             if id then seen[id] = true; maxId = math.max(maxId, id) end
         end
@@ -659,62 +657,76 @@ local function InScope(ind, spec, role)
 end
 PR.IndicatorInScope = function(_, ind) return InScope(ind, PR:CurrentSpecID(), PR:CurrentRole()) end
 
--- buff indicators per frame group: always on party / raid; the extra groups
--- follow auras.indicators (auto: friendly units only - no party targets, boss
--- frames only while they show friendly encounter NPCs)
+-- Frame groups a buff indicator can show on (ind.showOn[kind]); party
+-- targets never show buff indicators.
+PR.INDICATOR_KINDS = { "party", "raid", "extra", "boss", "pets" }
+
 local function IndicatorsOnKind(kind)
-    if kind == "party" or kind == "raid" then return true end
-    local l = PR:L(kind)
-    local mode = type(l) == "table" and type(l.auras) == "table" and l.auras.indicators or "auto"
-    if mode == "on" or mode == "chosen" then return true end
-    if mode == "off" then return false end
-    if kind == "targets" then return false end
-    -- boss frames: your HoT spells never match on enemies, so friendly
-    -- encounter NPCs get them in both displays
-    return true
+    return kind ~= "targets"
 end
 PR.IndicatorsOnKind = function(_, kind) return IndicatorsOnKind(kind) end
 
+-- Saved indicators from before showOn: "Show in" (both / party / raid /
+-- extra) + each extra group's auras.indicators (auto / on = like the raid
+-- frames, party = like the party frames, chosen = auras.indicatorIds, off).
+-- Chosen while switched off meant: only on that group -> switched on there,
+-- off the party and raid frames. Nothing looks different afterwards.
+function PR.MigrateShowOn(ind)
+    local showIn = ind.showIn
+    local on = {
+        party = showIn == nil or showIn == "both" or showIn == "party",
+        raid = showIn == nil or showIn == "both" or showIn == "raid",
+    }
+    local enabled = ind.enabled ~= false
+    local chosenOff = false
+    for _, kind in ipairs({ "extra", "boss", "pets" }) do
+        local l = PR.L and PR:L(kind)
+        local a = type(l) == "table" and type(l.auras) == "table" and l.auras or nil
+        local mode = a and a.indicators or "auto"
+        local show
+        if mode == "off" then
+            show = false
+        elseif mode == "chosen" then
+            show = type(a.indicatorIds) == "table" and a.indicatorIds[ind.id] and true or false
+            if show and not enabled then chosenOff = true end
+        elseif mode == "party" then
+            show = on.party
+        else
+            show = on.raid
+        end
+        on[kind] = show and true or false
+    end
+    if chosenOff then
+        -- shown only where chosen: on, but off the party / raid frames;
+        -- groups that followed them lose it too (it was off there)
+        ind.enabled = true
+        for _, kind in ipairs({ "extra", "boss", "pets" }) do
+            local l = PR.L and PR:L(kind)
+            local a = type(l) == "table" and type(l.auras) == "table" and l.auras or nil
+            if not (a and a.indicators == "chosen") then on[kind] = false end
+        end
+        on.party, on.raid = false, false
+    end
+    ind.showOn = on
+    ind.showIn = nil
+end
+
+local function ShowsOn(ind, kind)
+    local s = ind.showOn
+    return type(s) == "table" and s[kind] and true or false
+end
+PR.IndicatorShowsOn = function(_, ind, kind) return ShowsOn(ind, kind) end
+
 -- indicators shown in a layout for the current spec. Views: the resolved
 -- spell list (direct + filters) in .spells, everything else from the saved
--- indicator (._src). Extra groups with auras.indicators = "chosen" show only
--- the indicators ticked in auras.indicatorIds (whatever their "Show in" and
--- on / off switch - off keeps an indicator off the party / raid frames).
-local function ChosenIds(kind)
-    if kind == "party" or kind == "raid" then return nil end
-    local l = PR:L(kind)
-    local a = type(l) == "table" and type(l.auras) == "table" and l.auras
-    if not a or a.indicators ~= "chosen" then return nil end
-    return type(a.indicatorIds) == "table" and a.indicatorIds or {}
-end
-
-local function ShownOn(ind, kind, chosen)
-    if chosen then return chosen[ind.id] and true or false end
-    return ind.showIn == "both" or ind.showIn == kind
-end
-
--- extra groups follow the party or the raid frames (auras.indicators =
--- "party" / "auto"): an indicator's "Show in" decides there as on those
-local function FollowsKind(kind)
-    if kind == "party" or kind == "raid" then return kind end
-    local l = PR:L(kind)
-    local mode = type(l) == "table" and type(l.auras) == "table" and l.auras.indicators or "auto"
-    return mode == "party" and "party" or "raid"
-end
-
+-- indicator (._src).
 local function ActiveIndicators(kind)
     local t = PR:AuraIndicators()
     local out = {}
     if not t or not IndicatorsOnKind(kind) then return out end
     local spec, role = PR:CurrentSpecID(), PR:CurrentRole()
-    local chosen = ChosenIds(kind)
-    local follows = FollowsKind(kind)
     for _, ind in ipairs(t.list) do
-        -- chosen on an extra group: shown there even while switched off
-        -- (off = not on the party / raid frames)
-        local on
-        if chosen then on = ShownOn(ind, kind, chosen) else on = ind.enabled and ShownOn(ind, follows, nil) end
-        if on and InScope(ind, spec, role) then
+        if ind.enabled and ShowsOn(ind, kind) and InScope(ind, spec, role) then
             local spells = ResolveSpells(ind)
             if #spells > 0 then
                 out[#out + 1] = setmetatable({ spells = spells, _src = ind }, { __index = ind })
@@ -2391,7 +2403,7 @@ local function PaintIndicators(P, f, d, e)
         end
         if not focus then
             local src = PR:FindIndicator(fid)
-            if src and ShownOn(src, d.kind, ChosenIds(d.kind)) then
+            if src and ShowsOn(src, d.kind) then
                 local spells = ResolveSpells(src)
                 if #spells > 0 then
                     focus = setmetatable({ spells = spells, _src = src }, { __index = src })

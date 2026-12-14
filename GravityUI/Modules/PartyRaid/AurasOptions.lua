@@ -33,6 +33,30 @@ local IND_TYPES = Items({ { "icon", "Icons" }, { "square", "Colored squares" }, 
                           { "healthcolor", "Health bar color" }, { "border", "Frame border" } })
 local TYPE_LABEL = {}
 for _, it in ipairs(IND_TYPES) do TYPE_LABEL[it.value] = it.text end
+-- frame groups of "Show on" (PR.INDICATOR_KINDS): key, label, tooltip, short
+local SHOW_ON = {
+    { "party", "Party frames", nil, "Party" },
+    { "raid", "Raid frames", nil, "Raid" },
+    { "extra", "Extra Frames", "Party & Raid > Extra Frames (e.g. your Ebon Might on chosen players).", "Extra Frames" },
+    { "boss", "Healable NPCs", "Friendly encounter NPCs you can heal (Extra Frames > Healable NPCs).", "Healable NPCs" },
+    { "pets", "Pets", "Pet frames of your group (Extra Frames > Pets).", "Pets" },
+}
+
+-- summary of an indicator's "Show on" (nil = party and raid, the usual case)
+local function ShowOnText(ind)
+    local s = type(ind.showOn) == "table" and ind.showOn or {}
+    local names, onlyStd = {}, true
+    for _, k in ipairs(SHOW_ON) do
+        if s[k[1]] then
+            names[#names + 1] = GUI:Tr(k[4])
+            if k[1] ~= "party" and k[1] ~= "raid" then onlyStd = false end
+        end
+    end
+    if onlyStd and s.party and s.raid then return nil end
+    if #names == 0 then return GUI:Tr("nowhere") end
+    return table.concat(names, ", ")
+end
+
 local SHOW_IN = Items({ { "both", "Party and raid" }, { "party", "Party only" }, { "raid", "Raid only" } })
 local ORIENTATION = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
 local OUTLINES = T.OUTLINE_OVERRIDE_ITEMS
@@ -301,24 +325,13 @@ function B.EditNote(L)
     L:Text("Buff indicators and missing raid buffs: Party & Raid options > Auras.")
 end
 
--- Buff indicators on this layout: one switch per indicator. No own setting -
--- the switches set the indicator's "Show in" and its on / off switch:
--- on here = on + this layout added; off here = this layout removed, or the
--- indicator switched off when this was its only layout.
+-- Buff indicators on a frame group: one switch per indicator. No own setting -
+-- each switch is the indicator's "Show on" tick for this group (the same as
+-- in the indicator editor). Switched-off indicators keep their ticks.
 local IND_ROW_H = 26
 local function SetOnLayout(ind, kind, on)
-    local other = kind == "party" and "raid" or "party"
-    local showIn = ind.showIn or "both"
-    if on then
-        if not ind.enabled then
-            ind.enabled, ind.showIn = true, kind
-        elseif showIn == other then
-            ind.showIn = "both"
-        end
-    elseif ind.enabled then
-        if showIn == "both" then ind.showIn = other
-        elseif showIn == kind then ind.enabled = false end
-    end
+    if type(ind.showOn) ~= "table" then ind.showOn = {} end
+    ind.showOn[kind] = on and true or false
 end
 
 local function LayoutIndicatorPicker(width, kind)
@@ -357,12 +370,11 @@ local function LayoutIndicatorPicker(width, kind)
                 local label = tostring(ind.name) .. (ind.enabled and "" or ("  |cff808080(" .. GUI:Tr("switched off") .. ")|r"))
                 local tg = W:Toggle(child, label, function()
                     local cur = Find(id)
-                    return cur and cur.enabled and (cur.showIn == "both" or cur.showIn == kind) or false
+                    return cur and PR:IndicatorShowsOn(cur, kind) or false
                 end, function(v)
                     local cur = Find(id)
                     if not cur then return end
                     SetOnLayout(cur, kind, v and true or false)
-                    self.sig = nil      -- the "(switched off)" labels follow
                     RA()
                     GUI:NotifySettingsChanged()
                 end)
@@ -382,9 +394,9 @@ end
 function B.LayoutIndicators(L, kind)
     local S = L:Section("Buff Indicators on These Frames")
     S:Custom(nil, LayoutIndicatorPicker(S:GetWidth() - 28, kind), true)
-    L:Text("Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on "
-        .. "the other layout - or is switched off when this was its only one.")
+    L:Text("The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators).")
 end
+PR.IndicatorKindSection = function(_, L, kind) B.LayoutIndicators(L, kind) end
 
 -------------------------------------------------------------------------------
 -- Shared helpers of the list editors
@@ -691,10 +703,10 @@ local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
     local info = W:Text(f, 11, "textDim")
     info:SetPoint("LEFT", name, "RIGHT", 10, 0)
     info:SetPoint("RIGHT", up, "LEFT", -10, 0)
-    local where = (ind.showIn == "party" and "Party only") or (ind.showIn == "raid" and "Raid only") or nil
+    local where = ShowOnText(ind)
     info:SetText((("%s  \194\183  %s  \194\183  %s"):format(GUI:Tr(TYPE_LABEL[ind.type] or ind.type),
         GUI:Tr(#spells == 1 and "%d spell" or "%d spells"):format(#spells), GUI:Tr(ScopeShort(ind))))
-        .. (where and ("  \194\183  " .. GUI:Tr(where)) or ""))
+        .. (where and ("  \194\183  " .. where) or ""))
     local function Paint(hover)
         local r, g, b = T:Accent()
         if isSel then
@@ -968,8 +980,14 @@ local function IndicatorPage(L, D)
     -- 2. look --------------------------------------------------------------------
     S = L:Section("2. Look")
     S:Dropdown("Type", IND_TYPES, Get(ref, "type"), Set(ref, "type", function() RA(); Re() end))
-    S:Dropdown("Show in", SHOW_IN, Get(ref, "showIn"), Set(ref, "showIn", RA))
     L:Text(TYPE_HELP[typ] or "")
+
+    S = L:Section("Show On")
+    local function OnRef() local t = ref() if t and type(t.showOn) ~= "table" then t.showOn = {} end return t and t.showOn end
+    for _, k in ipairs(SHOW_ON) do
+        S:Toggle(k[2], function() local s = OnRef() return s and s[k[1]] and true or false end,
+            function(v) local s = OnRef() if s then s[k[1]] = v and true or false end RA() end, k[3])
+    end
 
     S = L:Section(typ == "healthcolor" and "Color" or (typ == "border" and "Border" or "Position & Size"))
     if typ == "healthcolor" then

@@ -6570,4 +6570,10 @@ GUI:RegisterLocale("esES", function() return {
     ["Buff Indicators on These Frames"] = "Indicadores de beneficio en estos marcos",
     ["switched off"] = "desactivado",
     ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Mismo ajuste que \"Mostrar en\" y el interruptor de cada indicador (Auras > Indicadores de beneficio): desactivado aquí, sigue en el otro diseño, o se desactiva si era el único.",
+    ["nowhere"] = "en ningún sitio",
+    ["Party & Raid > Extra Frames (e.g. your Ebon Might on chosen players)."] = "Grupo y banda > Extra Frames (p. ej. tu Ebon Might en jugadores elegidos).",
+    ["Friendly encounter NPCs you can heal (Extra Frames > Healable NPCs)."] = "PNJ amistosos de encuentro que puedes sanar (Extra Frames > Healable NPCs).",
+    ["Pet frames of your group (Extra Frames > Pets)."] = "Marcos de mascotas de tu grupo (Extra Frames > Pets).",
+    ["The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators)."] = "Las mismas casillas que \"Mostrar en\" de cada indicador (Grupo y banda > Auras > Indicadores de beneficio).",
+    ["Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" under \"Show on\" - it then shows only here."] = "Consejo para Aumento: crea un indicador solo con Ebon Might (o Prescience) y marca solo \"Extra Frames\" en \"Mostrar en\"; así solo aparece aquí.",
 } end)

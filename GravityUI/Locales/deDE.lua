@@ -6497,4 +6497,10 @@ GUI:RegisterLocale("deDE", function() return {
     ["Buff Indicators on These Frames"] = "Buff-Indikatoren auf diesen Rahmen",
     ["switched off"] = "ausgeschaltet",
     ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Dieselbe Einstellung wie \"Anzeigen in\" und der Schalter des jeweiligen Indikators (Auren > Buff-Indikatoren): hier aus, bleibt er auf dem anderen Layout - oder wird ausgeschaltet, wenn dies sein einziges war.",
+    ["nowhere"] = "nirgends",
+    ["Party & Raid > Extra Frames (e.g. your Ebon Might on chosen players)."] = "Gruppe & Schlachtzug > Extra Frames (z. B. dein Ebon Might auf ausgewählten Spielern).",
+    ["Friendly encounter NPCs you can heal (Extra Frames > Healable NPCs)."] = "Freundliche Begegnungs-NPCs, die du heilen kannst (Extra Frames > Healable NPCs).",
+    ["Pet frames of your group (Extra Frames > Pets)."] = "Begleiterrahmen deiner Gruppe (Extra Frames > Pets).",
+    ["The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators)."] = "Dieselben Häkchen wie \"Anzeigen bei\" in jedem Indikator (Gruppe & Schlachtzug > Auren > Buff-Indikatoren).",
+    ["Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" under \"Show on\" - it then shows only here."] = "Tipp für Augmentation: Lege einen Indikator nur mit Ebon Might (oder Prescience) an und hake unter \"Anzeigen bei\" nur \"Extra Frames\" an - dann erscheint er nur hier.",
 } end)
