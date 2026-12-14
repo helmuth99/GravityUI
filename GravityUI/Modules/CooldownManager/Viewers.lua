@@ -265,6 +265,11 @@ local function HookViewer(info)
     -- new buff frames never flash at Blizzard's position (only after the first pass)
     if info.family == "buff" and v.OnAcquireItemFrame then
         hooksecurefunc(v, "OnAcquireItemFrame", function(_, item)
+            -- 12.2: the item refuses our calls (its viewer is at alpha 0, its twin shows)
+            if GUI.is122 then
+                if CDM.initialPassDone then CDM:QueueReanchor(true) end
+                return
+            end
             if CDM.initialPassDone and item and item.SetAlpha and not CDM:IsSettingsOpen() then
                 pcall(item.SetAlpha, item, 0)
                 CDM:QueueReanchor(true)
@@ -385,6 +390,8 @@ end
 -- viewer alpha vote: a viewer goes to alpha 0 only when every bar showing its
 -- icons is hidden (icons inherit the viewer's alpha)
 function CDM:ApplyViewerAlpha(votes)
+    -- 12.2: the viewers stay at alpha 0, the twins show the icons (Twins.lua)
+    if GUI.is122 and self.ViewerAlpha122 and self:ViewerAlpha122() then return end
     for _, info in ipairs(self.VIEWERS) do
         local v = self:Viewer(info.name)
         if v then
@@ -417,11 +424,20 @@ function CDM:InstallAlertHooks()
     alertsHooked = true
     hooksecurefunc(M, "ShowAlert", function(_, frame)
         if not IsViewerItem(frame) then return end
+        -- 12.2: the item and its alert frame refuse our calls: the glow goes to its twin
+        if GUI.is122 and CDM.TwinAlert then
+            CDM:TwinAlert(frame, true)
+            return
+        end
         CDM.procOn[frame] = true
         if CDM.UpdateProcGlow then CDM:UpdateProcGlow(frame) end
     end)
     if M.HideAlert then
         hooksecurefunc(M, "HideAlert", function(_, frame)
+            if GUI.is122 and CDM.TwinAlert then
+                CDM:TwinAlert(frame, false)      -- (cheap: only items it saw shown)
+                return
+            end
             if not CDM.procOn[frame] then return end
             CDM.procOn[frame] = nil
             if CDM.UpdateProcGlow then CDM:UpdateProcGlow(frame) end

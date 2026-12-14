@@ -20,6 +20,8 @@
 --                        cast-timer buffs
 --   Reanchor.lua         identity resolution, route map, the reanchor pass
 --   TrackingBars.lua     own StatusBars mirroring the Tracked Bars viewer
+--   Twins.lua            (12.2 only) own frames standing in for Blizzard's
+--                        access restricted items, fed by hooks on their parts
 --   Rotation.lua         rotation assist icon + highlight on our icons
 --   BarGlows.lua         glows on action buttons while a buff is up / missing
 --   Movement.lua         movement ability cooldown texts ("No Blink  12.3")

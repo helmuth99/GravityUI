@@ -45,6 +45,7 @@
     <Script file="CooldownManager\Entries.lua"/>
     <Script file="CooldownManager\Reanchor.lua"/>
     <Script file="CooldownManager\TrackingBars.lua"/>
+    <Script file="CooldownManager\Twins.lua"/>
     <Script file="CooldownManager\Rotation.lua"/>
     <Script file="CooldownManager\BarGlows.lua"/>
     <Script file="CooldownManager\Movement.lua"/>

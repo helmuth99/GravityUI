@@ -476,7 +476,14 @@ function CDM:Reanchor()
         local v = self:Viewer(info.name)
         local pool = v and v.itemFramePool
         if pool and pool.EnumerateActive then
-            for f in pool:EnumerateActive() do
+            -- 12.2: the items refuse our calls, their twins stand in (Twins.lua)
+            local iter, st, ctl
+            if GUI.is122 and self.TwinFrames then
+                iter, st, ctl = self:TwinFrames(pool, info)
+            else
+                iter, st, ctl = pool:EnumerateActive()
+            end
+            for f in iter, st, ctl do
                 local d = self:FD(f)
                 d.blizz, d.viewer, d.isBuff = true, info.name, info.family == "buff"
                 self:HookItem(f, info.family)
@@ -628,6 +635,7 @@ function CDM:Reanchor()
             d.claimGen = gen
             d.barKey = key
             if not it.own then d.ids, d.sid = it.ids, it.sid end
+            if GUI.is122 and d.twin then self:SeatTwin(it.frame, key) end
             claimed[it.frame] = d
         end
         self:LayoutBar(key)
@@ -651,6 +659,7 @@ function CDM:Reanchor()
     end
     self.claimed = claimed
     self:ApplyViewerAlpha(votes)
+    if GUI.is122 and self.TwinsAfterPass then self:TwinsAfterPass() end
     self.initialPassDone = true
     self:RefreshOwnEvents()
     GUI:Fire("CDM_UPDATED")

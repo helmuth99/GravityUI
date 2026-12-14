@@ -5,6 +5,8 @@
 --   viewer item is paired one-to-one (in Blizzard's order) with one of our
 --   bars, which copies min / max / value and the texts. Secret values flow
 --   straight from Blizzard's widgets into ours, never through Lua math.
+--   12.2: the bar items refuse our reads while auras are secret; hooks on
+--   their parts feed our bars instead (TB.Bind122 in Twins.lua).
 -- Idle sleeper: the per-frame mirror only runs while something is active.
 -------------------------------------------------------------------------------
 local _, GUI = ...
@@ -293,6 +295,8 @@ local function Mirror(b, item, now)
         pcall(SetColorFrom, b.sb, r.fill)
     end
 end
+-- 12.2: first paint of a bar whose item still answers (Twins.lua)
+if GUI.is122 then TB.Mirror = Mirror end
 
 local driver = CreateFrame("Frame")
 driver:Hide()
@@ -359,7 +363,10 @@ local function Tick(_, elapsed)
                 b.slow, b.lastV = nil, nil
             end
             if not b:IsShown() then b:Show() end
-            if content or rebound then
+            if GUI.is122 and TB.Bind122 then
+                -- 12.2: hooks on the item's parts feed the bar (Twins.lua)
+                if rebound then TB.Bind122(b, item) end
+            elseif content or rebound then
                 Mirror(b, item, now)
             else
                 local r = Regions(item)
@@ -371,6 +378,7 @@ local function Tick(_, elapsed)
     if content then
         for i = n + 1, #TB.bars do
             if TB.bars[i]:IsShown() then TB.bars[i]:Hide() end
+            if GUI.is122 and TB.Unbind122 then TB.Unbind122(TB.bars[i]) end
             TB.bound[i] = nil
         end
     end
@@ -403,6 +411,10 @@ end
 local function ShowPreview()
     TB.preview = true
     driver:Hide()
+    if GUI.is122 and TB.Unbind122 then
+        for _, b in ipairs(TB.bars) do TB.Unbind122(b) end
+        wipe(TB.bound)
+    end
     local n = 3
     for i = 1, n do
         local b = Bar(i)

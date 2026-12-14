@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.32",
+        date    = "2026-12-14",
+        title   = "12.2 preparation",
+        notes   = {
+            { "improved", "Retail 12.2 (PTR): Cooldown Manager prepared - Blizzard's cooldown icons refuse addon access in instanced combat on 12.2, so GravityUI shows its own copies of them there (same look, cooldowns, charges, procs and tracked bars). Live 12.1 and WoW Forever are unchanged." },
+        },
+    },
+    {
         version = "5.31",
         date    = "2026-12-14",
         title   = "Edit Mode: right-click opens the options",
