@@ -54,6 +54,12 @@ local function HasToy(id)
     return PlayerHasToy and H.Bool(H.Try(PlayerHasToy, id), false) or false
 end
 
+-- false only when the game says so (faction / class / profession toys)
+local function ToyUsable(id)
+    if not (C_ToyBox and C_ToyBox.IsToyUsable) then return true end
+    return H.Bool(H.Try(C_ToyBox.IsToyUsable, id), true) ~= false
+end
+
 local function ItemCount(id)
     local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
     return fn and H.Num(H.Try(fn, id)) or 0
@@ -415,6 +421,8 @@ function BAR:TeleportCategories()
         local list, seen = {}, {}
         for _, id in ipairs(TP_ITEMS) do
             local kind = HasToy(id) and "toy" or (ItemCount(id) > 0 and "item") or nil
+            -- toys this character cannot use (other faction, profession ...)
+            if kind == "toy" and cfg.usableOnly ~= false and not ToyUsable(id) then kind = nil end
             if kind and not seen[id] then
                 seen[id] = true
                 local name, icon = ItemInfo(id)

@@ -379,6 +379,9 @@ function B.Teleports(L)
         "Mage teleports (in expansion order), Death Gate, Dreamwalk, Zen Pilgrimage, Astral Recall, racials.")
     S:Toggle("Toys & items", Get(tp, "toys"), Set(tp, "toys", RB),
         "Wormhole generators, Dalaran / Garrison Hearthstone, Kirin Tor rings, tabards and other teleport items you own.")
+    S:DependsOn(S:Toggle("Only usable toys", function() return tp().usableOnly ~= false end, Set(tp, "usableOnly", RB),
+        "Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."),
+        function() return tp().toys end)
     S:Toggle("Open the first category", Get(tp, "openFirst"), Set(tp, "openFirst", RB),
         "The list opens with its first category unfolded. Off: only the category column.")
 end

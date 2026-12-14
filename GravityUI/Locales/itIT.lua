@@ -6503,4 +6503,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["Rewards after the text"] = "Ricompense dopo il testo",
     ["The rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full. Off: Blizzard's box over the bottom of the text that grows while you scroll down."] = "Le ricompense nei dettagli della missione seguono la fine del testo della missione e scorrono con esso (come nella finestra della missione), sempre complete. Disattivo: il riquadro di Blizzard sopra la parte bassa del testo, che cresce mentre scorri verso il basso.",
     ["Right-click: module options"] = "Clic destro: opzioni del modulo",
+    ["Only usable toys"] = "Solo giocattoli utilizzabili",
+    ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Nasconde i giocattoli che questo personaggio non può usare, ad es. un faro dell'altra fazione o un giocattolo di ingegneria senza Ingegneria.",
 } end)
