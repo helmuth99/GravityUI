@@ -453,6 +453,7 @@ end
 function CDM:RefreshTracking()
     if not TB.container then return end
     for _, b in ipairs(TB.bars) do StyleBar(b) end
+    if GUI.is122 and TB.Restyle122 then TB.Restyle122() end   -- 12.2: the engine slots follow (Twins.lua)
     TB.layoutDirty = true
     TB.lastPoint = nil
     if GUI:IsUnlocked() and self:TrackingEnabled() then
