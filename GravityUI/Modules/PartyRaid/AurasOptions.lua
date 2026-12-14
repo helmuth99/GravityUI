@@ -33,8 +33,7 @@ local IND_TYPES = Items({ { "icon", "Icons" }, { "square", "Colored squares" }, 
                           { "healthcolor", "Health bar color" }, { "border", "Frame border" } })
 local TYPE_LABEL = {}
 for _, it in ipairs(IND_TYPES) do TYPE_LABEL[it.value] = it.text end
-local SHOW_IN = Items({ { "both", "Party and raid" }, { "party", "Party only" }, { "raid", "Raid only" },
-                       { "extra", "Only where chosen (Extra Frames)" } })
+local SHOW_IN = Items({ { "both", "Party and raid" }, { "party", "Party only" }, { "raid", "Raid only" } })
 local ORIENTATION = Items({ { "HORIZONTAL", "Horizontal" }, { "VERTICAL", "Vertical" } })
 local OUTLINES = T.OUTLINE_OVERRIDE_ITEMS
 
@@ -303,14 +302,23 @@ function B.EditNote(L)
 end
 
 -- Buff indicators on this layout: one switch per indicator. No own setting -
--- the switches set the indicator's "Show in" (party + raid = both, one of
--- them = only that one, none = only where chosen on Extra Frames).
+-- the switches set the indicator's "Show in" and its on / off switch:
+-- on here = on + this layout added; off here = this layout removed, or the
+-- indicator switched off when this was its only layout.
 local IND_ROW_H = 26
-local function ShowInWith(showIn, kind, on)
+local function SetOnLayout(ind, kind, on)
     local other = kind == "party" and "raid" or "party"
-    local otherOn = showIn == "both" or showIn == other
-    if on then return otherOn and "both" or kind end
-    return otherOn and other or "extra"
+    local showIn = ind.showIn or "both"
+    if on then
+        if not ind.enabled then
+            ind.enabled, ind.showIn = true, kind
+        elseif showIn == other then
+            ind.showIn = "both"
+        end
+    elseif ind.enabled then
+        if showIn == "both" then ind.showIn = other
+        elseif showIn == kind then ind.enabled = false end
+    end
 end
 
 local function LayoutIndicatorPicker(width, kind)
@@ -349,11 +357,12 @@ local function LayoutIndicatorPicker(width, kind)
                 local label = tostring(ind.name) .. (ind.enabled and "" or ("  |cff808080(" .. GUI:Tr("switched off") .. ")|r"))
                 local tg = W:Toggle(child, label, function()
                     local cur = Find(id)
-                    return cur and (cur.showIn == "both" or cur.showIn == kind) or false
+                    return cur and cur.enabled and (cur.showIn == "both" or cur.showIn == kind) or false
                 end, function(v)
                     local cur = Find(id)
                     if not cur then return end
-                    cur.showIn = ShowInWith(cur.showIn or "both", kind, v and true or false)
+                    SetOnLayout(cur, kind, v and true or false)
+                    self.sig = nil      -- the "(switched off)" labels follow
                     RA()
                     GUI:NotifySettingsChanged()
                 end)
@@ -373,8 +382,8 @@ end
 function B.LayoutIndicators(L, kind)
     local S = L:Section("Buff Indicators on These Frames")
     S:Custom(nil, LayoutIndicatorPicker(S:GetWidth() - 28, kind), true)
-    L:Text("Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the "
-        .. "other layout only. Indicators switched off there stay off everywhere.")
+    L:Text("Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on "
+        .. "the other layout - or is switched off when this was its only one.")
 end
 
 -------------------------------------------------------------------------------
@@ -682,8 +691,7 @@ local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
     local info = W:Text(f, 11, "textDim")
     info:SetPoint("LEFT", name, "RIGHT", 10, 0)
     info:SetPoint("RIGHT", up, "LEFT", -10, 0)
-    local where = (ind.showIn == "party" and "Party only") or (ind.showIn == "raid" and "Raid only")
-        or (ind.showIn == "extra" and "Only the chosen ones") or nil
+    local where = (ind.showIn == "party" and "Party only") or (ind.showIn == "raid" and "Raid only") or nil
     info:SetText((("%s  \194\183  %s  \194\183  %s"):format(GUI:Tr(TYPE_LABEL[ind.type] or ind.type),
         GUI:Tr(#spells == 1 and "%d spell" or "%d spells"):format(#spells), GUI:Tr(ScopeShort(ind))))
         .. (where and ("  \194\183  " .. GUI:Tr(where)) or ""))

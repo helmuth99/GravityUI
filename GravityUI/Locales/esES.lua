@@ -6569,5 +6569,5 @@ GUI:RegisterLocale("esES", function() return {
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Como los marcos de banda / grupo: cada indicador de beneficio que se muestra ahí (su \"Mostrar en\"). Solo los elegidos: solo los indicadores marcados abajo (p. ej. uno con solo Ebon Might).",
     ["Buff Indicators on These Frames"] = "Indicadores de beneficio en estos marcos",
     ["switched off"] = "desactivado",
-    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Es el mismo ajuste que \"Mostrar en\" de cada indicador (Auras > Indicadores de beneficio): desactivado aquí, solo se muestra en el otro diseño. Los indicadores desactivados allí siguen desactivados en todas partes.",
+    ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Mismo ajuste que \"Mostrar en\" y el interruptor de cada indicador (Auras > Indicadores de beneficio): desactivado aquí, sigue en el otro diseño, o se desactiva si era el único.",
 } end)

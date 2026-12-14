@@ -6496,5 +6496,5 @@ GUI:RegisterLocale("deDE", function() return {
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Wie die Schlachtzugs- / Gruppenrahmen: jeder Buff-Indikator, der dort angezeigt wird (sein \"Anzeigen in\"). Nur die ausgewählten: nur die unten angehakten Indikatoren (z. B. einer nur mit Ebon Might).",
     ["Buff Indicators on These Frames"] = "Buff-Indikatoren auf diesen Rahmen",
     ["switched off"] = "ausgeschaltet",
-    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Dieselbe Einstellung wie \"Anzeigen in\" des jeweiligen Indikators (Auren > Buff-Indikatoren): hier ausgeschaltet, erscheint er nur noch auf dem anderen Layout. Dort ausgeschaltete Indikatoren bleiben überall aus.",
+    ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Dieselbe Einstellung wie \"Anzeigen in\" und der Schalter des jeweiligen Indikators (Auren > Buff-Indikatoren): hier aus, bleibt er auf dem anderen Layout - oder wird ausgeschaltet, wenn dies sein einziges war.",
 } end)

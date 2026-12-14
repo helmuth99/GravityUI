@@ -491,6 +491,10 @@ local function ValidateIndicators(t)
                 if type(ind.roles) == "table" and ind.roles[r] then roles[r] = true end
             end
             ind.roles = roles
+            -- "Show in: only where chosen" is gone: the same as switched off
+            -- (off the party / raid frames, still shown where chosen on Extra Frames)
+            if ind.showIn == "extra" then ind.showIn, ind.enabled = "both", false end
+            if ind.showIn ~= "party" and ind.showIn ~= "raid" then ind.showIn = "both" end
             out[#out + 1] = ind
             if id then seen[id] = true; maxId = math.max(maxId, id) end
         end

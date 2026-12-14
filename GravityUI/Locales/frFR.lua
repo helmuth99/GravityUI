@@ -6492,5 +6492,5 @@ GUI:RegisterLocale("frFR", function() return {
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Comme les cadres de raid / de groupe : chaque indicateur de buff qui s'y affiche (son \"Afficher dans\"). Seulement ceux choisis : uniquement les indicateurs cochés ci-dessous (par ex. un avec seulement Ebon Might).",
     ["Buff Indicators on These Frames"] = "Indicateurs de buff sur ces cadres",
     ["switched off"] = "désactivé",
-    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Même réglage que « Afficher dans » de chaque indicateur (Auras > Indicateurs de buff) : désactivé ici, il ne s'affiche plus que sur l'autre disposition. Les indicateurs désactivés là-bas restent désactivés partout.",
+    ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Même réglage que « Afficher dans » et l'interrupteur de chaque indicateur (Auras > Indicateurs de buff) : désactivé ici, il reste sur l'autre disposition - ou est désactivé si c'était la seule.",
 } end)

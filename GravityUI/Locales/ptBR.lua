@@ -6565,5 +6565,5 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Como os quadros de raide / grupo: cada indicador de bônus mostrado ali (seu \"Mostrar em\"). Só os escolhidos: só os indicadores marcados abaixo (p. ex. um com só Ebon Might).",
     ["Buff Indicators on These Frames"] = "Indicadores de bônus nestes quadros",
     ["switched off"] = "desligado",
-    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Mesma configuração que \"Mostrar em\" de cada indicador (Auras > Indicadores de bônus): desligado aqui, ele só aparece no outro layout. Indicadores desligados lá continuam desligados em todo lugar.",
+    ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Mesma configuração que \"Mostrar em\" e o botão de cada indicador (Auras > Indicadores de bônus): desligado aqui, continua no outro layout, ou é desligado se este era o único.",
 } end)

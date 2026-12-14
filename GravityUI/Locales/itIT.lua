@@ -6509,5 +6509,5 @@ GUI:RegisterLocale("itIT", function() return {
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Come i riquadri dell'incursione / del gruppo: ogni indicatore di benefici mostrato lì (il suo \"Mostra in\"). Solo quelli scelti: solo gli indicatori spuntati sotto (ad es. uno con solo Ebon Might).",
     ["Buff Indicators on These Frames"] = "Indicatori di benefici su questi riquadri",
     ["switched off"] = "disattivato",
-    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Stessa impostazione di \"Mostra in\" di ogni indicatore (Aure > Indicatori di benefici): disattivato qui, appare solo sull'altro layout. Gli indicatori disattivati lì restano disattivati ovunque.",
+    ["Same setting as \"Show in\" and the switch of each indicator (Auras > Buff Indicators): off here, it stays on the other layout - or is switched off when this was its only one."] = "Stessa impostazione di \"Mostra in\" e dell'interruttore di ogni indicatore (Aure > Indicatori di benefici): disattivato qui, resta sull'altro layout, oppure viene disattivato se era l'unico.",
 } end)
