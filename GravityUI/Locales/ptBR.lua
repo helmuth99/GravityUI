@@ -6561,4 +6561,6 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Right-click: module options"] = "Clique direito: opções do módulo",
     ["Only usable toys"] = "Só brinquedos utilizáveis",
     ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Oculta brinquedos que este personagem não pode usar, p. ex. um sinalizador da outra facção ou um brinquedo de engenharia sem Engenharia.",
+    ["All (like the party frames)"] = "Todos (como os quadros de grupo)",
+    ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Como os quadros de raide / grupo: cada indicador de bônus mostrado ali (seu \"Mostrar em\"). Só os escolhidos: só os indicadores marcados abaixo (p. ex. um com só Ebon Might).",
 } end)

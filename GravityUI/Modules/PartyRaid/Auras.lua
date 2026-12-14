@@ -689,17 +689,27 @@ local function ShownOn(ind, kind, chosen)
     return ind.showIn == "both" or ind.showIn == kind
 end
 
+-- extra groups follow the party or the raid frames (auras.indicators =
+-- "party" / "auto"): an indicator's "Show in" decides there as on those
+local function FollowsKind(kind)
+    if kind == "party" or kind == "raid" then return kind end
+    local l = PR:L(kind)
+    local mode = type(l) == "table" and type(l.auras) == "table" and l.auras.indicators or "auto"
+    return mode == "party" and "party" or "raid"
+end
+
 local function ActiveIndicators(kind)
     local t = PR:AuraIndicators()
     local out = {}
     if not t or not IndicatorsOnKind(kind) then return out end
     local spec, role = PR:CurrentSpecID(), PR:CurrentRole()
     local chosen = ChosenIds(kind)
+    local follows = FollowsKind(kind)
     for _, ind in ipairs(t.list) do
         -- chosen on an extra group: shown there even while switched off
         -- (off = not on the party / raid frames)
         local on
-        if chosen then on = ShownOn(ind, kind, chosen) else on = ind.enabled and ShownOn(ind, kind, nil) end
+        if chosen then on = ShownOn(ind, kind, chosen) else on = ind.enabled and ShownOn(ind, follows, nil) end
         if on and InScope(ind, spec, role) then
             local spells = ResolveSpells(ind)
             if #spells > 0 then

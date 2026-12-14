@@ -6565,4 +6565,6 @@ GUI:RegisterLocale("esES", function() return {
     ["Right-click: module options"] = "Clic derecho: opciones del módulo",
     ["Only usable toys"] = "Solo juguetes utilizables",
     ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Oculta los juguetes que este personaje no puede usar, p. ej. una baliza de la otra facción o un juguete de ingeniería sin Ingeniería.",
+    ["All (like the party frames)"] = "Todos (como los marcos de grupo)",
+    ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Como los marcos de banda / grupo: cada indicador de beneficio que se muestra ahí (su \"Mostrar en\"). Solo los elegidos: solo los indicadores marcados abajo (p. ej. uno con solo Ebon Might).",
 } end)

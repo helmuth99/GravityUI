@@ -25,6 +25,8 @@ CL.entries = {
             { "new", "Edit Mode: right-click an element to open the options page of its module - right on the matching tab where there is one (e.g. Unit Frames > Player, Cooldown Manager > Resources). Left-click selects as before." },
             { "new", "Data Panels > Designed Bars: \"Match anchor width\" in Edit Mode works for designed bars too (like data panels) - e.g. a bar under the minimap takes the minimap's width." },
             { "improved", "Designed Bars > Teleports > Toys & items: toys this character cannot use (e.g. the other faction's beacon, engineering toys without Engineering) are hidden - \"Only usable toys\", on by default." },
+            { "new", "Party & Raid > Extra Frames > Auras > Buff indicators: \"All (like the party frames)\" next to \"like the raid frames\" - each follows the indicators' \"Show in\" (party only / raid only / both). The indicator list shows \"Party only\" / \"Raid only\" right in the summary." },
+            { "fixed", "Extra frames with \"All (like the raid frames)\": indicators set to \"Raid only\" were missing there." },
         },
     },
     {

@@ -6505,4 +6505,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["Right-click: module options"] = "Clic destro: opzioni del modulo",
     ["Only usable toys"] = "Solo giocattoli utilizzabili",
     ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Nasconde i giocattoli che questo personaggio non può usare, ad es. un faro dell'altra fazione o un giocattolo di ingegneria senza Ingegneria.",
+    ["All (like the party frames)"] = "Tutti (come i riquadri del gruppo)",
+    ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Come i riquadri dell'incursione / del gruppo: ogni indicatore di benefici mostrato lì (il suo \"Mostra in\"). Solo quelli scelti: solo gli indicatori spuntati sotto (ad es. uno con solo Ebon Might).",
 } end)

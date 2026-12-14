@@ -607,8 +607,11 @@ local function IndicatorCard(width, ind, isSel, onSelect, onMove, onToggle)
     local info = W:Text(f, 11, "textDim")
     info:SetPoint("LEFT", name, "RIGHT", 10, 0)
     info:SetPoint("RIGHT", up, "LEFT", -10, 0)
-    info:SetText(("%s  \194\183  %s  \194\183  %s"):format(GUI:Tr(TYPE_LABEL[ind.type] or ind.type),
+    local where = (ind.showIn == "party" and "Party only") or (ind.showIn == "raid" and "Raid only")
+        or (ind.showIn == "extra" and "Only the chosen ones") or nil
+    info:SetText((("%s  \194\183  %s  \194\183  %s"):format(GUI:Tr(TYPE_LABEL[ind.type] or ind.type),
         GUI:Tr(#spells == 1 and "%d spell" or "%d spells"):format(#spells), GUI:Tr(ScopeShort(ind))))
+        .. (where and ("  \194\183  " .. GUI:Tr(where)) or ""))
     local function Paint(hover)
         local r, g, b = T:Accent()
         if isSel then

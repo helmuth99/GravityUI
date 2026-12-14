@@ -6492,4 +6492,6 @@ GUI:RegisterLocale("deDE", function() return {
     ["Right-click: module options"] = "Rechtsklick: Moduloptionen",
     ["Only usable toys"] = "Nur nutzbare Spielzeuge",
     ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Blendet Spielzeuge aus, die dieser Charakter nicht benutzen kann, z. B. ein Leuchtfeuer der anderen Fraktion oder ein Ingenieursspielzeug ohne Ingenieurskunst.",
+    ["All (like the party frames)"] = "Alle (wie die Gruppenrahmen)",
+    ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Wie die Schlachtzugs- / Gruppenrahmen: jeder Buff-Indikator, der dort angezeigt wird (sein \"Anzeigen in\"). Nur die ausgewählten: nur die unten angehakten Indikatoren (z. B. einer nur mit Ebon Might).",
 } end)

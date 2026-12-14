@@ -641,7 +641,8 @@ end
 -------------------------------------------------------------------------------
 -- Extra frames: which auras show (e.g. only your Ebon Might)
 -------------------------------------------------------------------------------
-local EXTRA_IND_MODES = Items({ { "auto", "All (like the raid frames)" }, { "chosen", "Only the chosen ones" }, { "off", "Off" } })
+local EXTRA_IND_MODES = Items({ { "auto", "All (like the raid frames)" }, { "party", "All (like the party frames)" },
+    { "chosen", "Only the chosen ones" }, { "off", "Off" } })
 local IND_ROW = 26
 
 -- one switch per buff indicator; rebuilt when the indicator list changes
@@ -710,8 +711,8 @@ function XB.ExtraAuras(L, kind)
         LRef(kind, "auras", "buffs"), LRef(kind, "auras", "private")
     local S = L:Section("Auras on Extra Frames")
     S:Dropdown("Buff indicators", EXTRA_IND_MODES, function() local t = a() return t and t.indicators or "auto" end,
-        Set(a, "indicators", RA), "All: every buff indicator like on the raid frames. Only the chosen ones: just the indicators ticked below " ..
-        "(e.g. one with only Ebon Might).")
+        Set(a, "indicators", RA), "Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). " ..
+        "Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might).")
     S:Toggle("Debuffs", Get(d, "enabled"), Set(d, "enabled", RA), "The debuff icons like on the raid frames.")
     S:Toggle("Big debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
     S:Toggle("Private auras", Get(pv, "enabled"), Set(pv, "enabled", RA))
