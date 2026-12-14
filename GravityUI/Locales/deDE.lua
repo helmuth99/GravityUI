@@ -6489,4 +6489,5 @@ GUI:RegisterLocale("deDE", function() return {
     ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Zielnamen auf Zauberleisten (\"Zauber > Ziel\" auf Einheitenrahmen und Namensplaketten): an = Spieler mit Nachnamen, aus = nur Namen.",
     ["Rewards after the text"] = "Belohnungen nach dem Text",
     ["The rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full. Off: Blizzard's box over the bottom of the text that grows while you scroll down."] = "Die Belohnungen der Questdetails folgen dem Ende des Questtexts und scrollen mit (wie im Questfenster), immer vollständig. Aus: Blizzards Bereich über dem unteren Textrand, der beim Herunterscrollen wächst.",
+    ["Right-click: module options"] = "Rechtsklick: Moduloptionen",
 } end)

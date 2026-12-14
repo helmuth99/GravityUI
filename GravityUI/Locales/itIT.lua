@@ -6502,4 +6502,5 @@ GUI:RegisterLocale("itIT", function() return {
     ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Nomi dei bersagli sulle barre di lancio (\"Incantesimo > Bersaglio\" su riquadri delle unità e targhette): attivo = giocatori con il cognome, disattivo = solo nomi.",
     ["Rewards after the text"] = "Ricompense dopo il testo",
     ["The rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full. Off: Blizzard's box over the bottom of the text that grows while you scroll down."] = "Le ricompense nei dettagli della missione seguono la fine del testo della missione e scorrono con esso (come nella finestra della missione), sempre complete. Disattivo: il riquadro di Blizzard sopra la parte bassa del testo, che cresce mentre scorri verso il basso.",
+    ["Right-click: module options"] = "Clic destro: opzioni del modulo",
 } end)

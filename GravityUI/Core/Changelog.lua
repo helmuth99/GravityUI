@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.31",
+        date    = "2026-12-14",
+        title   = "Edit Mode: right-click opens the options",
+        notes   = {
+            { "new", "Edit Mode: right-click an element to open the options page of its module - right on the matching tab where there is one (e.g. Unit Frames > Player, Cooldown Manager > Resources). Left-click selects as before." },
+        },
+    },
+    {
         version = "5.30",
         date    = "2026-12-13",
         title   = "Fixes",

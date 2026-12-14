@@ -421,6 +421,56 @@ function GUI:SetMoverOverlaysBehind(on)
     end
 end
 
+-- right-click on an element: the options page of its module (and the tab of
+-- that element when one has its name, e.g. Unit Frames > Player)
+local FOLDER_PAGE = { Auras = { "general", "auras" } }
+local FOLDER_OF_GROUP = { Resources = "CooldownManager" }   -- + the reverse of GROUP_OF_FOLDER (below)
+-- last resort (no folder from the call stack): key prefixes of the modules
+local FOLDER_OF_PREFIX = {
+    AB = "ActionBars", BR = "BuffReminder", CA = "CombatAlerts", CDM = "CooldownManager", RES = "CooldownManager",
+    DM = "DamageMeter", DP = "DataPanels", EX = "Extras", MP = "MythicPlus", WM = "WorldMarks",
+    Bags = "Bags", Bank = "Bags", Minimap = "Minimap", MinimapIconCatcher = "Minimap",
+    Skyriding = "Skyriding", Tooltip = "Tooltip", LootRolls = "UIStyling", XPRep = "UIStyling",
+}
+local function MoverPage(m)
+    local O = GUI.Options
+    local folder = m.folder or FOLDER_OF_GROUP[m.group]
+    if not folder and type(m.key) == "string" then
+        folder = FOLDER_OF_PREFIX[m.key] or FOLDER_OF_PREFIX[m.key:match("^(%u+)_") or ""]
+    end
+    if not (O and O.pages and folder) then return nil end
+    local fixed = FOLDER_PAGE[folder]
+    if fixed then return O.pages[fixed[1]] and fixed[1], fixed[2] end
+    local page
+    for _, p in pairs(O.pages) do
+        if p.module == folder or p.key == folder:lower() then page = p break end
+    end
+    if not page then return nil end
+    local tab
+    if type(page.tabs) == "table" then
+        local label = type(m.label) == "string" and m.label:lower() or ""
+        for _, t in ipairs(page.tabs) do
+            local tl = type(t.label) == "string" and t.label:lower() or nil
+            if tl and (tl == label or (label:find("^resources:") and t.key == "resources")) then
+                tab = t.key
+                break
+            end
+        end
+    end
+    return page.key, tab
+end
+
+local function OpenMoverOptions(m)
+    local key, tab = MoverPage(m)
+    if key then GUI.Options:Open(key, tab) end
+end
+
+-- page / tab behind an element (nil: none)
+function GUI:MoverOptionsPage(key)
+    local m = movers[key]
+    if m then return MoverPage(m) end
+end
+
 local function CreateOverlay(m)
     local o = CreateFrame("Button", nil, m.holder)
     o:SetAllPoints(m.holder)
@@ -447,11 +497,21 @@ local function CreateOverlay(m)
         ApplyPosition(m)
         Moved(m)
     end)
-    o:SetScript("OnClick", function() Select(m) end)
+    o:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            Select(m)
+            OpenMoverOptions(m)
+        else
+            Select(m)
+        end
+    end)
     o:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(GUI:Tr(m.label), 1, 1, 1)
         GameTooltip:AddLine(GUI:Tr("Click: select  ·  Drag: move"), 0.7, 0.7, 0.7)
+        if MoverPage(m) then
+            GameTooltip:AddLine(GUI:Tr("Right-click: module options"), 0.7, 0.7, 0.7)
+        end
         GameTooltip:AddLine(GUI:Tr("Arrow keys: 1 pixel  ·  Shift: 10 pixels"), 0.7, 0.7, 0.7)
         GameTooltip:AddLine(GUI:Tr("Hold Shift while dragging: no snapping"), 0.7, 0.7, 0.7)
         GameTooltip:Show()
@@ -480,11 +540,12 @@ local GROUP_OF_FOLDER = {
     UIStyling = "UI Styling",
     Extras = "Extras", QualityOfLife = "Quality of Life", Forever = "Forever",
 }
+for folder, group in pairs(GROUP_OF_FOLDER) do FOLDER_OF_GROUP[group] = FOLDER_OF_GROUP[group] or folder end
 local function DetectGroup(label)
-    if type(label) == "string" and label:find("^Resources:") then return "Resources" end
     local stack = debugstack and debugstack(3, 2, 0) or ""
     local folder = stack:match("Modules[/\\]([%w_]+)[/\\]")
-    return (folder and (GROUP_OF_FOLDER[folder] or folder)) or "Other"
+    if type(label) == "string" and label:find("^Resources:") then return "Resources", folder end
+    return (folder and (GROUP_OF_FOLDER[folder] or folder)) or "Other", folder
 end
 
 local EDIT_PRESETS = {
@@ -1049,7 +1110,7 @@ function GUI:CreateMover(key, label, width, height, default)
     local m = movers[key]
     if m then return m.holder end
     m = { key = key, label = label or key, default = default or { "CENTER", "CENTER", 0, 0 } }
-    m.group = DetectGroup(label)
+    m.group, m.folder = DetectGroup(label)
     local holder = CreateFrame("Frame", "GravityUI_Mover_" .. key, UIParent)
     holder:SetSize(width or 100, height or 30)
     holder:SetClampedToScreen(true)

@@ -6558,4 +6558,5 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Nomes dos alvos nas barras de lançamento (\"Feitiço > Alvo\" nos quadros de unidade e placas de nome): ligado = jogadores com sobrenome, desligado = só nomes.",
     ["Rewards after the text"] = "Recompensas após o texto",
     ["The rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full. Off: Blizzard's box over the bottom of the text that grows while you scroll down."] = "As recompensas dos detalhes da missão seguem o fim do texto da missão e rolam com ele (como na janela de missão), sempre completas. Desligado: a caixa da Blizzard sobre a parte de baixo do texto que cresce enquanto você rola para baixo.",
+    ["Right-click: module options"] = "Clique direito: opções do módulo",
 } end)

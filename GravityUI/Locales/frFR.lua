@@ -6485,4 +6485,5 @@ GUI:RegisterLocale("frFR", function() return {
     ["Target names on castbars (\"Spell > Target\" on unit frames and nameplates): on = players with their surname, off = names only."] = "Noms des cibles sur les barres d'incantation (\"Sort > Cible\" sur les cadres d'unité et les barres de nom) : activé = joueurs avec leur nom de famille, désactivé = noms seuls.",
     ["Rewards after the text"] = "Récompenses après le texte",
     ["The rewards of the quest details follow the end of the quest text and scroll with it (like the quest window), always in full. Off: Blizzard's box over the bottom of the text that grows while you scroll down."] = "Les récompenses des détails de quête suivent la fin du texte de la quête et défilent avec lui (comme dans la fenêtre de quête), toujours en entier. Désactivé : la zone de Blizzard au-dessus du bas du texte, qui s'agrandit quand vous faites défiler vers le bas.",
+    ["Right-click: module options"] = "Clic droit : options du module",
 } end)
