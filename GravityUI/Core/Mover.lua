@@ -432,6 +432,86 @@ local FOLDER_OF_PREFIX = {
     Bags = "Bags", Bank = "Bags", Minimap = "Minimap", MinimapIconCatcher = "Minimap",
     Skyriding = "Skyriding", Tooltip = "Tooltip", LootRolls = "UIStyling", XPRep = "UIStyling",
 }
+-- element -> tab (+ sub-tab) of its page: fixed rules by mover key first,
+-- then the element's name against the tab / sub-tab names
+local KEY_TABS = {
+    { "^AB_MainBar$", "bars1", "MainBar" }, { "^AB_Bar([2-5])$", "bars1", "Bar%1" }, { "^AB_Bar(%d+)$", "bars2", "Bar%1" },
+    { "^AB_PetBar$", "petstance", "PetBar" }, { "^AB_StanceBar$", "petstance", "StanceBar" },
+    { "^AB_VehicleLeave$", "special", "vehicle" },
+    { "^BR_Reminders$", "reminders" }, { "^BR_ReadyCheck$", "readycheck" }, { "^BR_LowMana$", "readycheck" },
+    { "^BR_RaidStatus$", "raidstatus" },
+    { "^CA_Pet$", "pet" }, { "^CA_Status$", "status" }, { "^CA_RaidWarn$", "raidwarn" },
+    { "^CDM_TrackingBars$", "auratimers" }, { "^CDM_Movement$", "mobility" }, { "^CDM_FreeMovement$", "mobility" },
+    { "^CDM_RotationIcon$", "rotation" }, { "^CDM_", "groups" },
+    { "^RES_classres$", "resources", "classres" }, { "^RES_power$", "resources", "power" },
+    { "^RES_health$", "resources", "health" }, { "^RES_GCD$", "resources", "gcd" },
+    { "^RES_Totems$", "resources", "totems" }, { "^RES_Stack$", "resources", "layout" },
+    { "^RES_", "resources", "extras" },
+    { "^DM_Win", "windows" },
+    { "^DP_designedbar", "bar" }, { "^DP_", "panels" },
+    { "^MP_Timer$", "timer" }, { "^MP_KickBars$", "kick" }, { "^MP_GroupKeys$", "teleports", "keys" },
+    { "^MP_TeleportReminder$", "teleports", "reminder" },
+    { "^WM_Bar$", "bar" }, { "^WM_Break$", "timers", "break" }, { "^WM_Pull", "timers", "pull" },
+    { "^WM_SetMarks$", "marks" },
+    { "^MinimapIconCatcher$", "catcher" }, { "^Minimap$", "general" },
+    { "^Bank$", "bank" },
+    { "^PR_party$", "party", "frame" }, { "^PR_raid$", "raid" },
+    { "^UF_boss$", "boss", "frame" }, { "^UF_arena$", "arena", "frame" },
+    { "^UF_(%a+)$", "%1", "frame" }, { "^Castbar_(%a+)$", "%1", "castbar" },
+}
+
+local function FindTab(page, key)
+    for _, t in ipairs(page.tabs or {}) do
+        if t.key == key or (type(key) == "string" and type(t.key) == "string" and t.key:lower() == key:lower()) then return t end
+    end
+end
+
+local function FindSub(tab, key)
+    for _, s in ipairs(tab and tab.subtabs or {}) do
+        if s.key == key or (type(key) == "string" and type(s.key) == "string" and s.key:lower() == key:lower()) then return s end
+    end
+end
+
+-- "Designed Bar: Minimap Bar" -> "minimap bar", "Player Castbar" -> "player castbar"
+local function Plain(label)
+    label = type(label) == "string" and label:lower() or ""
+    return (label:gsub("^[%w ]-:%s*", ""))
+end
+
+local function MoverTab(m, page)
+    if type(page.tabs) ~= "table" then return nil end
+    local key = type(m.key) == "string" and m.key or ""
+    for _, r in ipairs(KEY_TABS) do
+        local caps = { key:match(r[1]) }
+        if caps[1] then
+            local function Fill(s) return (s:gsub("%%(%d)", function(i) return caps[tonumber(i)] or "" end)) end
+            local t = FindTab(page, Fill(r[2]))
+            if t then
+                local s = r[3] and FindSub(t, Fill(r[3]))
+                return t.key, s and s.key or nil
+            end
+        end
+    end
+    -- by name: a tab named like the element, else a sub-tab named like it
+    local full = type(m.label) == "string" and m.label:lower() or ""
+    local plain = Plain(m.label)
+    for _, t in ipairs(page.tabs) do
+        local tl = type(t.label) == "string" and t.label:lower() or nil
+        if tl and (tl == full or tl == plain) then return t.key end
+    end
+    for _, t in ipairs(page.tabs) do
+        for _, s in ipairs(t.subtabs or {}) do
+            local sl = type(s.label) == "string" and s.label:lower() or nil
+            if sl and (sl == full or sl == plain or full:find(sl, 1, true)) and #sl > 3 then return t.key, s.key end
+        end
+    end
+    for _, t in ipairs(page.tabs) do
+        local tl = type(t.label) == "string" and t.label:lower() or nil
+        if tl and #tl > 3 and (full:find(tl, 1, true) or plain:find(tl, 1, true)) then return t.key end
+    end
+    return nil
+end
+
 local function MoverPage(m)
     local O = GUI.Options
     local folder = m.folder or FOLDER_OF_GROUP[m.group]
@@ -446,23 +526,15 @@ local function MoverPage(m)
         if p.module == folder or p.key == folder:lower() then page = p break end
     end
     if not page then return nil end
-    local tab
-    if type(page.tabs) == "table" then
-        local label = type(m.label) == "string" and m.label:lower() or ""
-        for _, t in ipairs(page.tabs) do
-            local tl = type(t.label) == "string" and t.label:lower() or nil
-            if tl and (tl == label or (label:find("^resources:") and t.key == "resources")) then
-                tab = t.key
-                break
-            end
-        end
-    end
-    return page.key, tab
+    local tab, sub = MoverTab(m, page)
+    return page.key, tab, sub
 end
 
 local function OpenMoverOptions(m)
-    local key, tab = MoverPage(m)
-    if key then GUI.Options:Open(key, tab) end
+    local key, tab, sub = MoverPage(m)
+    if not key then return end
+    GUI.Options:Open(key, tab)
+    if sub and GUI.Options.Select then pcall(GUI.Options.Select, GUI.Options, key, tab, sub) end
 end
 
 -- page / tab behind an element (nil: none)
