@@ -27,6 +27,7 @@ CL.entries = {
             { "improved", "Designed Bars > Teleports > Toys & items: toys this character cannot use (e.g. the other faction's beacon, engineering toys without Engineering) are hidden - \"Only usable toys\", on by default." },
             { "new", "Party & Raid > Extra Frames > Auras > Buff indicators: \"All (like the party frames)\" next to \"like the raid frames\" - each follows the indicators' \"Show in\" (party only / raid only / both). The indicator list shows \"Party only\" / \"Raid only\" right in the summary." },
             { "fixed", "Extra frames with \"All (like the raid frames)\": indicators set to \"Raid only\" were missing there." },
+            { "new", "Party & Raid > Auras > Party Buffs / Raid Buffs: \"Buff Indicators on These Frames\" - one switch per indicator shows and sets whether it runs on these frames. Same setting as the indicator's \"Show in\", so both places always agree." },
         },
     },
     {

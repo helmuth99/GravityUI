@@ -6563,4 +6563,7 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Oculta brinquedos que este personagem não pode usar, p. ex. um sinalizador da outra facção ou um brinquedo de engenharia sem Engenharia.",
     ["All (like the party frames)"] = "Todos (como os quadros de grupo)",
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Como os quadros de raide / grupo: cada indicador de bônus mostrado ali (seu \"Mostrar em\"). Só os escolhidos: só os indicadores marcados abaixo (p. ex. um com só Ebon Might).",
+    ["Buff Indicators on These Frames"] = "Indicadores de bônus nestes quadros",
+    ["switched off"] = "desligado",
+    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Mesma configuração que \"Mostrar em\" de cada indicador (Auras > Indicadores de bônus): desligado aqui, ele só aparece no outro layout. Indicadores desligados lá continuam desligados em todo lugar.",
 } end)

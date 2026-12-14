@@ -6494,4 +6494,7 @@ GUI:RegisterLocale("deDE", function() return {
     ["Hides toys this character cannot use, e.g. a beacon of the other faction or an engineering toy without Engineering."] = "Blendet Spielzeuge aus, die dieser Charakter nicht benutzen kann, z. B. ein Leuchtfeuer der anderen Fraktion oder ein Ingenieursspielzeug ohne Ingenieurskunst.",
     ["All (like the party frames)"] = "Alle (wie die Gruppenrahmen)",
     ["Like the raid / party frames: every buff indicator that shows there (its \"Show in\"). Only the chosen ones: just the indicators ticked below (e.g. one with only Ebon Might)."] = "Wie die Schlachtzugs- / Gruppenrahmen: jeder Buff-Indikator, der dort angezeigt wird (sein \"Anzeigen in\"). Nur die ausgewählten: nur die unten angehakten Indikatoren (z. B. einer nur mit Ebon Might).",
+    ["Buff Indicators on These Frames"] = "Buff-Indikatoren auf diesen Rahmen",
+    ["switched off"] = "ausgeschaltet",
+    ["Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the other layout only. Indicators switched off there stay off everywhere."] = "Dieselbe Einstellung wie \"Anzeigen in\" des jeweiligen Indikators (Auren > Buff-Indikatoren): hier ausgeschaltet, erscheint er nur noch auf dem anderen Layout. Dort ausgeschaltete Indikatoren bleiben überall aus.",
 } end)

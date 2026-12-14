@@ -302,6 +302,81 @@ function B.EditNote(L)
     L:Text("Buff indicators and missing raid buffs: Party & Raid options > Auras.")
 end
 
+-- Buff indicators on this layout: one switch per indicator. No own setting -
+-- the switches set the indicator's "Show in" (party + raid = both, one of
+-- them = only that one, none = only where chosen on Extra Frames).
+local IND_ROW_H = 26
+local function ShowInWith(showIn, kind, on)
+    local other = kind == "party" and "raid" or "party"
+    local otherOn = showIn == "both" or showIn == other
+    if on then return otherOn and "both" or kind end
+    return otherOn and other or "extra"
+end
+
+local function LayoutIndicatorPicker(width, kind)
+    local f = CreateFrame("Frame")
+    f:SetSize(width, IND_ROW_H * 5 + 12)
+    GUI:CreateBackdrop(f)
+    T:Bind(f, function(_, th)
+        local r, g, b = th:Color("panel")
+        GUI:SetBackdropColor(f, r * 0.8, g * 0.8, b * 0.8, 0.9)
+        GUI:SetBorderColor(f, th:Color("border"))
+    end, "style")
+    local sf, child = W:ScrollArea(f)
+    sf:SetPoint("TOPLEFT", 4, -4)
+    sf:SetPoint("BOTTOMRIGHT", -4, 4)
+    child:SetWidth(width - 8)
+    local empty = W:Text(f, 11, "textDim")
+    empty:SetPoint("CENTER")
+    empty:SetText("No buff indicators yet (Auras > Buff Indicators).")
+    f.rows, f.sig = {}, nil
+    local function Find(id)
+        local t = PR:AuraIndicators()
+        for _, ind in ipairs(t and t.list or {}) do if ind.id == id then return ind end end
+    end
+    function f:Refresh()
+        local t = PR:AuraIndicators()
+        local list = t and t.list or {}
+        local parts = {}
+        for _, ind in ipairs(list) do parts[#parts + 1] = ind.id .. "=" .. tostring(ind.name) .. tostring(ind.enabled) end
+        local sig = table.concat(parts, ",")
+        if sig ~= self.sig then
+            self.sig = sig
+            for _, r in ipairs(self.rows) do r:Hide() end
+            self.rows = {}
+            for i, ind in ipairs(list) do
+                local id = ind.id
+                local label = tostring(ind.name) .. (ind.enabled and "" or ("  |cff808080(" .. GUI:Tr("switched off") .. ")|r"))
+                local tg = W:Toggle(child, label, function()
+                    local cur = Find(id)
+                    return cur and (cur.showIn == "both" or cur.showIn == kind) or false
+                end, function(v)
+                    local cur = Find(id)
+                    if not cur then return end
+                    cur.showIn = ShowInWith(cur.showIn or "both", kind, v and true or false)
+                    RA()
+                    GUI:NotifySettingsChanged()
+                end)
+                tg:SetPoint("TOPLEFT", 8, -(i - 1) * IND_ROW_H - 2)
+                self.rows[i] = tg
+            end
+            child:SetHeight(math.max(1, #list * IND_ROW_H))
+            empty:SetShown(#list == 0)
+        end
+        for _, r in ipairs(self.rows) do W:Refresh(r) end
+        if sf.ScrollTo then sf:ScrollTo(sf:GetVerticalScroll()) end
+    end
+    f:Refresh()
+    return f
+end
+
+function B.LayoutIndicators(L, kind)
+    local S = L:Section("Buff Indicators on These Frames")
+    S:Custom(nil, LayoutIndicatorPicker(S:GetWidth() - 28, kind), true)
+    L:Text("Same setting as \"Show in\" of each indicator (Auras > Buff Indicators): switched off here, it shows on the "
+        .. "other layout only. Indicators switched off there stay off everywhere.")
+end
+
 -------------------------------------------------------------------------------
 -- Shared helpers of the list editors
 -------------------------------------------------------------------------------
@@ -1349,10 +1424,10 @@ PR.optionTabs = PR.optionTabs or {}
 PR.optionTabs.auras = { key = "auras", label = "Auras", subtabs = {
     { key = "partyDebuffs", label = "Party Debuffs",         build = Tab("party", B.Preview, B.Debuffs, B.BigDebuffs) },
     { key = "partyTiles",   label = "Party Tiles & Effects", build = DynamicTab(TilesPage("party")) },
-    { key = "partyBuffs",   label = "Party Buffs & Private", build = Tab("party", B.Buffs, B.Private) },
+    { key = "partyBuffs",   label = "Party Buffs & Private", build = Tab("party", B.LayoutIndicators, B.Buffs, B.Private) },
     { key = "raidDebuffs",  label = "Raid Debuffs",          build = Tab("raid", B.Preview, B.Debuffs, B.BigDebuffs) },
     { key = "raidTiles",    label = "Raid Tiles & Effects",  build = DynamicTab(TilesPage("raid")) },
-    { key = "raidBuffs",    label = "Raid Buffs & Private",  build = Tab("raid", B.Buffs, B.Private) },
+    { key = "raidBuffs",    label = "Raid Buffs & Private",  build = Tab("raid", B.LayoutIndicators, B.Buffs, B.Private) },
     { key = "indicators",   label = "Buff Indicators",       build = BuildIndicatorTab },
     { key = "filters",      label = "Buff Filters",          build = DynamicTab(FilterPage) },
     { key = "missing",      label = "Missing Buffs",         build = Tab(nil, B.Missing) },
