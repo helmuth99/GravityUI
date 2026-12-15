@@ -209,19 +209,32 @@ GUI.L = setmetatable({}, {
 function GUI:Upper(text)
     if type(text) ~= "string" then return text end
     text = text:upper()
-    return (text:gsub("\195([\160-\190])", function(c)
+    text = text:gsub("\195([\160-\190])", function(c)
         local b = c:byte()
         if b == 183 then return nil end     -- ÷
         return "\195" .. string.char(b - 32)
-    end))
+    end)
+    -- Cyrillic: а-п (\208\176-\191) -> А-П, р-я (\209\128-\143) -> Р-Я, ё -> Ё
+    text = text:gsub("\208([\176-\191])", function(c) return "\208" .. string.char(c:byte() - 32) end)
+    text = text:gsub("\209([\128-\143])", function(c) return "\208" .. string.char(c:byte() + 32) end)
+    text = text:gsub("\209\145", "\208\129")
+    return text
 end
 
 function GUI:Lower(text)
     if type(text) ~= "string" then return text end
     text = text:lower()
-    return (text:gsub("\195([\128-\158])", function(c)
+    text = text:gsub("\195([\128-\158])", function(c)
         local b = c:byte()
         if b == 151 then return nil end     -- ×
         return "\195" .. string.char(b + 32)
-    end))
+    end)
+    -- Cyrillic: А-П (\208\144-\159) -> а-п, Р-Я (\208\160-\175) -> р-я, Ё -> ё
+    text = text:gsub("\208([\144-\175])", function(c)
+        local b = c:byte()
+        if b < 160 then return "\208" .. string.char(b + 32) end
+        return "\209" .. string.char(b - 32)
+    end)
+    text = text:gsub("\208\129", "\209\145")
+    return text
 end

@@ -80,8 +80,35 @@ LSM:Register(MT.STATUSBAR, "GUI Stripes", P .. "Textures\\absorb_stripe")
 LSM:Register(MT.BACKGROUND, "Gravity Solid", M.tex.white)
 LSM:Register(MT.BORDER,     "Gravity Pixel", M.tex.white)
 
+-- Fonts for scripts our own fonts lack. Korean / Chinese: none of the
+-- Gravity fonts (nor most shared fonts) has those glyphs, so every font falls
+-- back to Blizzard's font of that language - when the game runs in it
+-- (player names, chat) or the GravityUI language is set to it. Russian: every
+-- Gravity font has Cyrillic except Gravity-Gotham.
+local CJK_FONT = {
+    koKR = "Fonts\\2002.TTF",
+    zhCN = "Fonts\\ARKai_T.ttf",
+    zhTW = "Fonts\\bLEI00D.ttf",
+}
+local function LocaleFont()
+    local L = GUI.Locale
+    local game = L and L.GameLanguage and L:GameLanguage() or (GetLocale and GetLocale())
+    if CJK_FONT[game] then return STANDARD_TEXT_FONT or CJK_FONT[game] end
+    local lang = L and L.GetLanguage and L:GetLanguage()
+    return CJK_FONT[lang]
+end
+
 function M:Font(name)
-    return LSM:Fetch(MT.FONT, name or M.DEFAULT_FONT, true)
+    local cjk = LocaleFont()
+    if cjk then return cjk end
+    name = name or M.DEFAULT_FONT
+    if name == "Gravity Gotham" then
+        local L = GUI.Locale
+        local lang = L and L.GetLanguage and L:GetLanguage()
+        local game = L and L.GameLanguage and L:GameLanguage()
+        if lang == "ruRU" or game == "ruRU" then name = M.DEFAULT_FONT end
+    end
+    return LSM:Fetch(MT.FONT, name, true)
         or LSM:Fetch(MT.FONT, M.DEFAULT_FONT, true)
         or STANDARD_TEXT_FONT
 end
