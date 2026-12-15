@@ -6736,4 +6736,5 @@ GUI:RegisterLocale("zhTW", function() return {
     ["DPS / Healer"] = "輸出 / 治療",
     ["normal color"] = "普通顏色",
     ["like No aggro"] = "同無仇恨",
+    ["Where the text sits on the icon."] = "文字在圖示上的位置。",
 } end)

@@ -6599,4 +6599,5 @@ GUI:RegisterLocale("deDE", function() return {
     ["DPS / Healer"] = "DPS / Heiler",
     ["normal color"] = "normale Farbe",
     ["like No aggro"] = "wie Keine Aggro",
+    ["Where the text sits on the icon."] = "Wo der Text auf dem Symbol sitzt.",
 } end)

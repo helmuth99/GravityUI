@@ -135,14 +135,12 @@ local function DrawSamples(o, el)
             NP:ApplyFont(ic.count, scfg)
             local sc = scfg.color or { 1, 1, 1 }
             ic.count:SetTextColor(sc[1], sc[2], sc[3])
-            ic.count:ClearAllPoints()
-            ic.count:SetPoint("BOTTOMRIGHT", 1, 0)
+            NP.PlaceAuraText(ic.count, scfg, "stacks")
             ic.count:SetText((el.showCount and i % 2 == 0) and tostring(i + 1) or "")
             NP:ApplyFont(ic.time, dcfg)
             local dc = dcfg.color or { 1, 1, 1 }
             ic.time:SetTextColor(dc[1], dc[2], dc[3])
-            ic.time:ClearAllPoints()
-            ic.time:SetPoint("CENTER", 0, 0)
+            NP.PlaceAuraText(ic.time, dcfg, "duration")
             ic.time:SetText(el.showDuration and DURATIONS[(i - 1) % #DURATIONS + 1] or "")
             ic:Show()
         end

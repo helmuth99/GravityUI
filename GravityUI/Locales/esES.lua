@@ -6671,4 +6671,5 @@ GUI:RegisterLocale("esES", function() return {
     ["DPS / Healer"] = "DPS / Sanador",
     ["normal color"] = "color normal",
     ["like No aggro"] = "como Sin aggro",
+    ["Where the text sits on the icon."] = "Dónde se coloca el texto en el icono.",
 } end)

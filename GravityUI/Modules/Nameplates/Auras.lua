@@ -164,15 +164,13 @@ local function StyleButton(element, button, options)
         NP:ApplyFont(button.Count, scfg)
         local c = scfg.color
         button.Count:SetTextColor(c[1], c[2], c[3])
-        button.Count:ClearAllPoints()
-        button.Count:SetPoint("BOTTOMRIGHT", 1, 0)
+        NP.PlaceAuraText(button.Count, scfg, "stacks")
     end
     if button.Time then
         NP:ApplyFont(button.Time, dcfg)
         local c = dcfg.color
         button.Time:SetTextColor(c[1], c[2], c[3])
-        button.Time:ClearAllPoints()
-        button.Time:SetPoint("CENTER", 0, 0)
+        NP.PlaceAuraText(button.Time, dcfg, "duration")
     end
     if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
         button.Cooldown:SetHideCountdownNumbers(true)

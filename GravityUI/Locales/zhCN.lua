@@ -6739,4 +6739,5 @@ GUI:RegisterLocale("zhCN", function() return {
     ["DPS / Healer"] = "输出 / 治疗",
     ["normal color"] = "普通颜色",
     ["like No aggro"] = "同无仇恨",
+    ["Where the text sits on the icon."] = "文字在图标上的位置。",
 } end)

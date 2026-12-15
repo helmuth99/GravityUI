@@ -188,8 +188,10 @@ local DEFAULTS = {
         cc      = { enabled = true, size = 24, max = 2, spacing = 2,
                     anchor = "RIGHT", growth = "CENTER", x = 4, y = 0,
                     include = {}, exclude = {} },
-        duration = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global", format = "number" },
-        stacks   = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global" },
+        duration = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global", format = "number",
+                     point = "CENTER", x = 0, y = 0 },
+        stacks   = { show = true, size = 10, color = { 1, 1, 1 }, font = "", outline = "global",
+                     point = "BOTTOMRIGHT", x = 1, y = 0 },
         tracking = { groups = {}, nextId = 1 },   -- custom tracking groups (NP.TrackGroupDefaults)
     },
     colors = {
@@ -955,8 +957,21 @@ end
 -- Custom tracking groups (spell ID lists shown at their own spot or inside a
 -- regular aura row; rendered by Auras.lua)
 -------------------------------------------------------------------------------
-local TRACK_TEXT = function(size)
-    return { show = true, size = size, color = { 1, 1, 1 }, font = "", outline = "global" }
+local TRACK_TEXT = function(size, point, x)
+    return { show = true, size = size, color = { 1, 1, 1 }, font = "", outline = "global", point = point, x = x or 0, y = 0 }
+end
+
+-- remaining time / stack count on an aura icon: anchor point + offsets
+-- (older profiles and tracking groups without them keep center / bottom right)
+local AURA_TEXT_DEFAULT = { duration = { "CENTER", 0 }, stacks = { "BOTTOMRIGHT", 1 } }
+function NP.PlaceAuraText(fs, cfg, kind)
+    local def = AURA_TEXT_DEFAULT[kind] or AURA_TEXT_DEFAULT.duration
+    local point = (cfg and cfg.point) or def[1]
+    local x = cfg and cfg.point and (cfg.x or 0) or def[2]
+    local y = cfg and cfg.point and (cfg.y or 0) or 0
+    fs:ClearAllPoints()
+    fs:SetPoint(point, x, y)
+    fs:SetJustifyH(point:find("LEFT") and "LEFT" or point:find("RIGHT") and "RIGHT" or "CENTER")
 end
 
 function NP.TrackGroupDefaults(name)
@@ -974,8 +989,8 @@ function NP.TrackGroupDefaults(name)
         size      = 24,
         spacing   = 2,
         max       = 3,
-        duration  = TRACK_TEXT(10),
-        stacks    = TRACK_TEXT(10),
+        duration  = TRACK_TEXT(10, "CENTER", 0),
+        stacks    = TRACK_TEXT(10, "BOTTOMRIGHT", 1),
         border    = { custom = false, color = { 1, 0.8, 0.2 }, size = 1 },
         types     = { enemyNPC = true, enemyPlayer = true, friendlyNPC = false, friendlyPlayer = false },
     }

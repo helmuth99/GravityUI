@@ -27,6 +27,30 @@ local NAME_POS = Items({ { "TOP", "Above the bar" }, { "TOPLEFT", "Above, left" 
                          { "LEFT", "Inside, left" }, { "CENTER", "Inside, center" }, { "RIGHT", "Inside, right" },
                          { "BOTTOM", "Below the bar" } })
 local INSIDE_POS = Items({ { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" } })
+-- where the remaining time / stack count sits on an aura icon
+local ICON_TEXT_POS = Items({ { "TOPLEFT", "Top left" }, { "TOP", "Top" }, { "TOPRIGHT", "Top right" },
+                              { "LEFT", "Left" }, { "CENTER", "Center" }, { "RIGHT", "Right" },
+                              { "BOTTOMLEFT", "Bottom left" }, { "BOTTOM", "Bottom" }, { "BOTTOMRIGHT", "Bottom right" } })
+local ICON_TEXT_DEF = { duration = { "CENTER", 0 }, stacks = { "BOTTOMRIGHT", 1 } }
+-- position + offsets of an icon text (older tracking groups have no point yet:
+-- they show the default and get all three fields on the first change)
+local function IconTextPosition(S, ref, kind, dep, after)
+    local def = ICON_TEXT_DEF[kind]
+    local function Fill(c)
+        if not c.point then c.point, c.x, c.y = def[1], def[2], 0 end
+        return c
+    end
+    local function G(k) return function()
+        local c = ref()
+        if not c.point then return ({ point = def[1], x = def[2], y = 0 })[k] end
+        return c[k]
+    end end
+    local function St(k) return function(v) Fill(ref())[k] = v; after() end end
+    S:DependAll(dep,
+        S:Dropdown("Position", ICON_TEXT_POS, G("point"), St("point"), "Where the text sits on the icon."),
+        S:Slider("Offset X", -20, 20, 1, G("x"), St("x")),
+        S:Slider("Offset Y", -20, 20, 1, G("y"), St("y")))
+end
 local TARGET_POS = Items({ { "BELOW", "Below the castbar" }, { "LEFT", "Inside, left" }, { "CENTER", "Inside, center" }, { "RIGHT", "Inside, right" } })
 local SIDES = Items({ { "LEFT", "Left of the bar" }, { "RIGHT", "Right of the bar" }, { "TOP", "Above the bar" },
                       { "TOPLEFT", "Top left corner" }, { "TOPRIGHT", "Top right corner" }, { "BOTTOM", "Below the bar" },
@@ -564,6 +588,7 @@ function A.Texts(L)
             S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(ref, "outline"), Set(ref, "outline", RA)),
             S:Slider("Font size", 6, 20, 1, Get(ref, "size"), Set(ref, "size", RA)),
             S:Color("Color", CGet(ref, "color"), CSet(ref, "color", RA)))
+        IconTextPosition(S, ref, key, on, RA)
         if key == "duration" then
             S:DependsOn(S:Dropdown("Duration format", GUI.Utils.AURA_DURATION_FORMATS, Get(ref, "format"), Set(ref, "format", RA),
                 "Number only: 9 under a minute and a half, then 2m / 2h. Also used by custom tracking groups."), on)
@@ -743,6 +768,7 @@ function A.Tracking(L, D)
                 S:Dropdown("Outline", T.OUTLINE_OVERRIDE_ITEMS, Get(tr, "outline"), Set(tr, "outline", RA)),
                 S:Slider("Font size", 6, 20, 1, Get(tr, "size"), Set(tr, "size", RA)),
                 S:Color("Color", CGet(tr, "color"), CSet(tr, "color", RA)))
+            IconTextPosition(S, tr, key, Both(on, Is(tr, "show")), RA)
         end
     else
         L:Text("Texts of icons inside a row follow the row (Auras > Texts).")

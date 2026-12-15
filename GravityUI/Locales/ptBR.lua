@@ -6667,4 +6667,5 @@ GUI:RegisterLocale("ptBR", function() return {
     ["DPS / Healer"] = "DPS / Curandeiro",
     ["normal color"] = "cor normal",
     ["like No aggro"] = "como Sem aggro",
+    ["Where the text sits on the icon."] = "Onde o texto fica no ícone.",
 } end)

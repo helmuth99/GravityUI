@@ -6734,4 +6734,5 @@ GUI:RegisterLocale("ruRU", function() return {
     ["DPS / Healer"] = "Боец / Лекарь",
     ["normal color"] = "обычный цвет",
     ["like No aggro"] = "как Нет агро",
+    ["Where the text sits on the icon."] = "Где находится текст на значке.",
 } end)

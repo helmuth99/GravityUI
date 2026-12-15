@@ -6731,4 +6731,5 @@ GUI:RegisterLocale("koKR", function() return {
     ["DPS / Healer"] = "딜러 / 힐러",
     ["normal color"] = "기본 색상",
     ["like No aggro"] = "어그로 없음과 같음",
+    ["Where the text sits on the icon."] = "아이콘에서 텍스트가 표시되는 위치입니다.",
 } end)
