@@ -415,8 +415,8 @@ end
 
 -------------------------------------------------------------------------------
 -- Dispel type colors shared by Party & Raid and the Unit Frames. The values
--- are set in Party & Raid (General > dispel colors, profile.partyraid.general
--- .dispelColors); without them the defaults below apply.
+-- are set on the Frame Style page (profile.framestyle.dispelColors, Core\
+-- FrameStyle.lua); without them the defaults below apply.
 --   C.DISPEL_TYPES, C:DispelColor(dtype) -> r, g, b
 -------------------------------------------------------------------------------
 C.DISPEL_TYPES = { "Magic", "Curse", "Disease", "Poison", "Bleed" }
@@ -429,6 +429,7 @@ C.DISPEL_DEFAULTS = {
 }
 
 function C:DispelColor(dtype)
+    if GUI.FrameStyle then return GUI.FrameStyle:DispelColor(dtype) end
     local p = GUI.db and GUI.db.profile
     local pr = p and p.partyraid
     local t = type(pr) == "table" and type(pr.general) == "table" and pr.general.dispelColors

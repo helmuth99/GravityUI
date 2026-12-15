@@ -21,6 +21,8 @@ PR.optionsBroken = true
 
 local W = GUI.Widgets
 local T = GUI.Theme
+local FS = GUI.FrameStyle
+local FSUI = FS.UI   -- Frame Style builders (Options\Pages\FrameStyle.lua)
 
 local function Items(list)
     local out = {}
@@ -327,7 +329,10 @@ function B.Range(L, kind)
     local rg = LRef(kind, "range")
     local S = L:Section("Out of Range")
     S:Toggle("Fade out of range members", Get(rg, "enabled"), Set(rg, "enabled", R))
-    S:DependsOn(S:Slider("Out of range opacity", 0.05, 1, 0.05, Get(rg, "alpha"), Set(rg, "alpha", R), nil, W.PCT), On(rg))
+    -- opacity: Frame Style (global) or this group's own value
+    local own = FSUI.OwnRows(S, "pr." .. kind, "range")
+    S:DependsOn(FSUI.RangeRows(S, function() return PR:Look(kind, "range") end, R),
+        function() local t = rg() return t and t.enabled and own() end)
 end
 
 function B.Tiers(L, kind)
@@ -360,62 +365,35 @@ function B.Sorting(L, kind)
     L:Text("Used when sorting by role. Members without a role come last.")
 end
 
+-- health look (Frame Style > Health) + bars & font (> Bars & Font) of a
+-- group: "Use own style" off = the global look, greyed out
 function B.Health(L, kind)
+    local id = "pr." .. kind
     local h = LRef(kind, "health")
-    local gr = LRef(kind, "health", "gradient")
-    local gen = GRef()
-    local function UseUF() local g = gen() return g and g.useUnitFrameColors end
-    local function Mode() local t = h() return t and t.colorMode end
+
+    local n0, own = #L.widgets, nil
+    FSUI.Health(L, function() return PR:Look(kind, "health") end, R, {
+        title = "Health Colors",
+        head = function(S) own = FSUI.OwnRows(S, id, "health") end,
+    })
+    FSUI.Grey(L, n0, function() return own and own() end)
 
     local S = L:Section("Health Bar")
-    local ufToggle = S:Toggle("Use Unit Frames health colors", Get(gen, "useUnitFrameColors"), Set(gen, "useUnitFrameColors", R),
-        "Party, raid, pets, targets, boss and extra frames take the health color mode and colors of the Unit Frames " ..
-        "(Unit Frames > General) and follow every change there.")
-    local modeDD = S:Dropdown("Health color", HEALTH_COLOR, Get(h, "colorMode"), Set(h, "colorMode", R),
-        "The first four modes are the same as on the Unit Frames and look identical.")
-    local darkC = S:Color("Dark bar color", CGet(h, "darkColor"), CSet(h, "darkColor", R), false, "Fill color in the dark modes.")
-    local missC = S:Color("Missing health color", CGet(h, "missingColor"), CSet(h, "missingColor", R), false,
-        "Missing part in \"Dark - gray missing health\".")
-    local custC = S:Color("Custom color", CGet(h, "customColor"), CSet(h, "customColor", R), false, "Used by \"Custom color\".")
-    S:Dropdown("Bar texture", StatusbarItems("Module texture"), Get(h, "texture"), Set(h, "texture", R),
-        "\"Module texture\" uses the texture from General > Style & Colors.")
-    S:Slider("Opacity", 0.1, 1, 0.05, Get(h, "opacity"), Set(h, "opacity", R), nil, W.PCT)
-    S:Skip()
     S:Toggle("Reverse fill", Get(h, "reverse"), Set(h, "reverse", R))
     S:Toggle("Vertical bar", Get(h, "vertical"), Set(h, "vertical", R))
 
-    S = L:Section("Health Gradient")
-    local g1 = S:Color("Low health", CGet(gr, "low"), CSet(gr, "low", R), false,
-        "Used by \"Health gradient\" and \"Gradient to class color\".")
-    local g2 = S:Color("Half health", CGet(gr, "mid"), CSet(gr, "mid", R))
-    local g3 = S:Color("Full health", CGet(gr, "high"), CSet(gr, "high", R), false,
-        "\"Gradient to class color\" uses the class color instead.")
-
-    S = L:Section("Health Background")
-    local bgDD = S:Dropdown("Background", BG_MODES, Get(h, "bgMode"), Set(h, "bgMode", R),
-        "The dark modes bring their own background (like the Unit Frames). \"Like Unit Frames\" = the bar color darkened.")
-    local bgC = S:Color("Background color", CGet(h, "bgColor"), CSet(h, "bgColor", R), false, "Used by \"Custom color\".")
-    local bgA = S:Slider("Background opacity", 0, 1, 0.05, Get(h, "bgAlpha"), Set(h, "bgAlpha", R),
-        "Not used by \"Like Unit Frames\" and the dark modes.", W.PCT)
-
-    AddRefresh(L, function()
-        local uf = UseUF() and true or false
-        local mode = Mode()
-        local darkMode = mode == "darkgrey" or mode == "dark"
-        local grad = mode == "gradient" or mode == "classGradient"
-        W:SetEnabled(modeDD, not uf)
-        W:SetEnabled(darkC, not uf and darkMode)
-        W:SetEnabled(missC, not uf and mode == "darkgrey")
-        W:SetEnabled(custC, not uf and mode == "custom")
-        for _, c in ipairs({ g1, g2, g3 }) do W:SetEnabled(c, not uf and grad) end
-        local ownBg = not uf and not darkMode
-        W:SetEnabled(bgDD, ownBg)
-        local t = h()
-        local bgm = t and t.bgMode
-        W:SetEnabled(bgC, ownBg and bgm == "custom")
-        W:SetEnabled(bgA, ownBg and bgm ~= "auto")
-        if ufToggle then W:SetEnabled(ufToggle, true) end
-    end)
+    local n1, ownB = #L.widgets, nil
+    FSUI.Bars(L, function() return PR:Look(kind, "bars") end, R, {
+        head = function(S2) ownB = FSUI.OwnRows(S2, id, "bars") end,
+        textureItems = function()
+            -- own style: "" = the module texture (General); global: "" = theme
+            local label = (ownB and ownB()) and "Module texture" or "Theme statusbar"
+            return FSUI.StatusbarItems(label)()
+        end,
+        textureTip = "Texture of the health and power bars. \"Module texture\" (own style) uses Party & Raid > General.",
+        shared = true,
+    })
+    FSUI.Grey(L, n1, function() return ownB and ownB() end)
 end
 
 function B.Power(L, kind)
@@ -490,8 +468,12 @@ function B.Borders(L, kind)
 end
 
 function B.Absorbs(L, kind)
+    local S = L:Section("Absorbs & Prediction")
+    local own = FSUI.OwnRows(S, "pr." .. kind, "absorbs")
+    local n0 = #L.widgets
     -- shared builder (Core\Absorbs.lua): same options as the Unit Frames / Nameplates
-    GUI.Absorbs.BuildOptions(L, LRef(kind, "absorbs"), R)
+    GUI.Absorbs.BuildOptions(L, function() return PR:Look(kind, "absorbs") end, R)
+    FSUI.Grey(L, n0, own)
 end
 
 function B.NameBar(L, kind)
@@ -588,20 +570,14 @@ function B.Icons(L, kind)
     local S = L:Section("Role Icon")
     local roleOn = IconRows(S, role, "Role icon", R)
     S:DependAll(roleOn,
-        S:Dropdown("Style", RoleStyleItems, Get(role, "style"), Set(role, "style", R),
-            "\"GravityUI\" icons can be colored; the Blizzard styles keep their own colors."),
-        S:Dropdown("Color", GUI.Colors.ROLE_COLOR_MODES, Get(role, "color"), Set(role, "color", R),
-            "GravityUI icons and role letters. \"Role colors\" = Global Settings > Colors > Role colors."),
         S:Toggle("Hide in combat", Get(role, "hideInCombat"), Set(role, "hideInCombat", R)),
         S:Toggle("Show for tanks", Get(role, "tank"), Set(role, "tank", R)),
         S:Toggle("Show for healers", Get(role, "healer"), Set(role, "healer", R)),
-        S:Toggle("Show for damage", Get(role, "dps"), Set(role, "dps", R)),
-        S:Toggle("Letters instead of icons", Get(role, "text"), Set(role, "text", R),
-            "Shows T / H / D in the role colors; the size is the font size."))
-    S:DependAll(function() local t = role() return t and t.enabled and t.color == "custom" end,
-        S:Color("Tank color", CGet(role, "tankColor"), CSet(role, "tankColor", R), false, "Used with Color = Custom."),
-        S:Color("Healer color", CGet(role, "healerColor"), CSet(role, "healerColor", R), false, "Used with Color = Custom."),
-        S:Color("Damage color", CGet(role, "dpsColor"), CSet(role, "dpsColor", R), false, "Used with Color = Custom."))
+        S:Toggle("Show for damage", Get(role, "dps"), Set(role, "dps", R)))
+    -- style / color / letters: Frame Style > Role Icons or this group's own
+    local own = FSUI.OwnRows(S, "pr." .. kind, "role")
+    FSUI.RoleLook(S, function() return PR:Look(kind, "role") end, R,
+        { letters = true, on = function() return roleOn() and own() end })
 
     S = L:Section("Leader Icon")
     local leaderOn = IconRows(S, leader, "Leader icon", R)
@@ -650,9 +626,11 @@ end
 
 function B.Dispel(L, kind)
     local dc = LRef(kind, "dispel")
-    -- stored as enabled + onlyMine; shown as the shared three-way mode
+    local own
+    -- mode stored as enabled + onlyMine (shown as the shared three-way mode);
+    -- the look is Frame Style or this group's own
     GUI.Absorbs.DispelOptions(L, {
-        ref = dc,
+        ref = function() return PR:Look(kind, "dispel") end,
         getMode = function()
             local t = dc()
             if not (t and t.enabled) then return "off" end
@@ -666,6 +644,8 @@ function B.Dispel(L, kind)
             R()
         end,
         after = R,
+        extra = function(S) own = FSUI.OwnRows(S, "pr." .. kind, "dispel") end,
+        lookOn = function() return own and own() end,
     })
 end
 
@@ -722,17 +702,24 @@ end
 
 function GB.Style(L)
     local g = GRef()
-    local S = L:Section("Style")
-    S:Dropdown("Bar texture", StatusbarItems("Theme statusbar"), Get(g, "texture"), Set(g, "texture", R),
-        "Used by every bar unless the Party or Raid tab sets a texture of its own.")
-    S:Dropdown("Font", ModuleFontItems, Get(g, "font"), Set(g, "font", R),
-        "Font of every text unless a text sets a font of its own.")
-    S:Toggle("Smooth bars", Get(g, "smooth"), Set(g, "smooth", R), "Animate health and power changes.")
+    -- module wide values of the groups with their own Frame Style > Bars & Font
+    local function AnyOwn() return FS:AnyOwn("pr", "bars") end
+    local S = L:Section("Bars & Font (own style)")
+    S:DependsOn(S:Dropdown("Bar texture", StatusbarItems("Theme statusbar"), Get(g, "texture"), Set(g, "texture", R),
+        "Used by groups with their own bar style unless their tab sets a texture of its own."), AnyOwn)
+    S:DependsOn(S:Dropdown("Font", ModuleFontItems, Get(g, "font"), Set(g, "font", R),
+        "Font of every text unless a text sets a font of its own."), AnyOwn)
+    S:DependsOn(S:Dropdown("Default outline", FSUI.OUTLINES, function() local t = g() return t and t.outline or "global" end,
+        Set(g, "outline", R), "Outline of the texts set to \"Global outline\"."), AnyOwn)
+    S:DependsOn(S:Toggle("Smooth bars", Get(g, "smooth"), Set(g, "smooth", R), "Animate health and power changes."), AnyOwn)
+    local bt = S:Button(nil, "Open Frame Style", function() FS:Open("bars") end)
+    bt.fsKeep = true
+    L:Text("Party & Raid groups use Frames & Bars > Frame Style > Bars & Font. These values only apply to groups " ..
+        "with \"Use own style\" on in their Health tab.")
 end
 
 function GB.Colors(L)
     local g = GRef()
-    local dcol = GRef("dispelColors")
     local S = L:Section("Colors")
     S:Color("Offline", CGet(g, "offlineColor"), CSet(g, "offlineColor", R))
     S:Color("Dead / ghost", CGet(g, "deadColor"), CSet(g, "deadColor", R))
@@ -740,9 +727,8 @@ function GB.Colors(L)
         "Fades the health fill of dead and offline members.")
 
     S = L:Section("Debuff Type Colors")
-    for _, dtype in ipairs(PR.DISPEL_TYPES or {}) do
-        S:Color(dtype, CGet(dcol, dtype), CSet(dcol, dtype, R))
-    end
+    S:Button(nil, "Open Frame Style", function() FS:Open("dispel") end, "primary",
+        "The debuff type colors are shared by every frame: Frames & Bars > Frame Style > Range & Dispel.")
 end
 
 -------------------------------------------------------------------------------

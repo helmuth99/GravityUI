@@ -759,12 +759,12 @@ end
 -- Partial import: only some parts of a complete profile string
 --   P:ImportParts(payload)                 -> { { key, label, present }, ... }
 --   P:ImportPartial(str|payload, keys, opts) -> ok, profileName | err
--- Parts: "__look" (theme + colors) and every module (its section, its on / off
+-- Parts: "__look" (theme + colors + frame style) and every module (its section, its on / off
 -- state and the positions of its frames). A part missing in the string means
 -- "defaults" there (exports strip defaults) and is imported as such.
 -------------------------------------------------------------------------------
 P.LOOK = "__look"
-local LOOK_SECTIONS = { "theme", "colors" }
+local LOOK_SECTIONS = { "theme", "colors", "framestyle" }
 
 -- mover key -> module key owning it (unknown movers are never touched)
 local MOVER_PREFIX = {
@@ -791,7 +791,8 @@ end
 function P:ImportParts(payload)
     local data = type(payload) == "table" and type(payload.data) == "table" and payload.data or {}
     local mods = type(data.modules) == "table" and data.modules or {}
-    local out = { { key = self.LOOK, label = "Look (theme & colors)", present = data.theme ~= nil or data.colors ~= nil } }
+    local out = { { key = self.LOOK, label = "Look (theme, colors & frame style)",
+                    present = data.theme ~= nil or data.colors ~= nil or data.framestyle ~= nil } }
     for _, m in GUI:IterateModules() do
         if m.info.defaults and m:IsSupported() then
             out[#out + 1] = { key = m.key, name = m.name, label = m.info.label,
@@ -858,6 +859,12 @@ function P:ImportPartial(str, keys, opts)
         if owner and want[owner] then
             data.movers[mk] = srcMovers[mk] ~= nil and U.DeepCopy(srcMovers[mk]) or nil
         end
+    end
+
+    -- Frame Style: module sections carry the look they show (or go back to the
+    -- global style on "Reset module"); old strings keep the frame style
+    if GUI.FrameStyle and GUI.FrameStyle.PrepareImport then
+        GUI.FrameStyle:PrepareImport(data, src, want, self.LOOK, opts)
     end
 
     local name = cur

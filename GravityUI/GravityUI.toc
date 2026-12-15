@@ -36,6 +36,7 @@ Core\DB.lua
 Core\Theme.lua
 Core\Colors.lua
 Core\Absorbs.lua
+Core\FrameStyle.lua
 Core\Pixel.lua
 Core\Modules.lua
 Core\Serialize.lua
@@ -98,6 +99,7 @@ Options\Pages\Performance.lua
 Options\Pages\Combat.lua
 Options\Pages\Auras.lua
 Options\Pages\General.lua
+Options\Pages\FrameStyle.lua
 Options\Pages\ProfilesCommunity.lua
 Options\Pages\Profiles.lua
 Options\Welcome.lua

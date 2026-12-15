@@ -14,6 +14,8 @@ function Boot:ADDON_LOADED(_, name)
     GUI:InitDB()
     GUI.Colors:Apply()    -- profile color overrides into the shared oUF colors
     GUI:InitializeModules()
+    -- shared look of unit / group frames (migrates the profile once)
+    if GUI.FrameStyle then GUI.FrameStyle:Ensure() end
     GUI.Theme:Changed()   -- apply profile theme to everything created so far
 end
 

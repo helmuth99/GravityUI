@@ -274,11 +274,16 @@ local UF = GUI:NewModule("UnitFrames", {
         darkHealthColor    = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.dark),
         missingHealthColor = GUI.Utils.DeepCopy(GUI.Colors.HEALTH_DEFAULTS.missing),
         smooth             = true,
+        -- bars & font of the unit frames (own style of Frame Style > Bars & Font):
+        -- "" = theme statusbar / theme font, "global" = theme outline
+        barTexture         = "",
+        font               = "",
+        fontOutline        = "global",
         -- "Dead" / "Offline" / "Ghost" inside health texts: auto = only when
         -- the frame has no text slot showing the status | always | never
         healthStatus       = "auto",
-        -- debuff type highlight: overlay / opacity / border / icon of the
-        -- Party & Raid party frames (one look everywhere); off = per frame
+        -- legacy (read by the Frame Style migration only): debuff type highlight
+        -- look of the Party & Raid party frames on every unit frame
         dispelLikeGroup    = true,
         -- shield / heal absorb / incoming heals / max health reduction / absorb bars:
         -- the shared schema of Party & Raid and Nameplates (Core\Absorbs.lua),
@@ -343,6 +348,41 @@ UF.TEXT_ORDER = { "none", "name", "namelevel", "level", "hp", "perc", "hpperc", 
 function UF:UnitDB(unit)
     local units = self.db.units
     return units[unit] or (GROUP_OF[unit] and units[GROUP_OF[unit]]) or nil
+end
+
+-------------------------------------------------------------------------------
+-- Frame Style (Core\FrameStyle.lua): global look or the frame's own values
+--   UF:Look(cat, unit)  health / absorbs / bars (module wide), range / dispel /
+--                       role (per frame; boss1..5 / arena1..5 share one)
+-------------------------------------------------------------------------------
+local FS = GUI.FrameStyle
+local OWN_TABLE = { dispel = "dispel", role = "role" }
+
+function UF:StyleKey(unit)
+    return GROUP_OF[unit] or unit
+end
+
+function UF:Look(cat, unit)
+    local id = unit and ("uf." .. self:StyleKey(unit)) or "uf"
+    if FS:IsOwn(id, cat) then
+        if cat == "absorbs" then return self:AbsorbCfg() end
+        local udb = unit and self:UnitDB(unit)
+        if udb and OWN_TABLE[cat] then return udb[OWN_TABLE[cat]] end
+        local v = FS:OwnView(id, cat)
+        if v then return v end
+    end
+    return FS:Global(cat)
+end
+
+-- the absorb settings the unit frames show
+function UF:Absorbs()
+    return self:Look("absorbs")
+end
+
+-- out of range opacity of a frame
+function UF:RangeAlpha(unit)
+    local t = self:Look("range", unit)
+    return tonumber(t and t.alpha) or 0.45
 end
 
 -- the absorb table (shared schema). Converts the flat keys of older
@@ -558,6 +598,8 @@ function UF:OnEnable()
     GUI:RunOOC(function() UF:Spawn() end, "uf-spawn")
     self:EnableFocusSound()
     GUI:On("THEME_CHANGED", self, function() UF:RefreshAll() end)
+    -- global Frame Style changes (and own / global switches)
+    GUI:On("FRAMESTYLE_CHANGED", self, function() UF:RefreshAll() end)
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked) UF:SetTestMode(unlocked) end)
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() UF.inCombat = true; UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() UF.inCombat = false; UF:UpdateOOCFade(); UF:UpdateRoleCombat() end)

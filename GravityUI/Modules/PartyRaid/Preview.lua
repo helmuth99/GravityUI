@@ -178,8 +178,7 @@ end
 local function Lerp(a, b, t) return a + (b - a) * t end
 local function Mix(c1, c2, t) return Lerp(c1[1], c2[1], t), Lerp(c1[2], c2[2], t), Lerp(c1[3], c2[3], t) end
 
-local function FakeHealthColor(l, e, mode, colors, cr, cg, cb)
-    local hc = l.health
+local function FakeHealthColor(hc, e, mode, colors, cr, cg, cb)
     local p = e.hp / 100
     if mode == "dark" or mode == "darkgrey" then
         local c = colors.dark or hc.darkColor
@@ -267,7 +266,7 @@ function PR:PaintPreview(f)
     local l, g = self:L(d.kind), self:G()
     local h = d.health
     local fill = h:GetStatusBarTexture()
-    local hc = l.health
+    local hc = self:Look(d.kind, "health")
     local dim = g.dimDeadOffline
     local mode, colors, bgMode = self:HealthSettings(d.kind)
     local shared = self:HealthUsesSharedLook(mode, bgMode)
@@ -276,7 +275,7 @@ function PR:PaintPreview(f)
     if shared then
         fr, fg, fb, br, bgg, bb = GUI.Colors:HealthPreviewRGB(mode, colors, ur, ug, ub)
     else
-        fr, fg, fb = FakeHealthColor(l, e, mode, colors, ur, ug, ub)
+        fr, fg, fb = FakeHealthColor(hc, e, mode, colors, ur, ug, ub)
     end
     if d.healthBgShade then d.healthBgShade:Hide() end
     h:SetMinMaxValues(0, 100)
@@ -338,10 +337,11 @@ function PR:PaintPreview(f)
     local ic = l.icons
     local I = d.icons
     local idx = (e.role == "TANK" and 1) or (e.role == "HEALER" and 2) or 3
+    local rlook = self:Look(d.kind, "role")
     local showRole = ic.role.enabled and ((idx == 1 and ic.role.tank) or (idx == 2 and ic.role.healer) or (idx == 3 and ic.role.dps))
-    self.PaintRoleIcon(I.role, ic.role, idx)
-    I.role:SetShown((showRole and not ic.role.text) and true or false)
-    if showRole and ic.role.text then self.PaintRoleText(d.roleText, ic.role, idx) else d.roleText:Hide() end
+    self.PaintRoleIcon(I.role, rlook, idx)
+    I.role:SetShown((showRole and not rlook.text) and true or false)
+    if showRole and rlook.text then self.PaintRoleText(d.roleText, rlook, idx) else d.roleText:Hide() end
     -- ping sample on one member
     if ic.ping and ic.ping.enabled and e.index == 3 then
         self:ShowPing(f, "Assist")
@@ -370,10 +370,11 @@ function PR:PaintPreview(f)
 
     -- aggro / dispel / range samples
     d.aggro:SetShown(l.highlight.aggro.enabled and e.aggro or false)
-    local dc = l.dispel
-    local col = g.dispelColors[e.dispel or "Magic"]
+    local dc = self:Look(d.kind, "dispel")
+    local dOn = l.dispel.enabled
+    local col = self:DispelColors()[e.dispel or "Magic"] or { 1, 1, 1 }
     local dt = d.previewDispel
-    if dc.enabled and e.dispel and dc.overlay ~= "none" then
+    if dOn and e.dispel and dc.overlay ~= "none" then
         dt:ClearAllPoints()
         if dc.overlay == "fill" then
             dt:SetPoint("TOPLEFT", h, "TOPLEFT")
@@ -388,14 +389,14 @@ function PR:PaintPreview(f)
         dt:Hide()
     end
     local db = d.previewDispelBorder
-    if dc.enabled and e.dispel and (dc.border or 0) > 0 then
+    if dOn and e.dispel and (dc.border or 0) > 0 then
         GUI:SetBorderSize(db, dc.border)
         GUI:SetBorderColor(db, col[1], col[2], col[3], 1)
         db:Show()
     else
         db:Hide()
     end
-    f:SetAlpha((l.range.enabled and e.outOfRange) and l.range.alpha or 1)
+    f:SetAlpha((l.range.enabled and e.outOfRange) and self:Look(d.kind, "range").alpha or 1)
     self:RunHooks("preview", f)
 end
 

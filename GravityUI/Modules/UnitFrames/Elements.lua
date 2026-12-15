@@ -39,10 +39,11 @@ function UF:CreateIndicators(frame, unit)
         role:Hide()
         role.PostUpdate = function(el, r)
             local cfg = UF:UnitDB(unit).role
+            local look = UF:Look("role", unit) or cfg
             local idx = GUI.Colors:RoleIndex(r)
             local show = idx and ((idx == 1 and cfg.tank) or (idx == 2 and cfg.healer) or (idx == 3 and cfg.dps))
             if show then
-                GUI.Colors:ApplyRoleIcon(el, idx, cfg.style, cfg.color, { cfg.tankColor, cfg.healerColor, cfg.dpsColor })
+                GUI.Colors:ApplyRoleIcon(el, idx, look.style, look.color, { look.tankColor, look.healerColor, look.dpsColor })
                 el:Show()
             elseif idx then
                 el:Hide()
@@ -130,7 +131,7 @@ function UF:LayoutIndicators(frame, unit)
         local rc = udb.role
         Place(frame.GUIRole, frame, rc)
         -- the oUF secret-role fallback path reads these atlases
-        local atl = GUI.Colors.ROLE_ATLAS[rc.style] or GUI.Colors.ROLE_ATLAS.modern
+        local atl = GUI.Colors.ROLE_ATLAS[(self:Look("role", unit) or rc).style] or GUI.Colors.ROLE_ATLAS.modern
         frame.GUIRole.tankAtlas, frame.GUIRole.healerAtlas, frame.GUIRole.damageAtlas = atl[1], atl[2], atl[3]
         ToggleElement(frame, "GroupRoleIndicator", nil, frame.GUIRole, rc.enabled)
         if rc.enabled and frame.guiStyled and frame:IsElementEnabled("GroupRoleIndicator") and frame.GUIRole.ForceUpdate then
@@ -512,23 +513,14 @@ end
 --   mine  only what you can dispel (HARMFUL|RAID_PLAYER_DISPELLABLE, the
 --         engine knows your dispels on Retail and WoW Forever); Poison
 --         Cleansing Totem counts all poisons, like on the group frames
--- Colors: GUI.Colors:DispelColor (the Party & Raid dispel colors).
+-- Colors: GUI.Colors:DispelColor (Frame Style > Range & Dispel).
 -------------------------------------------------------------------------------
 local DISPEL_POISON_TOTEM = 383013
 
--- the look (overlay / opacity / border / icon): the Party & Raid party frames'
--- settings while "Same look as Party & Raid" is on (default), else the frame's own
+-- the look (overlay / opacity / border / icon): Frame Style > Range & Dispel,
+-- or the frame's own values ("Use own style"); the mode stays per frame
 local function DispelLook(unit)
-    local dc = UF:UnitDB(unit).dispel
-    if UF.db.dispelLikeGroup ~= false then
-        local PR = GUI:GetModule("PartyRaid")
-        if PR and PR.db and PR.L then
-            local ok, l = pcall(PR.L, PR, "party")
-            local pd = ok and type(l) == "table" and l.dispel
-            if type(pd) == "table" and pd.overlay then return pd end
-        end
-    end
-    return dc
+    return UF:Look("dispel", unit) or UF:UnitDB(unit).dispel
 end
 UF.DispelLook = function(_, unit) return DispelLook(unit) end
 
@@ -598,23 +590,6 @@ end
 function UF:CreateDispel(frame, unit)
     local dc = self:UnitDB(unit).dispel
     if not dc or dc.mode == "off" or not frame.CreateAurasElement then return end
-    -- the Party & Raid look changes: rebuild the unit frames' highlights too
-    if not UF.dispelHooked then
-        local PR = GUI:GetModule("PartyRaid")
-        if PR and PR.Refresh then
-            UF.dispelHooked = true
-            hooksecurefunc(PR, "Refresh", function()
-                if UF.db.dispelLikeGroup == false then return end
-                C_Timer.After(0, function()
-                    for _, f in pairs(UF.frames) do
-                        if f.GUIDispel and f.guiUnit and f.guiDispelSig ~= UF:DispelSig(f.guiUnit) then
-                            UF:LayoutDispel(f, f.guiUnit)
-                        end
-                    end
-                end)
-            end)
-        end
-    end
     local ok, el = pcall(frame.CreateAurasElement, frame, { initialAnchor = "TOPLEFT" })
     if not ok or not el then return end
     el:SetAllPoints(frame.Health)

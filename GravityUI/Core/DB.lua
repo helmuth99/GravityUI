@@ -274,5 +274,7 @@ function GUI:ResetSection(key)
     -- modules keep a reference to their section: point it at the new table
     local m = self.GetModuleByKey and self:GetModuleByKey(key)
     if m then m.db = self.db.profile[key] end
+    -- Unit Frames / Party & Raid: back to the global Frame Style (its values stay)
+    if self.FrameStyle then self.FrameStyle:OnSectionReset(key) end
     self:Fire("PROFILE_SECTION_RESET", key)
 end

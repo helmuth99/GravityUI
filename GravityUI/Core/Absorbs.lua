@@ -338,6 +338,6 @@ function A.DispelOptions(L, o)
         for _, w in ipairs(look) do S:DependsOn(w, o.lookOn) end
     end
     S:Button(nil, "Debuff type colors", function()
-        if GUI.Options and GUI.Options.Open then GUI.Options:Open("partyraid", "general") end
-    end, nil, "The colors are shared by all frames: Party & Raid > General > Look & Colors.")
+        if GUI.Options and GUI.Options.Open then GUI.Options:Open("framestyle", "dispel") end
+    end, nil, "The colors are shared by all frames: Frames & Bars > Frame Style > Range & Dispel.")
 end

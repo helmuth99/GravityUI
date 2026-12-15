@@ -484,6 +484,8 @@ function M:BuildProfile(v1Name, ctx, errors)
             end
         end
     end
+    -- Frame Style is worked out from the converted values when the profile loads
+    out.framestyle = { model = 0 }
     return out, eui
 end
 

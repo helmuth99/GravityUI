@@ -28,7 +28,8 @@ local ROLE_ATLAS = GUI.Colors.ROLE_ATLAS
 PR.ROLE_ATLAS = ROLE_ATLAS
 PR.ROLE_STYLES = GUI.Colors.ROLE_STYLES
 
--- paint a role icon (idx 1 tank / 2 healer / 3 damage) with a role icon config
+-- paint a role icon (idx 1 tank / 2 healer / 3 damage) with a role icon look
+-- (Frame Style > Role Icons: style, color mode, custom colors)
 function PR.PaintRoleIcon(tex, rc, idx)
     GUI.Colors:ApplyRoleIcon(tex, idx, rc.style, rc.color,
         { rc.tankColor, rc.healerColor, rc.dpsColor })
@@ -255,9 +256,9 @@ local function CurveFresh(c, gr, r, g, b)
     return c and c.gen == PR.gen and c.gr == gr and c.r == r and c.g == g and c.b == b
 end
 
-local function GradientCurve(kind, l)
+local function GradientCurve(kind, hc)
     if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
-    local gr = l.health.gradient
+    local gr = hc.gradient
     local c = curves[kind]
     if CurveFresh(c, gr) then return c.curve end
     local sig = GradientSig(gr)
@@ -271,9 +272,9 @@ local function GradientCurve(kind, l)
     return curve
 end
 
-local function ClassGradientCurve(kind, l, class)
+local function ClassGradientCurve(kind, hc, class)
     if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return nil end
-    local gr = l.health.gradient
+    local gr = hc.gradient
     local r, g, b = U.ClassColor(class)
     local key = kind .. class
     local c = classCurves[key]
@@ -289,9 +290,8 @@ local function ClassGradientCurve(kind, l, class)
     return curve
 end
 
--- background under the fill
-local function PaintHealthBg(d, l, g, r, gg, b, state)
-    local hc = l.health
+-- background under the fill (hc = the health look of the group)
+local function PaintHealthBg(d, hc, g, r, gg, b, state)
     local bg = d.healthBg
     if state == "dead" then
         local c = g.deadColor
@@ -332,15 +332,15 @@ local HEALTH_ONLY = {
 
 -- returns true when the painted color is health-independent (cacheable)
 local function PaintHealthColor(frame, d, unit, connected, dead)
-    local l, g = PR:L(d.kind), PR:G()
+    local g = PR:G()
     local el = d.health
-    local hc = l.health
+    local hc = PR:Look(d.kind, "health")
     local fill = el:GetStatusBarTexture()
     local shade = d.healthBgShade
     if not connected then
         local c = g.offlineColor
         el:SetStatusBarColor(c[1], c[2], c[3])
-        PaintHealthBg(d, l, g, c[1], c[2], c[3], "offline")
+        PaintHealthBg(d, hc, g, c[1], c[2], c[3], "offline")
         if shade then shade:Hide() end
         if fill then fill:SetAlpha(g.dimDeadOffline and hc.opacity * 0.35 or hc.opacity) end
         return true
@@ -352,7 +352,7 @@ local function PaintHealthColor(frame, d, unit, connected, dead)
         local r, gg, b = GUI.Colors:UnitHealthRGB(unit)
         GUI.Colors:PaintHealth(el, d.healthBg, mode, colors, r, gg, b, shade)
         if dead then
-            PaintHealthBg(d, l, g, nil, nil, nil, "dead")
+            PaintHealthBg(d, hc, g, nil, nil, nil, "dead")
             if shade then shade:Hide() end
         end
         return true
@@ -366,9 +366,9 @@ local function PaintHealthColor(frame, d, unit, connected, dead)
         local curve
         if mode == "classGradient" then
             local class = GUI.Colors:UnitClassFile(unit)
-            if class and not issecretvalue(class) then curve = ClassGradientCurve(d.kind, l, class) end
+            if class and not issecretvalue(class) then curve = ClassGradientCurve(d.kind, hc, class) end
         end
-        curve = curve or GradientCurve(d.kind, l)
+        curve = curve or GradientCurve(d.kind, hc)
         local color = curve and el.values and el.values.EvaluateCurrentHealthPercent
             and el.values:EvaluateCurrentHealthPercent(curve)
         if color then
@@ -384,25 +384,25 @@ local function PaintHealthColor(frame, d, unit, connected, dead)
                     d.healthBg:SetVertexColor(cr * f, cg * f, cb * f, 1)
                 end
             else
-                PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+                PaintHealthBg(d, hc, g, nil, nil, nil, dead and "dead" or nil)
             end
             return false   -- follows the health percent: repaint every tick
         end
         r, gg, b = hc.gradient.high[1], hc.gradient.high[2], hc.gradient.high[3]
         el:SetStatusBarColor(r, gg, b)
-        PaintHealthBg(d, l, g, r, gg, b, dead and "dead" or nil)
+        PaintHealthBg(d, hc, g, r, gg, b, dead and "dead" or nil)
         return false       -- the curve may become available later
     else
         local cr, cg, cb = GUI.Colors:UnitHealthRGB(unit)
         if issecretvalue(cr) or issecretvalue(cg) or issecretvalue(cb) then
             el:SetStatusBarColor(cr, cg, cb)
-            PaintHealthBg(d, l, g, nil, nil, nil, dead and "dead" or nil)
+            PaintHealthBg(d, hc, g, nil, nil, nil, dead and "dead" or nil)
             return true
         end
         r, gg, b = cr, cg, cb
     end
     el:SetStatusBarColor(r, gg, b)
-    PaintHealthBg(d, l, g, r, gg, b, dead and "dead" or nil)
+    PaintHealthBg(d, hc, g, r, gg, b, dead and "dead" or nil)
     return true
 end
 
@@ -479,7 +479,7 @@ local function AnchorPrediction(d, l, w, h)
     d.maxLoss:SetReverseFill(not reverse)
     -- over-absorb indicator at the far end of the bar (glow or line)
     local over = d.overAbsorb
-    local size = GUI.Absorbs.StyleOvershield(over, l.absorbs and l.absorbs.shield)
+    local size = GUI.Absorbs.StyleOvershield(over, PR:Look(d.kind, "absorbs").shield)
     local line = size < 8
     over:ClearAllPoints()
     if vertical then
@@ -614,7 +614,7 @@ end
 -- at the top of the health bar; a second strip on the same spot stacks
 function PR:LayoutStrips(frame, tex)
     local d = self:FD(frame)
-    local ab = self:L(d.kind).absorbs
+    local ab = self:Look(d.kind, "absorbs")
     local used = { above = 0, top = 0 }
     local reverse = self:L(d.kind).health.reverse and true or false
     for _, key in ipairs({ "shieldBar", "healAbsorbBar" }) do
@@ -670,7 +670,7 @@ end
 -- on/off settings are re-applied after each full update
 function PR:ApplyAbsorbShown(frame)
     local d = self:FD(frame)
-    local ab = self:L(d.kind).absorbs
+    local ab = self:Look(d.kind, "absorbs")
     d.absorb:SetShown(ab.shield.enabled)
     d.overAbsorb:SetShown(ab.shield.enabled and ab.shield.overshield)
     d.healAbsorb:SetShown(ab.healAbsorb.enabled)
@@ -714,19 +714,21 @@ function PR:LayoutButton(frame)
     d.powerGen = self.gen
 
     -- bars (texture first: the fill texture object is what absorbs anchor to)
-    local tex = self:Statusbar(l.health.texture)
+    -- texture / smooth: Frame Style > Bars & Font, opacity: > Health
+    local tex = self:BarTexture(d.kind)
+    local bars = self:Look(d.kind, "bars")
     local health = d.health
     health:SetStatusBarTexture(tex)
     health:SetOrientation(l.health.vertical and "VERTICAL" or "HORIZONTAL")
     health:SetRotatesTexture(l.health.vertical)
     health:SetReverseFill(l.health.reverse)
-    health:GetStatusBarTexture():SetAlpha(l.health.opacity)
-    health.smoothing = g.smooth and Interp and Interp.ExponentialEaseOut or (Interp and Interp.Immediate)
+    health:GetStatusBarTexture():SetAlpha(self:Look(d.kind, "health").opacity)
+    health.smoothing = (bars.smooth ~= false) and Interp and Interp.ExponentialEaseOut or (Interp and Interp.Immediate)
     d.power:SetStatusBarTexture(tex)
     d.power.smoothing = health.smoothing
     self:LayoutHealth(frame)
 
-    local ab = l.absorbs
+    local ab = self:Look(d.kind, "absorbs")
     local shieldDefault = (ab.shield.style == "flat") and "flat" or "stripes"
     d.absorb:SetStatusBarTexture(AbsorbTexture(ab.shield.texture, shieldDefault, tex))
     d.absorb:SetStatusBarColor(ab.shield.color[1], ab.shield.color[2], ab.shield.color[3], ab.shield.alpha)
@@ -748,7 +750,7 @@ function PR:LayoutButton(frame)
         if cfg then
             local layer = cfg.above and d.textLayerHigh or d.textLayer
             if fs:GetParent() ~= layer then fs:SetParent(layer) end
-            self:ApplyFont(fs, cfg)
+            self:ApplyFont(fs, cfg, nil, d.kind)
             SetTextColorMode(fs, cfg.color, cfg.customColor)
             local point = POINT_OK[cfg.point] and cfg.point or "CENTER"
             fs:ClearAllPoints()
@@ -769,14 +771,15 @@ function PR:LayoutButton(frame)
         if key == "assist" then cfg = ic.leader end
         if cfg then PlaceIcon(region, anchor, cfg) end
     end
-    local atl = ROLE_ATLAS[ic.role.style] or ROLE_ATLAS.modern   -- (secret-role fallback path of oUF)
+    local rlook = self:Look(d.kind, "role")
+    local atl = ROLE_ATLAS[rlook.style] or ROLE_ATLAS.modern   -- (secret-role fallback path of oUF)
     local roleEl = d.icons.role
     roleEl.tankAtlas, roleEl.healerAtlas, roleEl.damageAtlas = atl[1], atl[2], atl[3]
     local rt = d.roleText
-    self:ApplyFont(rt, { font = l.texts.name.font, outline = l.texts.name.outline }, math.max(ic.role.size, 6))
+    self:ApplyFont(rt, { font = l.texts.name.font, outline = l.texts.name.outline }, math.max(ic.role.size, 6), d.kind)
     rt:ClearAllPoints()
     rt:SetPoint("CENTER", roleEl, "CENTER")
-    if not ic.role.text then rt:Hide() end
+    if not rlook.text then rt:Hide() end
     if ic.ping then PlaceIcon(d.ping, anchor, ic.ping) end
     self:LayoutNameBar(frame)
 
@@ -843,7 +846,7 @@ function PR:LayoutNameBar(frame)
     local c = nbc.bgColor or { 0, 0, 0 }
     nb.bg:SetVertexColor(c[1], c[2], c[3], tonumber(nbc.bgAlpha) or 0.8)
     local ncfg = l.texts.name
-    self:ApplyFont(nb.text, { font = ncfg.font, outline = ncfg.outline }, math.max(tonumber(nbc.size) or 11, 6))
+    self:ApplyFont(nb.text, { font = ncfg.font, outline = ncfg.outline }, math.max(tonumber(nbc.size) or 11, 6), d.kind)
     SetTextColorMode(nb.text, nbc.color, nbc.customColor)
     -- role icon / letter on the bar: the text keeps clear of it
     local roleOn = nbc.roleIcon and ic.role.enabled
@@ -921,10 +924,10 @@ function PR:ToggleElements(frame)
         Toggle(frame, element, d.icons[key], ic[key].enabled)
     end
     Toggle(frame, "AssistantIndicator", d.icons.assist, ic.leader.enabled and ic.leader.assist)
-    if not (ic.role.enabled and ic.role.text) then d.roleText:Hide() end
+    if not (ic.role.enabled and self:Look(d.kind, "role").text) then d.roleText:Hide() end
     if not (ic.ping and ic.ping.enabled) then d.ping:Hide() end
     if d.rangeEl then
-        d.rangeEl.outsideAlpha = l.range.alpha
+        d.rangeEl.outsideAlpha = self:Look(d.kind, "range").alpha
         Toggle(frame, "Range", d.rangeEl, l.range.enabled)
         if not l.range.enabled then
             frame:SetAlpha(1)
@@ -1287,9 +1290,8 @@ end
 -------------------------------------------------------------------------------
 local function DispelVisual(frame, button, dtype, prio)
     local d = PR:FD(frame)
-    local l, g = PR:L(d.kind), PR:G()
-    local dc = l.dispel
-    local c = g.dispelColors[dtype] or { 1, 1, 1 }
+    local dc = PR:Look(d.kind, "dispel")
+    local c = PR:DispelColors()[dtype] or { 1, 1, 1 }
     button:SetSize(1, 1)
     if button.EnableMouse then button:EnableMouse(false) end
     button:SetFrameLevel(d.health:GetFrameLevel() + LVL_DISPEL - 1 + (6 - prio))
@@ -1350,11 +1352,12 @@ function PR:BuildDispel(frame)
 end
 
 function PR:DispelSig(kind)
-    local dc, g = self:L(kind).dispel, self:G()
-    local parts = { tostring(dc.onlyMine), dc.overlay, dc.alpha, dc.border, tostring(dc.icon.enabled),
+    local dc = self:Look(kind, "dispel")
+    local parts = { tostring(self:L(kind).dispel.onlyMine), dc.overlay, dc.alpha, dc.border, tostring(dc.icon.enabled),
                     dc.icon.size, dc.icon.point, dc.icon.x, dc.icon.y }
+    local colors = self:DispelColors()
     for _, t in ipairs(self.DISPEL_TYPES) do
-        local c = g.dispelColors[t]
+        local c = colors[t] or { 1, 1, 1 }
         parts[#parts + 1] = ("%.2f,%.2f,%.2f"):format(c[1], c[2], c[3])
     end
     return table.concat(parts, "|")
@@ -1502,24 +1505,26 @@ function PR:Style(frame)
             rt:Hide()
             return
         end
-        local rc = PR:L(PR:FD(frame).kind).icons.role
+        local kind = PR:FD(frame).kind
+        local rc = PR:L(kind).icons.role
+        local look = PR:Look(kind, "role")
         local idx, show
         if role == Enum.LFGRole.Tank then idx, show = 1, rc.tank
         elseif role == Enum.LFGRole.Healer then idx, show = 2, rc.healer
         elseif role == Enum.LFGRole.Damage then idx, show = 3, rc.dps end
-        if idx and show and rc.text then
+        if idx and show and look.text then
             el:Hide()
-            PR.PaintRoleText(rt, rc, idx)
+            PR.PaintRoleText(rt, look, idx)
         elseif idx and show then
             rt:Hide()
-            PR.PaintRoleIcon(el, rc, idx)
+            PR.PaintRoleIcon(el, look, idx)
             el:Show()
         else
             rt:Hide()
             el:Hide()
         end
     end
-    d.rangeEl = { insideAlpha = 1, outsideAlpha = self:L(kind).range.alpha, Override = PR.RangeOverride }
+    d.rangeEl = { insideAlpha = 1, outsideAlpha = self:Look(kind, "range").alpha, Override = PR.RangeOverride }
     frame.Range = d.rangeEl
     d.aggro.Override = ThreatOverride
     frame.ThreatIndicator = d.aggro

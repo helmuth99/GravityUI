@@ -184,15 +184,17 @@ local DEFAULTS = {
         hideBlizzardParty = true,
         hideBlizzardRaid  = true,
         -- (the raid manager side panel lives in Quality of Life > Autohide)
-        texture = "",                    -- "" = theme statusbar
+        texture = "",                    -- "" = theme statusbar (own Bars & Font style)
         font    = "",                    -- "" = theme font
+        outline = "global",              -- default outline of the texts ("global" = theme)
         smooth  = true,
         offlineColor = { 0.4, 0.4, 0.4 },
         deadColor    = { 0.3, 0.12, 0.12 },
         dimDeadOffline = true,           -- fade the health fill of dead / offline members
-        -- health colors: mode + colors taken live from the Unit Frames
-        -- (fresh profiles: on, see the health model upgrade in Validate)
+        -- legacy (read by the Frame Style migration only): health mode + colors
+        -- of the Unit Frames (fresh profiles: on, see the health model upgrade)
         useUnitFrameColors = false,
+        -- legacy: the debuff type colors are part of Frame Style now
         dispelColors = {
             Magic   = { 0.35, 0.48, 1.0 },
             Curse   = { 0.64, 0.0, 0.64 },
@@ -302,6 +304,52 @@ function PR:RunHooks(event, ...)
 end
 
 -------------------------------------------------------------------------------
+-- Frame Style (Core\FrameStyle.lua): global look or the group's own values
+--   PR:Look(kind, cat)  health / absorbs / bars / range / dispel / role
+-- Modes stay in the group (dispel on / only mine, role icon on / size, range on).
+-------------------------------------------------------------------------------
+local FS = GUI.FrameStyle
+local barsView = {}   -- [kind] = own bars values (texture of the group, rest module wide)
+
+local OWN = {
+    health  = function(l) return l.health end,
+    absorbs = function(l) return l.absorbs end,
+    range   = function(l) return l.range end,
+    dispel  = function(l) return l.dispel end,
+    role    = function(l) return l.icons and l.icons.role end,
+    bars    = function(l, kind, g)
+        local v = barsView[kind]
+        if not v then v = {}; barsView[kind] = v end
+        v.texture = l.health and l.health.texture or ""
+        v.smooth, v.font, v.outline = g.smooth, g.font or "", g.outline or "global"
+        return v
+    end,
+}
+
+function PR:Look(kind, cat)
+    kind = kind or "party"
+    if FS:IsOwn("pr." .. kind, cat) then
+        local t = OWN[cat](self:L(kind), kind, self:G())
+        if t then return t end
+    end
+    return FS:Global(cat)
+end
+
+-- debuff type colors (Frame Style): [type] = { r, g, b }
+function PR:DispelColors()
+    return FS:DispelColors()
+end
+
+-- bar texture of a group (Frame Style > Bars & Font)
+function PR:BarTexture(kind)
+    kind = kind or "party"
+    if FS:IsOwn("pr." .. kind, "bars") then return self:Statusbar(self:L(kind).health.texture) end
+    local name = FS:Global("bars").texture
+    if name and name ~= "" then return GUI.Media:Statusbar(name) end
+    return GUI.Theme:Statusbar()
+end
+
+-------------------------------------------------------------------------------
 -- Media helpers
 -------------------------------------------------------------------------------
 function PR:Statusbar(name)
@@ -311,13 +359,17 @@ function PR:Statusbar(name)
     return GUI.Theme:Statusbar()
 end
 
--- text config -> font (per-text font / outline override, else module font)
-function PR:ApplyFont(fs, cfg, size)
+-- text config -> font (per-text font / outline override, else the frame font
+-- and default outline of Frame Style > Bars & Font of the group)
+function PR:ApplyFont(fs, cfg, size, kind)
     if not fs then return end
     cfg = cfg or {}
     local T = GUI.Theme
-    local face = (cfg.font and cfg.font ~= "") and cfg.font or self:G().font
-    T:ApplyFont(fs, size or cfg.size or 10, T:OutlineFlag(cfg.outline, nil), nil, (face ~= "") and face or nil)
+    local b = self:Look(kind, "bars")
+    local face = (cfg.font and cfg.font ~= "") and cfg.font or (b.font or "")
+    local outline = cfg.outline
+    if outline == nil or outline == "global" then outline = b.outline end
+    T:ApplyFont(fs, size or cfg.size or 10, T:OutlineFlag(outline, nil), nil, (face ~= "") and face or nil)
 end
 
 -- class color of a unit (players and AI / NPC group members), nil otherwise
@@ -327,25 +379,16 @@ function PR:ClassColor(unit)
 end
 
 -- effective health coloring of a group: mode, colors {dark, missing, custom},
--- background mode. "Use Unit Frames health colors" reads the Unit Frame
--- values live (they are global for all unit frames).
+-- background mode (Frame Style > Health: global or the group's own).
 -- the colors table is reused per kind (hot path: every health update); callers
 -- must not keep it
 local healthColors = {}
 function PR:HealthSettings(kind)
-    local hc = self:L(kind).health
+    local hc = self:Look(kind, "health")
     local t = healthColors[kind or "party"]
     if not t then
         t = {}
         healthColors[kind or "party"] = t
-    end
-    if self:G().useUnitFrameColors then
-        local UF = GUI:GetModule("UnitFrames")
-        local udb = UF and UF.db
-        if udb and udb.healthColorMode then
-            t.dark, t.missing, t.custom = udb.darkHealthColor, udb.missingHealthColor, udb.customHealthColor
-            return udb.healthColorMode, t, "auto"
-        end
     end
     t.dark, t.missing, t.custom = hc.darkColor, hc.missingColor, hc.customColor
     return hc.colorMode, t, hc.bgMode
@@ -566,14 +609,9 @@ function PR:OnEnable()
     GUI:RunOOC(function() PR:Spawn() end, "pr-spawn")
 
     GUI:On("THEME_CHANGED", self, function() PR:Refresh() end)
-    -- "Use Unit Frames health colors": follow every Unit Frame health change
-    local UF = GUI:GetModule("UnitFrames")
-    if UF and UF.RefreshAll and not self.ufHooked then
-        self.ufHooked = true
-        hooksecurefunc(UF, "RefreshAll", function()
-            if PR:IsEnabled() and PR:G().useUnitFrameColors then PR:Refresh() end
-        end)
-    end
+    -- global Frame Style changes (and own / global switches)
+    -- (aura containers follow through their signature: texture / font / dispel colors)
+    GUI:On("FRAMESTYLE_CHANGED", self, function() PR:Refresh() end)
     GUI:On("COLORS_CHANGED", self, function() PR:Refresh() end)
     GUI:On("PIXEL_SCALE_CHANGED", self, function() PR:Refresh() end)
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked)

@@ -5,6 +5,7 @@ local _, GUI = ...
 local UF = GUI:GetModule("UnitFrames")
 local W = GUI.Widgets
 local U = GUI.Utils
+local FSUI = GUI.FrameStyle.UI   -- Frame Style builders (Options\Pages\FrameStyle.lua)
 
 local function Items(list)
     local out = {}
@@ -143,6 +144,39 @@ local function AuraSection(L, title, cfg, R, RB)
 end
 
 -------------------------------------------------------------------------------
+-- Frame Style categories of all unit frames (General tab + Edit Mode):
+-- "Use own style" off = the global look of Frame Style, greyed out
+-------------------------------------------------------------------------------
+local function RefreshAll() UF:RefreshAll() end
+
+local function HealthStyleSection(L)
+    local n0, own = #L.widgets, nil
+    FSUI.Health(L, function() return UF:Look("health") end, RefreshAll, {
+        uf = true, title = "Health Colors",
+        head = function(S) own = FSUI.OwnRows(S, "uf", "health", true) end,
+    })
+    FSUI.Grey(L, n0, function() return own and own() end)
+end
+
+local function BarsStyleSection(L)
+    local n0, own = #L.widgets, nil
+    FSUI.Bars(L, function() return UF:Look("bars") end, RefreshAll, {
+        head = function(S) own = FSUI.OwnRows(S, "uf", "bars", true) end,
+        textureTip = "Texture of the health and power bars of the unit frames (castbars have their own).",
+    })
+    FSUI.Grey(L, n0, function() return own and own() end)
+end
+
+local function AbsorbsStyleSection(L)
+    local S = L:Section("Absorbs & Prediction")
+    local own = FSUI.OwnRows(S, "uf", "absorbs", true)
+    local n0 = #L.widgets
+    -- shared builder (Core\Absorbs.lua): same options as Party & Raid / Nameplates
+    GUI.Absorbs.BuildOptions(L, function() return UF:Look("absorbs") end, RefreshAll)
+    FSUI.Grey(L, n0, own)
+end
+
+-------------------------------------------------------------------------------
 -- General tab
 -------------------------------------------------------------------------------
 local function BuildGeneral(content, width)
@@ -157,8 +191,6 @@ local function BuildGeneral(content, width)
     L:Text("Hiding the unit frames in vehicles and pet battles: Quality of Life > Autohide > \"Hide UI in minigames\".")
 
     S = L:Section("Health Bar")
-    S:Dropdown("Health color", HEALTH_MODES, Get(db, "healthColorMode"), Set(db, "healthColorMode", RA))
-    S:Toggle("Smooth bars", Get(db, "smooth"), Set(db, "smooth", RA), "Animate health and power changes.")
     S:Dropdown("Status in health texts", {
         { value = "auto",   text = "Auto (not with a Status text)" },
         { value = "always", text = "Always" },
@@ -166,15 +198,10 @@ local function BuildGeneral(content, width)
     }, Get(db, "healthStatus"), Set(db, "healthStatus", RA),
         "Health texts show \"Dead\", \"Ghost\" or \"Offline\" instead of the value. Auto: only on frames that have no "
         .. "text slot with \"Status\" - otherwise they show 0 / 0% and the Status text shows the word once.")
-    S:DependsOn(S:Color("Dark bar color", CGet(db, "darkHealthColor"), CSet(db, "darkHealthColor", RA), false, "Fill color in the dark modes."),
-        function() return db.healthColorMode == "dark" or db.healthColorMode == "darkgrey" end)
-    S:DependsOn(S:Color("Missing health color", CGet(db, "missingHealthColor"), CSet(db, "missingHealthColor", RA), false,
-        "Missing part in \"Dark - gray missing health\"."), function() return db.healthColorMode == "darkgrey" end)
-    S:DependsOn(S:Color("Custom health color", CGet(db, "customHealthColor"), CSet(db, "customHealthColor", RA), false,
-        "Used when Health color is set to Custom color."), function() return db.healthColorMode == "custom" end)
 
-    -- shared builder (Core\Absorbs.lua): same options as Party & Raid / Nameplates
-    GUI.Absorbs.BuildOptions(L, function() return UF:AbsorbCfg() end, RA)
+    HealthStyleSection(L)
+    BarsStyleSection(L)
+    AbsorbsStyleSection(L)
 
     local cc = db.classificationColors
     S = L:Section("Classification Border Colors")
@@ -272,7 +299,10 @@ function B.Frame(L, unit)
         S:DependsOn(S:Slider("Faded opacity", 0, 1, 0.05, Get(udb.oocFade, "alpha"), Set(udb.oocFade, "alpha", R), nil, W.PCT),
             function() return udb.oocFade.enabled end)
     else
-        S:Slider("Out of range opacity", 0.1, 1, 0.05, Get(udb, "rangeAlpha"), Set(udb, "rangeAlpha", R), nil, W.PCT)
+        -- out of range opacity: Frame Style (global) or this frame's own value
+        S = L:Section("Out of Range")
+        local own = FSUI.OwnRows(S, "uf." .. UF:StyleKey(unit), "range")
+        S:DependsOn(FSUI.RangeRows(S, function() return UF:Look("range", unit) end, R), own)
     end
     local grp = UF.GROUPS[unit]
     if grp then
@@ -350,22 +380,14 @@ function B.Icons(L, unit)
         S = L:Section("Role Icon")
         local on = IndicatorRows(S, rc, R, "Role icon")
         S:DependAll(on,
-            S:Dropdown("Style", Items((function()
-                local t = {}
-                for _, e in ipairs(GUI.Colors.ROLE_STYLES) do t[#t + 1] = { e.value, e.text } end
-                return t
-            end)()), Get(rc, "style"), Set(rc, "style", R),
-                "Shown in groups only. \"GravityUI\" icons can be colored; the Blizzard styles keep their own colors."),
-            S:Dropdown("Color", GUI.Colors.ROLE_COLOR_MODES, Get(rc, "color"), Set(rc, "color", R),
-                "\"Role colors\" = Global Settings > Colors > Role colors."),
             S:Toggle("Show for tanks", Get(rc, "tank"), Set(rc, "tank", R)),
             S:Toggle("Show for healers", Get(rc, "healer"), Set(rc, "healer", R)),
             S:Toggle("Show for damage", Get(rc, "dps"), Set(rc, "dps", R)),
             S:Toggle("Hide in combat", Get(rc, "hideInCombat"), Set(rc, "hideInCombat", R)))
-        S:DependAll(function() return rc.enabled and rc.color == "custom" end,
-            S:Color("Tank color", CGet(rc, "tankColor"), CSet(rc, "tankColor", R), false, "Used with Color = Custom."),
-            S:Color("Healer color", CGet(rc, "healerColor"), CSet(rc, "healerColor", R), false, "Used with Color = Custom."),
-            S:Color("Damage color", CGet(rc, "dpsColor"), CSet(rc, "dpsColor", R), false, "Used with Color = Custom."))
+        -- style / color: Frame Style > Role Icons or this frame's own (shown in groups only)
+        local own = FSUI.OwnRows(S, "uf." .. unit, "role")
+        FSUI.RoleLook(S, function() return UF:Look("role", unit) end, R,
+            { on = function() local t = UF:UnitDB(unit).role return t and t.enabled and own() end })
     end
     if unit == "player" then
         local c = udb.combat
@@ -582,31 +604,28 @@ function B.Auras(L, unit)
     AuraSection(L, "Buffs", udb.buffs, R, RB)
 end
 
--- debuff type highlight (Elements.lua; shared builder, Core\Absorbs.lua)
+-- debuff type highlight (Elements.lua; shared builder, Core\Absorbs.lua):
+-- the mode stays per frame, the look is Frame Style or the frame's own
 function B.Dispel(L, unit)
-    local function ref() return UF:UnitDB(unit).dispel end
-    if not ref() then return end
+    local function mref() return UF:UnitDB(unit).dispel end
+    if not mref() then return end
     local function R() UF:Refresh(unit) end
+    local own
     GUI.Absorbs.DispelOptions(L, {
-        ref = ref,
-        getMode = function() local t = ref() return t and t.mode end,
-        setMode = function(v) local t = ref() if t then t.mode = v; R() end end,
+        ref = function() return UF:Look("dispel", unit) end,
+        getMode = function() local t = mref() return t and t.mode end,
+        setMode = function(v) local t = mref() if t then t.mode = v; R() end end,
         after = R,
         allTip = "On the unit frames \"Always\" only shows on friendly units (on enemies these would mostly be your own damage over time effects).",
-        extra = function(S)
-            S:Toggle("Same look as Party & Raid", function() return UF.db.dispelLikeGroup ~= false end,
-                function(v) UF.db.dispelLikeGroup = v and true or false; UF:RefreshAll() end,
-                "Overlay, opacity, border and icon come from Party & Raid > Party > Dispel, for all unit frames. " ..
-                "Off: the settings below, per frame.")
-        end,
-        lookOn = function() return UF.db.dispelLikeGroup == false end,
+        extra = function(S) own = FSUI.OwnRows(S, "uf." .. UF:StyleKey(unit), "dispel") end,
+        lookOn = function() return own and own() end,
     })
 end
 
 -- absorbs of all unit frames (General tab + every frame's Edit Mode panel)
 function B.Absorbs(L)
     L:Text("These settings apply to all unit frames.")
-    GUI.Absorbs.BuildOptions(L, function() return UF:AbsorbCfg() end, function() UF:RefreshAll() end)
+    AbsorbsStyleSection(L)
 end
 
 -- Stance Text (player only). Changes apply directly (no secure frames involved).

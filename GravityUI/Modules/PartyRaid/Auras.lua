@@ -305,10 +305,11 @@ local function SpellIcon(id)
 end
 PR.AuraSpellIcon = SpellIcon
 
--- aura text font: per-text font / outline, else module font; outlined by default
+-- aura text font: per-text font / outline, else the frame font of Frame Style
+-- (Bars & Font); outlined by default
 local function AuraFont(fs, cfg, size)
     cfg = cfg or {}
-    local face = (cfg.font and cfg.font ~= "") and cfg.font or PR:G().font
+    local face = (cfg.font and cfg.font ~= "") and cfg.font or PR:Look("party", "bars").font
     T:ApplyFont(fs, size or cfg.size or 9, T:OutlineFlag(cfg.outline, "OUTLINE"), nil,
         (face and face ~= "") and face or nil)
 end
@@ -946,14 +947,14 @@ function AU:Sig(kind)
     local key = tostring(PR.gen) .. ":" .. tostring(self.gen)
     local c = sigCache[kind]
     if c and c.key == key then return c.sig end
-    local l, g = PR:L(kind), PR:G()
+    local l = PR:L(kind)
     local out = { kind, "|" }
     Ser(l.auras, out)
     out[#out + 1] = "|"
     for _, ind in ipairs(ActiveIndicators(kind)) do Ser(ind, out) end
     out[#out + 1] = "|"
-    Ser(g.dispelColors, out)
-    out[#out + 1] = tostring(g.font) .. "|" .. tostring(g.texture) .. "|" .. tostring(l.health and l.health.texture)
+    Ser(PR:DispelColors(), out)
+    out[#out + 1] = tostring(PR:Look("party", "bars").font) .. "|" .. tostring(PR:BarTexture(kind))
     local s = table.concat(out)
     sigCache[kind] = { key = key, sig = s }
     return s
@@ -964,7 +965,7 @@ end
 -------------------------------------------------------------------------------
 local dispelCache = {}
 local function DispelMap()
-    local dc = PR:G().dispelColors or {}
+    local dc = PR:DispelColors() or {}
     local parts = {}
     for _, t in ipairs(PR.DISPEL_TYPES or {}) do
         local c = dc[t]
@@ -1586,7 +1587,7 @@ end
 local function BuildIndicators(frame, d, kind, level)
     local A = d.aura
     local slots, tints
-    local tex = PR:Statusbar(PR:L(kind).health.texture)
+    local tex = PR:BarTexture(kind)
     for _, ind in ipairs(ActiveIndicators(kind)) do
         local id = ind.id
         local filter = ind.ownOnly and "HELPFUL|PLAYER" or "HELPFUL"
@@ -1667,7 +1668,7 @@ end
 local function BuildTiles(frame, d, kind, plan, level)
     local A = d.aura
     local slots, tints
-    local tex = PR:Statusbar(PR:L(kind).health.texture)
+    local tex = PR:BarTexture(kind)
     for _, tile in ipairs(PR:AuraTiles(kind).list) do
         local recs = plan.tiles[tile.id]
         if recs and #recs > 0 then
@@ -2370,7 +2371,7 @@ local function PaintRow(P, d, cfg, n, textures, dispel)
     local h = PHolder(P)
     Place(h, g, d.health, cfg.point, cfg.x, cfg.y)
     local st = RowStyle(cfg, dispel)
-    local colors = PR:G().dispelColors or {}
+    local colors = PR:DispelColors() or {}
     -- an icon effect sample on the first icon of the debuff row
     local eff
     if dispel and type(cfg.effects) == "table" then
@@ -2469,7 +2470,7 @@ local function PaintIndicators(P, f, d, e)
                 local tint = P.tint
                 tint:ClearAllPoints()
                 tint:SetAllPoints(d.health:GetStatusBarTexture())
-                tint:SetTexture(PR:Statusbar(PR:L(d.kind).health.texture))
+                tint:SetTexture(PR:BarTexture(d.kind))
                 local c = ind.color
                 tint:SetVertexColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
                 tint:Show()
@@ -2509,7 +2510,7 @@ local function PaintTile(P, d, tile, idx)
         local tint = P.tint
         tint:ClearAllPoints()
         tint:SetAllPoints(d.health:GetStatusBarTexture())
-        tint:SetTexture(PR:Statusbar(PR:L(d.kind).health.texture))
+        tint:SetTexture(PR:BarTexture(d.kind))
         tint:SetVertexColor(c[1] or 1, c[2] or 1, c[3] or 1, c[4] or 1)
         tint:Show()
     elseif tile.type == "bar" then

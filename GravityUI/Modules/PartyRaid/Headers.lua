@@ -642,7 +642,7 @@ function PR:PaintGroupLabel(fs, anchor, group)
     local l = self:L("raid")
     local gn = l.groupNumbers
     local lp = LABEL_POINT[l.unitGrowth] or LABEL_POINT.DOWN
-    self:ApplyFont(fs, { outline = "global" }, math.max(tonumber(gn.size) or 10, 6))
+    self:ApplyFont(fs, { outline = "global" }, math.max(tonumber(gn.size) or 10, 6), "raid")
     local c = gn.color or { 1, 1, 1, 0.75 }
     fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
     fs:SetText(tostring(group))

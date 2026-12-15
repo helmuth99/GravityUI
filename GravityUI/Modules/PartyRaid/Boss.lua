@@ -460,7 +460,7 @@ PR:AddHook("layout", function(frame)
         cb:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -gap)
     end
     cb:SetHeight(h)
-    cb:SetStatusBarTexture(PR:Statusbar(PR:L(KIND).health.texture))
+    cb:SetStatusBarTexture(PR:BarTexture(KIND))
     GUI:SetBackdropColor(cb, 0.05, 0.05, 0.06, 0.85)
     GUI:SetBorderColor(cb, T:Color("border"))
     GUI:SetBorderColor(cb.IconFrame, T:Color("border"))

@@ -87,7 +87,7 @@ function PR:UpdatePlayerGroup()
     local f = PG.frame
     local fmt = (c.format == "full") and (GROUP_NUMBER or "Group %d") or "%d"
     local size = U.Clamp(tonumber(c.textSize) or 12, 6, 40)
-    PR:ApplyFont(f.text, { font = c.font, outline = c.outline }, size)
+    PR:ApplyFont(f.text, { font = c.font, outline = c.outline }, size, "raid")
     -- size from the widest plain sample ("8"), then the real value
     f.text:SetFormattedText(fmt, 8)
     local tw = Plain(f.text:GetStringWidth()) or size

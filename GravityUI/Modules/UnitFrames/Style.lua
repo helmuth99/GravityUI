@@ -104,7 +104,7 @@ end
 
 function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth, noStatus)
     -- font first: oUF updates the tag immediately and needs a font
-    T:ApplyTextFont(fs, cfg)
+    self:ApplyTextFont(fs, cfg)
     local tag = self:BuildTag(cfg, noStatus)
     if fs.guiTag ~= tag then
         if fs.guiTag and fs.guiTag ~= "" then frame:Untag(fs) end
@@ -127,21 +127,56 @@ function UF:ApplyText(frame, fs, cfg, anchor, point, justify, maxWidth, noStatus
     if fs.UpdateTag then fs:UpdateTag() end
 end
 
+-- text font: the text's own font / outline, else the frame font + default
+-- outline of Frame Style > Bars & Font ("" / "global" = Global Settings)
+function UF:ApplyTextFont(fs, cfg, size, fallbackOutline)
+    cfg = cfg or {}
+    local b = self:Look("bars")
+    local face = cfg.font
+    if face == nil or face == "" then face = b and b.font or "" end
+    local outline = cfg.outline
+    if outline == nil or outline == "global" then outline = b and b.outline or "global" end
+    T:ApplyFont(fs, size or cfg.size, T:OutlineFlag(outline, fallbackOutline), nil, (face ~= "") and face or nil)
+end
+
+-- bar texture of Frame Style > Bars & Font (nil = theme statusbar)
+function UF:BarTexture()
+    local b = self:Look("bars")
+    local name = b and b.texture
+    if name and name ~= "" then return GUI.Media:Statusbar(name) end
+    return nil
+end
+
+local function SetBarTexture(bar, tex)
+    bar.guiCustomTexture = tex and true or nil
+    bar:SetStatusBarTexture(tex or T:Statusbar())
+end
+
 -------------------------------------------------------------------------------
 -- Health coloring (shared modes, GUI.Colors:PaintHealth) + border update
 -------------------------------------------------------------------------------
 -- one reused table (filled per call): PostHealthColor runs on every health update
 local healthColors = {}
+-- mode + colors of Frame Style > Health (global or the unit frames' own);
+-- the gradient modes of the group frames show as class color here
+function UF:HealthStyle()
+    local h = self:Look("health")
+    local mode = h.colorMode
+    if not GUI.Colors:IsHealthMode(mode) then mode = "class" end
+    healthColors.dark, healthColors.missing, healthColors.custom = h.darkColor, h.missingColor, h.customColor
+    return mode, healthColors
+end
+
 function UF:HealthColors()
-    local db = self.db
-    healthColors.dark, healthColors.missing, healthColors.custom = db.darkHealthColor, db.missingHealthColor, db.customHealthColor
-    return healthColors
+    local _, colors = self:HealthStyle()
+    return colors
 end
 
 local function PostHealthColor(element, unit, color)
     local r, g, b
     if color then r, g, b = color:GetRGB() end
-    GUI.Colors:PaintHealth(element, element.bg, UF.db.healthColorMode, UF:HealthColors(), r, g, b, element.bg.guiShade)
+    local mode, colors = UF:HealthStyle()
+    GUI.Colors:PaintHealth(element, element.bg, mode, colors, r, g, b, element.bg.guiShade)
 
     local frame = element.__owner
     if frame then UF:UpdateBorder(frame, frame.guiUnit, unit, true) end
@@ -297,7 +332,7 @@ function UF:Style(frame, unit)
     frame.guiHighlight = hl
 
     if unit ~= "player" then
-        frame.Range = { insideAlpha = 1, outsideAlpha = udb.rangeAlpha }
+        frame.Range = { insideAlpha = 1, outsideAlpha = self:RangeAlpha(unit) }
     end
 
     self:CreateIndicators(frame, unit)
@@ -374,7 +409,7 @@ end
 -- which widgets oUF gets (it reads them in its Health Enable)
 function UF:ApplyPrediction(frame)
     BuildPrediction(frame)
-    local health, ab = frame.Health, self:AbsorbCfg()
+    local health, ab = frame.Health, self:Absorbs()
     ClampModes(health)
     local shield = ab.shield.enabled and true or false
     local glow = shield and ab.shield.overshield and true or false
@@ -409,9 +444,9 @@ end
 
 local function LayoutPrediction(frame, udb, innerW)
     local health = frame.Health
-    local ab = UF:AbsorbCfg()
+    local ab = UF:Absorbs()
     local A = GUI.Absorbs
-    local barTex = T:Statusbar()
+    local barTex = UF:BarTexture() or T:Statusbar()
     -- grow away from the health end (left edge of the texture with reverse fill)
     local tex, rev = health:GetStatusBarTexture(), udb.healthReverse and true or false
     for _, sb in ipairs({ frame.GUIAbsorb, frame.GUIPrediction }) do
@@ -483,7 +518,12 @@ function UF:Layout(frame, unit)
     end
     health:SetReverseFill(udb.healthReverse)
     health:SetAlpha(udb.healthOpacity)
-    health.smoothing = db.smooth and Interp.ExponentialEaseOut or Interp.Immediate
+    -- bars & font (Frame Style): texture before the absorbs anchor to the fill
+    local bars = self:Look("bars")
+    local barTex = self:BarTexture()
+    SetBarTexture(health, barTex)
+    SetBarTexture(frame.GUIPower, barTex)
+    health.smoothing = (bars and bars.smooth ~= false) and Interp.ExponentialEaseOut or Interp.Immediate
 
     local innerW = udb.width - inset * 2
     local hadSig = PredictionSig(health)
@@ -545,7 +585,7 @@ function UF:Layout(frame, unit)
     self:ApplyText(frame, frame.PowerText, pt, power, ppoint, ppoint == "CENTER" and "CENTER" or ppoint)
     if not showPower then frame.PowerText:Hide() end
 
-    if frame.Range then frame.Range.outsideAlpha = udb.rangeAlpha end
+    if frame.Range then frame.Range.outsideAlpha = self:RangeAlpha(unit) end
 
     self:LayoutIndicators(frame, unit)
     if frame.GUIStance then self:LayoutStanceText(frame) end

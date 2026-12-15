@@ -59,6 +59,8 @@ end
 function GUI:ExportSection(key)
     local section = self.db.profile[key]
     if type(section) ~= "table" then return nil, "Unknown section: " .. tostring(key) end
+    -- Unit Frames / Party & Raid: the global Frame Style values they show go along
+    if self.FrameStyle and self.FrameStyle.ExportCopy then section = self.FrameStyle:ExportCopy(key, section) end
     local data = U.StripDefaults(section, self.defaults.profile[key])
     -- modules carry their frame positions (default positions are not stored:
     -- an empty list means "all default") and their on / off state along
@@ -107,6 +109,7 @@ function GUI:ImportPayload(payload)
         end
         local section = U.DeepCopy(payload.data)
         U.MergeDefaults(section, self.defaults.profile[key])
+        if self.FrameStyle and self.FrameStyle.Materialize then self.FrameStyle:Materialize(key, section) end
         self.db.profile[key] = section
         if type(payload.movers) == "table" then
             for mk, pos in pairs(payload.movers) do
