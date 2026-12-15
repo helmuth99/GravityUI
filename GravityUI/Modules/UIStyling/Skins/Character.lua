@@ -1371,6 +1371,29 @@ local function ItemLevelColor()
     return { PlainNumber(r) or 0.64, PlainNumber(g) or 0.21, PlainNumber(b) or 0.93 }
 end
 
+-- WoW Forever character sheet header (Skins\CharacterForever.lua): Blizzard's
+-- equipped (and overall) average like the retail header below; without one
+-- (API missing or nil / 0; not when it is secret) the own average of the
+-- equipped items (Core\ItemLevel.lua). Not used by the retail path.
+local function HeaderItemLevel()
+    local overall, raw = Call(GetAverageItemLevel)
+    local equipped = PlainNumber(raw)
+    overall = PlainNumber(overall)
+    local text
+    if equipped and equipped > 0 then
+        text = ("%.1f"):format(equipped)
+        if overall and abs(overall - equipped) >= 0.05 then
+            text = text .. ("  |cff9a9a9a/ %.1f|r"):format(overall)
+        end
+    elseif GUI.AverageItemLevel and not issecretvalue(raw) then
+        local avg = GUI:AverageItemLevel("player")
+        if avg and avg > 0 then text = ("%.1f"):format(avg) end
+    end
+    if not text then return nil end
+    return text, ItemLevelColor()
+end
+if GUI.isForever then US.CharShared.HeaderItemLevel = HeaderItemLevel end
+
 local function UpdateHeader()
     if not (LAY and wideOn and LAY.geo) then return end
     local db = SKIN:DB()

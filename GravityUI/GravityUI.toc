@@ -31,6 +31,7 @@ Locales\Locales.xml
 Core\Changelog.lua
 Core\Utils.lua
 Core\Events.lua
+Core\ItemLevel.lua
 Core\Ticker.lua
 Core\CombatQueue.lua
 Core\Media.lua

@@ -19,8 +19,18 @@ local CHARACTER_CLICK = { button = "LeftButton", label = "Character", combat = f
 -------------------------------------------------------------------------------
 -- ITEM LEVEL
 -------------------------------------------------------------------------------
+-- WoW Forever only: without Blizzard's averages (API missing or nil / 0) the
+-- own average of the equipped items (Core\ItemLevel.lua) as equipped and
+-- overall value (4th value "own" = true: no best-in-bags value)
 local function ItemLevels()
     local overall, equipped, pvp = H.Try(GetAverageItemLevel)
+    if GUI.isForever then
+        local o, e = H.Num(overall), H.Num(equipped)
+        if not ((o and o > 0) or (e and e > 0)) then
+            local avg = GUI.AverageItemLevel and GUI:AverageItemLevel("player")
+            if avg and avg > 0 then return avg, avg, nil, true end
+        end
+    end
     return H.Num(overall), H.Num(equipped), H.Num(pvp)
 end
 
@@ -37,10 +47,16 @@ DP:RegisterText("ilvl", {
         if st.show == "both" then return format(f .. " / " .. f, equipped or overall, overall) end
         return format(f, equipped or overall)
     end,
+    -- WoW Forever: the own average waited for item data - show it once loaded
+    init = GUI.isForever and function(def)
+        GUI:On("ITEMLEVEL_DATA_LOADED", def, function()
+            if DP:IsEnabled() and DP.usedTexts and DP.usedTexts.ilvl then DP:MarkDirty("ilvl") end
+        end)
+    end or nil,
     tooltip = function(tt)
-        local overall, equipped, pvp = ItemLevels()
+        local overall, equipped, pvp, own = ItemLevels()
         if equipped then H.Tooltip2(tt, "Equipped", format("%.2f", equipped)) end
-        if overall then H.Tooltip2(tt, "Overall (best in bags)", format("%.2f", overall)) end
+        if overall and not own then H.Tooltip2(tt, "Overall (best in bags)", format("%.2f", overall)) end
         if pvp and pvp > 0 then H.Tooltip2(tt, "PvP", format("%.2f", pvp)) end
     end,
     clicks = { CHARACTER_CLICK },

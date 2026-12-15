@@ -25,6 +25,8 @@ CL.entries = {
             { "fixed", "Global Settings > Language: Korean and Chinese showed only boxes in the list - they use Blizzard's font of that language now, and every language shows its English name too (e.g. \"Deutsch - German\")." },
             { "fixed", "Performance: the unit, group and nameplate health / power bars skip recoloring on every health and power tick again - this optimization was lost in the released builds, which always get the newest oUF. It now works on top of any oUF version." },
             { "fixed", "Memory: only the active language stays loaded after login (in some cases all translations stayed in memory for the whole session)." },
+            { "new", "WoW Forever: average item level like on Retail - in the character window header (wide layout), in the inspect window header and in the player tooltip. Every equipped item except shirt and tabard counts (relic / ranged slot included, empty slots not), a two-handed weapon twice. The Item Level data text shows it too." },
+            { "new", "WoW Forever: UI Styling > Inspect now styles the inspect window like the character sheet - flat window, side tabs, slots with item name, item level, enchant and gems next to them, item color backdrops, wide layout with the weapons in a row below the model, and the average item level in the header. The PvP and Guild pages get the window look, their content stays Blizzard's." },
         },
     },
     {

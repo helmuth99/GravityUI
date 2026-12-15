@@ -432,6 +432,11 @@ function Units:ItemLevelLines(tt, st, i, unit, guid)
         if i.isSelf then
             local _, equipped = Call(GetAverageItemLevel)
             ilvl = PlainNumber(equipped)
+            -- WoW Forever: no Blizzard value (nil / 0, not secret) -> own average of the equipped items
+            if GUI.isForever and not (ilvl and ilvl > 0) and GUI.AverageItemLevel and not issecretvalue(equipped) then
+                local avg = GUI:AverageItemLevel("player")
+                ilvl = avg and math.floor(avg + 0.5) or nil
+            end
         else
             ilvl = cache and cache.ilvl
         end
@@ -587,6 +592,31 @@ function Inspect:Store(guid, ilvl, spec)
     self.cache[guid] = { ilvl = ilvl, spec = spec, t = GetTime() }
 end
 
+-- WoW Forever: own average of the inspected items (Core\ItemLevel.lua) when
+-- Blizzard has no inspect item level (nil / 0): ilvl or nil, pending
+local function OwnAverage(unit)
+    if not GUI.AverageItemLevel then return nil, false end
+    local avg, _, pending = GUI:AverageItemLevel(unit)
+    if pending then return nil, true end
+    if avg and avg > 0 then return math.floor(avg + 0.5), false end
+    return nil, false
+end
+
+-- WoW Forever: item data of the last inspect arrived - finish its waiting average
+local function OnItemDataLoaded()
+    local w = Inspect.wait
+    if not (w and TT:IsEnabled()) then return end
+    if PlainString(Call(UnitGUID, w.unit)) ~= w.guid then Inspect.wait = nil return end
+    local ilvl, pending = OwnAverage(w.unit)
+    if pending then return end                  -- still loading: next message
+    Inspect.wait = nil
+    local c = Inspect.cache[w.guid]
+    if not (c and ilvl) then return end
+    c.ilvl = ilvl
+    Units:LateUpdate(w.guid)
+end
+if GUI.isForever then GUI:On("ITEMLEVEL_DATA_LOADED", Inspect, OnItemDataLoaded) end
+
 function Units:OnInspectReady(guid)
     if not TT:IsEnabled() then return end
     guid = PlainString(guid)
@@ -608,6 +638,23 @@ function Units:OnInspectReady(guid)
     local spec = PlainNumber(Call(GetInspectSpecialization, unit))
     if ilvl and ilvl <= 0 then ilvl = nil end
     if spec and spec <= 0 then spec = nil end
+    if GUI.isForever and not ilvl then
+        -- WoW Forever: no Blizzard value (nil / 0 - not when the game hides it
+        -- as a secret) -> own average of the inspected items (readable now);
+        -- items still loading -> stored without it and filled in once their
+        -- data has arrived (no new inspect request for this player)
+        local raw = C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel
+            and Call(C_PaperDollInfo.GetInspectItemLevel, unit)
+        local pending = false
+        if not issecretvalue(raw) then ilvl, pending = OwnAverage(unit) end
+        if pending then
+            I.wait = { guid = guid, unit = unit }
+            I:Store(guid, nil, spec)
+            self:LateUpdate(guid)
+            return
+        end
+        I.wait = nil            -- done, or another player's items are readable now
+    end
     if not (ilvl or spec) then return end
     I:Store(guid, ilvl and math.floor(ilvl + 0.5) or nil, spec)
     self:LateUpdate(guid)

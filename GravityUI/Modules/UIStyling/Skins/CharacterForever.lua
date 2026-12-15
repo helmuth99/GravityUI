@@ -47,7 +47,6 @@ local SKIN                              -- the "character" skin (set in Setup / 
 local LAY                               -- wide layout instance (US.CharLayout, own sheet)
 local owner = {}                        -- event owner token
 local sideLines = U.WeakTable()         -- sidebar tab -> accent underline
-local modeLines = U.WeakTable()         -- mode tab -> accent bar
 local catLines = U.WeakTable()          -- side pane category row -> underline
 
 local function Shared() return US.CharShared or {} end
@@ -202,55 +201,70 @@ local function TabSelected(tab)
     return false
 end
 
-local function UpdateModeTab(tab, checked)
-    if not (SKIN and SKIN:IsActive()) then return end
-    local line = modeLines[tab]
-    if not line then return end
-    local sel = checked
-    if type(sel) ~= "boolean" then sel = TabSelected(tab) end
-    local on, r, g, b, size = AccentBar()
-    if sel and on then
-        line:SetVertexColor(r, g, b, 1)
-        line:SetWidth(GUI:Pixel(tab) * size)
-        line:Show()
-    else
-        line:Hide()
-    end
-    local box = SKIN:GetBox(tab)
-    if box then
-        local pr, pg, pb = T:Color(sel and "panelLight" or "panel")
-        box.bg:SetVertexColor(pr, pg, pb, sel and 1 or 0.85)
-    end
-    if not (tab.IsMouseOver and tab:IsMouseOver()) then SKIN:BoxBorder(tab, T:Color("border")) end
-end
+-- side mode tabs (LargeSideTabButtonTemplate) of one window: flat boxes,
+-- accent bar on the selected one. Shared with the Forever inspect window
+-- (Skins\Inspect.lua). getSkin() -> the skin, getTabs() -> list of tabs,
+-- id: prefix of the hook ids. Returns { Skin(skin), Update(tab, checked), UpdateAll() }.
+function CF.ModeTabStyler(getSkin, getTabs, id)
+    local lines = U.WeakTable()         -- mode tab -> accent bar
+    local M = {}
 
-local function UpdateModeTabs()
-    Each(ModeTabs(), function(tab) UpdateModeTab(tab) end)
-end
-
-local function SkinModeTabs(skin)
-    for _, tab in ipairs(ModeTabs()) do
-        if Usable(tab) then
-            for _, k in ipairs(MODE_ART) do
-                local r = tab[k]
-                if type(r) == "table" and r.SetAlpha then skin:KeepFaded(r) end
-            end
-            skin:Box(tab, { kind = "control", inset = MODE_INSET })
-            local line = modeLines[tab]
-            if not line then
-                line = NewTex(tab, "OVERLAY", 7)
-                modeLines[tab] = line
-            end
-            skin:Own(line)
-            line:ClearAllPoints()
-            line:SetPoint("TOPLEFT", tab, "TOPLEFT", MODE_INSET[1] + 1, -MODE_INSET[2] - 1)
-            line:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", MODE_INSET[1] + 1, MODE_INSET[4] + 1)
-            skin:HookScript(tab, "OnEnter", function(t) skin:BoxBorder(t, T:Accent()) end, "charf-mode-enter")
-            skin:HookScript(tab, "OnLeave", function(t) skin:BoxBorder(t, T:Color("border")) end, "charf-mode-leave")
+    function M.Update(tab, checked)
+        local skin = getSkin()
+        if not (skin and skin:IsActive()) then return end
+        local line = lines[tab]
+        if not line then return end
+        local sel = checked
+        if type(sel) ~= "boolean" then sel = TabSelected(tab) end
+        local on, r, g, b, size = AccentBar()
+        if sel and on then
+            line:SetVertexColor(r, g, b, 1)
+            line:SetWidth(GUI:Pixel(tab) * size)
+            line:Show()
+        else
+            line:Hide()
         end
+        local box = skin:GetBox(tab)
+        if box then
+            local pr, pg, pb = T:Color(sel and "panelLight" or "panel")
+            box.bg:SetVertexColor(pr, pg, pb, sel and 1 or 0.85)
+        end
+        if not (tab.IsMouseOver and tab:IsMouseOver()) then skin:BoxBorder(tab, T:Color("border")) end
     end
-    UpdateModeTabs()
+
+    function M.UpdateAll()
+        Each(getTabs(), function(tab) M.Update(tab) end)
+    end
+
+    function M.Skin(skin)
+        for _, tab in ipairs(getTabs()) do
+            if Usable(tab) then
+                for _, k in ipairs(MODE_ART) do
+                    local r = tab[k]
+                    if type(r) == "table" and r.SetAlpha then skin:KeepFaded(r) end
+                end
+                skin:Box(tab, { kind = "control", inset = MODE_INSET })
+                local line = lines[tab]
+                if not line then
+                    line = NewTex(tab, "OVERLAY", 7)
+                    lines[tab] = line
+                end
+                skin:Own(line)
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", tab, "TOPLEFT", MODE_INSET[1] + 1, -MODE_INSET[2] - 1)
+                line:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", MODE_INSET[1] + 1, MODE_INSET[4] + 1)
+                skin:HookScript(tab, "OnEnter", function(t) skin:BoxBorder(t, T:Accent()) end, id .. "-mode-enter")
+                skin:HookScript(tab, "OnLeave", function(t) skin:BoxBorder(t, T:Color("border")) end, id .. "-mode-leave")
+            end
+        end
+        M.UpdateAll()
+    end
+
+    return M
 end
+
+local MT = CF.ModeTabStyler(function() return SKIN end, ModeTabs, "charf")
+local UpdateModeTab, UpdateModeTabs, SkinModeTabs = MT.Update, MT.UpdateAll, MT.Skin
 
 -------------------------------------------------------------------------------
 -- Paper doll
@@ -271,6 +285,7 @@ local function SkinSlot(skin, btn)
     if Usable(btn.BorderFrame) then skin:FadeRegions(btn.BorderFrame) end
     skin:ItemButton(btn)
 end
+CF.SkinSlot = SkinSlot              -- also the Forever inspect slots (same template art)
 
 local function SkinSlots(skin)
     for _, name in ipairs(SLOTS) do SkinSlot(skin, _G["Character" .. name .. "Slot"]) end
@@ -574,6 +589,7 @@ CF.ENCHANTABLE = {
     [INVSLOT_LEGS or 7] = true, [INVSLOT_FEET or 8] = true, [S_MAIN] = true, [S_OFF] = true,
 }
 local OFFHAND_BLOCK = { INVTYPE_HOLDABLE = true }
+CF.OFFHAND_BLOCK = OFFHAND_BLOCK
 
 local cfg                               -- overlay settings snapshot
 local slotOf = U.WeakTable()            -- slot button -> { id, side }
@@ -700,6 +716,27 @@ local function Narrow()
     wideOn = false
 end
 
+-- header of the wide layout: average item level of the equipped items
+-- (Blizzard's value where there is one, else the own average - shared with
+-- the retail path); no Mythic+ rating on Forever
+local function UpdateHeader()
+    if not (SKIN and SKIN:IsActive() and LAY and wideOn and LAY.geo) then return end
+    local text, color
+    if SKIN:DB().showItemLevelHeader ~= false then
+        local fn = Shared().HeaderItemLevel
+        if fn then text, color = fn() end
+    end
+    LAY:UpdateHeader(LAY.geo, text, color, nil)
+    -- the left pane (with its inset box) covers the header area here: keep the
+    -- own header frame above it
+    local h, f = LAY.header, _G.CharacterFrame
+    local lp = Usable(f) and f.LeftPaneHost
+    if h and Usable(lp) then
+        local lvl = lp:GetFrameLevel()
+        if type(lvl) == "number" and (h:GetFrameLevel() or 0) <= lvl + 2 then h:SetFrameLevel(lvl + 5) end
+    end
+end
+
 local function Relayout()
     if not (SKIN and SKIN:IsActive()) then return end
     local Lm = US.CharLayout
@@ -751,6 +788,7 @@ local function Relayout()
         BuildCfg()
         RefreshSlots()
     end
+    UpdateHeader()
 end
 CF.Relayout = Relayout
 
@@ -762,6 +800,7 @@ local function OnEquipmentChanged(_, _, slot)
     for btn, s in pairs(slotOf) do
         if not slot or s.id == slot then SlotUpdate(btn) end
     end
+    UpdateHeader()
 end
 
 local function OnDurability()
@@ -815,6 +854,11 @@ function CF.Setup(skin)
     if Usable(f) then skin:HookScript(f, "OnShow", OnFrameShow, "charf-show") end
     GUI:RegisterEvent("PLAYER_EQUIPMENT_CHANGED", owner, OnEquipmentChanged)
     GUI:RegisterEvent("UPDATE_INVENTORY_DURABILITY", owner, OnDurability)
+    -- own average item level waited for item data
+    GUI:On("ITEMLEVEL_DATA_LOADED", owner, function()
+        local cf = _G.CharacterFrame
+        if Usable(cf) and cf:IsShown() then UpdateHeader() end
+    end)
     GUI:On("UISTYLING_ADDON_LOADED", owner, function(_, _, name)
         if name == "Blizzard_TokenUI" and skin:IsActive() then skin:Safe(SkinToken, skin) end
     end)
@@ -862,6 +906,9 @@ function CF.Options(L, ref, H)
         "Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below "
         .. "it. The window keeps Blizzard's size for the panel manager, the styled area extends to the right. "
         .. "Off: Blizzard's compact layout.")
+    S:DependsOn(S:Toggle("Item level in the header", H.Get(ref, "showItemLevelHeader"), H.Set(ref, "showItemLevelHeader"),
+        "Average item level of your equipped items above the slots (wide layout). Every item except shirt and "
+        .. "tabard counts, a two-handed weapon twice."), function() return ref().wideLayout end)
 
     S = L:Section("Slot Overlays")
     S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")
