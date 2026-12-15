@@ -7,8 +7,6 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("esES", function() return {
-    ["Role Colors"] = "Colores de rol",
-    ["Reset role colors"] = "Restablecer colores de rol",
     [" Reagent bag"] = " Bolsa de componentes",
     [" Special bags"] = " Bolsas especiales",
     ["% | Health"] = "% | Salud",
@@ -6488,8 +6486,6 @@ GUI:RegisterLocale("esES", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("esES", function() return {
-    ["Role Colors"] = "Colores de rol",
-    ["Reset role colors"] = "Restablecer colores de rol",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "Activar %s",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s está desactivado.|r Puedes cambiar sus ajustes igualmente y se aplicarán en cuanto lo actives. Activarlo puede requerir recargar la IU.",
@@ -6580,4 +6576,35 @@ GUI:RegisterLocale("esES", function() return {
     ["Pet frames of your group (Extra Frames > Pets)."] = "Marcos de mascotas de tu grupo (Extra Frames > Pets).",
     ["The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators)."] = "Las mismas casillas que \"Mostrar en\" de cada indicador (Grupo y banda > Auras > Indicadores de beneficio).",
     ["Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" under \"Show on\" - it then shows only here."] = "Consejo para Aumento: crea un indicador solo con Ebon Might (o Prescience) y marca solo \"Extra Frames\" en \"Mostrar en\"; así solo aparece aquí.",
+    ["Role Colors"] = "Colores de rol",
+    ["Reset role colors"] = "Restablecer colores de rol",
+    ["A simple buff row. Buff indicators (Party & Raid > Buff Indicators) show chosen spells at chosen places."] = "Una fila sencilla de beneficios. Los indicadores de beneficios (Grupo y banda > Indicadores de beneficios) muestran los hechizos elegidos en los lugares elegidos.",
+    ["Also members the raid leader marked as main tank or main assist."] = "También los miembros que el líder de banda marcó como tanque principal o asistente principal.",
+    ["Auras and buff indicators of these frames: Party & Raid > Auras > Frame Auras."] = "Auras e indicadores de beneficios de estos marcos: Grupo y banda > Auras > Auras de marcos.",
+    ["Auras on Co-Tank Frames"] = "Auras en los marcos de co-tanque",
+    ["Buff indicators: Party & Raid > Buff Indicators. Missing raid buffs: Party & Raid > Auras > Missing Buffs."] = "Indicadores de beneficios: Grupo y banda > Indicadores de beneficios. Beneficios de banda ausentes: Grupo y banda > Auras > Beneficios ausentes.",
+    ["Co-Tank"] = "Co-tanque",
+    ["Co-Tank Frames"] = "Marcos de co-tanque",
+    ["Co-Tank Layout"] = "Diseño de co-tanque",
+    ["Debuff tiles and icon effects: party and raid frames only."] = "Mosaicos de perjuicios y efectos de iconos: solo marcos de grupo y banda.",
+    ["Enable co-tank frames"] = "Activar marcos de co-tanque",
+    ["Exclude self"] = "Excluirme",
+    ["Frame Auras"] = "Auras de marcos",
+    ["Frame Group"] = "Grupo de marcos",
+    ["Healable NPCs have no debuff tiles and no private auras; their debuffs and buffs follow the NPC choices below."] = "Los PNJ sanables no tienen mosaicos de perjuicios ni auras privadas; sus perjuicios y beneficios siguen la selección de PNJ de abajo.",
+    ["Indicators"] = "Indicadores",
+    ["Never show your own frame here."] = "No mostrar nunca tu propio marco aquí.",
+    ["No buff indicators yet (Party & Raid > Buff Indicators)."] = "Aún no hay indicadores de beneficios (Grupo y banda > Indicadores de beneficios).",
+    ["Only while I am a tank"] = "Solo cuando soy tanque",
+    ["Other buffs as icons (layout: Party & Raid > Auras > Frame Auras)."] = "Otros beneficios como iconos (diseño: Grupo y banda > Auras > Auras de marcos).",
+    ["Show the co-tank frames while you play this specialization. None switched on = every specialization."] = "Mostrar los marcos de co-tanque mientras juegas esta especialización. Ninguna activada = todas las especializaciones.",
+    ["Shown only while your specialization is a tank specialization."] = "Solo se muestra mientras tu especialización es de tanque.",
+    ["The same ticks as \"Show on\" in each indicator (Party & Raid > Buff Indicators > Indicators)."] = "Las mismas casillas que \"Mostrar en\" de cada indicador (Grupo y banda > Indicadores de beneficios > Indicadores).",
+    ["Where the next column goes."] = "Dónde va la siguiente columna.",
+    ["With Exclude self off: your frame before (First) or after (Last) the other tanks, or in the group order."] = "Con \"Excluirme\" desactivado: tu marco antes (First) o después (Last) de los demás tanques, o en el orden del grupo.",
+    ["Your frame"] = "Tu marco",
+    ["Your other tank(s) with their debuffs in an own group (own mover \"Co-Tank Frames\" in Edit Mode)."] = "Tu(s) otro(s) tanque(s) con sus perjuicios en un grupo propio (elemento propio \"Marcos de co-tanque\" en el Edit Mode).",
+    ["Enable it first (%s)."] = "Actívalo primero (%s).",
+    ["party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups blizzard frames preview auras buffs buff indicators buff filters frame auras missing buffs tiles effects private auras extra frames co-tank healable npcs pets"] = "grupo banda marcos de grupo sanador cuadrícula ordenar rol tanque absorción escudo absorción de sanación predicción disipar perjuicio alcance marcador comprobación de disponibilidad invocar resucitar fase líder ayudante amenaza objetivo pasar el ratón niveles grupos marcos de blizzard vista previa auras beneficios indicadores filtros auras de marcos beneficios ausentes mosaicos efectos auras privadas marcos adicionales co-tanque pnj sanables mascotas auras buffs buff indicators buff filters frame auras missing buffs tiles effects private auras extra frames co-tank healable npcs pets",
+    ["theme accent color font texture shadow class power resource reaction runes combo scale ui scale razor-sharp resolution fps performance graphics shadow cvar preset combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent language sprache locale translation"] = "tema color de acento fuente textura sombra clase poder recurso reacción runas combo escala escala de iu nítido resolución fps rendimiento gráficos sombra cvar preajuste texto de combate cola de hechizos tolerancia de latencia beneficios perjuicios auras selector de color hex guardados recientes idioma traducción language sprache locale translation",
 } end)

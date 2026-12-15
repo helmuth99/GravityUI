@@ -7,8 +7,6 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("frFR", function() return {
-    ["Role Colors"] = "Couleurs des rôles",
-    ["Reset role colors"] = "Réinitialiser les couleurs des rôles",
     [" Reagent bag"] = " Sac de composants",
     [" Special bags"] = " Sacs spéciaux",
     ["% | Health"] = "% | Vie",
@@ -6411,8 +6409,6 @@ GUI:RegisterLocale("frFR", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("frFR", function() return {
-    ["Role Colors"] = "Couleurs des rôles",
-    ["Reset role colors"] = "Réinitialiser les couleurs des rôles",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "Activer %s",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s est désactivé.|r Ses paramètres restent modifiables et s'appliqueront une fois activé. L'activation peut nécessiter un rechargement.",
@@ -6503,4 +6499,35 @@ GUI:RegisterLocale("frFR", function() return {
     ["Pet frames of your group (Extra Frames > Pets)."] = "Cadres des familiers de votre groupe (Extra Frames > Pets).",
     ["The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators)."] = "Les mêmes cases que « Afficher sur » dans chaque indicateur (Groupe & raid > Auras > Indicateurs de buff).",
     ["Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" under \"Show on\" - it then shows only here."] = "Astuce pour Augmentation : créez un indicateur avec seulement Ebon Might (ou Prescience) et ne cochez que « Extra Frames » sous « Afficher sur » - il ne s'affiche alors qu'ici.",
+    ["Role Colors"] = "Couleurs des rôles",
+    ["Reset role colors"] = "Réinitialiser les couleurs des rôles",
+    ["A simple buff row. Buff indicators (Party & Raid > Buff Indicators) show chosen spells at chosen places."] = "Une simple rangée d'améliorations. Les indicateurs d'améliorations (Groupe & raid > Indicateurs d'améliorations) affichent les sorts choisis aux emplacements choisis.",
+    ["Also members the raid leader marked as main tank or main assist."] = "Aussi les membres que le chef de raid a désignés comme tank principal ou assistant principal.",
+    ["Auras and buff indicators of these frames: Party & Raid > Auras > Frame Auras."] = "Auras et indicateurs d'améliorations de ces cadres : Groupe & raid > Auras > Auras des cadres.",
+    ["Auras on Co-Tank Frames"] = "Auras sur les cadres de co-tank",
+    ["Buff indicators: Party & Raid > Buff Indicators. Missing raid buffs: Party & Raid > Auras > Missing Buffs."] = "Indicateurs d'améliorations : Groupe & raid > Indicateurs d'améliorations. Améliorations de raid manquantes : Groupe & raid > Auras > Améliorations manquantes.",
+    ["Co-Tank"] = "Co-tank",
+    ["Co-Tank Frames"] = "Cadres de co-tank",
+    ["Co-Tank Layout"] = "Disposition du co-tank",
+    ["Debuff tiles and icon effects: party and raid frames only."] = "Tuiles d'affaiblissements et effets d'icônes : cadres de groupe et de raid uniquement.",
+    ["Enable co-tank frames"] = "Activer les cadres de co-tank",
+    ["Exclude self"] = "M'exclure",
+    ["Frame Auras"] = "Auras des cadres",
+    ["Frame Group"] = "Groupe de cadres",
+    ["Healable NPCs have no debuff tiles and no private auras; their debuffs and buffs follow the NPC choices below."] = "Les PNJ soignables n'ont ni tuiles d'affaiblissements ni auras privées ; leurs affaiblissements et améliorations suivent les choix de PNJ ci-dessous.",
+    ["Indicators"] = "Indicateurs",
+    ["Never show your own frame here."] = "Ne jamais afficher votre propre cadre ici.",
+    ["No buff indicators yet (Party & Raid > Buff Indicators)."] = "Aucun indicateur d'amélioration pour l'instant (Groupe & raid > Indicateurs d'améliorations).",
+    ["Only while I am a tank"] = "Seulement quand je suis tank",
+    ["Other buffs as icons (layout: Party & Raid > Auras > Frame Auras)."] = "Autres améliorations en icônes (disposition : Groupe & raid > Auras > Auras des cadres).",
+    ["Show the co-tank frames while you play this specialization. None switched on = every specialization."] = "Afficher les cadres de co-tank quand vous jouez cette spécialisation. Aucune activée = toutes les spécialisations.",
+    ["Shown only while your specialization is a tank specialization."] = "Affiché uniquement quand votre spécialisation est une spécialisation de tank.",
+    ["The same ticks as \"Show on\" in each indicator (Party & Raid > Buff Indicators > Indicators)."] = "Les mêmes cases que \"Afficher sur\" dans chaque indicateur (Groupe & raid > Indicateurs d'améliorations > Indicateurs).",
+    ["Where the next column goes."] = "Où va la colonne suivante.",
+    ["With Exclude self off: your frame before (First) or after (Last) the other tanks, or in the group order."] = "Avec \"M'exclure\" désactivé : votre cadre avant (First) ou après (Last) les autres tanks, ou dans l'ordre du groupe.",
+    ["Your frame"] = "Votre cadre",
+    ["Your other tank(s) with their debuffs in an own group (own mover \"Co-Tank Frames\" in Edit Mode)."] = "Votre ou vos autres tanks avec leurs affaiblissements dans un groupe à part (élément \"Cadres de co-tank\" dans l'Edit Mode).",
+    ["Enable it first (%s)."] = "Activez-le d'abord (%s).",
+    ["party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups blizzard frames preview auras buffs buff indicators buff filters frame auras missing buffs tiles effects private auras extra frames co-tank healable npcs pets"] = "groupe raid cadres de groupe soigneur grille tri rôle tank bouclier d'absorption absorption des soins prévision dissipation affaiblissement portée marqueur appel invocation résurrection phase chef assistant aggro cible survol paliers groupes cadres blizzard aperçu party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups blizzard frames preview auras améliorations indicateurs filtres auras des cadres améliorations manquantes tuiles effets auras privées cadres supplémentaires co-tank pnj soignables familiers auras buffs buff indicators buff filters frame auras missing buffs tiles effects private auras extra frames co-tank healable npcs pets",
+    ["theme accent color font texture shadow class power resource reaction runes combo scale ui scale razor-sharp resolution fps performance graphics shadow cvar preset combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent language sprache locale translation"] = "thème accent couleur police texture ombre classe ressource réaction runes combo échelle échelle de l'interface netteté résolution fps performances graphismes ombre cvar préréglage texte de combat file d'attente des sorts tolérance de latence améliorations affaiblissements auras sélecteur de couleur hex enregistrées récentes theme accent color font texture shadow class power resource reaction runes combo scale ui scale razor-sharp resolution fps performance graphics shadow cvar preset combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent langue traduction language sprache locale translation",
 } end)

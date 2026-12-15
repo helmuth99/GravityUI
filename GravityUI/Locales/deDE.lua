@@ -7,8 +7,6 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("deDE", function() return {
-    ["Role Colors"] = "Rollenfarben",
-    ["Reset role colors"] = "Rollenfarben zurücksetzen",
     [" Reagent bag"] = " Reagenzientasche",
     [" Special bags"] = " Spezialtaschen",
     ["% | Health"] = "% | Gesundheit",
@@ -6415,8 +6413,6 @@ GUI:RegisterLocale("deDE", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("deDE", function() return {
-    ["Role Colors"] = "Rollenfarben",
-    ["Reset role colors"] = "Rollenfarben zurücksetzen",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "%s aktivieren",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s ist ausgeschaltet.|r Die Einstellungen lassen sich trotzdem ändern und gelten, sobald es eingeschaltet ist. Das Einschalten kann ein Neuladen erfordern.",
@@ -6507,4 +6503,35 @@ GUI:RegisterLocale("deDE", function() return {
     ["Pet frames of your group (Extra Frames > Pets)."] = "Begleiterrahmen deiner Gruppe (Extra Frames > Pets).",
     ["The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators)."] = "Dieselben Häkchen wie \"Anzeigen bei\" in jedem Indikator (Gruppe & Schlachtzug > Auren > Buff-Indikatoren).",
     ["Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" under \"Show on\" - it then shows only here."] = "Tipp für Augmentation: Lege einen Indikator nur mit Ebon Might (oder Prescience) an und hake unter \"Anzeigen bei\" nur \"Extra Frames\" an - dann erscheint er nur hier.",
+    ["Role Colors"] = "Rollenfarben",
+    ["Reset role colors"] = "Rollenfarben zurücksetzen",
+    ["A simple buff row. Buff indicators (Party & Raid > Buff Indicators) show chosen spells at chosen places."] = "Eine einfache Buff-Reihe. Buff-Indikatoren (Gruppe & Schlachtzug > Buff-Indikatoren) zeigen gewählte Zauber an gewählten Stellen.",
+    ["Also members the raid leader marked as main tank or main assist."] = "Auch Mitglieder, die der Schlachtzugsleiter als Haupttank oder Hauptassistent markiert hat.",
+    ["Auras and buff indicators of these frames: Party & Raid > Auras > Frame Auras."] = "Auren und Buff-Indikatoren dieser Rahmen: Gruppe & Schlachtzug > Auren > Rahmen-Auren.",
+    ["Auras on Co-Tank Frames"] = "Auren auf den Co-Tank-Rahmen",
+    ["Buff indicators: Party & Raid > Buff Indicators. Missing raid buffs: Party & Raid > Auras > Missing Buffs."] = "Buff-Indikatoren: Gruppe & Schlachtzug > Buff-Indikatoren. Fehlende Schlachtzugsbuffs: Gruppe & Schlachtzug > Auren > Fehlende Buffs.",
+    ["Co-Tank"] = "Co-Tank",
+    ["Co-Tank Frames"] = "Co-Tank-Rahmen",
+    ["Co-Tank Layout"] = "Co-Tank-Layout",
+    ["Debuff tiles and icon effects: party and raid frames only."] = "Debuff-Kacheln und Symboleffekte: nur Gruppen- und Schlachtzugsrahmen.",
+    ["Enable co-tank frames"] = "Co-Tank-Rahmen aktivieren",
+    ["Exclude self"] = "Mich selbst ausschließen",
+    ["Frame Auras"] = "Rahmen-Auren",
+    ["Frame Group"] = "Rahmengruppe",
+    ["Healable NPCs have no debuff tiles and no private auras; their debuffs and buffs follow the NPC choices below."] = "Heilbare NPCs haben keine Debuff-Kacheln und keine privaten Auren; ihre Debuffs und Buffs richten sich nach der NPC-Auswahl unten.",
+    ["Indicators"] = "Indikatoren",
+    ["Never show your own frame here."] = "Deinen eigenen Rahmen hier nie anzeigen.",
+    ["No buff indicators yet (Party & Raid > Buff Indicators)."] = "Noch keine Buff-Indikatoren (Gruppe & Schlachtzug > Buff-Indikatoren).",
+    ["Only while I am a tank"] = "Nur wenn ich Tank bin",
+    ["Other buffs as icons (layout: Party & Raid > Auras > Frame Auras)."] = "Weitere Buffs als Symbole (Layout: Gruppe & Schlachtzug > Auren > Rahmen-Auren).",
+    ["Show the co-tank frames while you play this specialization. None switched on = every specialization."] = "Co-Tank-Rahmen anzeigen, während du diese Spezialisierung spielst. Keine eingeschaltet = jede Spezialisierung.",
+    ["Shown only while your specialization is a tank specialization."] = "Nur sichtbar, während deine Spezialisierung eine Tank-Spezialisierung ist.",
+    ["The same ticks as \"Show on\" in each indicator (Party & Raid > Buff Indicators > Indicators)."] = "Dieselben Häkchen wie \"Anzeigen bei\" in jedem Indikator (Gruppe & Schlachtzug > Buff-Indikatoren > Indikatoren).",
+    ["Where the next column goes."] = "Wohin die nächste Spalte kommt.",
+    ["With Exclude self off: your frame before (First) or after (Last) the other tanks, or in the group order."] = "Bei ausgeschaltetem \"Mich selbst ausschließen\": dein Rahmen vor (First) oder nach (Last) den anderen Tanks oder in der Gruppenreihenfolge.",
+    ["Your frame"] = "Dein Rahmen",
+    ["Your other tank(s) with their debuffs in an own group (own mover \"Co-Tank Frames\" in Edit Mode)."] = "Dein(e) anderer(n) Tank(s) mit ihren Debuffs in einer eigenen Gruppe (eigener Mover \"Co-Tank-Rahmen\" im Edit Mode).",
+    ["Enable it first (%s)."] = "Zuerst aktivieren (%s).",
+    ["party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups blizzard frames preview auras buffs buff indicators buff filters frame auras missing buffs tiles effects private auras extra frames co-tank healable npcs pets"] = "gruppe party schlachtzug raid gruppenrahmen group frames heiler healer raster grid sortierung sorting rolle role tank absorption absorb schild shield heilabsorption heal absorb vorhersage prediction bannen dispel debuff reichweite range markierung marker bereitschaftscheck ready check beschwörung summon wiederbelebung resurrect phase leiter leader assist aggro ziel target mouseover hover stufen tiers gruppen groups blizzard rahmen frames vorschau preview auren buffs buff-indikatoren buff-filter rahmen-auren fehlende buffs kacheln effekte private auren zusätzliche rahmen co-tank heilbare npcs begleiter auras buffs buff indicators buff filters frame auras missing buffs tiles effects private auras extra frames co-tank healable npcs pets",
+    ["theme accent color font texture shadow class power resource reaction runes combo scale ui scale razor-sharp resolution fps performance graphics shadow cvar preset combat text spell queue lag tolerance buffs debuffs auras color picker hex saved recent language sprache locale translation"] = "design theme akzent accent farbe color schriftart font textur texture schatten shadow klasse class ressource power resource reaktion reaction runen runes combo skalierung scale ui-skalierung ui scale gestochen scharf razor-sharp auflösung resolution fps leistung performance grafik graphics shadow cvar voreinstellung preset kampftext combat text zauberwarteschlange spell queue lag toleranz tolerance buffs debuffs auren auras farbwähler color picker hex gespeichert saved zuletzt recent sprache übersetzung language sprache locale translation",
 } end)
