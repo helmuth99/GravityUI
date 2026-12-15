@@ -227,6 +227,7 @@ local DEFAULTS = {
     click = {
         width = 0,                             -- 0 = wider enemy bar + 20
         height = 0,                            -- 0 = castbar room + bar + name above it
+        center = false,                        -- a set height grows above and below the bars
         friendlyClickThrough = false,
         enemyClickThrough = false,
     },
@@ -538,9 +539,31 @@ function NP:Step(fn, ...)
 end
 
 -- height of the bar's bottom edge above the plate's bottom (castbar room)
+local function RawBaseline(db)
+    local cb = db.castbar
+    return (cb.height or 10) + (cb.gap or 2) + (db.offsetY or 0)
+end
+
+-- automatic plate height: castbar room, the enemy bar and a name above it
+function NP:AutoPlateHeight()
+    local e = self:TypeDB("enemyNPC")
+    local nc = e.name or {}
+    local nameRoom = 4
+    if nc.show ~= false and (nc.position == "TOP" or nc.position == "TOPLEFT" or nc.position == "TOPRIGHT") then
+        nameRoom = math.max(4, (nc.size or 11) + math.max(0, nc.y or 0) + 4)
+    end
+    return RawBaseline(self.db) + e.height + nameRoom + 4
+end
+
 function NP:BarBaseline()
-    local cb = self.db.castbar
-    return (cb.height or 10) + (cb.gap or 2) + (self.db.offsetY or 0)
+    local base = RawBaseline(self.db)
+    -- a set height can grow / shrink evenly above and below the layout instead
+    -- of only upwards (the bars then sit in the middle of the clickable area)
+    local c = self.db.click
+    if c and c.center and c.height and c.height > 0 then
+        base = base + (math.max(8, c.height) - self:AutoPlateHeight()) / 2
+    end
+    return base
 end
 
 function NP:SetupPlate(frame, unit, force)
@@ -713,14 +736,7 @@ function NP:PlateSize()
     local e, p = self:TypeDB("enemyNPC"), self:TypeDB("enemyPlayer")
     local w = (c.width and c.width > 0) and c.width or (math.max(e.width, p.width or 0) + 20)
     local h = c.height and c.height > 0 and c.height
-    if not h then
-        local nc = e.name or {}
-        local nameRoom = 4
-        if nc.show ~= false and (nc.position == "TOP" or nc.position == "TOPLEFT" or nc.position == "TOPRIGHT") then
-            nameRoom = math.max(4, (nc.size or 11) + math.max(0, nc.y or 0) + 4)
-        end
-        h = self:BarBaseline() + e.height + nameRoom + 4
-    end
+    if not h then h = self:AutoPlateHeight() end
     return math.max(20, w), math.max(8, h)
 end
 

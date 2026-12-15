@@ -6734,4 +6734,6 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "在装备栏旁留出文字空间，模型单独一栏，武器在其下方排成一行。关闭：暴雪的紧凑布局。",
     ["Like the Icons tab (General)"] = "同“图标”标签页（常规）",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "团队标记在这些姓名板上的位置。启用“仅显示名字”时，方位以名字为准。大小和开关：常规 > 图标。",
+    ["Grow evenly up and down"] = "上下均匀扩展",
+    ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "设定的高度会将额外空间均匀分配到条的上方和下方，使条位于可点击区域的中间。关闭：区域只向上扩展，条保持在单位处。",
 } end)

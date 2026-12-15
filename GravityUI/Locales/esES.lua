@@ -6666,4 +6666,6 @@ GUI:RegisterLocale("esES", function() return {
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "Espacio para los textos junto a las casillas, el modelo en su propia columna y las armas en una fila debajo. Desactivado: diseño compacto de Blizzard.",
     ["Like the Icons tab (General)"] = "Como en la pestaña Iconos (General)",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Dónde se coloca la marca de banda en estas placas. Con \"Solo nombre\", los lados se refieren al nombre. Tamaño y activación: General > Iconos.",
+    ["Grow evenly up and down"] = "Crecer por igual hacia arriba y abajo",
+    ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "Una altura fijada reparte el espacio extra por igual encima y debajo de las barras, que quedan en el centro del área clicable. Desactivado: el área solo crece hacia arriba y las barras se quedan en la unidad.",
 } end)

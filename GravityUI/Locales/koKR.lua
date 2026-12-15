@@ -6726,4 +6726,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "슬롯 옆에 텍스트 공간을 두고, 모델은 별도 열에, 무기는 그 아래 한 줄로 배치합니다. 끄기: 블리자드의 간단한 레이아웃.",
     ["Like the Icons tab (General)"] = "아이콘 탭과 동일 (일반)",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "이 이름표에서 공격대 징표가 표시되는 위치입니다. \"이름만\" 사용 시 방향은 이름을 기준으로 합니다. 크기와 켜기/끄기: 일반 > 아이콘.",
+    ["Grow evenly up and down"] = "위아래로 균등하게 확장",
+    ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "높이를 지정하면 추가 공간이 바 위아래로 균등하게 나뉘어 바가 클릭 영역의 가운데에 위치합니다. 끄기: 영역이 위로만 커지고 바는 유닛 위치에 머뭅니다.",
 } end)

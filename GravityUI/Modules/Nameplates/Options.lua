@@ -987,8 +987,11 @@ local function BuildAdvanced(L)
     local S = L:Section("Clickable Area")
     S:Slider("Width", 0, 400, 1, Get(ck, "width"), Set(ck, "width", RS),
         "0 = automatic (the wider enemy bar + 20). Also the area the game uses to stack plates.", AutoPx)
-    S:Slider("Height", 0, 100, 1, Get(ck, "height"), Set(ck, "height", RS),
+    S:Slider("Height", 0, 100, 1, Get(ck, "height"), Set(ck, "height", R),
         "0 = automatic (castbar room, bar and the name above it).", AutoPx)
+    S:DependsOn(S:Toggle("Grow evenly up and down", Get(ck, "center"), Set(ck, "center", R),
+        "A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."),
+        function() return (ck().height or 0) > 0 end)
     S:Toggle("Click through friendly plates", Get(ck, "friendlyClickThrough"), Set(ck, "friendlyClickThrough", RS))
     S:Toggle("Click through enemy plates", Get(ck, "enemyClickThrough"), Set(ck, "enemyClickThrough", RS))
     S:Toggle("Show clickable area", function() return NP.showClickArea end,

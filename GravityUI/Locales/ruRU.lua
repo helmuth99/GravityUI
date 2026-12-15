@@ -6729,4 +6729,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "Место для текстов рядом с ячейками, модель в отдельной колонке и оружие в ряд под ней. Выкл.: компактная раскладка Blizzard.",
     ["Like the Icons tab (General)"] = "Как во вкладке «Значки» (Общее)",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Где на этих индикаторах находится рейдовая метка. При «Только имя» стороны отсчитываются от имени. Размер и вкл./выкл.: Общее > Значки.",
+    ["Grow evenly up and down"] = "Расти равномерно вверх и вниз",
+    ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "Заданная высота распределяет дополнительное место поровну над и под полосами, и они оказываются в середине кликабельной области. Выкл.: область растёт только вверх, а полосы остаются у юнита.",
 } end)
