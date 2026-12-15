@@ -577,7 +577,12 @@ local function LayoutIcons(_, frame, _, db, tdb)
     local health = frame.Health
     local ic = db.icons
     local rm, cl, qu = ic.raidMarker, ic.classification, ic.quest
-    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, rm.point, rm.x, rm.y, rm.size, rm.size)
+    -- raid marker: the plate type's own place, or the Icons tab's
+    local mp, mx, my = rm.point, rm.x, rm.y
+    if tdb.markerPos and tdb.markerPos ~= "global" then
+        mp, mx, my = tdb.markerPos, tdb.markerX or 0, tdb.markerY or 0
+    end
+    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, mp, mx, my, rm.size, rm.size)
     NP.PlaceBeside(frame.GUIClassification, health, cl.point, cl.x, cl.y, cl.size, cl.size)
     NP.PlaceBeside(frame.GUIQuest, health, qu.point, qu.x, qu.y, qu.size, qu.size)
 end

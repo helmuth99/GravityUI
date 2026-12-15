@@ -6587,4 +6587,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["Average item level of your equipped items above the slots (wide layout). Every item except shirt and tabard counts, a two-handed weapon twice."] = "Niveau d'objet moyen de votre équipement au-dessus des emplacements (disposition large). Chaque objet sauf la chemise et le tabard compte, une arme à deux mains compte double.",
     ["Inspect window: item name, item level, enchant and gem overlays, average item level."] = "Fenêtre d'inspection : nom et niveau des objets, enchantements et gemmes, niveau d'objet moyen.",
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "De la place pour les textes à côté des emplacements, le modèle dans sa propre colonne et les armes en rangée en dessous. Désactivé : disposition compacte de Blizzard.",
+    ["Like the Icons tab (General)"] = "Comme l'onglet Icônes (Général)",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Emplacement du marqueur de raid sur ces barres de nom. Avec « Nom seul », les côtés se rapportent au nom. Taille et activation : Général > Icônes.",
 } end)

@@ -6727,4 +6727,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Average item level of your equipped items above the slots (wide layout). Every item except shirt and tabard counts, a two-handed weapon twice."] = "Средний уровень надетых предметов над ячейками (широкая раскладка). Учитывается каждый предмет, кроме рубашки и гербовой накидки, двуручное оружие — дважды.",
     ["Inspect window: item name, item level, enchant and gem overlays, average item level."] = "Окно осмотра: название и уровень предметов, чары и самоцветы, средний уровень предметов.",
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "Место для текстов рядом с ячейками, модель в отдельной колонке и оружие в ряд под ней. Выкл.: компактная раскладка Blizzard.",
+    ["Like the Icons tab (General)"] = "Как во вкладке «Значки» (Общее)",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Где на этих индикаторах находится рейдовая метка. При «Только имя» стороны отсчитываются от имени. Размер и вкл./выкл.: Общее > Значки.",
 } end)

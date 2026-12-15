@@ -369,6 +369,24 @@ local function TypePage(ptype)
         end
 
         if ptype ~= "personal" then
+            -- raid marker place of this plate type (e.g. above the name of friendly players)
+            S = L:Section("Raid Marker")
+            local iconsOn = Both(shown, Is(ref, "icons"))
+            local own = function() local t = ref() return t.show and t.icons and t.markerPos ~= "global" end
+            S:DependsOn(S:Dropdown("Position", function()
+                    local out = { { value = "global", text = "Like the Icons tab (General)" } }
+                    for _, it in ipairs(SIDES) do out[#out + 1] = it end
+                    return out
+                end, Get(ref, "markerPos"), Set(ref, "markerPos", R),
+                "Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."),
+                iconsOn)
+            S:Skip()
+            S:DependAll(own,
+                S:Slider("Offset X", -150, 150, 1, Get(ref, "markerX"), Set(ref, "markerX", R)),
+                S:Slider("Offset Y", -150, 150, 1, Get(ref, "markerY"), Set(ref, "markerY", R)))
+        end
+
+        if ptype ~= "personal" then
             local au = TypeRef(ptype, "auras")
             S = L:Section("Auras on These Plates")
             S:DependAll(bar,

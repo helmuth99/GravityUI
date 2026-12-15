@@ -6729,4 +6729,6 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Average item level of your equipped items above the slots (wide layout). Every item except shirt and tabard counts, a two-handed weapon twice."] = "在裝備欄上方顯示已裝備物品的平均物品等級（寬版面）。除襯衣和外袍外的每件物品都計入，雙手武器計兩次。",
     ["Inspect window: item name, item level, enchant and gem overlays, average item level."] = "觀察視窗：物品名稱、物品等級、附魔與寶石，平均物品等級。",
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "在裝備欄旁保留文字空間，模型獨立一欄，武器在其下方排成一列。關閉：暴雪的精簡版面。",
+    ["Like the Icons tab (General)"] = "同「圖示」分頁（一般）",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "團隊標記在這些名條上的位置。啟用「僅顯示名字」時，方位以名字為準。大小與開關：一般 > 圖示。",
 } end)

@@ -6724,4 +6724,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["Average item level of your equipped items above the slots (wide layout). Every item except shirt and tabard counts, a two-handed weapon twice."] = "착용 아이템의 평균 아이템 레벨을 슬롯 위에 표시합니다(넓은 레이아웃). 셔츠와 휘장을 제외한 모든 아이템이 포함되며, 양손 무기는 두 번 계산됩니다.",
     ["Inspect window: item name, item level, enchant and gem overlays, average item level."] = "살펴보기 창: 아이템 이름, 아이템 레벨, 마법부여 및 보석, 평균 아이템 레벨.",
     ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "슬롯 옆에 텍스트 공간을 두고, 모델은 별도 열에, 무기는 그 아래 한 줄로 배치합니다. 끄기: 블리자드의 간단한 레이아웃.",
+    ["Like the Icons tab (General)"] = "아이콘 탭과 동일 (일반)",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "이 이름표에서 공격대 징표가 표시되는 위치입니다. \"이름만\" 사용 시 방향은 이름을 기준으로 합니다. 크기와 켜기/끄기: 일반 > 아이콘.",
 } end)

@@ -65,6 +65,9 @@ local function TypeDefaults(o)
         threat      = false,
         castbar     = true,
         icons       = true,                    -- raid marker / classification / quest
+    -- raid marker place of this plate type: "global" = Icons tab, else a side
+    -- with its own offsets (e.g. above the name of friendly players)
+    markerPos   = "global", markerX = 0, markerY = 2,
         auras       = { debuffs = true, buffs = true, cc = true },
         name        = Text(true, 11, "TOP", 0, 3, "white"),
         health      = Text(true, 10, "RIGHT", -3, 0, "white"),
