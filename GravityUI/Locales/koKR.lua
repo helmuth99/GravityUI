@@ -6720,4 +6720,8 @@ GUI:RegisterLocale("koKR", function() return {
     ["Outline of the frame texts set to \"Global outline\". Shared by every Party & Raid group with its own style (Party & Raid > General)."] = "\"전역 외곽선\"으로 설정된 창 텍스트의 외곽선입니다. 개별 스타일을 사용하는 모든 파티 & 공격대 그룹에서 공유됩니다(파티 & 공격대 > 일반).",
     ["Theme outline"] = "테마 외곽선",
     ["frame style look global health color absorb shield heal prediction texture font outline smooth range dispel debuff type colors role icons unit frames party raid"] = "창 스타일 모양 전역 생명력 색상 흡수 보호막 치유 예측 텍스처 글꼴 외곽선 부드러운 사거리 해제 약화 효과 유형 색상 역할 아이콘 개체 창 파티 공격대 frame style look global health color absorb shield heal prediction texture font outline smooth range dispel debuff type colors role icons unit frames party raid",
+    ["Average item level of the inspected player (header in the wide layout): every equipped item except shirt and tabard counts, a two-handed weapon twice."] = "살펴본 플레이어의 평균 아이템 레벨(넓은 레이아웃에서 상단 표시): 셔츠와 휘장을 제외한 모든 착용 아이템이 포함되며, 양손 무기는 두 번 계산됩니다.",
+    ["Average item level of your equipped items above the slots (wide layout). Every item except shirt and tabard counts, a two-handed weapon twice."] = "착용 아이템의 평균 아이템 레벨을 슬롯 위에 표시합니다(넓은 레이아웃). 셔츠와 휘장을 제외한 모든 아이템이 포함되며, 양손 무기는 두 번 계산됩니다.",
+    ["Inspect window: item name, item level, enchant and gem overlays, average item level."] = "살펴보기 창: 아이템 이름, 아이템 레벨, 마법부여 및 보석, 평균 아이템 레벨.",
+    ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "슬롯 옆에 텍스트 공간을 두고, 모델은 별도 열에, 무기는 그 아래 한 줄로 배치합니다. 끄기: 블리자드의 간단한 레이아웃.",
 } end)

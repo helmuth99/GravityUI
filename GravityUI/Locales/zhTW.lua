@@ -6725,4 +6725,8 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Outline of the frame texts set to \"Global outline\". Shared by every Party & Raid group with its own style (Party & Raid > General)."] = "設為「全域外框」的框架文字所使用的外框。由所有使用獨立樣式的隊伍與團隊群組共用（隊伍與團隊 > 一般）。",
     ["Theme outline"] = "主題外框",
     ["frame style look global health color absorb shield heal prediction texture font outline smooth range dispel debuff type colors role icons unit frames party raid"] = "框架樣式 外觀 全域 生命力顏色 吸收 護盾 治療預估 材質 字型 外框 平滑 距離 驅散 減益類型顏色 職責圖示 單位框架 隊伍 團隊 frame style look global health color absorb shield heal prediction texture font outline smooth range dispel debuff type colors role icons unit frames party raid",
+    ["Average item level of the inspected player (header in the wide layout): every equipped item except shirt and tabard counts, a two-handed weapon twice."] = "被觀察玩家的平均物品等級（寬版面中顯示於頂部）：除襯衣和外袍外的每件已裝備物品都計入，雙手武器計兩次。",
+    ["Average item level of your equipped items above the slots (wide layout). Every item except shirt and tabard counts, a two-handed weapon twice."] = "在裝備欄上方顯示已裝備物品的平均物品等級（寬版面）。除襯衣和外袍外的每件物品都計入，雙手武器計兩次。",
+    ["Inspect window: item name, item level, enchant and gem overlays, average item level."] = "觀察視窗：物品名稱、物品等級、附魔與寶石，平均物品等級。",
+    ["Room for the slot texts next to the slots, the model in its own lane and the weapons in a row below it. Off: Blizzard's compact layout."] = "在裝備欄旁保留文字空間，模型獨立一欄，武器在其下方排成一列。關閉：暴雪的精簡版面。",
 } end)
