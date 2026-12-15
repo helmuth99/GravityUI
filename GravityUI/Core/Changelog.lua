@@ -22,7 +22,7 @@ CL.entries = {
         date    = "2026-12-15",
         title   = "Updated profiles",
         notes   = {
-            { "improved", "GravityUI Standard (Retail) and the community profile \"Cronix - DK\" updated to the current setup (Frame Style, Co-Tank frames and the reorganized auras included)." },
+            { "improved", "GravityUI Standard (Retail and WoW Forever) and the community profiles \"Cronix - DK\" and \"Cronix - Forever\" updated to the current setup (Frame Style, Co-Tank frames and the reorganized auras included)." },
         },
     },
     {
