@@ -1,7 +1,8 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Party & Raid options: "Boss & Extras"
 --
--- Subtabs: Portraits (party + raid) | Pets | Party Targets | Boss Frames.
+-- Subtabs: Pets | Healable NPCs | Extra Frames | Co-Tank (their auras are on
+-- Auras > Frame Auras, AurasOptions.lua; the section builders stay here).
 -- Loads before Options.lua and hands the tab over through
 -- PR.optionTabs.extras. The generic section builders of Options.lua
 -- (PR.OptionsB: Health / Power / Borders / Absorbs / Texts / Range / Dispel)
@@ -184,6 +185,7 @@ local function PreviewToggle(S, focus)
     end, "Shows sample frames (with the party or raid preview), so you can see these frames without a group. " ..
         (focus and "While these frames are disabled, the samples are dimmed. " or "") .. "Closes in combat.")
 end
+XB.PreviewToggle = PreviewToggle  -- (Frame Auras page)
 
 function XB.Portrait(L, kind)
     local p = LRef(kind, "portrait")
@@ -675,6 +677,24 @@ function XB.BossAuras(L, kind)
     if PR.IndicatorKindSection then PR:IndicatorKindSection(L, kind) end
 end
 
+-- Healable NPCs on the Frame Auras page: the NPC choice of a row + its layout
+-- (Boss.lua writes the choice into the row)
+function XB.BossDebuffs(L, kind)
+    local a, d = LRef(kind, "auras"), LRef(kind, "auras", "debuffs")
+    local S = L:Section("Debuffs")
+    S:Dropdown("Show", BOSS_DEBUFFS, function() local t = a() return t and t.bossDebuffs or "auto" end,
+        Set(a, "bossDebuffs", RA), "The mechanics on the NPC (dispellable / boss debuffs).")
+    AuraRowSection(L, "Debuff Layout", d, function() local t = d() return t and t.enabled end)
+end
+
+function XB.BossBuffs(L, kind)
+    local a, b = LRef(kind, "auras"), LRef(kind, "auras", "buffs")
+    local S = L:Section("Buffs")
+    S:Dropdown("Show", BOSS_BUFFS, function() local t = a() return t and t.bossBuffs or "auto" end,
+        Set(a, "bossBuffs", RA), "Buffs on the NPC, except the spells of your buff indicators.")
+    AuraRowSection(L, "Buff Layout", b, function() local t = b() return t and t.enabled end)
+end
+
 -------------------------------------------------------------------------------
 -- Extra frames: which auras show (e.g. only your Ebon Might)
 -------------------------------------------------------------------------------
@@ -691,9 +711,13 @@ function XB.ExtraAuras(L, kind)
     S:Toggle("Debuffs", Get(d, "enabled"), Set(d, "enabled", RA), "The debuff icons like on the raid frames.")
     S:Toggle("Big debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
     S:Toggle("Private auras", Get(pv, "enabled"), Set(pv, "enabled", RA))
-    S:Toggle("Buff icons", Get(b, "enabled"), Set(b, "enabled", RA), "Other buffs as icons (Party & Raid > Auras > Raid Buffs).")
+    S:Toggle("Buff icons", Get(b, "enabled"), Set(b, "enabled", RA), "Other buffs as icons (layout: Party & Raid > Auras > Frame Auras).")
 
     if PR.IndicatorKindSection then PR:IndicatorKindSection(L, kind) end
+    XB.ExtraAurasTip(L)
+end
+
+function XB.ExtraAurasTip(L)
     L:Text("Tip for Augmentation: create an indicator with only Ebon Might (or Prescience) and tick only \"Extra Frames\" "
         .. "under \"Show on\" - it then shows only here.")
 end
@@ -706,7 +730,7 @@ function XB.CoTankAuraRows(L, kind)
     S:Toggle("Debuffs", Get(d, "enabled"), Set(d, "enabled", RA), "The debuff icons like on the raid frames.")
     S:Toggle("Big debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
     S:Toggle("Private auras", Get(pv, "enabled"), Set(pv, "enabled", RA))
-    S:Toggle("Buff icons", Get(b, "enabled"), Set(b, "enabled", RA), "Other buffs as icons (Party & Raid > Auras > Raid Buffs).")
+    S:Toggle("Buff icons", Get(b, "enabled"), Set(b, "enabled", RA), "Other buffs as icons (layout: Party & Raid > Auras > Frame Auras).")
 end
 
 function XB.CoTankAuras(L, kind)
@@ -717,21 +741,26 @@ end
 -------------------------------------------------------------------------------
 -- Options page tab
 -------------------------------------------------------------------------------
+-- the auras of these frames live on one page for every group
+function XB.AurasHint(L)
+    L:Text("Auras and buff indicators of these frames: Party & Raid > Auras > Frame Auras.")
+end
+
 PR.optionTabs = PR.optionTabs or {}
 -- "Extra Frames" tab: frames that are no party / raid layout of their own
 PR.optionTabs.extras = {
     key = "extras", label = "Extra Frames", subtabs = {
         { key = "pets", label = "Pets",
           build = Tab("pets", XB.PetsFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel",
-              XB.KindIndicators) },
+              XB.AurasHint) },
         { key = "boss", label = "Healable NPCs",
-          build = Tab("boss", XB.BossFrame, XB.BossAuras, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel") },
+          build = Tab("boss", XB.BossFrame, "Health", "Power", "Borders", "Absorbs", "Texts", XB.Marker, "Dispel", XB.AurasHint) },
         { key = "extra", label = "Extra Frames",
-          build = Tab("extra", XB.ExtraFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
-        { key = "extraAuras", label = "Extra Frames: Auras", build = Tab("extra", XB.ExtraAuras) },
+          build = Tab("extra", XB.ExtraFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel",
+              XB.AurasHint) },
         { key = "cotank", label = "Co-Tank",
-          build = Tab("cotank", XB.CoTankFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
-        { key = "cotankAuras", label = "Co-Tank: Auras", build = Tab("cotank", XB.CoTankAuras) },
+          build = Tab("cotank", XB.CoTankFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel",
+              XB.AurasHint) },
     },
 }
 

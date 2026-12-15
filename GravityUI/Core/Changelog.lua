@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Co-Tank frames",
         notes   = {
             { "new", "Party & Raid > Extra Frames > Co-Tank: a ready-made co-tank frame - your other tank(s) with their debuffs in an own movable group, only while you play a tank spec (all adjustable: show in raids / parties, main tanks, size, growth and wrap, your own frame first / last / sorted when \"Exclude self\" is off). Buff indicators can show on it too (Show on > Co-Tank frames). Off by default." },
+            { "improved", "Party & Raid options: auras and buff indicators reorganized. Auras > Frame Auras has every frame group (Party, Raid, Extra Frames, Co-Tank, Healable NPCs, Pets) behind one selector, each with the same sections in the same order (debuffs, big debuffs, tiles & effects, buffs, private auras, buff indicators on these frames) - Extra Frames, Co-Tank and Pets get the full aura settings there. Buff indicators and buff filters have their own tab \"Buff Indicators\"; Missing Buffs stays under Auras. Only the places in the options changed - your settings stay as they are. Edit Mode right-click on a Party & Raid element opens its own tab." },
         },
     },
     {

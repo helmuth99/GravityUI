@@ -820,7 +820,8 @@ GUI.Options:RegisterPage({
     desc = "Party and raid frames: layouts, sorting, size tiers, health, absorbs, indicators, range and dispel highlight.",
     keywords = "party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel " ..
         "debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups " ..
-        "blizzard frames preview",
+        "blizzard frames preview auras buffs buff indicators buff filters frame auras missing buffs tiles effects " ..
+        "private auras extra frames co-tank healable npcs pets",
     tabs = {
         { key = "general", label = "General", subtabs = {
             { key = "preview", label = "Preview & Blizzard", build = Tab(nil, GB.Preview, GB.Blizzard) },
@@ -831,6 +832,7 @@ GUI.Options:RegisterPage({
         -- later files (auras, click casting, extras) hand over their tab via PR.optionTabs[key]
         (PR.optionTabs and PR.optionTabs.extras) or { key = "extras", label = "Extra Frames", build = BuildExtrasTab },
         (PR.optionTabs and PR.optionTabs.auras) or { key = "auras", label = "Auras", build = BuildAurasTab },
+        (PR.optionTabs and PR.optionTabs.indicators) or { key = "indicators", label = "Buff Indicators", build = BuildAurasTab },
         (PR.optionTabs and PR.optionTabs.clickcast) or { key = "clickcast", label = "Click Casting", build = BuildClickCastTab },
     },
 })

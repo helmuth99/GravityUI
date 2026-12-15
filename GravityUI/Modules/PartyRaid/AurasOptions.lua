@@ -1,11 +1,12 @@
 -------------------------------------------------------------------------------
 -- GravityUI - Party & Raid: aura options
 --
--- Hands its tab to Options.lua through PR.optionTabs.auras (this file loads
--- right before it) and adds an "Auras" tab to the Edit Mode panels of the
--- party / raid movers (PR.extraEditTabs).
---   Party Debuffs | Party Buffs & Private | Raid Debuffs | Raid Buffs & Private
---   Buff Indicators (list editor) | Missing Buffs
+-- Hands its tabs to Options.lua through PR.optionTabs.auras / .indicators
+-- (this file loads right before it) and adds an "Auras" tab to the Edit Mode
+-- panels of the party / raid movers (PR.extraEditTabs).
+--   Auras:           Frame Auras (selector: Party | Raid | Extra Frames |
+--                    Co-Tank | Healable NPCs | Pets) | Missing Buffs
+--   Buff Indicators: Indicators (list editor) | Buff Filters
 -- Getters resolve the profile tables lazily, so cached pages survive profile
 -- switches. Structural settings rebuild the aura containers (debounced, out
 -- of combat); offsets apply at once.
@@ -293,7 +294,7 @@ function B.Buffs(L, kind)
     local on = On(ref)
     local S = L:Section("Buffs")
     S:Toggle("Show buffs", Get(ref, "enabled"), Set(ref, "enabled", RA),
-        "A simple buff row. Buff indicators (own tab) show chosen spells at chosen places.")
+        "A simple buff row. Buff indicators (Party & Raid > Buff Indicators) show chosen spells at chosen places.")
     S:DependAll(on,
         S:Dropdown("Show", BUFF_FILTERS, Get(ref, "filter"), Set(ref, "filter", RA)),
         S:Toggle("Leave out buff indicator spells", Get(ref, "hideIndicatorSpells"), Set(ref, "hideIndicatorSpells", RA),
@@ -323,7 +324,7 @@ function B.Private(L, kind)
 end
 
 function B.EditNote(L)
-    L:Text("Buff indicators and missing raid buffs: Party & Raid options > Auras.")
+    L:Text("Buff indicators: Party & Raid > Buff Indicators. Missing raid buffs: Party & Raid > Auras > Missing Buffs.")
 end
 
 -- Buff indicators on a frame group: one switch per indicator. No own setting -
@@ -350,7 +351,7 @@ local function LayoutIndicatorPicker(width, kind)
     child:SetWidth(width - 8)
     local empty = W:Text(f, 11, "textDim")
     empty:SetPoint("CENTER")
-    empty:SetText("No buff indicators yet (Auras > Buff Indicators).")
+    empty:SetText("No buff indicators yet (Party & Raid > Buff Indicators).")
     f.rows, f.sig = {}, nil
     local function Find(id)
         local t = PR:AuraIndicators()
@@ -395,7 +396,7 @@ end
 function B.LayoutIndicators(L, kind)
     local S = L:Section("Buff Indicators on These Frames")
     S:Custom(nil, LayoutIndicatorPicker(S:GetWidth() - 28, kind), true)
-    L:Text("The same ticks as \"Show on\" in each indicator (Party & Raid > Auras > Buff Indicators).")
+    L:Text("The same ticks as \"Show on\" in each indicator (Party & Raid > Buff Indicators > Indicators).")
 end
 PR.IndicatorKindSection = function(_, L, kind) B.LayoutIndicators(L, kind) end
 
@@ -1397,6 +1398,172 @@ function B.Missing(L)
 end
 
 -------------------------------------------------------------------------------
+-- Frame Auras: every frame group behind one selector, the same sections in
+-- the same order (Debuffs, Big Debuffs, Tiles & Effects, Buffs, Private
+-- Auras, Buff Indicators). Sections a group has no settings for are left
+-- out (one line says which). Healable NPCs use their own Debuffs / Buffs
+-- sections: Boss.lua writes the NPC choices into those rows. Groups that
+-- are off are greyed out in the selector (tooltip: where to enable them).
+-------------------------------------------------------------------------------
+local FRAME_GROUPS = {
+    { key = "party",  label = "Party",         path = { "Party", "Frame" } },
+    { key = "raid",   label = "Raid",          path = { "Raid", "Frame & Groups" } },
+    { key = "extra",  label = "Extra Frames",  path = { "Extra Frames", "Extra Frames" } },
+    { key = "cotank", label = "Co-Tank",       path = { "Extra Frames", "Co-Tank" } },
+    { key = "boss",   label = "Healable NPCs", path = { "Extra Frames", "Healable NPCs" } },
+    { key = "pets",   label = "Pets",          path = { "Extra Frames", "Pets" } },
+}
+local TILE_KINDS = { party = true, raid = true }   -- debuff tiles + icon effects
+
+local function GroupOn(g)
+    local l = PR:L(g.key)
+    if type(l) ~= "table" then return false end
+    if g.key == "pets" then return (l.party or l.raid) and true or false end
+    return l.enabled and true or false
+end
+
+-- "Party & Raid > Extra Frames > Co-Tank" (translated parts)
+local function GroupPath(g)
+    local t = { GUI:Tr("Party & Raid") }
+    for _, p in ipairs(g.path) do t[#t + 1] = GUI:Tr(p) end
+    return table.concat(t, " > ")
+end
+
+local function EnableHint(g)
+    return GUI:Tr("Enable it first (%s)."):format(GroupPath(g))
+end
+
+local frameSel                -- chosen group (session); off groups fall back
+local frameTab = {}           -- .D = dynamic tab of the page
+
+-- the chosen group while it is on, else the first one that is on (else Party)
+local function FrameGroup()
+    local first
+    for _, g in ipairs(FRAME_GROUPS) do
+        if GroupOn(g) then
+            if g.key == frameSel then return g end
+            first = first or g
+        end
+    end
+    return first or FRAME_GROUPS[1]
+end
+
+-- selector: one button per group (wraps into a second line when narrow),
+-- the chosen one underlined in the accent color, off groups dimmed
+local PICK_H, PICK_GAP = 24, 6
+local function GroupPicker(width, cur, pick)
+    local f = CreateFrame("Frame")
+    f.buttons = {}
+    local x, row = 0, 0
+    for i, g in ipairs(FRAME_GROUPS) do
+        local b = W:Button(f, g.label, 100, PICK_H, function(self)
+            if not self.isDisabled then pick(g.key) end
+        end)
+        local tw = b.text.GetUnboundedStringWidth and tonumber(b.text:GetUnboundedStringWidth()) or 0
+        local bw = math.max(90, math.ceil(tw + 24))
+        b:SetWidth(bw)
+        if x > 0 and x + bw > width then x, row = 0, row + 1 end
+        b:SetPoint("TOPLEFT", x, -row * (PICK_H + PICK_GAP))
+        x = x + bw + PICK_GAP
+        local line = b:CreateTexture(nil, "OVERLAY")
+        line:SetTexture(GUI.Media.tex.white)
+        line:SetHeight(2)
+        line:SetPoint("BOTTOMLEFT", 1, 1)
+        line:SetPoint("BOTTOMRIGHT", -1, 1)
+        b.selLine, b.group = line, g
+        -- off: still hoverable (W:SetEnabled would take the mouse away)
+        b:HookScript("OnEnter", function(self)
+            if not self.isDisabled then return end
+            if GUI.is122 and GUI.TooltipUsable and not GUI.TooltipUsable(GameTooltip, self) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(GUI:Tr(g.label), 1, 1, 1)
+            GameTooltip:AddLine(EnableHint(g), 0.75, 0.77, 0.8, true)
+            GameTooltip:Show()
+        end)
+        b:HookScript("OnLeave", GameTooltip_Hide)
+        f.buttons[i] = b
+    end
+    f:SetSize(width, (row + 1) * PICK_H + row * PICK_GAP)
+    function f:Refresh()
+        local sel = cur()
+        local ar, ag, ab = T:Accent()
+        for _, b in ipairs(self.buttons) do
+            local on = GroupOn(b.group)
+            b.isDisabled = not on
+            b:SetAlpha(on and 1 or 0.4)
+            local chosen = b.group.key == sel
+            b.selLine:SetVertexColor(ar, ag, ab, 1)
+            b.selLine:SetShown(chosen)
+            if chosen then b.text:SetTextColor(ar, ag, ab) else b.text:SetTextColor(T:Color("text")) end
+        end
+    end
+    f:Refresh()
+    return f
+end
+
+local function FramePreview(L, kind)
+    if kind == "party" or kind == "raid" then return B.Preview(L, kind) end
+    local XB = PR.ExtrasB
+    if not (XB and XB.PreviewToggle) then return end
+    local S = L:Section("Preview")
+    XB.PreviewToggle(S, kind)
+    S:Button(nil, "Open Edit Mode", function() GUI:ToggleUnlocked() end, "primary")
+end
+
+local function FrameAurasPage(L, D)
+    local g = FrameGroup()
+    local kind = g.key
+    D.shown = kind
+    local S = L:Section("Frame Group")
+    S:Custom(nil, GroupPicker(S:GetWidth() - 28, function() return D.shown end, function(k)
+        if k == D.shown then return end
+        frameSel = k
+        C_Timer.After(0, function() D:Rebuild() end)
+    end), true)
+    if not GroupOn(g) then L:Text(EnableHint(g)) end
+    FramePreview(L, kind)
+    local XB = PR.ExtrasB
+    if kind == "boss" and XB and XB.BossDebuffs then
+        L:Text("Healable NPCs have no debuff tiles and no private auras; their debuffs and buffs follow the NPC choices below.")
+        XB.BossDebuffs(L, kind)
+        B.BigDebuffs(L, kind)
+        XB.BossBuffs(L, kind)
+    else
+        if not TILE_KINDS[kind] then L:Text("Debuff tiles and icon effects: party and raid frames only.") end
+        B.Debuffs(L, kind)
+        B.BigDebuffs(L, kind)
+        if TILE_KINDS[kind] then TilesPage(kind)(L, D) end
+        B.Buffs(L, kind)
+        B.Private(L, kind)
+    end
+    B.LayoutIndicators(L, kind)
+    if kind == "extra" and XB and XB.ExtraAurasTip then XB.ExtraAurasTip(L) end
+end
+
+local function BuildFrameAurasTab(content, width)
+    local D = DynamicTab(FrameAurasPage)(content, width)
+    frameTab.D = D
+    -- the shown group was switched off (or the chosen one on again): rebuild
+    local refresh = D.Refresh
+    function D:Refresh()
+        if FrameGroup().key ~= self.shown then self:Rebuild() return end
+        refresh(self)
+    end
+    return D
+end
+
+-- show one group on the Frame Auras page (e.g. from other pages)
+function PR:SelectFrameAuraGroup(kind)
+    frameSel = kind
+    if frameTab.D then frameTab.D:Rebuild() end
+end
+
+-- group the Frame Auras page shows (nil: not built yet)
+function PR:FrameAuraGroupShown()
+    return frameTab.D and frameTab.D.shown
+end
+
+-------------------------------------------------------------------------------
 -- Hand-over to Options.lua / the Edit Mode panels
 -------------------------------------------------------------------------------
 local indTab = {}
@@ -1448,16 +1615,15 @@ end)
 PR.AuraOptionsB = B
 
 PR.optionTabs = PR.optionTabs or {}
+-- "Auras": the auras of every frame group + missing raid buffs
 PR.optionTabs.auras = { key = "auras", label = "Auras", subtabs = {
-    { key = "partyDebuffs", label = "Party Debuffs",         build = Tab("party", B.Preview, B.Debuffs, B.BigDebuffs) },
-    { key = "partyTiles",   label = "Party Tiles & Effects", build = DynamicTab(TilesPage("party")) },
-    { key = "partyBuffs",   label = "Party Buffs & Private", build = Tab("party", B.LayoutIndicators, B.Buffs, B.Private) },
-    { key = "raidDebuffs",  label = "Raid Debuffs",          build = Tab("raid", B.Preview, B.Debuffs, B.BigDebuffs) },
-    { key = "raidTiles",    label = "Raid Tiles & Effects",  build = DynamicTab(TilesPage("raid")) },
-    { key = "raidBuffs",    label = "Raid Buffs & Private",  build = Tab("raid", B.LayoutIndicators, B.Buffs, B.Private) },
-    { key = "indicators",   label = "Buff Indicators",       build = BuildIndicatorTab },
-    { key = "filters",      label = "Buff Filters",          build = DynamicTab(FilterPage) },
+    { key = "frameAuras",   label = "Frame Auras",           build = BuildFrameAurasTab },
     { key = "missing",      label = "Missing Buffs",         build = Tab(nil, B.Missing) },
+} }
+-- "Buff Indicators": the indicator editor (incl. Show on) + the filter library
+PR.optionTabs.indicators = { key = "indicators", label = "Buff Indicators", subtabs = {
+    { key = "indicators",   label = "Indicators",            build = BuildIndicatorTab },
+    { key = "filters",      label = "Buff Filters",          build = DynamicTab(FilterPage) },
 } }
 
 PR.extraEditTabs = PR.extraEditTabs or {}
