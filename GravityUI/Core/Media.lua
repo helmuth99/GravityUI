@@ -50,6 +50,7 @@ LSM:Register(MT.FONT, "Gravity Bold",       P .. "Fonts\\Gravity-Bold.ttf", L)
 LSM:Register(MT.FONT, "Gravity ExtraBold",  P .. "Fonts\\Gravity-ExtraBold.ttf", L)
 LSM:Register(MT.FONT, "Gravity Expressway", P .. "Fonts\\Gravity-Expressway.TTF", L)
 LSM:Register(MT.FONT, "Gravity Gotham",     P .. "Fonts\\Gravity-Gotham.ttf", L)
+LSM:Register(MT.FONT, "Gravity Vixar",      P .. "Fonts\\Gravity-Vixar.TTF", L)
 
 -- Statusbars
 LSM:Register(MT.STATUSBAR, "Gravity Flat",    P .. "Textures\\Statusbar_Flat")
@@ -84,7 +85,8 @@ LSM:Register(MT.BORDER,     "Gravity Pixel", M.tex.white)
 -- Gravity fonts (nor most shared fonts) has those glyphs, so every font falls
 -- back to Blizzard's font of that language - when the game runs in it
 -- (player names, chat) or the GravityUI language is set to it. Russian: every
--- Gravity font has Cyrillic except Gravity-Gotham.
+-- Gravity font has Cyrillic except Gravity-Gotham and Gravity-Vixar.
+local NO_CYRILLIC = { ["Gravity Gotham"] = true, ["Gravity Vixar"] = true }
 local CJK_FONT = {
     koKR = "Fonts\\2002.TTF",
     zhCN = "Fonts\\ARKai_T.ttf",
@@ -102,7 +104,7 @@ function M:Font(name)
     local cjk = LocaleFont()
     if cjk then return cjk end
     name = name or M.DEFAULT_FONT
-    if name == "Gravity Gotham" then
+    if NO_CYRILLIC[name] then
         local L = GUI.Locale
         local lang = L and L.GetLanguage and L:GetLanguage()
         local game = L and L.GameLanguage and L:GameLanguage()
