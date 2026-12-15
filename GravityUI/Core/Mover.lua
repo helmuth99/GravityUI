@@ -455,7 +455,7 @@ local KEY_TABS = {
     { "^WM_SetMarks$", "marks" },
     { "^MinimapIconCatcher$", "catcher" }, { "^Minimap$", "general" },
     { "^Bank$", "bank" },
-    { "^PR_party$", "party", "frame" }, { "^PR_raid$", "raid" },
+    { "^PR_party$", "party", "frame" }, { "^PR_raid$", "raid" }, { "^PR_cotank$", "extras", "cotank" },
     { "^UF_boss$", "boss", "frame" }, { "^UF_arena$", "arena", "frame" },
     { "^UF_(%a+)$", "%1", "frame" }, { "^Castbar_(%a+)$", "%1", "castbar" },
 }

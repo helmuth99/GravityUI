@@ -392,6 +392,8 @@ local AURA_ROWS = {
     targets = { debuffs = false, bigDebuffs = false, private = false, buffs = false },
     boss    = { debuffs = true, bigDebuffs = false, private = false, buffs = true },
 }
+X.AURA_ROWS = AURA_ROWS           -- later groups add their rows
+X.AURA_LAYOUT = {}                -- [kind] = fn(auras): own aura defaults of a later group
 
 -- boss frames: auras outside the left edge, buffs on top, debuffs below
 -- (bossDebuffs / bossBuffs "auto" are turned into the row settings by
@@ -425,6 +427,7 @@ local function FillDefaults()
                         end
                         t.auras.indicators = "auto"
                         if kind == "boss" then X.BossAuraLayout(t.auras) end
+                        if X.AURA_LAYOUT[kind] then X.AURA_LAYOUT[kind](t.auras) end
                     end
                 end
             end

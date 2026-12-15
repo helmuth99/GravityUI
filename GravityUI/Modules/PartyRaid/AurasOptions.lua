@@ -38,6 +38,7 @@ local SHOW_ON = {
     { "party", "Party frames", nil, "Party" },
     { "raid", "Raid frames", nil, "Raid" },
     { "extra", "Extra Frames", "Party & Raid > Extra Frames (e.g. your Ebon Might on chosen players).", "Extra Frames" },
+    { "cotank", "Co-Tank frames", "Your other tank(s) (Extra Frames > Co-Tank), e.g. their defensive cooldowns.", "Co-Tank" },
     { "boss", "Healable NPCs", "Friendly encounter NPCs you can heal (Extra Frames > Healable NPCs).", "Healable NPCs" },
     { "pets", "Pets", "Pet frames of your group (Extra Frames > Pets).", "Pets" },
 }

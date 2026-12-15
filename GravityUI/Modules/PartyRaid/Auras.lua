@@ -235,7 +235,7 @@ end
 local IND_DEFAULTS = {
     id = 0, name = "New Indicator", enabled = true,
     -- frame groups it shows on (PR.INDICATOR_KINDS); party targets never
-    showOn = { party = true, raid = true, extra = false, boss = false, pets = false },
+    showOn = { party = true, raid = true, extra = false, boss = false, pets = false, cotank = false },
     specs = {},                          -- [specID] = true
     roles = {},                          -- [TANK | HEALER | DAMAGER | NONHEALER] = true; specs + roles empty = all
     type = "icon",                       -- icon | square | bar | healthcolor | border
@@ -659,7 +659,7 @@ PR.IndicatorInScope = function(_, ind) return InScope(ind, PR:CurrentSpecID(), P
 
 -- Frame groups a buff indicator can show on (ind.showOn[kind]); party
 -- targets never show buff indicators.
-PR.INDICATOR_KINDS = { "party", "raid", "extra", "boss", "pets" }
+PR.INDICATOR_KINDS = { "party", "raid", "extra", "boss", "pets", "cotank" }
 
 local function IndicatorsOnKind(kind)
     return kind ~= "targets"
@@ -707,6 +707,7 @@ function PR.MigrateShowOn(ind)
         end
         on.party, on.raid = false, false
     end
+    on.cotank = false             -- (newer group: old indicators never showed there)
     ind.showOn = on
     ind.showIn = nil
 end

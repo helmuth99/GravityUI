@@ -7,8 +7,8 @@
 -- (PR.OptionsB: Health / Power / Borders / Absorbs / Texts / Range / Dispel)
 -- work on any layout table and are resolved lazily when a page is built;
 -- the group specific sections live here. The same builders feed the Edit
--- Mode panels of the movers PR_pets / PR_targets / PR_boss
--- (PR:ExtraEditTabs) and the "Portrait" tab of the party / raid movers.
+-- Mode panels of the movers PR_pets / PR_targets / PR_boss / PR_extra /
+-- PR_cotank (PR:ExtraEditTabs) and the "Portrait" tab of the party / raid movers.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local PR = GUI:GetModule("PartyRaid")
@@ -464,8 +464,9 @@ local function PlayerList(width, l)
     return f
 end
 
--- specializations of your class that show the extra frames
-local function SpecRows(S, l, on)
+-- specializations of your class that show the extra frames (tip: own text
+-- of another group)
+local function SpecRows(S, l, on, tip)
     if GUI.isForever then return end
     local _, class = UnitClass("player")
     local list = (PR.CLASS_SPECS or {})[class or ""] or {}
@@ -486,7 +487,7 @@ local function SpecRows(S, l, on)
                 if type(t.specs) ~= "table" then t.specs = {} end
                 t.specs[sid] = v and true or nil
                 RL()
-            end, "Show the extra frames while you play this specialization. None switched on = every specialization."), on)
+            end, tip or "Show the extra frames while you play this specialization. None switched on = every specialization."), on)
         end
     end
 end
@@ -556,6 +557,44 @@ function XB.ExtraFrame(L, kind)
         S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 (No limit) = no wrap.", W.NOLIMIT),
         S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL),
             "Where the next column (and the chosen players after the tanks) go."),
+        S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL), nil, W.PX))
+end
+
+-------------------------------------------------------------------------------
+-- Co-tank frames: the other tank(s), your own frame optional
+-------------------------------------------------------------------------------
+local SELF_POS = Items({ { "first", "First" }, { "last", "Last" }, { "sorted", "Sorted with the others" } })
+
+function XB.CoTankFrame(L, kind)
+    local l = LRef(kind)
+    local S = L:Section("Co-Tank Frames")
+    local function On() local t = l() return t and t.enabled end
+    local function Own() local t = l() return On() and not t.excludeSelf end
+    S:Toggle("Enable co-tank frames", Get(l, "enabled"), Set(l, "enabled", RL),
+        "Your other tank(s) with their debuffs in an own group (own mover \"Co-Tank Frames\" in Edit Mode).")
+    PreviewToggle(S, kind)
+    S:DependAll(On,
+        S:Dropdown("Show in", SHOW_IN, Get(l, "showIn"), Set(l, "showIn", RL)),
+        S:Toggle("Only while I am a tank", Get(l, "onlyTank"), Set(l, "onlyTank", RL),
+            "Shown only while your specialization is a tank specialization."),
+        S:Toggle("Main tanks / main assists", Get(l, "mainTanks"), Set(l, "mainTanks", RL),
+            "Also members the raid leader marked as main tank or main assist."),
+        S:Toggle("Exclude self", Get(l, "excludeSelf"), Set(l, "excludeSelf", RL), "Never show your own frame here."))
+    S:DependsOn(S:Dropdown("Your frame", SELF_POS, Get(l, "selfPos"), Set(l, "selfPos", RL),
+        "With Exclude self off: your frame before (First) or after (Last) the other tanks, or in the group order."), Own)
+    FrameRows(S, l, On)
+
+    if not GUI.isForever then
+        S = L:Section("Specializations")
+        SpecRows(S, l, On, "Show the co-tank frames while you play this specialization. None switched on = every specialization.")
+    end
+
+    S = L:Section("Co-Tank Layout")
+    S:DependAll(On,
+        S:Dropdown("Growth direction", GROWTH, Get(l, "growth"), Set(l, "growth", RL)),
+        S:Slider("Spacing", 0, 20, 1, Get(l, "spacing"), Set(l, "spacing", RL), nil, W.PX),
+        S:Slider("Frames per column", 0, 6, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 (No limit) = no wrap.", W.NOLIMIT),
+        S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL), "Where the next column goes."),
         S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL), nil, W.PX))
 end
 
@@ -659,6 +698,22 @@ function XB.ExtraAuras(L, kind)
         .. "under \"Show on\" - it then shows only here.")
 end
 
+-- co-tank frames: debuffs first (what a tank watches on the other tank)
+function XB.CoTankAuraRows(L, kind)
+    local d, big, b, pv = LRef(kind, "auras", "debuffs"), LRef(kind, "auras", "bigDebuffs"),
+        LRef(kind, "auras", "buffs"), LRef(kind, "auras", "private")
+    local S = L:Section("Auras on Co-Tank Frames")
+    S:Toggle("Debuffs", Get(d, "enabled"), Set(d, "enabled", RA), "The debuff icons like on the raid frames.")
+    S:Toggle("Big debuffs", Get(big, "enabled"), Set(big, "enabled", RA), "Boss and important debuffs as bigger icons in the middle.")
+    S:Toggle("Private auras", Get(pv, "enabled"), Set(pv, "enabled", RA))
+    S:Toggle("Buff icons", Get(b, "enabled"), Set(b, "enabled", RA), "Other buffs as icons (Party & Raid > Auras > Raid Buffs).")
+end
+
+function XB.CoTankAuras(L, kind)
+    XB.CoTankAuraRows(L, kind)
+    XB.KindIndicators(L, kind)
+end
+
 -------------------------------------------------------------------------------
 -- Options page tab
 -------------------------------------------------------------------------------
@@ -674,6 +729,9 @@ PR.optionTabs.extras = {
         { key = "extra", label = "Extra Frames",
           build = Tab("extra", XB.ExtraFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
         { key = "extraAuras", label = "Extra Frames: Auras", build = Tab("extra", XB.ExtraAuras) },
+        { key = "cotank", label = "Co-Tank",
+          build = Tab("cotank", XB.CoTankFrame, "Range", "Health", "Power", "Borders", "Absorbs", "Texts", "Icons", "Dispel") },
+        { key = "cotankAuras", label = "Co-Tank: Auras", build = Tab("cotank", XB.CoTankAuras) },
     },
 }
 
@@ -696,7 +754,8 @@ PR.raidExtraSubtabs = {
 -------------------------------------------------------------------------------
 -- Edit Mode panels
 -------------------------------------------------------------------------------
-local FRAME_SECTION = { pets = XB.PetsFrame, targets = XB.TargetsFrame, boss = XB.BossFrame, extra = XB.ExtraFrame }
+local FRAME_SECTION = { pets = XB.PetsFrame, targets = XB.TargetsFrame, boss = XB.BossFrame, extra = XB.ExtraFrame,
+                        cotank = XB.CoTankFrame }
 
 function PR:ExtraEditTabs(kind)
     if kind == "playerGroup" then
@@ -706,10 +765,11 @@ function PR:ExtraEditTabs(kind)
     if not frame then return nil end
     local icons
     if kind == "targets" then icons = Tab(kind, XB.Marker)
-    elseif kind == "extra" then icons = Tab(kind, "Icons", "Dispel")
+    elseif kind == "extra" or kind == "cotank" then icons = Tab(kind, "Icons", "Dispel")
     else icons = Tab(kind, XB.Marker, "Dispel") end
+    local ranged = kind == "pets" or kind == "extra" or kind == "cotank"
     local list = {
-        { key = "frame", label = "Frame", build = (kind == "pets" or kind == "extra") and Tab(kind, frame, "Range") or Tab(kind, frame) },
+        { key = "frame", label = "Frame", build = ranged and Tab(kind, frame, "Range") or Tab(kind, frame) },
         { key = "look",  label = "Style", build = Tab(kind, "Health", "Power", "Borders", "Absorbs") },
         { key = "texts", label = "Texts", build = Tab(kind, "Texts") },
         { key = "icons", label = "Icons", build = icons },
@@ -719,6 +779,8 @@ function PR:ExtraEditTabs(kind)
         list[#list + 1] = { key = "bossAuras", label = "Auras", build = Tab(kind, XB.BossAuras) }
     elseif kind == "extra" then
         list[#list + 1] = { key = "extraAuras", label = "Auras", build = Tab(kind, XB.ExtraAuras) }
+    elseif kind == "cotank" then
+        list[#list + 1] = { key = "cotankAuras", label = "Auras", build = Tab(kind, XB.CoTankAuras) }
     end
     local l = PR:L(kind)
     if l and l.auras then
@@ -769,6 +831,8 @@ if GUI.RegisterOptionalMover then
         function(t) return t and t.position == "attached" and "Attached to the party / raid frames" or nil end, RL)
     Optional("PR_extra", "Extra Frames", "extra", "extras",
         "A second frame for the tanks and chosen players.", nil, RL)
+    Optional("PR_cotank", "Co-Tank Frames", "cotank", "extras",
+        "Your other tank(s) with their debuffs.", nil, RL)
     Optional("PR_targets", "Party Target Frames", "targets", "party",
         "A small frame with the target of every party member.",
         function(t) return t and t.mode ~= "free" and "Attached to the party frames" or nil end, RL)

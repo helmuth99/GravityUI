@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.33",
+        date    = "2026-12-15",
+        title   = "Co-Tank frames",
+        notes   = {
+            { "new", "Party & Raid > Extra Frames > Co-Tank: a ready-made co-tank frame - your other tank(s) with their debuffs in an own movable group, only while you play a tank spec (all adjustable: show in raids / parties, main tanks, size, growth and wrap, your own frame first / last / sorted when \"Exclude self\" is off). Buff indicators can show on it too (Show on > Co-Tank frames). Off by default." },
+        },
+    },
+    {
         version = "5.32",
         date    = "2026-12-14",
         title   = "12.2 preparation",

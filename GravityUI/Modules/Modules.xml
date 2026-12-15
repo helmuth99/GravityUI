@@ -22,6 +22,7 @@
     <Script file="PartyRaid\Boss.lua"/>
     <Script file="PartyRaid\HealerMana.lua"/>
     <Script file="PartyRaid\ExtraFrames.lua"/>
+    <Script file="PartyRaid\CoTank.lua"/>
     <Script file="PartyRaid\ClickCast.lua"/>
     <Script file="PartyRaid\AurasOptions.lua"/>
     <Script file="PartyRaid\ExtrasOptions.lua"/>
