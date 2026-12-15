@@ -345,6 +345,7 @@ function NP:AttachBaseKit(frame)
 end
 
 function NP:Style(frame)
+    GUI.oUFPatch(frame)   -- before oUF enables the elements (Core\oUFPatches.lua)
     -- only the always-visible parts; castbar, auras, highlight decoration and
     -- the personal power bar follow on first need (EnsureParts)
     self:Step(self.AttachBaseKit, self, frame)
@@ -421,7 +422,8 @@ function NP:BuildPower(frame, level)
     local power = Bar(frame)
     power:SetFrameLevel(level + 2)
     power.colorPower = true
-    power.skipTickColor = true     -- color unchanged by value ticks (oUF: GravityUI)
+    power.skipTickColor = true     -- color unchanged by value ticks (Core\oUFPatches.lua)
+    GUI.oUFPatch(frame)            -- already done in NP:Style; no-op then
     power:Hide()
     frame.GUIPower = power
 end

@@ -42,7 +42,6 @@ Supported class powers:
 --]]
 
 local _, ns = ...
-local EMPTY_POINTS = {} -- GravityUI: no table per update
 local oUF = ns.oUF
 local Private = oUF.Private
 
@@ -426,7 +425,7 @@ local function Update(self, event, unit, powerType)
 	* ...           - the indices of currently charged power points, if any
 	--]]
 	if(element.PostUpdate) then
-		return element:PostUpdate(cur, max, hasCurChanged, hasMaxChanged, powerType, unpack(chargedPoints or EMPTY_POINTS))
+		return element:PostUpdate(cur, max, hasCurChanged, hasMaxChanged, powerType, unpack(chargedPoints or {}))
 	end
 end
 

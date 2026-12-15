@@ -48,7 +48,7 @@ try {
     }
     Write-Host "oUF -> $OUFTag"
     $src = Get-Zip "https://github.com/oUF-wow/oUF/archive/refs/tags/$OUFTag.zip" "oUF"
-    Replace-Lib $src (Join-Path $libs "oUF") @("*.lua", "*.xml", "LICENSE*")
+    Replace-Lib $src (Join-Path $libs "oUF") @("*.lua", "*.xml", "*.toc", "LICENSE*")
 
     # LibCustomGlow
     Write-Host "LibCustomGlow -> master"

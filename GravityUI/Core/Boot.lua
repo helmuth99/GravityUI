@@ -12,6 +12,7 @@ function Boot:ADDON_LOADED(_, name)
     GUI:UnregisterEvent("ADDON_LOADED", Boot)
 
     GUI:InitDB()
+    if GUI.Locale then GUI.Locale:Fix() end   -- language fixed: other languages freed
     GUI.Colors:Apply()    -- profile color overrides into the shared oUF colors
     GUI:InitializeModules()
     -- shared look of unit / group frames (migrates the profile once)

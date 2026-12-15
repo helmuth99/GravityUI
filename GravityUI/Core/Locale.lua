@@ -112,11 +112,18 @@ local function Load(code)
     return Locale.tables[code]
 end
 
-local function Resolve()
-    local lang = Locale:GetLanguage()
-    -- before the database exists the choice may still change (SavedVariables)
-    resolved = GUI.db ~= nil
-    if lang == activeLang and not dirty then return end
+-- language fixed: the other languages are never needed in this session (a
+-- change needs a reload), so their loaders and tables are dropped. Only the
+-- merged table of the active language (with its FALLBACK texts) stays, also
+-- as tables[lang] so a later Resolve for the same language rebuilds the same
+-- texts. Locale.known keeps every registered code (language dropdown).
+local function Release(lang)
+    for code in pairs(Locale.loaders) do Locale.loaders[code] = nil end
+    for code in pairs(Locale.tables) do Locale.tables[code] = nil end
+    if active then Locale.tables[lang] = active end
+end
+
+local function Build(lang)
     activeLang, dirty = lang, false
     local merged
     if lang ~= "enUS" then
@@ -137,14 +144,16 @@ local function Resolve()
         outputs = {}
         for _, v in pairs(merged) do outputs[v] = true end
     end
-    -- language fixed: the other languages are never needed in this session
-    -- (a change needs a reload), so their texts are not kept in memory
-    if resolved then
-        for code in pairs(Locale.loaders) do Locale.loaders[code] = nil end
-        for code in pairs(Locale.tables) do
-            if code ~= lang then Locale.tables[code] = nil end
-        end
-    end
+end
+
+local function Resolve()
+    local lang = Locale:GetLanguage()
+    -- before the database exists the choice may still change (SavedVariables)
+    resolved = GUI.db ~= nil
+    if lang ~= activeLang or dirty then Build(lang) end
+    -- also when the table was already built before the database existed
+    -- (GUI:Tr before InitDB): otherwise every loader stayed in memory
+    if resolved then Release(lang) end
 end
 
 -- Locale files: GUI:RegisterLocale("deDE", { [english] = translation })
@@ -183,6 +192,13 @@ end
 function Locale:IsActive()
     if not resolved then Resolve() end
     return active ~= nil
+end
+
+-- called once the database exists (Boot, right after InitDB): fixes the
+-- language and frees the other languages even before the first text is
+-- translated
+function Locale:Fix()
+    if not resolved then Resolve() end
 end
 
 -- re-pick the active table (after the language setting changed; frames that

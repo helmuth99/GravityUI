@@ -23,6 +23,8 @@ CL.entries = {
         title   = "Readable language list",
         notes   = {
             { "fixed", "Global Settings > Language: Korean and Chinese showed only boxes in the list - they use Blizzard's font of that language now, and every language shows its English name too (e.g. \"Deutsch - German\")." },
+            { "fixed", "Performance: the unit, group and nameplate health / power bars skip recoloring on every health and power tick again - this optimization was lost in the released builds, which always get the newest oUF. It now works on top of any oUF version." },
+            { "fixed", "Memory: only the active language stays loaded after login (in some cases all translations stayed in memory for the whole session)." },
         },
     },
     {

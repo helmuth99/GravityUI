@@ -589,8 +589,7 @@ eventFrame:SetScript('OnEvent', function(self, event, unit)
 	local strings = eventFontStrings[event]
 	if(strings) then
 		for fs in next, strings do
-			-- GravityUI: the cheap unit test first, IsVisible (a C call) last
-			if(not stringsToUpdate[fs] and (unitlessEvents[event] or fs.__owner.__unit == unit or (fs.extraUnits and fs.extraUnits[unit])) and fs:IsVisible()) then
+			if(not stringsToUpdate[fs] and fs:IsVisible() and (unitlessEvents[event] or fs.__owner.__unit == unit or (fs.extraUnits and fs.extraUnits[unit]))) then
 				stringsToUpdate[fs] = true
 			end
 		end
@@ -628,7 +627,7 @@ local function enableTimer(timer)
 		frame:SetScript('OnUpdate', function(self, elapsed)
 			if(total >= timer) then
 				for fs in next, strings do
-					if(fs.__owner:IsShown() and unitExists(fs.__owner.__unit)) then
+					if(fs.__owner:IsVisible() and unitExists(fs.__owner.__unit)) then
 						fs:UpdateTag()
 					end
 				end

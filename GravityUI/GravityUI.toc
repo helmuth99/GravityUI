@@ -20,6 +20,9 @@ Libs\LibSharedMedia-3.0\lib.xml
 Libs\LibCustomGlow-1.0\LibCustomGlow-1.0.xml
 Libs\oUF\oUF.xml
 
+# oUF runtime patches (Libs\oUF itself stays an unmodified upstream copy)
+Core\oUFPatches.lua
+
 # Core
 Core\Init.lua
 Core\Compat.lua

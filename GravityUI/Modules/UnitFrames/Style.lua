@@ -259,6 +259,7 @@ end
 -- Style function (called once per frame by oUF)
 -------------------------------------------------------------------------------
 function UF:Style(frame, unit)
+    GUI.oUFPatch(frame)   -- before oUF enables the elements (Core\oUFPatches.lua)
     local udb = self:UnitDB(unit)
     frame.guiUnit = unit
 
@@ -283,7 +284,7 @@ function UF:Style(frame, unit)
     health.colorHealth = true
     health.PostUpdateColor = PostHealthColor
     -- no Unit Frame color mode depends on the health value: pure health
-    -- events keep the color (oUF: GravityUI skipHealthOnlyColor)
+    -- events keep the color (skipHealthOnlyColor: Core\oUFPatches.lua)
     health.skipHealthOnlyColor = true
     frame.Health = health
     -- the border's classification color followed health ticks before
@@ -299,7 +300,7 @@ function UF:Style(frame, unit)
     power.colorDisconnected = true
     power.frequentUpdates = true
     power.PostUpdateColor = PostPowerColor
-    power.skipTickColor = true     -- color unchanged by value ticks (oUF: GravityUI)
+    power.skipTickColor = true     -- color unchanged by value ticks (Core\oUFPatches.lua)
     frame.GUIPower = power
     if udb.power.enabled then frame.Power = power end
     local sep = frame:CreateTexture(nil, "BORDER")

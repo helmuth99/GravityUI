@@ -18,7 +18,9 @@ optional-dependencies:
   - northern-sky-raid-tools
 
 # Libraries are fetched fresh by the packager on every release.
-# oUF: latest tagged release (GravityUI/Libs/oUF is an unmodified upstream copy).
+# oUF: latest tagged release. GravityUI/Libs/oUF is an unmodified upstream copy -
+# never edit files there; our oUF adjustments are applied at runtime by
+# GravityUI/Core/oUFPatches.lua.
 # GravityUI/Tools/update-libs.ps1 refreshes the local copies for testing.
 externals:
   GravityUI/Libs/oUF:

@@ -1443,6 +1443,7 @@ function PR:KindOf(frame)
 end
 
 function PR:Style(frame)
+    GUI.oUFPatch(frame)   -- before oUF enables the elements (Core\oUFPatches.lua)
     local kind = self:KindOf(frame)
     local d = self:FD(frame)
     d.kind = kind
@@ -1478,7 +1479,7 @@ function PR:Style(frame)
     power.colorPower = true
     power.colorDisconnected = true
     power.PostUpdateColor = PostPowerColor
-    power.skipTickColor = true     -- color unchanged by value ticks (oUF: GravityUI)
+    power.skipTickColor = true     -- color unchanged by value ticks (Core\oUFPatches.lua)
     frame.Power = power
 
     local ic = d.icons
