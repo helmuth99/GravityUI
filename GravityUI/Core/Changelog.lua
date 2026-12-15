@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.34",
+        date    = "2026-12-15",
+        title   = "Readable language list",
+        notes   = {
+            { "fixed", "Global Settings > Language: Korean and Chinese showed only boxes in the list - they use Blizzard's font of that language now, and every language shows its English name too (e.g. \"Deutsch - German\")." },
+        },
+    },
+    {
         version = "5.33",
         date    = "2026-12-15",
         title   = "Frame Style, Co-Tank frames, 4 new languages",

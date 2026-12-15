@@ -46,6 +46,12 @@ local Locale = {
         itIT = "Italiano", ptBR = "Português", ruRU = "Русский", koKR = "한국어",
         zhCN = "简体中文", zhTW = "繁體中文",
     },
+    -- English names shown after the own name ("Deutsch - German")
+    NAMES_EN = {
+        deDE = "German", frFR = "French", esES = "Spanish", esMX = "Spanish (Mexico)",
+        itIT = "Italian", ptBR = "Portuguese", ruRU = "Russian", koKR = "Korean",
+        zhCN = "Chinese (Simplified)", zhTW = "Chinese (Traditional)",
+    },
     ORDER = { "enUS", "deDE", "frFR", "esES", "esMX", "itIT", "ptBR", "ruRU", "koKR", "zhCN", "zhTW" },
     -- extra languages tried before English when a key is missing
     FALLBACK = { zhTW = { "zhCN" }, esMX = { "esES" }, enGB = {} },

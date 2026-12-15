@@ -228,8 +228,13 @@ local function BuildTheme(content, width)
     S:Dropdown("Language", function()
             local LC = GUI.Locale
             local out = { { value = "auto", text = "Automatic (game language)" } }
+            local cjk = GUI.Media and GUI.Media.CJK_FONT or {}
             for _, code in ipairs(LC:Available()) do
-                out[#out + 1] = { value = code, text = LC.NAMES[code] or code, raw = true }
+                local name, en = LC.NAMES[code] or code, LC.NAMES_EN and LC.NAMES_EN[code]
+                -- own name + English name; Korean / Chinese in Blizzard's font
+                -- of that language (the Gravity fonts have no such glyphs)
+                out[#out + 1] = { value = code, text = en and (name .. " - " .. en) or name,
+                    font = cjk[code], raw = true }
             end
             return out
         end,

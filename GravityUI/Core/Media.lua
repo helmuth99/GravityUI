@@ -92,6 +92,7 @@ local CJK_FONT = {
     zhCN = "Fonts\\ARKai_T.ttf",
     zhTW = "Fonts\\bLEI00D.ttf",
 }
+M.CJK_FONT = CJK_FONT  -- e.g. the language dropdown shows those names in them
 local function LocaleFont()
     local L = GUI.Locale
     local game = L and L.GameLanguage and L:GameLanguage() or (GetLocale and GetLocale())
