@@ -215,14 +215,20 @@ local function Variants(ctx)
             local on = t.enabled and NP:TypeDB("enemyNPC").threat
             local off = Tgt("colors", "threat", "Threat Colors", "Enable threat colors")
             if t.role ~= "dps" then
+                -- (a state with its own color switched off shows the normal color: say so)
+                local tk = t.tank
+                local normal = { aggro = not tk.aggroEnabled, offTank = not tk.offTankEnabled }
                 for _, e in ipairs({ { "aggro", "Holding aggro" }, { "losing", "Losing aggro" }, { "noAggro", "No aggro" }, { "offTank", "Off-tank" } }) do
-                    Add({ label = e[2], threat = "tank:" .. e[1], combat = true,
+                    local note = e[1] == "aggro" and normal.aggro and "normal color"
+                        or e[1] == "offTank" and normal.offTank and "like No aggro" or nil
+                    Add({ label = e[2], prefix = "Tank", note = note, threat = "tank:" .. e[1], combat = true,
                           barTarget = on and Tgt("colors", "threat", "As a Tank", e[2]) or off })
                 end
             end
             if t.role ~= "tank" then
                 for _, e in ipairs({ { "aggro", "You have aggro" }, { "near", "About to pull aggro" }, { "safe", "Safe" } }) do
-                    Add({ label = e[2], threat = "dps:" .. e[1], combat = true,
+                    local note = e[1] == "safe" and not t.dps.safeEnabled and "normal color" or nil
+                    Add({ label = e[2], prefix = "DPS / Healer", note = note, threat = "dps:" .. e[1], combat = true,
                           barTarget = on and Tgt("colors", "threat", "As Damage / Healer", e[2]) or off })
                 end
             end
@@ -692,7 +698,10 @@ local function Paint(p)
     if v.faded and db.alpha.nonTarget < 1 then alpha = db.alpha.nonTarget end
     if not tdb.show then alpha = 0 end
     f:SetAlpha(alpha)
-    p.label:SetText(GUI:Tr(v.label) .. (tdb.show and "" or (" - " .. GUI:Tr("Hidden"))))
+    local text = GUI:Tr(v.label)
+    if v.prefix then text = GUI:Tr(v.prefix) .. ": " .. text end
+    if v.note then text = text .. " (" .. GUI:Tr(v.note) .. ")" end
+    p.label:SetText(text .. (tdb.show and "" or (" - " .. GUI:Tr("Hidden"))))
 end
 
 -------------------------------------------------------------------------------
@@ -1002,6 +1011,7 @@ function P:Refresh(ctx)
         lb:ClearAllPoints()
         lb:SetPoint("TOP", host, "TOPLEFT", sx, sy - p.bh * k / 2 - 1)
         lb:SetWidth(math.max(20, slotW - 4))
+        if lb.SetWordWrap then lb:SetWordWrap(false) end
         lb:Show()
         NP:Step(Spots, p, ctx)
         if p.casting then any = true end

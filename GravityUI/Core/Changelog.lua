@@ -26,6 +26,7 @@ CL.entries = {
             { "new", "Nameplates: live preview at the top of the options page - sample plates drawn with your current settings (bar, absorbs, texts, icons, castbar with interrupt marker, auras, highlights, class resource, health and threat colors), matching the open tab and updating with every change. It stays in place while the settings scroll; click any part of a sample to jump to its setting. Can be collapsed." },
             { "new", "Nameplates > Enemy / Friendly > Raid Marker: each plate type can place the raid marker on its own (e.g. above the name of friendly players), or keep the place from General > Icons." },
             { "new", "Nameplates > Advanced > Clickable Area: \"Grow evenly up and down\" - a set height adds the extra room above and below the bars, so they sit in the middle of the clickable area (before, a larger height only grew upwards)." },
+            { "improved", "Nameplates > Colors & Threat > Threat: the preview names the role of every sample (Tank / DPS / Healer) and says when a state shows the normal color because its own color is switched off." },
         },
     },
     {

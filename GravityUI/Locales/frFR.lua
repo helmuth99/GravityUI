@@ -6591,4 +6591,8 @@ GUI:RegisterLocale("frFR", function() return {
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Emplacement du marqueur de raid sur ces barres de nom. Avec « Nom seul », les côtés se rapportent au nom. Taille et activation : Général > Icônes.",
     ["Grow evenly up and down"] = "Agrandir de façon égale vers le haut et le bas",
     ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "Une hauteur définie répartit l'espace supplémentaire de façon égale au-dessus et en dessous des barres, qui se trouvent alors au milieu de la zone cliquable. Désactivé : la zone ne s'agrandit que vers le haut et les barres restent sur l'unité.",
+    ["Tank"] = "Tank",
+    ["DPS / Healer"] = "DPS / Soigneur",
+    ["normal color"] = "couleur normale",
+    ["like No aggro"] = "comme Pas d'aggro",
 } end)

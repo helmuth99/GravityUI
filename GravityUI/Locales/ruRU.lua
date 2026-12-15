@@ -6731,4 +6731,7 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Где на этих индикаторах находится рейдовая метка. При «Только имя» стороны отсчитываются от имени. Размер и вкл./выкл.: Общее > Значки.",
     ["Grow evenly up and down"] = "Расти равномерно вверх и вниз",
     ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "Заданная высота распределяет дополнительное место поровну над и под полосами, и они оказываются в середине кликабельной области. Выкл.: область растёт только вверх, а полосы остаются у юнита.",
+    ["DPS / Healer"] = "Боец / Лекарь",
+    ["normal color"] = "обычный цвет",
+    ["like No aggro"] = "как Нет агро",
 } end)

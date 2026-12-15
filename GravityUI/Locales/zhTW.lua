@@ -6733,4 +6733,7 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "團隊標記在這些名條上的位置。啟用「僅顯示名字」時，方位以名字為準。大小與開關：一般 > 圖示。",
     ["Grow evenly up and down"] = "上下均勻擴展",
     ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "設定的高度會將額外空間均勻分配到條的上方和下方，使條位於可點擊區域的中間。關閉：區域只向上擴展，條保持在單位處。",
+    ["DPS / Healer"] = "輸出 / 治療",
+    ["normal color"] = "普通顏色",
+    ["like No aggro"] = "同無仇恨",
 } end)

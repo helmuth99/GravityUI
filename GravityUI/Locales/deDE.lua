@@ -6595,4 +6595,8 @@ GUI:RegisterLocale("deDE", function() return {
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Wo die Schlachtzugsmarkierung auf diesen Plaketten sitzt. Mit \"Nur Name\" beziehen sich die Seiten auf den Namen. Größe und An/Aus: Allgemein > Symbole.",
     ["Grow evenly up and down"] = "Gleichmäßig nach oben und unten wachsen",
     ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "Eine eingestellte Höhe verteilt den zusätzlichen Platz gleichmäßig über und unter den Balken, sie sitzen dann in der Mitte des klickbaren Bereichs. Aus: Der Bereich wächst nur nach oben und die Balken bleiben an der Einheit.",
+    ["Tank"] = "Tank",
+    ["DPS / Healer"] = "DPS / Heiler",
+    ["normal color"] = "normale Farbe",
+    ["like No aggro"] = "wie Keine Aggro",
 } end)

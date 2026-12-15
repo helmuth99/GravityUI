@@ -6664,4 +6664,7 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."] = "Onde a marca de raide fica nestas placas. Com \"Só o nome\", os lados se referem ao nome. Tamanho e liga/desliga: Geral > Ícones.",
     ["Grow evenly up and down"] = "Crescer igualmente para cima e para baixo",
     ["A set height adds the extra room evenly above and below the bars, so they sit in the middle of the clickable area. Off: the area only grows upwards and the bars stay at the unit."] = "Uma altura definida distribui o espaço extra igualmente acima e abaixo das barras, que ficam no meio da área clicável. Desligado: a área só cresce para cima e as barras ficam na unidade.",
+    ["DPS / Healer"] = "DPS / Curandeiro",
+    ["normal color"] = "cor normal",
+    ["like No aggro"] = "como Sem aggro",
 } end)
