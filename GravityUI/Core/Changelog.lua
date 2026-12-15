@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.35",
+        date    = "2026-12-15",
+        title   = "Updated profiles",
+        notes   = {
+            { "improved", "GravityUI Standard (Retail) and the community profile \"Cronix - DK\" updated to the current setup (Frame Style, Co-Tank frames and the reorganized auras included)." },
+        },
+    },
+    {
         version = "5.34",
         date    = "2026-12-15",
         title   = "Readable language list",
