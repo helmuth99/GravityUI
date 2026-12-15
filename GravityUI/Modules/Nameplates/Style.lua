@@ -310,8 +310,9 @@ end
 function NP:BasePoolSize() return #basePool end
 function NP:PrewarmBase() basePool[#basePool + 1] = self:NewBaseKit() end
 
-function NP:AttachBaseKit(frame)
-    local kit = table.remove(basePool) or self:NewBaseKit()
+-- kit: an own kit (the options preview); nil = a spare one from the pool
+function NP:AttachBaseKit(frame, kit)
+    kit = kit or table.remove(basePool) or self:NewBaseKit()
     kit.owner = frame
     local root, health = kit.root, kit.health
     root:SetParent(frame)
@@ -747,6 +748,7 @@ local CLASS_ATLAS = {
     worldboss = "nameplates-icon-elite-gold", elite = "nameplates-icon-elite-gold",
     rareelite = "nameplates-icon-elite-silver", rare = "nameplates-icon-rareelite",
 }
+NP.CLASS_ATLAS = CLASS_ATLAS     -- (options preview)
 
 function NP:UpdateIcons(frame)
     local d = self:FD(frame)

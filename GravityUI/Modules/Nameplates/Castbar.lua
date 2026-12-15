@@ -504,9 +504,10 @@ function NP:PrewarmCastbar()
 end
 
 -- give a plate its castbar (pooled kit, else a new one) and start the element
-function NP:BuildCastbar(frame)
+-- fresh: always a new kit (the options preview never takes a spare one)
+function NP:BuildCastbar(frame, fresh)
     if frame.Castbar then return frame.Castbar end
-    local cb = table.remove(castPool)
+    local cb = (not fresh) and table.remove(castPool) or nil
     if cb then cb:SetParent(frame) else cb = self:NewCastbarKit(frame) end
     local level = frame:GetFrameLevel() + 3
     cb:SetFrameLevel(level)

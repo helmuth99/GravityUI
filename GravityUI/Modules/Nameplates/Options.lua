@@ -1072,6 +1072,7 @@ GUI.Options:RegisterPage({
     desc = "Enemy and friendly nameplates: health, castbars, auras, threat colors, highlights and nameplate game settings.",
     keywords = "nameplates plates enemy friendly castbar interrupt kick auras debuffs buffs crowd control threat tank aggro target focus mouseover highlight execute quest raid marker stacking overlap cvar cvars game settings clickable personal resource opacity transparency preview test mode hidden",
     tabs = tabs,
+    preview = NP.OptionsPreview,   -- live sample plates above the settings (Preview.lua)
 })
 
 NP.optionsBroken = nil

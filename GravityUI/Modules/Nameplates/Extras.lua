@@ -45,11 +45,11 @@ end
 
 local cp   -- { holder, pips = {}, ptype, key, max, frame }
 
-local function BuildClassPower()
-    if cp then return cp end
-    local holder = CreateFrame("Frame", nil, UIParent)
+-- one set of pips (holder hidden); the options preview makes its own
+local function NewPipSet(parent)
+    local holder = CreateFrame("Frame", nil, parent or UIParent)
     holder:Hide()
-    cp = { holder = holder, pips = {} }
+    local set = { holder = holder, pips = {} }
     for i = 1, MAX_PIPS do
         local pip = CreateFrame("StatusBar", nil, holder)
         GUI:CreateBackdrop(pip)
@@ -58,8 +58,14 @@ local function BuildClassPower()
         pip:SetMinMaxValues(i - 1, i)
         pip:SetValue(0)
         pip:Hide()
-        cp.pips[i] = pip
+        set.pips[i] = pip
     end
+    return set
+end
+
+local function BuildClassPower()
+    if cp then return cp end
+    cp = NewPipSet(UIParent)
     return cp
 end
 
@@ -76,16 +82,18 @@ local function TargetPlate()
     end
 end
 
--- layout for the current target plate (size / colors / anchor)
-local function LayoutClassPower(frame, d)
+-- layout for the current target plate (size / colors / anchor); set = the
+-- pips to lay out (nil = the shared ones)
+local function LayoutClassPower(frame, d, set)
+    set = set or cp
     local cfg = NP.db.classPower
-    local holder = cp.holder
+    local holder = set.holder
     local health = frame.Health
     local px = GUI:Pixel(health)
     local w = d.healthW or NP:TypeDB(d.ptype).width or 100
     local h = math.max(1, cfg.height or 4)
     local sp = math.max(0, cfg.spacing or 2)
-    local n = cp.max
+    local n = set.max
     holder:SetParent(frame)
     holder:SetFrameLevel(frame:GetFrameLevel() + 12)
     holder:ClearAllPoints()
@@ -96,11 +104,11 @@ local function LayoutClassPower(frame, d)
     end
     holder:SetSize(w, h)
     local pw = (w - (n - 1) * sp) / n
-    local r, g, b = GUI.Colors:Get("resource", cp.key)
+    local r, g, b = GUI.Colors:Get("resource", set.key)
     local tex = NP:Statusbar()
     local bc = NP.db.border.color
     for i = 1, MAX_PIPS do
-        local pip = cp.pips[i]
+        local pip = set.pips[i]
         if i <= n then
             pip:ClearAllPoints()
             pip:SetPoint("TOPLEFT", holder, "TOPLEFT", (i - 1) * (pw + sp), 0)
@@ -125,6 +133,11 @@ end
 function NP:ClassPowerFrame()
     return cp and cp.frame
 end
+
+-- options preview: own pip sets laid out by the same code
+NP.NewClassPowerSet = NewPipSet
+function NP.LayoutClassPowerSet(set, frame, d) LayoutClassPower(frame, d, set) end
+NP.ClassPowerKind = PowerKind
 
 function NP:UpdateClassPower()
     local cfg = self.db and self.db.classPower

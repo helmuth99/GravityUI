@@ -98,16 +98,9 @@ local function NewIcon(parent)
     return ic
 end
 
-local function LayoutSamples(el)
-    local o = overlays[el]
-    if not o then return end
-    local args = NP.AuraPlacement and NP.AuraPlacement(el)
-    local frame = o.plate
-    local d = frame and NP:FD(frame)
-    local shown = TM.active and args and el:IsShown() and d and d.unit and not el.guiTint
-    if not shown then o:Hide() return end
-    NP.Place(o, unpack(args))
-    o:SetFrameLevel(el:GetFrameLevel() + 5)
+-- the sample icons of one row / tracking group inside o (o.icons = pool);
+-- also used by the options preview (Preview.lua)
+local function DrawSamples(o, el)
     local size, spacing, n, scfg, dcfg, icons, border = RowInfo(el)
     local w, h = NP.AuraLayout.IconSize(size)
     local flow = Flow(el)
@@ -154,6 +147,20 @@ local function LayoutSamples(el)
             ic:Show()
         end
     end
+end
+TM.DrawSamples = DrawSamples
+
+local function LayoutSamples(el)
+    local o = overlays[el]
+    if not o then return end
+    local args = NP.AuraPlacement and NP.AuraPlacement(el)
+    local frame = o.plate
+    local d = frame and NP:FD(frame)
+    local shown = TM.active and args and el:IsShown() and d and d.unit and not el.guiTint
+    if not shown then o:Hide() return end
+    NP.Place(o, unpack(args))
+    o:SetFrameLevel(el:GetFrameLevel() + 5)
+    DrawSamples(o, el)
     o:Show()
 end
 

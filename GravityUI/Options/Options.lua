@@ -7,9 +7,26 @@
 --       quick = true,                              -- listed in the top quick section
 --       tabs = { { key = "general", label = "General", build = fn }, ... },
 --       -- or a single build = function(content, width) return layout end
+--       preview = {                                -- optional live preview (see below)
+--           height = 128,
+--           build = function(host, api) return handle end,
+--       },
 --   })
 -- Tabs/pages are built lazily; the returned layout (anything with :Refresh)
 -- is refreshed whenever it is shown.
+--
+-- Live preview: a fixed strip between the tab bars and the scrolling settings
+-- (it does not scroll), only on pages that register one. build(host, api)
+-- runs once, on the first show; host is an empty frame filling the strip.
+-- The returned handle may have:
+--   handle:Refresh(ctx)   ctx = { page =, tab =, sub = } - on show, tab /
+--                         sub-tab change and after every settings, profile,
+--                         theme or color change (at most once per frame)
+-- api.Jump(target)        select page / tab / sub-tab, scroll to a section (or
+--                         one row of it) and flash it - the search jump
+-- api.Path(target, sep)   "Tab  ›  Sub-tab  ›  Section" (translated; sep optional)
+--   target = { page =, tab =, sub =, section = "English title", label = "English row label" }
+-- The strip can be collapsed (remembered per page, account-wide).
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets
@@ -650,14 +667,19 @@ function O:Select(key, tabKey, subKey)
         self.subBar:Hide()
         self:PlaceContent(false, false)
         ShowHolder(BuildHolder(page))
+        self:RefreshPreview()
     end
     self:UpdateNavState()
     GUI.db.global.lastOptionsPage = key
 end
 
 function O:PlaceContent(hasTabs, hasSubs, subRows)
+    self.placeArgs = { hasTabs, hasSubs, subRows }
     local y = hasSubs and (-136 - ((subRows or 1) - 1) * 28) or (hasTabs and -102 or -70)
     if hasTabs then y = y - ((self.tabRows or 1) - 1) * 34 end
+    -- live preview strip (only pages with one): the settings start below it
+    local ph = self.LayoutPreviewStrip and self:LayoutPreviewStrip(y) or 0
+    if ph > 0 then y = y - ph - 8 end
     self.content:ClearAllPoints()
     self.content:SetPoint("TOPLEFT", self.side, "TOPRIGHT", 22, y)
     self.content:SetPoint("BOTTOMRIGHT", -14, FOOTER_H + 6)
@@ -677,6 +699,7 @@ function O:SelectTab(tabKey, subKey)
         self:PlaceContent(true, false)
         ShowHolder(BuildHolder(page, tab))
         self:UpdateTabState()
+        self:RefreshPreview()
     end
 end
 
@@ -688,6 +711,7 @@ function O:SelectSub(subKey)
     page.currentSub[tab.key] = sub.key
     ShowHolder(BuildHolder(page, tab, sub))
     self:UpdateTabState()
+    self:RefreshPreview()
 end
 
 function O:RefreshCurrent()
@@ -837,6 +861,7 @@ function O:RegisterRow(label, sectionTitle, cell)
         label = shown, path = table.concat(path, "  ›  "),
         haystack = GUI:Lower(hay),
         cell = cell, holder = ctx.holder,
+        section = sectionTitle, rawLabel = label,   -- English (preview jumps)
     }
     self.index[#self.index + 1] = entry
 end
@@ -946,6 +971,191 @@ function O:Jump(entry)
             h.scroll:ScrollTo(top - cellTop - 40)
         end
         Flash(entry.cell)
+    end)
+end
+
+-------------------------------------------------------------------------------
+-- Live preview strip (pages with page.preview, see the header): fixed between
+-- the tab bars and the scrolling settings. One host frame per page, built on
+-- its first show; refreshed at most once per frame.
+-------------------------------------------------------------------------------
+local PREVIEW_HEAD, PREVIEW_COLLAPSED = 20, 22
+O.previewHosts = {}      -- [pageKey] = { host, handle }
+
+-- first row of a built tab matching section (+ row label); English titles
+function O:FindRow(holder, section, label)
+    for _, e in ipairs(self.index) do
+        if e.holder == holder and (not section or e.section == section)
+            and (not label or e.rawLabel == label) then
+            return e
+        end
+    end
+end
+
+-- target = { page =, tab =, sub =, section =, label = } (English titles)
+function O:JumpTo(target)
+    if type(target) ~= "table" then return end
+    local key = target.page or (self.current and self.current.key)
+    if not (key and self.pages[key]) then return end
+    self:ClearSearch()
+    if self.ClearPageSearch then self:ClearPageSearch() end
+    self:Select(key, target.tab, target.sub)
+    local h = self.currentHolder
+    if not h or not (target.section or target.label) then return end
+    local entry = self:FindRow(h, target.section, target.label)
+    if not entry and target.label then entry = self:FindRow(h, target.section) end
+    if not entry then return end
+    local exact = target.label ~= nil and entry.rawLabel == target.label
+    C_Timer.After(0, function()
+        if O.currentHolder ~= h then return end
+        local cell = entry.cell
+        local body = cell and cell:GetParent()
+        local section = body and body:GetParent()
+        local box = exact and cell or section or cell
+        local top, boxTop = h.child:GetTop(), box and box:GetTop()
+        if top and boxTop then h.scroll:ScrollTo(top - boxTop - (exact and 40 or 6)) end
+        Flash(exact and cell or body or cell)
+    end)
+end
+
+-- "Tab  ›  Sub-tab  ›  Section" of a jump target (translated); sep: own separator
+function O:TargetPath(target, sep)
+    if type(target) ~= "table" then return "" end
+    local page = self.pages[target.page or (self.current and self.current.key) or ""]
+    if not page then return "" end
+    local parts = {}
+    local tab = target.tab and FindTab(page, target.tab)
+    if tab then
+        parts[#parts + 1] = GUI:Tr(tab.label)
+        local sub = target.sub and tab.subtabs and FindSub(tab, target.sub)
+        if sub then parts[#parts + 1] = GUI:Tr(sub.label) end
+    end
+    if target.section then parts[#parts + 1] = GUI:Tr(target.section) end
+    if target.label then parts[#parts + 1] = GUI:Tr(target.label) end
+    return table.concat(parts, sep or "  ›  ")
+end
+
+local previewApi = {
+    Jump = function(target) O:JumpTo(target) end,
+    Path = function(target, sep) return O:TargetPath(target, sep) end,
+}
+
+function O:PreviewCollapsed(page)
+    local g = GUI.db and GUI.db.global
+    return page and g and g.previewCollapsed and g.previewCollapsed[page.key] and true or false
+end
+
+local function PreviewSpec(page)
+    if not page or Unsupported(page) then return nil end
+    local spec = page.preview
+    if type(spec) ~= "table" or type(spec.build) ~= "function" then return nil end
+    return spec
+end
+
+function O:BuildPreviewStrip(f)
+    local strip = CreateFrame("Frame", nil, f)
+    strip:Hide()
+    GUI:CreateBackdrop(strip)
+    local title = W:AccentText(strip, 10)
+    title:SetPoint("TOPLEFT", 10, -6)
+    title:SetText(GUI:Upper(GUI:Tr("Preview")))
+    local toggle = CreateFrame("Button", nil, strip)
+    toggle:SetHeight(PREVIEW_HEAD)
+    toggle:SetPoint("TOPRIGHT", -6, 0)
+    toggle.text = W:Text(toggle, 10, "textDim")
+    toggle.text:SetPoint("RIGHT", -4, 0)
+    toggle:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1) end)
+    toggle:SetScript("OnLeave", function(self) self.text:SetTextColor(T:Color("textDim")) end)
+    toggle:SetScript("OnClick", function()
+        local page = O.current
+        if not page then return end
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        local g = GUI.db.global
+        g.previewCollapsed = g.previewCollapsed or {}
+        g.previewCollapsed[page.key] = not g.previewCollapsed[page.key] or nil
+        local a = O.placeArgs or {}
+        O:PlaceContent(a[1], a[2], a[3])
+        O:RefreshPreview()
+    end)
+    local hint = W:Text(strip, 10, "textDim")
+    hint:SetPoint("RIGHT", toggle, "LEFT", -12, 0)
+    hint:SetText("Click an element to jump to its setting")
+    local body = CreateFrame("Frame", nil, strip)
+    body:SetPoint("TOPLEFT", 1, -PREVIEW_HEAD)
+    body:SetPoint("BOTTOMRIGHT", -1, 1)
+    body:SetClipsChildren(true)
+    body:SetScript("OnSizeChanged", function() O:QueuePreviewRefresh() end)
+    T:Bind(strip, function(_, th)
+        local r, g, b = th:Color("panel")
+        GUI:SetBackdropColor(strip, r, g, b, 0.55)
+        GUI:SetBorderColor(strip, th:Color("border"))
+    end, "style")
+    strip.title, strip.toggle, strip.hint, strip.body = title, toggle, hint, body
+    self.previewStrip = strip
+end
+
+-- places the strip for the current page at y (relative to the sidebar's top
+-- right, like the content); returns its height (0 = none on this page)
+function O:LayoutPreviewStrip(y)
+    local strip = self.previewStrip
+    if not strip then return 0 end
+    local page = self.current
+    local spec = PreviewSpec(page)
+    for key, rec in pairs(self.previewHosts) do
+        if not (spec and page.key == key) then rec.host:Hide() end
+    end
+    if not spec then
+        strip:Hide()
+        return 0
+    end
+    local collapsed = self:PreviewCollapsed(page)
+    local h = collapsed and PREVIEW_COLLAPSED or math.max(60, tonumber(spec.height) or 128)
+    strip:ClearAllPoints()
+    strip:SetPoint("TOPLEFT", self.side, "TOPRIGHT", 22, y)
+    -- right edge in line with the settings cards (the scroll bar sits right of them)
+    strip:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -30, y - TITLE_H)
+    strip:SetHeight(h)
+    strip:Show()
+    strip.toggle.text:SetText(collapsed and "Show preview" or "Hide preview")
+    strip.toggle:SetWidth(math.ceil(strip.toggle.text:GetUnboundedStringWidth() or 60) + 10)
+    strip.hint:SetShown(not collapsed and spec.clickable ~= false)
+    strip.body:SetShown(not collapsed)
+    local rec = self.previewHosts[page.key]
+    if not rec then
+        local host = CreateFrame("Frame", nil, strip.body)
+        host:SetAllPoints(strip.body)
+        rec = { host = host }
+        self.previewHosts[page.key] = rec
+        local ok, res = pcall(spec.build, host, previewApi)
+        if ok then rec.handle = res else geterrorhandler()(res) end
+    end
+    rec.host:SetShown(not collapsed)
+    return h
+end
+
+local function RunPreview()
+    local page = O.current
+    local rec = page and O.previewHosts[page.key]
+    if not (rec and rec.handle and rec.handle.Refresh) or not PreviewSpec(page) then return end
+    if not (O.previewStrip and O.previewStrip:IsShown()) or O:PreviewCollapsed(page) then return end
+    local ctx = { page = page.key, tab = page.currentTab, sub = page.currentSub and page.currentSub[page.currentTab] }
+    local ok, err = pcall(rec.handle.Refresh, rec.handle, ctx)
+    if not ok then geterrorhandler()(err) end
+end
+
+-- right away (page / tab switches)
+function O:RefreshPreview()
+    if not (self.frame and self.frame:IsShown()) then return end
+    RunPreview()
+end
+
+-- after settings / profile / theme changes: once on the next frame
+function O:QueuePreviewRefresh()
+    if self.previewPending or not self.previewStrip then return end
+    self.previewPending = true
+    C_Timer.After(0, function()
+        O.previewPending = false
+        if O.frame and O.frame:IsShown() then RunPreview() end
     end)
 end
 
@@ -1200,6 +1410,7 @@ function O:Build()
         function(v)
             GUI.db.global.optionsScale = v
             f:SetScale(v)
+            O:QueuePreviewRefresh()   -- (the preview keeps the in-game size)
         end, 170, "%.2f")
     scale:SetPoint("RIGHT", f.close, "LEFT", -16, 0)
     local scaleLbl = W:Text(f.titleBar, 11, "textDim")
@@ -1426,6 +1637,9 @@ function O:Build()
     local content = CreateFrame("Frame", nil, f)
     self.content = content
 
+    -- live preview strip (pages that register one)
+    self:BuildPreviewStrip(f)
+
     -- footer
     local footer = CreateFrame("Frame", nil, f)
     footer:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 0, 0)
@@ -1527,14 +1741,21 @@ function O:Build()
         O.sideFoot:SetText(O.VersionText())
         O.scaleSlider:Refresh()
         O:RefreshCurrent()
+        O:QueuePreviewRefresh()
     end)
 
     self:BuildNav()
-    GUI:On("THEME_CHANGED", self, function() O:UpdateNavState(); O:UpdateTabState() end)
+    GUI:On("THEME_CHANGED", self, function() O:UpdateNavState(); O:UpdateTabState(); O:QueuePreviewRefresh() end)
     GUI:On("PROFILE_CHANGED", self, function()
         O.sideFoot:SetText(O.VersionText())
         O:InvalidatePages()
+        O:QueuePreviewRefresh()
     end)
+    -- the live preview follows everything that changes a look
+    local previewEvents = {}
+    for _, msg in ipairs({ "COLORS_CHANGED", "PIXEL_SCALE_CHANGED", "PROFILE_SECTION_RESET", "MODULE_ENABLED", "MODULE_DISABLED" }) do
+        GUI:On(msg, previewEvents, function() O:QueuePreviewRefresh() end)
+    end
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked)
         -- step out of the way while editing, come back afterwards
         if unlocked and f:IsShown() then
@@ -1550,7 +1771,10 @@ function O:Build()
     GUI:On("MODULE_DISABLED", self, function() O:UpdateNavState(); O:InvalidateModuleBanner() end)
     -- keep the visible page in sync with changes made in the Edit Mode panel / by dragging
     GUI:On("SETTINGS_CHANGED", self, function()
-        if O.frame and O.frame:IsShown() then O:RefreshCurrent() end
+        if O.frame and O.frame:IsShown() then
+            O:RefreshCurrent()
+            O:QueuePreviewRefresh()
+        end
     end)
 end
 

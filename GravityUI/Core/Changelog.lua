@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Updated profiles",
         notes   = {
             { "improved", "GravityUI Standard (Retail and WoW Forever) and the community profiles \"Cronix - DK\" and \"Cronix - Forever\" updated to the current setup (Frame Style, Co-Tank frames and the reorganized auras included)." },
+            { "new", "Nameplates: live preview at the top of the options page - sample plates drawn with your current settings (bar, absorbs, texts, icons, castbar with interrupt marker, auras, highlights, class resource, health and threat colors), matching the open tab and updating with every change. It stays in place while the settings scroll; click any part of a sample to jump to its setting. Can be collapsed." },
         },
     },
     {
