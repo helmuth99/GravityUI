@@ -7,6 +7,8 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("ptBR", function() return {
+    ["Role Colors"] = "Cores de função",
+    ["Reset role colors"] = "Redefinir cores de função",
     [" Reagent bag"] = " Bolsa de reagentes",
     [" Special bags"] = " Bolsas especiais",
     ["% | Health"] = "% | Vida",
@@ -6482,6 +6484,8 @@ GUI:RegisterLocale("ptBR", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("ptBR", function() return {
+    ["Role Colors"] = "Cores de função",
+    ["Reset role colors"] = "Redefinir cores de função",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "Ativar %s",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s está desligado.|r As configurações ainda podem ser alteradas e passam a valer quando ele for ligado. Ligá-lo pode exigir recarregar a IU.",

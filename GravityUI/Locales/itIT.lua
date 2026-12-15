@@ -7,6 +7,8 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("itIT", function() return {
+    ["Role Colors"] = "Colori dei ruoli",
+    ["Reset role colors"] = "Ripristina colori dei ruoli",
     [" Reagent bag"] = " Borsa dei reagenti",
     [" Special bags"] = " Borse speciali",
     ["% | Health"] = "% | Salute",
@@ -6426,6 +6428,8 @@ GUI:RegisterLocale("itIT", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("itIT", function() return {
+    ["Role Colors"] = "Colori dei ruoli",
+    ["Reset role colors"] = "Ripristina colori dei ruoli",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "Attiva %s",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s è disattivato.|r Puoi comunque modificarne le impostazioni, che verranno applicate quando sarà attivo. Attivarlo potrebbe richiedere un ricaricamento.",

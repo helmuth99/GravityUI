@@ -7,6 +7,8 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("deDE", function() return {
+    ["Role Colors"] = "Rollenfarben",
+    ["Reset role colors"] = "Rollenfarben zurücksetzen",
     [" Reagent bag"] = " Reagenzientasche",
     [" Special bags"] = " Spezialtaschen",
     ["% | Health"] = "% | Gesundheit",
@@ -6413,6 +6415,8 @@ GUI:RegisterLocale("deDE", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("deDE", function() return {
+    ["Role Colors"] = "Rollenfarben",
+    ["Reset role colors"] = "Rollenfarben zurücksetzen",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "%s aktivieren",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s ist ausgeschaltet.|r Die Einstellungen lassen sich trotzdem ändern und gelten, sobald es eingeschaltet ist. Das Einschalten kann ein Neuladen erfordern.",

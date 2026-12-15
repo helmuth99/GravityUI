@@ -204,6 +204,7 @@ local function BuildColors(content, width)
     GroupSection(L, "Power Colors", { "power" }, "Reset power colors")
     GroupSection(L, "Class Resources", { "resource" }, "Reset resource colors")
     GroupSection(L, "Reaction & Status", { "reaction", "misc" }, "Reset reaction colors")
+    GroupSection(L, "Role Colors", { "role" }, "Reset role colors")
     PickerSection(L)
 
     local S = L:Section("Info")

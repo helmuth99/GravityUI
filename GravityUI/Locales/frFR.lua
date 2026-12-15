@@ -7,6 +7,8 @@
 local _, GUI = ...
 
 GUI:RegisterLocale("frFR", function() return {
+    ["Role Colors"] = "Couleurs des rôles",
+    ["Reset role colors"] = "Réinitialiser les couleurs des rôles",
     [" Reagent bag"] = " Sac de composants",
     [" Special bags"] = " Sacs spéciaux",
     ["% | Health"] = "% | Vie",
@@ -6409,6 +6411,8 @@ GUI:RegisterLocale("frFR", function() return {
 
 -- texts built in code (format strings, tooltips, presets) - maintained by hand
 GUI:RegisterLocale("frFR", function() return {
+    ["Role Colors"] = "Couleurs des rôles",
+    ["Reset role colors"] = "Réinitialiser les couleurs des rôles",
     -- format strings / texts built in code (not found by the extractor)
     ["Enable %s"] = "Activer %s",
     ["|cffff5555%s is turned off.|r Its settings can still be changed and apply once it is on. Turning it on may need a reload."] = "|cffff5555%s est désactivé.|r Ses paramètres restent modifiables et s'appliqueront une fois activé. L'activation peut nécessiter un rechargement.",
