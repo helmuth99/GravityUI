@@ -189,7 +189,9 @@ function B.Player(L)
         S:Color("Horde color", CGet(r, "hordeColor"), CSet(r, "hordeColor")))
 
     S = L:Section("Extra Lines")
-    S:Toggle("Server (cross-realm)", Get(r, "showServer"), Set(r, "showServer"), "Only for players of another realm.")
+    if not GUI.isForever then   -- WoW Forever: no realms (the name line shows the surname)
+        S:Toggle("Server (cross-realm)", Get(r, "showServer"), Set(r, "showServer"), "Only for players of another realm.")
+    end
     S:Toggle("Target", Get(r, "showTarget"), Set(r, "showTarget"), "Whom the unit is targeting.")
     S:Toggle("Item level", Get(r, "showItemLevel"), Set(r, "showItemLevel"),
         "Inspects players out of combat (throttled, cached for 10 minutes); appears a moment after hovering.")

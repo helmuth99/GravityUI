@@ -136,7 +136,8 @@ local function RosterName(unit)
     if not (UnitExists(unit) and Plain(UnitIsPlayer(unit))) then return nil end
     local name, realm = UnitName(unit)
     if issecretvalue(name) or issecretvalue(realm) or not name then return nil end
-    if realm and realm ~= "" then name = name .. "-" .. realm end
+    -- (WoW Forever: the second return is the surname, not a realm)
+    if realm and realm ~= "" and not GUI.isForever then name = name .. "-" .. realm end
     return name
 end
 

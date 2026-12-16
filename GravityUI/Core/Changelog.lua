@@ -18,6 +18,15 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.40",
+        date    = "2026-12-16",
+        title   = "WoW Forever: surnames in the tooltip",
+        notes   = {
+            { "fixed", "WoW Forever: the player tooltip shows \"Name Surname\" like Blizzard's tooltip - the surname was shown as a server (\"Name-Surname\" or a Server line). The Server option is hidden on WoW Forever (no realms)." },
+            { "fixed", "WoW Forever: Extra Frames match players by their name again (the surname was taken for a realm)." },
+        },
+    },
+    {
         version = "5.39",
         date    = "2026-12-16",
         title   = "Centered frames after profile imports, 12.2 PTR fix",

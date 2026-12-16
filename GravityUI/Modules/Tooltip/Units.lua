@@ -154,8 +154,16 @@ function Units:NameLine(tt, i, unit, r, g, b)
                 base = (Call(UnitName, unit))
                 if not issecretvalue(base) and (base == nil or base == "") then base = nil end
             end
+            -- WoW Forever: the second UnitName return is the surname (no realms):
+            -- "Name Surname" like Blizzard's own tooltip
+            if GUI.isForever then
+                if base ~= nil and not issecretvalue(base) then
+                    local _, sur = Call(UnitName, unit)
+                    sur = PlainString(sur)
+                    if sur and not base:find(sur, 1, true) then base = base .. " " .. sur end
+                end
             -- without the Server line the realm stays in the name (Name-Realm)
-            if not db.showServer and base ~= nil and not issecretvalue(base) then
+            elseif not db.showServer and base ~= nil and not issecretvalue(base) then
                 local _, realm = Call(UnitName, unit)
                 realm = PlainString(realm)
                 if realm then base = base .. "-" .. realm end
@@ -367,7 +375,8 @@ end
 -- Extra lines
 -------------------------------------------------------------------------------
 function Units:ServerLine(tt, st, unit)
-    if not TT:DB().showServer or st.server then return end
+    -- (WoW Forever has no realms: the second UnitName return is the surname)
+    if GUI.isForever or not TT:DB().showServer or st.server then return end
     -- realm is only returned for players of another realm
     local _, realm = Call(UnitName, unit)
     realm = PlainString(realm)
