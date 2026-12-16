@@ -329,6 +329,13 @@ local function HTMLColor(obj, c)
         end
     end
     pcall(obj.SetTextColor, obj, c[1], c[2], c[3], c[4])
+    -- SimpleHTML: the text types keep their own colors (font objects), and
+    -- every SetText (each opened letter) lays out with them again
+    if obj.GetObjectType and obj:GetObjectType() == "SimpleHTML" then
+        for _, tt in ipairs({ "p", "h1", "h2", "h3" }) do
+            pcall(obj.SetTextColor, obj, tt, c[1], c[2], c[3], c[4])
+        end
+    end
 end
 
 -- auction invoices / crafting order letters use the dark parchment font
@@ -395,6 +402,16 @@ local function InstallHooks(skin)
     local inbox = G("InboxFrame")
     if Usable(inbox) then skin:SecureHook(inbox, "Update", OnInboxUpdate) end
     skin:SecureHook("SendMailFrame_Update", OnSendUpdate)
+    -- every opened letter sets its body text again: theme text color after it
+    local om = G("OpenMailFrame")
+    if Usable(om) and type(om.Update) == "function" then
+        skin:SecureHook(om, "Update", function()
+            if not skin:IsActive() or skin:DB().keepStationery then return end
+            local c = BodyColor(skin)
+            HTMLColor(G("OpenMailBodyText"), c)
+            InvoiceTexts(skin, c)
+        end)
+    end
 end
 
 local function ArmUndo(skin)
@@ -410,10 +427,14 @@ local function ArmUndo(skin)
         local font = G("MailTextFontNormal")
         for obj, c in pairs(htmlColors) do
             if Usable(obj) then
-                if c then
-                    pcall(obj.SetTextColor, obj, c[1], c[2], c[3], c[4])
-                elseif font and font.GetTextColor then
-                    pcall(obj.SetTextColor, obj, font:GetTextColor())
+                local r, g, b, a
+                if c then r, g, b, a = c[1], c[2], c[3], c[4]
+                elseif font and font.GetTextColor then r, g, b, a = font:GetTextColor() end
+                if r then
+                    pcall(obj.SetTextColor, obj, r, g, b, a)
+                    if obj.GetObjectType and obj:GetObjectType() == "SimpleHTML" then
+                        for _, tt in ipairs({ "p", "h1", "h2", "h3" }) do pcall(obj.SetTextColor, obj, tt, r, g, b, a) end
+                    end
                 end
             end
         end

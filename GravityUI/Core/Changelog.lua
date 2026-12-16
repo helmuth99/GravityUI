@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Extra Frames: place every block on its own",
         notes   = {
             { "new", "Party & Raid > Extra Frames > Extra Layout: \"Place blocks separately\" (off by default) - the tanks and every block of chosen players (split by a break in the list) get their own mover in Edit Mode and can be placed one by one, e.g. the tanks next to the raid frames and your Augmentation targets in the middle. They start where they are now; size, growth and wrap stay shared. Switched off, everything is as before." },
+            { "fixed", "UI Styling > Mail: the text of an opened letter is readable again (it showed in the dark parchment color on the dark window - Blizzard sets it again for every letter)." },
         },
     },
     {
