@@ -6672,4 +6672,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["Stance text"] = "Testo postura",
     ["Specialization icon"] = "Icona specializzazione",
     ["PvP trinket"] = "Monile PvP",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "Dove si trova il segnalino d'incursione su queste barre. Con \"Solo nome\" i lati si riferiscono al nome. Attivo / disattivo: Generale > Icone.",
+    ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Dimensione del segnalino d'incursione su queste barre. 0 = la dimensione di Generale > Icone.",
 } end)

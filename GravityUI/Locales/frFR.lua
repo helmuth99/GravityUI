@@ -6655,4 +6655,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["Stance text"] = "Texte de posture",
     ["Specialization icon"] = "Icône de spécialisation",
     ["PvP trinket"] = "Bijou JcJ",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "Où se place le marqueur de raid sur ces barres. Avec « Nom seul », les côtés se réfèrent au nom. Activé / désactivé : Général > Icônes.",
+    ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Taille du marqueur de raid sur ces barres. 0 = la taille de Général > Icônes.",
 } end)

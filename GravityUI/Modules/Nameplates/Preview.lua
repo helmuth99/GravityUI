@@ -881,7 +881,10 @@ local function Spots(p, ctx)
         Spot(p, 4, "Name", TypeTgt(pt, "Name"), TextAnchor(f.GUIName))
         Spot(p, 4, "Health text", TypeTgt(pt, "Health Text"), TextAnchor(f.GUIHealthText))
         Spot(p, 4, "Level", TypeTgt(pt, "Level"), TextAnchor(f.GUILevel))
-        Spot(p, 5, "Raid marker", Tgt("general", "icons", "Raid Marker"), Shown(f.RaidTargetIndicator))
+        -- on a plate type's tab: its own Raid Marker section (place / size)
+        local typeTab = (ctx.tab == "enemy" or ctx.tab == "friendly") and pt ~= "personal"
+        Spot(p, 5, "Raid marker", typeTab and TypeTgt(pt, "Raid Marker") or Tgt("general", "icons", "Raid Marker"),
+            Shown(f.RaidTargetIndicator))
         Spot(p, 5, "Elite / rare indicator", Tgt("general", "icons", "Elite / Rare Indicator"), Shown(f.GUIClassification))
         Spot(p, 5, "Quest indicator", Tgt("general", "icons", "Quest Indicator"), Shown(f.GUIQuest))
 

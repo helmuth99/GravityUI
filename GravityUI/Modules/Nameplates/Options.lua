@@ -402,9 +402,10 @@ local function TypePage(ptype)
                     for _, it in ipairs(SIDES) do out[#out + 1] = it end
                     return out
                 end, Get(ref, "markerPos"), Set(ref, "markerPos", R),
-                "Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. Size and on / off: General > Icons."),
+                "Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."),
                 iconsOn)
-            S:Skip()
+            S:DependsOn(S:Slider("Size", 0, 48, 1, Get(ref, "markerSize"), Set(ref, "markerSize", R),
+                "Size of the raid marker on these plates. 0 = the size from General > Icons.", AutoPx), iconsOn)
             S:DependAll(own,
                 S:Slider("Offset X", -150, 150, 1, Get(ref, "markerX"), Set(ref, "markerX", R)),
                 S:Slider("Offset Y", -150, 150, 1, Get(ref, "markerY"), Set(ref, "markerY", R)))

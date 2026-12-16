@@ -582,7 +582,7 @@ local function LayoutIcons(_, frame, _, db, tdb)
     if tdb.markerPos and tdb.markerPos ~= "global" then
         mp, mx, my = tdb.markerPos, tdb.markerX or 0, tdb.markerY or 0
     end
-    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, mp, mx, my, rm.size, rm.size)
+    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, mp, mx, my, self:MarkerSize(tdb), self:MarkerSize(tdb))
     NP.PlaceBeside(frame.GUIClassification, health, cl.point, cl.x, cl.y, cl.size, cl.size)
     NP.PlaceBeside(frame.GUIQuest, health, qu.point, qu.x, qu.y, qu.size, qu.size)
 end
@@ -728,6 +728,13 @@ function NP:HealthPostUpdate(frame, unit)
     if self.UpdateExecute then self:Step(self.UpdateExecute, self, frame, unit) end
 end
 
+-- raid marker size of a plate type (0 = the Icons tab's size)
+function NP:MarkerSize(tdb)
+    local s = tdb and tdb.markerSize
+    if type(s) == "number" and s > 0 then return s end
+    return self.db.icons.raidMarker.size
+end
+
 function NP:UpdateRaidMarker(frame)
     local d = self:FD(frame)
     local tex = frame.RaidTargetIndicator
@@ -741,7 +748,7 @@ function NP:UpdateRaidMarker(frame)
     elseif GUI.is122 then
         -- 12.2: the secret index has no Quantity tag (SetRaidTargetIconTexture
         -- refuses it): drawn as an inline texture glyph at the marker size
-        GUI.Compat.SetRaidMarker(tex, index, self.db.icons.raidMarker.size)
+        GUI.Compat.SetRaidMarker(tex, index, self:MarkerSize(tdb))
         tex:Show()
     else
         SetRaidTargetIconTexture(tex, index)

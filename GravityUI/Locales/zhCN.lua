@@ -6799,4 +6799,6 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Stance text"] = "姿态文本",
     ["Specialization icon"] = "专精图标",
     ["PvP trinket"] = "PvP饰品",
+    ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "团队标记在这些姓名板上的位置。启用\"仅名字\"时，方向以名字为准。开 / 关：常规 > 图标。",
+    ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "这些姓名板上团队标记的大小。0 = 常规 > 图标中的大小。",
 } end)
