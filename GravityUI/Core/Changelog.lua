@@ -20,7 +20,7 @@ CL.entries = {
     {
         version = "5.39",
         date    = "2026-12-16",
-        title   = "12.2 PTR fixes",
+        title   = "Centered frames after profile imports, 12.2 PTR fix",
         notes   = {
             { "fixed", "12.2 PTR: buff duration bars of the Resources (Cooldown Manager) show their timer with one decimal (9.4) again - the old text format was refused by the new aura binding, which fell back to Blizzard's default text." },
             { "fixed", "Profile import (community profiles, GravityUI Standard, profile and module strings): frames made for the middle of the screen - e.g. the Cooldown Manager bars - stay centered on another resolution or UI scale. Positions are rebased to the screen region they had on the exporting screen; new export strings carry their screen size for this." },
