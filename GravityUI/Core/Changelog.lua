@@ -20,7 +20,7 @@ CL.entries = {
     {
         version = "5.41",
         date    = "2026-12-16",
-        title   = "Offline & dead colors for every frame",
+        title   = "Offline & dead colors everywhere, Tradeable Loot bag category",
         notes   = {
             { "new", "Global Settings > Unit / Party / Raid Frames > Health > Offline & Dead: offline color, dead color and dimming now apply to every frame - the Unit Frames (target, focus, target of target ...) get them too instead of a fixed gray. Your Party & Raid colors are taken over, Party & Raid looks the same." },
             { "fixed", "UI Styling > Bonus Roll: a small icon on the item shows the loot specialization the roll goes to - also with \"Current specialization\" (Blizzard only showed it for a chosen loot spec, and it was hidden below the styled icon)." },
