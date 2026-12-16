@@ -972,13 +972,15 @@ function RES:PinMover(moverKey, point)
     if InCombatLockdown() then return end
     local pos = GUI:GetMoverPosition(moverKey)
     if not pos or (pos.rel or "UIParent") ~= "UIParent" then return end
-    if pos.point == point and pos.relPoint == point and pos.auto == false then return end
     local holder = GUI:GetMover(moverKey)
     if not holder then return end
+    -- screen point by region (middle = CENTER): resolution independent, see CDM:EnsureMoverPoint
+    local rp = GUI.MoverRegionPoint and GUI.MoverRegionPoint(holder) or point
+    if pos.point == point and pos.relPoint == rp and pos.auto == false then return end
     local hx, hy = PointXY(holder, point)
-    local ux, uy = PointXY(UIParent, point)
+    local ux, uy = PointXY(UIParent, rp)
     if not hx or not ux then return end
-    GUI:SetMoverPosition(moverKey, { point = point, relPoint = point, rel = "UIParent", x = hx - ux, y = hy - uy, auto = false })
+    GUI:SetMoverPosition(moverKey, { point = point, relPoint = rp, rel = "UIParent", x = hx - ux, y = hy - uy, auto = false })
 end
 
 local STACK_POINT = { DOWN = "TOP", UP = "BOTTOM", RIGHT = "LEFT", LEFT = "RIGHT" }

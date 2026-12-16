@@ -62,20 +62,25 @@ local function PointXY(frame, point)
 end
 
 -- keep the mover's own anchor point on the growth edge (only while it is
--- anchored to the screen; anchoring to other elements stays the user's call)
+-- anchored to the screen; anchoring to other elements stays the user's call).
+-- The screen point it hangs from follows the screen region (thirds), like
+-- every other mover: a bar in the middle hangs from the screen's CENTER, so a
+-- profile from another resolution / UI scale keeps it centered (before, a bar
+-- growing to the right hung from the screen's left edge).
 function CDM:EnsureMoverPoint(key, moverKey, point)
     if InCombatLockdown() then return end
     moverKey = moverKey or self:MoverKey(key)
     point = point or self:GrowPoint(key)
     local pos = GUI:GetMoverPosition(moverKey)
     if not pos or (pos.rel or "UIParent") ~= "UIParent" then return end
-    if pos.point == point and pos.relPoint == point and pos.auto == false then return end
     local holder = GUI:GetMover(moverKey)
     if not holder then return end
+    local rp = GUI.MoverRegionPoint and GUI.MoverRegionPoint(holder) or point
+    if pos.point == point and pos.relPoint == rp and pos.auto == false then return end
     local hx, hy = PointXY(holder, point)
-    local ux, uy = PointXY(UIParent, point)
+    local ux, uy = PointXY(UIParent, rp)
     if not hx or not ux then return end
-    GUI:SetMoverPosition(moverKey, { point = point, relPoint = point, rel = "UIParent", x = hx - ux, y = hy - uy, auto = false })
+    GUI:SetMoverPosition(moverKey, { point = point, relPoint = rp, rel = "UIParent", x = hx - ux, y = hy - uy, auto = false })
 end
 
 -------------------------------------------------------------------------------

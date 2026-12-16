@@ -9,6 +9,8 @@
 --   GUI:ExportProfile()                  -> string (whole active profile, defaults stripped)
 --   GUI:ExportSection(key)               -> string (one module section)
 --   GUI:DecodeString(str)                -> payload | nil, err
+--                                          (frame positions rebased to the screen region
+--                                          they had on the exporting screen, see below)
 --   GUI:ImportPayload(payload)           -> true[, "queued"] | false, err (module strings;
 --                                          full profiles: GUI.Profiles:ImportProfileString)
 -------------------------------------------------------------------------------
@@ -45,14 +47,62 @@ function GUI:DecodeString(str)
         return nil, "String was made with a newer GravityUI version"
     end
     if type(payload.data) ~= "table" then return nil, "String contains no data" end
+    self:RebaseImportedMovers(payload, str)
     return payload
+end
+
+-- size of the exporting screen in UI units (exports carry it; for older
+-- strings the shipped profiles name the resolution + UI scale they were made on)
+local function ScreenOf(res, scale)
+    local rw, rh = tostring(res or ""):match("^(%d+)%s*[xX]%s*(%d+)$")
+    rw, rh, scale = tonumber(rw), tonumber(rh), tonumber(scale)
+    if not (rw and rh and scale and scale > 0 and rh > 0) then return nil end
+    local h = 768 / scale
+    return h * rw / rh, h
+end
+
+local function KnownScreen(str)
+    local P = GUI.Profiles
+    if not P then return nil end
+    local function Same(s) return type(s) == "string" and U.Trim(s) == str end
+    for _, def in pairs(P.community or {}) do
+        if Same(def.string) then return ScreenOf(def.resolution, def.uiScale) end
+    end
+    local sd = P.standardDef
+    if sd and (Same(sd.string) or Same(sd.foreverString)) then return ScreenOf(sd.resolution, sd.uiScale) end
+    return nil
+end
+
+-- Positions are offsets from a screen point (e.g. the left edge): on another
+-- resolution / UI scale an element made for the middle of the screen would
+-- land off center. Every position hanging from the screen is rebased to the
+-- screen point of its region on the exporting screen (middle = CENTER).
+function GUI:RebaseImportedMovers(payload, str)
+    if not self.RebaseMoverPositions then return end
+    local w, h
+    local sc = payload.screen
+    if type(sc) == "table" and tonumber(sc.w) and tonumber(sc.h) then
+        w, h = tonumber(sc.w), tonumber(sc.h)
+    else
+        w, h = KnownScreen(str)
+    end
+    if not (w and h) then return end
+    if type(payload.data.movers) == "table" then self:RebaseMoverPositions(payload.data.movers, w, h) end
+    if type(payload.movers) == "table" then self:RebaseMoverPositions(payload.movers, w, h) end
+end
+
+local function Screen()
+    local w, h = UIParent:GetSize()
+    if type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+        return { w = U.Round(w, 2), h = U.Round(h, 2) }
+    end
 end
 
 function GUI:ExportProfile()
     local data = U.StripDefaults(self.db.profile, self.defaults.profile)
     return Encode({
         v = FORMAT, kind = "profile", name = self.db.profileName,
-        addon = self.version, data = data,
+        addon = self.version, data = data, screen = Screen(),
     })
 end
 
@@ -76,7 +126,7 @@ function GUI:ExportSection(key)
     end
     return Encode({
         v = FORMAT, kind = "module", key = key, name = self.db.profileName,
-        addon = self.version, data = data, movers = movers, enabled = enabled,
+        addon = self.version, data = data, movers = movers, enabled = enabled, screen = Screen(),
     })
 end
 

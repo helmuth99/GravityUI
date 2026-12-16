@@ -174,6 +174,39 @@ local function RegionPoint(frame)
     local p = vert .. horiz
     return p == "" and "CENTER" or p
 end
+-- (also used by elements that keep their own point on a growth edge: the
+-- screen point they hang from stays resolution independent - CDM bars)
+GUI.MoverRegionPoint = RegionPoint
+
+-- Positions from another screen (imports): every element hanging from the
+-- screen gets the screen point of its region there (thirds, like a dragged
+-- element), with the same place on that screen. An element in the middle then
+-- hangs from the CENTER and stays centered on any resolution / UI scale (an
+-- offset from the left edge of a wider screen would push it to the side).
+-- w, h = size of the source screen in UI units. Changes the tables in place.
+local function ScreenPointXY(w, h, p)
+    local x = (p:find("LEFT") and 0) or (p:find("RIGHT") and w) or (w / 2)
+    local y = (p:find("TOP") and h) or (p:find("BOTTOM") and 0) or (h / 2)
+    return x, y
+end
+function GUI:RebaseMoverPositions(list, w, h)
+    if type(list) ~= "table" or type(w) ~= "number" or type(h) ~= "number" or w <= 0 or h <= 0 then return end
+    for _, pos in pairs(list) do
+        if type(pos) == "table" and type(pos.point) == "string" and type(pos.relPoint) == "string"
+            and (pos.rel == nil or pos.rel == "UIParent") then
+            local bx, by = ScreenPointXY(w, h, pos.relPoint)
+            local ax, ay = bx + (tonumber(pos.x) or 0), by + (tonumber(pos.y) or 0)
+            local horiz = (ax < w / 3 and "LEFT") or (ax > w * 2 / 3 and "RIGHT") or ""
+            local vert = (ay < h / 3 and "BOTTOM") or (ay > h * 2 / 3 and "TOP") or ""
+            local rp = vert .. horiz
+            if rp == "" then rp = "CENTER" end
+            if rp ~= pos.relPoint then
+                local nx, ny = ScreenPointXY(w, h, rp)
+                pos.relPoint, pos.x, pos.y = rp, U.Round(ax - nx, 4), U.Round(ay - ny, 4)
+            end
+        end
+    end
+end
 
 -- Recalculate offsets for the holder's current screen position, keeping the anchor
 local function CapturePosition(m)
