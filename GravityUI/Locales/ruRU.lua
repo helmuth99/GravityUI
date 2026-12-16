@@ -6808,4 +6808,11 @@ GUI:RegisterLocale("ruRU", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Цвета «не в сети» и «мертв» действуют для всех рамок юнитов и групп: Глобальные настройки > Рамки юнитов / группы / рейда > Здоровье.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Кнопки броска и отказа и анимация броска остаются от Blizzard; маленький значок на предмете показывает вашу специализацию добычи. Положение: модуль Frame Mover. Подтверждение броска: Quality of Life > Добыча.",
     ["Tradeable Loot"] = "Добыча для обмена",
+    ["Place blocks separately"] = "Размещать блоки отдельно",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "Танки и каждый блок выбранных игроков (разделённые новым столбцом в списке) получают в режиме редактирования собственный перемещатель и двигаются по отдельности. Размер, направление роста и перенос по-прежнему действуют для всех блоков.",
+    ["Extra Frames: Tanks"] = "Дополнительные рамки: танки",
+    ["Extra Frames: Block 1"] = "Дополнительные рамки: блок 1",
+    ["Extra Frames: Block 2"] = "Дополнительные рамки: блок 2",
+    ["Extra Frames: Block 3"] = "Дополнительные рамки: блок 3",
+    ["Extra Frames: Block 4"] = "Дополнительные рамки: блок 4",
 } end)

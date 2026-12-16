@@ -559,7 +559,10 @@ function XB.ExtraFrame(L, kind)
         S:Slider("Frames per column", 0, 10, 1, Get(l, "wrapAfter"), Set(l, "wrapAfter", RL), "0 (No limit) = no wrap.", W.NOLIMIT),
         S:Dropdown("Wrap direction", GROWTH, Get(l, "wrapGrowth"), Set(l, "wrapGrowth", RL),
             "Where the next column (and the chosen players after the tanks) go."),
-        S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL), nil, W.PX))
+        S:Slider("Wrap spacing", 0, 40, 1, Get(l, "wrapSpacing"), Set(l, "wrapSpacing", RL), nil, W.PX),
+        S:Toggle("Place blocks separately", Get(l, "separateBlocks"), Set(l, "separateBlocks", RL),
+            "The tanks and every block of chosen players (split by a new column in the list) get their own mover in " ..
+            "Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."))
 end
 
 -------------------------------------------------------------------------------

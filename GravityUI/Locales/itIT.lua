@@ -6686,4 +6686,11 @@ GUI:RegisterLocale("itIT", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "I colori non in linea e morto valgono per ogni riquadro di unità e di gruppo: Impostazioni globali > Riquadri unità / gruppo / incursione > Salute.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "I pulsanti Tira e Passa e l'animazione del tiro restano di Blizzard; la piccola icona sull'oggetto mostra la tua specializzazione del bottino. Posizione: modulo Frame Mover. Conferma del tiro: Quality of Life > Bottino.",
     ["Tradeable Loot"] = "Bottino scambiabile",
+    ["Place blocks separately"] = "Posiziona i blocchi separatamente",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "I tank e ogni blocco di giocatori scelti (separati da una nuova colonna nell'elenco) hanno un proprio mover in modalità Modifica e si spostano uno per uno. Dimensioni, crescita e a capo valgono sempre per tutti i blocchi.",
+    ["Extra Frames: Tanks"] = "Riquadri extra: tank",
+    ["Extra Frames: Block 1"] = "Riquadri extra: blocco 1",
+    ["Extra Frames: Block 2"] = "Riquadri extra: blocco 2",
+    ["Extra Frames: Block 3"] = "Riquadri extra: blocco 3",
+    ["Extra Frames: Block 4"] = "Riquadri extra: blocco 4",
 } end)

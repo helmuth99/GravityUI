@@ -12,6 +12,10 @@
 --            A break entry ("--") in the list starts the next block: one
 --            header per block (players, players2 ... up to MAX_BLOCKS)
 -- Every header continues after the previous one in the wrap direction.
+-- "Place blocks separately" (l.separateBlocks): the tanks header and every
+-- block of chosen players hang from a mover of their own instead
+-- (PR_extra_tanks, PR_extra_block1 .. PR_extra_block4); the container keeps
+-- the visibility driver, its mover PR_extra is off meanwhile.
 -- Headers are created and pre-spawned out of combat on the first layout
 -- pass that wants them. l.specs (empty = every spec) hides the container
 -- for the other specializations of your class.
@@ -58,6 +62,7 @@ local function Defaults()
     t.wrapAfter = 5               -- frames per column, 0 = no wrap
     t.wrapGrowth = "RIGHT"        -- where the next column goes
     t.wrapSpacing = 6
+    t.separateBlocks = false      -- tanks + every player block on a mover of their own
     return t
 end
 PR.DEFAULTS.extra = Defaults()
@@ -328,6 +333,21 @@ local function Footprint(l)
     return along * w + (along - 1) * s, across * h + (across - 1) * cs
 end
 
+-- size of one block of n frames (separate movers): columns of the wrap
+-- setting (cap = the header's frame limit), or one line
+local function BlockFootprint(l, n, cap)
+    local w, h = X.Size(KIND)
+    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
+    n = math.max(n or 1, 1)
+    if X.IsVertical(l.growth) == X.IsVertical(PR.WrapOf(l)) then return X.LineSize(n, l.growth, w, h, s) end
+    local per = Wrap(l, cap or CAP_PLAYERS)
+    local along, across = math.min(per, n), math.ceil(n / per)
+    if X.IsVertical(l.growth) then
+        return across * w + (across - 1) * cs, along * h + (along - 1) * s
+    end
+    return along * w + (along - 1) * s, across * h + (across - 1) * cs
+end
+
 local function Prespawn(key, n)
     local hdr, c = E[key], E.container
     if n <= (E.prespawned[key] or 0) then return end
@@ -382,6 +402,128 @@ local function EnsureBlock(l, i)
 end
 
 -------------------------------------------------------------------------------
+-- "Place blocks separately": one mover per block
+-------------------------------------------------------------------------------
+local TANKS_MOVER = "PR_extra_tanks"
+local function BlockMover(i) return "PR_extra_block" .. i end
+local SEP_KEYS = { TANKS_MOVER }
+for i = 1, MAX_BLOCKS do SEP_KEYS[#SEP_KEYS + 1] = BlockMover(i) end
+local FAKE                        -- sample players (preview, below)
+
+-- the blocks that get a mover now, in layout order: the tanks while a role
+-- is on, then every block of chosen players. Nothing at all: block 1, so the
+-- group keeps a handle in Edit Mode. n = frames the mover is sized for,
+-- samples = preview frames ({ name, class, hp, role })
+local function SepBlocks(l)
+    local out = {}
+    if RoleFilter(l) ~= "" then
+        local samples = {}
+        if l.tanks then samples[1], samples[2] = FAKE[1], FAKE[2] end
+        if l.healers then samples[#samples + 1] = FAKE[3] end
+        if l.damagers then samples[#samples + 1] = FAKE[4]; samples[#samples + 1] = FAKE[5] end
+        out[1] = { key = TANKS_MOVER, label = "Extra Frames: Tanks", hdr = "tanks", cap = RoleCap(l),
+                   n = (l.healers or l.damagers) and 10 or 2, samples = samples, pos = DEFAULT_POS }
+    end
+    local blocks = Blocks(l)
+    local count = #blocks
+    if #out == 0 and count == 0 then count = 1 end
+    for i = 1, count do
+        local names = blocks[i] and #blocks[i] or 3
+        local samples = {}
+        for j = 1, math.min(names, 3) do samples[j] = FAKE[2 + j] end
+        out[#out + 1] = { key = BlockMover(i), label = "Extra Frames: Block " .. i, hdr = BlockKey(i), cap = CAP_PLAYERS,
+                          n = math.min(names, CAP_PLAYERS), samples = samples,
+                          pos = { "BOTTOMLEFT", "BOTTOMLEFT", 40 + 110 * i, 520 } }
+    end
+    return out
+end
+
+-- mover of one block: created off (the layout pass enables the shown blocks),
+-- right-click / Edit Mode panel = the Extra Frames settings (as PR_extra)
+local function EnsureMover(key, label, w, h, pos)
+    local holder = GUI:GetMover(key)
+    if holder then return holder end
+    holder = GUI:CreateMover(key, label, w, h, pos)
+    GUI:SetMoverEnabled(key, false)
+    if PR.ExtraEditTabs then GUI:SetMoverSettings(key, PR:ExtraEditTabs(KIND)) end
+    return holder
+end
+
+-- the separate movers off (positions stay saved); except: keys to keep
+local function DisableSepMovers(except)
+    for _, key in ipairs(SEP_KEYS) do
+        if not (except and except[key]) and GUI:GetMover(key) then GUI:SetMoverEnabled(key, false) end
+    end
+end
+
+local function HasPosition(key)
+    local p = GUI.db and GUI.db.profile
+    return (p and type(p.movers) == "table" and p.movers[key] ~= nil) and true or false
+end
+
+-- corner point of a frame in UIParent units (+ its size); nil without a rect
+local function CornerXY(frame, corner)
+    local left, bottom, w, h = frame:GetRect()
+    if not left or issecretvalue(left) or issecretvalue(bottom) or issecretvalue(w) or issecretvalue(h) then return nil end
+    local s = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    left, bottom, w, h = left * s, bottom * s, w * s, h * s
+    return corner:find("RIGHT") and (left + w) or left, corner:find("TOP") and (bottom + h) or bottom, w, h
+end
+
+-- stores the mover position that puts the block's corner at x, y: hanging
+-- from UIParent by screen region, like a dragged element (out of combat)
+local function StorePosition(key, holder, corner, x, y, fw, fh)
+    local left = corner:find("RIGHT") and (x - fw) or x
+    local bottom = corner:find("TOP") and (y - fh) or y
+    holder:SetSize(fw, fh)
+    holder:ClearAllPoints()
+    holder:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    local p = GUI.MoverRegionPoint and GUI.MoverRegionPoint(holder) or "CENTER"
+    local uw, uh = UIParent:GetSize()
+    local px = (p:find("LEFT") and left) or (p:find("RIGHT") and (left + fw)) or (left + fw / 2)
+    local py = (p:find("TOP") and (bottom + fh)) or (p:find("BOTTOM") and bottom) or (bottom + fh / 2)
+    local ux = (p:find("LEFT") and 0) or (p:find("RIGHT") and uw) or (uw / 2)
+    local uy = (p:find("TOP") and uh) or (p:find("BOTTOM") and 0) or (uh / 2)
+    GUI:SetMoverPosition(key, { point = p, relPoint = p, rel = "UIParent", x = px - ux, y = py - uy, auto = true })
+end
+
+-- creates the movers of the blocks; one without a saved position starts
+-- where its block is on screen right now (first switch: nothing jumps) or,
+-- not on screen, after the previous block in the wrap direction (the first
+-- one in the corner of the Extra Frames mover). Returns [header key] = holder.
+local function SepMovers(l, list, corner)
+    local wg = PR.WrapOf(l)
+    local ws = PR:SpacingOf(KIND, "wrapSpacing")
+    local main = GUI:GetMover(MOVER)
+    local cx, cy
+    if main then cx, cy = CornerXY(main, corner) end
+    local holders = {}
+    for _, b in ipairs(list) do
+        local fw, fh = BlockFootprint(l, b.n, b.cap)
+        local holder = EnsureMover(b.key, b.label, fw, fh, b.pos)
+        local x, y, ew, eh
+        if HasPosition(b.key) then
+            x, y = CornerXY(holder, corner)
+        else
+            local hdr = E[b.hdr]
+            if hdr and hdr:IsVisible() then x, y, ew, eh = CornerXY(hdr, corner) end
+            if not x then x, y = cx, cy end
+            if x then StorePosition(b.key, holder, corner, x, y, fw, fh) end
+        end
+        GUI:SetMoverSize(b.key, fw, fh)
+        holders[b.hdr] = holder
+        if x then
+            ew, eh = ew or fw, eh or fh
+            if wg == "RIGHT" then cx, cy = x + ew + ws, y
+            elseif wg == "LEFT" then cx, cy = x - ew - ws, y
+            elseif wg == "UP" then cx, cy = x, y + eh + ws
+            else cx, cy = x, y - eh - ws end
+        end
+    end
+    return holders
+end
+
+-------------------------------------------------------------------------------
 -- Layout (out of combat)
 -------------------------------------------------------------------------------
 local OPP = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
@@ -409,6 +551,24 @@ function PR:LayoutExtra()
     local c = E.container
     X.SetStrata(c, KIND)
     local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
+    local nBlocks = #Blocks(l)
+    for i = 1, nBlocks do EnsureBlock(l, i) end
+    -- separate blocks: every header hangs with its growth corner from its own
+    -- mover (read before the headers are re-anchored: a new mover starts
+    -- where its block is now). Otherwise the separate movers are off.
+    local holders
+    if l.separateBlocks then
+        local list = SepBlocks(l)
+        holders = SepMovers(l, list, corner)
+        local keep = {}
+        for _, b in ipairs(list) do
+            keep[b.key] = true
+            GUI:SetMoverEnabled(b.key, l.enabled and true or false)
+        end
+        DisableSepMovers(keep)
+    else
+        DisableSepMovers()
+    end
     local T = E.tanks
     local prev                    -- last shown header: the next one follows it
     if T then
@@ -418,19 +578,23 @@ function PR:LayoutExtra()
         X.SetStrata(T, KIND)
         X.SetAttrs(T, ta)
         T:ClearAllPoints()
-        T:SetPoint(corner, c, corner, 0, 0)
+        local hold = holders and holders.tanks
+        T:SetPoint(corner, hold or c, corner, 0, 0)
         T:SetShown(on)
         if on then prev = T end
     end
-    local nBlocks = #Blocks(l)
     for i = 1, MAX_BLOCKS do
-        local P = (i <= nBlocks) and EnsureBlock(l, i) or E[BlockKey(i)]
+        local key = BlockKey(i)
+        local P = E[key]
         if P then
             local pa = PlayerAttrs(l, i)
             X.SetStrata(P, KIND)
             X.SetAttrs(P, pa)
             P:ClearAllPoints()
-            if prev then
+            local hold = holders and holders[key]
+            if hold then
+                P:SetPoint(corner, hold, corner, 0, 0)
+            elseif prev and not holders then
                 local p, rp, x, y = Follow(l, corner)
                 P:SetPoint(p, prev, rp, x, y)
             else
@@ -443,7 +607,7 @@ function PR:LayoutExtra()
     end
     X.SetDriver(c, Macro(l))
     GUI:SetMoverSize(MOVER, Footprint(l))
-    GUI:SetMoverEnabled(MOVER, l.enabled and true or false)
+    GUI:SetMoverEnabled(MOVER, (l.enabled and not l.separateBlocks) and true or false)
 end
 
 PR:AddHook("groupLayout", function() PR:LayoutExtra() end)
@@ -541,32 +705,22 @@ end
 -------------------------------------------------------------------------------
 -- Preview
 -------------------------------------------------------------------------------
-local PV = { pool = {} }
-local FAKE = {
+local PV = { pool = {}, blocks = {} }   -- blocks: [mover key] = { root, pool } (separate blocks)
+FAKE = {
     { "Garrik", "WARRIOR", 88, "TANK" }, { "Hollis", "PALADIN", 61, "TANK" },
     { "Ilsa", "PRIEST", 100, "HEALER" }, { "Joren", "MAGE", 47, "DAMAGER" }, { "Kessa", "ROGUE", 73, "DAMAGER" },
 }
 
 local function HidePreview()
     if PV.root then PV.root:Hide() end
+    for _, pv in pairs(PV.blocks) do pv.root:Hide() end
     if E.container then E.container:SetAlpha(1) end
 end
 
--- the sample players into root (pool): the Edit Mode / test preview and the
--- options preview (max: at most this many, OptionsPreview.lua)
-local function PlaceSamples(root, pool, max)
+-- sample entries (list) flowing from the growth corner of root (pool)
+local function PlaceList(root, pool, list, max)
     local l = PR:L(KIND)
     local w, h = X.Size(KIND)
-    local list = {}
-    if l.tanks then list[1], list[2] = FAKE[1], FAKE[2] end
-    if l.healers then list[#list + 1] = FAKE[3] end
-    if l.damagers then list[#list + 1] = FAKE[4]; list[#list + 1] = FAKE[5] end
-    local nNames = 0
-    for _, b in ipairs(Blocks(l)) do nNames = nNames + #b end
-    local nPlayers = math.min(nNames, 3)
-    -- nothing chosen yet: sample players, so the look can be set up
-    if #list == 0 and nPlayers == 0 then nPlayers = 3 end
-    for i = 1, nPlayers do list[#list + 1] = FAKE[2 + i] end
     local per = Wrap(l, CAP_PLAYERS)
     local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
@@ -585,6 +739,24 @@ local function PlaceSamples(root, pool, max)
     X.HidePool(pool, n + 1)
     return n
 end
+
+-- the sample players into root (pool): the Edit Mode / test preview and the
+-- options preview (max: at most this many, OptionsPreview.lua). Always the
+-- compact flow (also with separate blocks: the options preview has no movers)
+local function PlaceSamples(root, pool, max)
+    local l = PR:L(KIND)
+    local list = {}
+    if l.tanks then list[1], list[2] = FAKE[1], FAKE[2] end
+    if l.healers then list[#list + 1] = FAKE[3] end
+    if l.damagers then list[#list + 1] = FAKE[4]; list[#list + 1] = FAKE[5] end
+    local nNames = 0
+    for _, b in ipairs(Blocks(l)) do nNames = nNames + #b end
+    local nPlayers = math.min(nNames, 3)
+    -- nothing chosen yet: sample players, so the look can be set up
+    if #list == 0 and nPlayers == 0 then nPlayers = 3 end
+    for i = 1, nPlayers do list[#list + 1] = FAKE[2 + i] end
+    return PlaceList(root, pool, list, max)
+end
 PR.previewPlacers = PR.previewPlacers or {}
 PR.previewPlacers[KIND] = PlaceSamples
 
@@ -597,10 +769,40 @@ local function LayoutPreview()
     end
     local fw, fh = Footprint(l)
     local holder = X.Holder(MOVER, LABEL, fw, fh, DEFAULT_POS)
-    if not PV.root then
-        PV.root = X.PreviewRoot()
+    if not PV.hooked then
+        PV.hooked = true
         X.OnPreviewHide(HidePreview)
     end
+    if l.separateBlocks then
+        -- every block at its own mover (positions as the layout pass: a
+        -- block without a saved position starts where it would be now)
+        if PV.root then PV.root:Hide() end
+        local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
+        local list = SepBlocks(l)
+        local holders = SepMovers(l, list, corner)
+        local shown = {}
+        for _, b in ipairs(list) do
+            local pv = PV.blocks[b.key]
+            if not pv then
+                pv = { root = X.PreviewRoot(), pool = {} }
+                PV.blocks[b.key] = pv
+            end
+            local bw, bh = BlockFootprint(l, b.n, b.cap)
+            X.SetStrata(pv.root, KIND)
+            X.PlaceRoot(pv.root, holders[b.hdr], l, bw, bh)
+            X.PreviewCaption(pv.root, b.label, dim, false)
+            PlaceList(pv.root, pv.pool, b.samples)
+            pv.root:Show()
+            shown[b.key] = true
+        end
+        for key, pv in pairs(PV.blocks) do
+            if not shown[key] then pv.root:Hide() end
+        end
+        if E.container then E.container:SetAlpha(0) end
+        return
+    end
+    for _, pv in pairs(PV.blocks) do pv.root:Hide() end
+    if not PV.root then PV.root = X.PreviewRoot() end
     local root = PV.root
     X.SetStrata(root, KIND)
     X.PlaceRoot(root, holder, l, fw, fh)       -- always free (own mover)

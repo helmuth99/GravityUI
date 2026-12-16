@@ -489,7 +489,7 @@ local KEY_TABS = {
     { "^MinimapIconCatcher$", "catcher" }, { "^Minimap$", "general" },
     { "^Bank$", "bank" },
     { "^PR_party$", "party", "frame" }, { "^PR_raid$", "raid" }, { "^PR_cotank$", "extras", "cotank" },
-    { "^PR_extra$", "extras", "extra" }, { "^PR_boss$", "extras", "boss" }, { "^PR_pets$", "extras", "pets" },
+    { "^PR_extra$", "extras", "extra" }, { "^PR_extra_", "extras", "extra" }, { "^PR_boss$", "extras", "boss" }, { "^PR_pets$", "extras", "pets" },
     { "^PR_targets$", "party", "targets" }, { "^PR_playergroup$", "raid", "playergroup" },
     { "^UF_boss$", "boss", "frame" }, { "^UF_arena$", "arena", "frame" },
     { "^UF_(%a+)$", "%1", "frame" }, { "^Castbar_(%a+)$", "%1", "castbar" },

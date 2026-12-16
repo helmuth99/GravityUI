@@ -6813,4 +6813,11 @@ GUI:RegisterLocale("zhCN", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "离线和死亡颜色适用于所有单位框体和团队框体：全局设置 > 单位/小队/团队框体 > 生命值。",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "掷骰和放弃按钮以及掷骰动画保持暴雪原样；物品上的小图标显示你的拾取专精。位置：Frame Mover 模块。掷骰确认：Quality of Life > 拾取。",
     ["Tradeable Loot"] = "可交易的战利品",
+    ["Place blocks separately"] = "分别放置各区块",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "坦克和每个选定玩家区块（在列表中以新列分隔）在编辑模式中各有自己的移动框，可以单独移动。尺寸、增长方向和换行仍对所有区块生效。",
+    ["Extra Frames: Tanks"] = "额外框体：坦克",
+    ["Extra Frames: Block 1"] = "额外框体：区块 1",
+    ["Extra Frames: Block 2"] = "额外框体：区块 2",
+    ["Extra Frames: Block 3"] = "额外框体：区块 3",
+    ["Extra Frames: Block 4"] = "额外框体：区块 4",
 } end)

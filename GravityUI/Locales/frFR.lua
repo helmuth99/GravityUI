@@ -6669,4 +6669,11 @@ GUI:RegisterLocale("frFR", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Les couleurs hors ligne et de mort s'appliquent à tous les cadres d'unité et de groupe : Paramètres globaux > Cadres d'unité / groupe / raid > Points de vie.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Les boutons Lancer et Passer ainsi que l'animation du lancer restent ceux de Blizzard ; la petite icône sur l'objet indique votre spécialisation de butin. Position : module Frame Mover. Confirmation du lancer : Quality of Life > Butin.",
     ["Tradeable Loot"] = "Butin échangeable",
+    ["Place blocks separately"] = "Placer les blocs séparément",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "Les tanks et chaque bloc de joueurs choisis (séparés par une nouvelle colonne dans la liste) ont leur propre déplaceur en mode Édition et se déplacent un par un. La taille, la croissance et le retour à la ligne s'appliquent toujours à tous les blocs.",
+    ["Extra Frames: Tanks"] = "Cadres supplémentaires : tanks",
+    ["Extra Frames: Block 1"] = "Cadres supplémentaires : bloc 1",
+    ["Extra Frames: Block 2"] = "Cadres supplémentaires : bloc 2",
+    ["Extra Frames: Block 3"] = "Cadres supplémentaires : bloc 3",
+    ["Extra Frames: Block 4"] = "Cadres supplémentaires : bloc 4",
 } end)

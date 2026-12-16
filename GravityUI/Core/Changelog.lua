@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.42",
+        date    = "2026-12-16",
+        title   = "Extra Frames: place every block on its own",
+        notes   = {
+            { "new", "Party & Raid > Extra Frames > Extra Layout: \"Place blocks separately\" (off by default) - the tanks and every block of chosen players (split by a break in the list) get their own mover in Edit Mode and can be placed one by one, e.g. the tanks next to the raid frames and your Augmentation targets in the middle. They start where they are now; size, growth and wrap stay shared. Switched off, everything is as before." },
+        },
+    },
+    {
         version = "5.41",
         date    = "2026-12-16",
         title   = "Offline & dead colors everywhere, Tradeable Loot bag category",

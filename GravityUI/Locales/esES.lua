@@ -6745,4 +6745,11 @@ GUI:RegisterLocale("esES", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Los colores de desconectado y muerto se aplican a todos los marcos de unidad y de grupo: Ajustes globales > Marcos de unidad / grupo / banda > Salud.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Los botones de tirar y pasar y la animación de la tirada siguen siendo de Blizzard; el pequeño icono del objeto muestra tu especialización de botín. Posición: módulo Frame Mover. Confirmación de tirada: Quality of Life > Botín.",
     ["Tradeable Loot"] = "Botín comerciable",
+    ["Place blocks separately"] = "Colocar los bloques por separado",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "Los tanques y cada bloque de jugadores elegidos (separados por una columna nueva en la lista) tienen su propio movedor en el modo Edición y se pueden mover uno a uno. El tamaño, el crecimiento y el ajuste siguen valiendo para todos los bloques.",
+    ["Extra Frames: Tanks"] = "Marcos adicionales: tanques",
+    ["Extra Frames: Block 1"] = "Marcos adicionales: bloque 1",
+    ["Extra Frames: Block 2"] = "Marcos adicionales: bloque 2",
+    ["Extra Frames: Block 3"] = "Marcos adicionales: bloque 3",
+    ["Extra Frames: Block 4"] = "Marcos adicionales: bloque 4",
 } end)

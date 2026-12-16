@@ -6805,4 +6805,11 @@ GUI:RegisterLocale("koKR", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "오프라인 및 죽음 색상은 모든 개체 창과 그룹 창에 적용됩니다: 전역 설정 > 개체 / 파티 / 공격대 창 > 생명력.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "주사위 및 포기 버튼과 주사위 애니메이션은 블리자드 기본값을 유지합니다. 아이템의 작은 아이콘은 전리품 전문화를 보여줍니다. 위치: Frame Mover 모듈. 주사위 확인: Quality of Life > 전리품.",
     ["Tradeable Loot"] = "거래 가능한 전리품",
+    ["Place blocks separately"] = "블록 따로 배치",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "방어 전담과 선택한 플레이어의 각 블록(목록에서 새 열로 구분)이 편집 모드에서 각자 이동기를 받아 하나씩 옮길 수 있습니다. 크기, 성장 방향, 줄바꿈은 계속 모든 블록에 적용됩니다.",
+    ["Extra Frames: Tanks"] = "추가 창: 방어 전담",
+    ["Extra Frames: Block 1"] = "추가 창: 블록 1",
+    ["Extra Frames: Block 2"] = "추가 창: 블록 2",
+    ["Extra Frames: Block 3"] = "추가 창: 블록 3",
+    ["Extra Frames: Block 4"] = "추가 창: 블록 4",
 } end)

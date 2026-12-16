@@ -6673,4 +6673,11 @@ GUI:RegisterLocale("deDE", function() return {
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Die Offline- und Tot-Farben gelten für alle Einheiten- und Gruppenrahmen: Globale Einstellungen > Einheiten-/Gruppen-/Schlachtzugsrahmen > Gesundheit.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Würfel- und Passen-Buttons und die Würfelanimation bleiben von Blizzard; das kleine Symbol am Gegenstand zeigt deine Beutespezialisierung. Position: Modul Frame Mover. Würfelbestätigung: Quality of Life > Plündern.",
     ["Tradeable Loot"] = "Handelbare Beute",
+    ["Place blocks separately"] = "Blöcke einzeln platzieren",
+    ["The tanks and every block of chosen players (split by a new column in the list) get their own mover in Edit Mode and can be moved one by one. Size, growth and wrap still apply to every block."] = "Die Tanks und jeder Block gewählter Spieler (getrennt durch eine neue Spalte in der Liste) bekommen im Edit Mode einen eigenen Mover und lassen sich einzeln verschieben. Größe, Wachstum und Umbruch gelten weiter für alle Blöcke.",
+    ["Extra Frames: Tanks"] = "Zusätzliche Rahmen: Tanks",
+    ["Extra Frames: Block 1"] = "Zusätzliche Rahmen: Block 1",
+    ["Extra Frames: Block 2"] = "Zusätzliche Rahmen: Block 2",
+    ["Extra Frames: Block 3"] = "Zusätzliche Rahmen: Block 3",
+    ["Extra Frames: Block 4"] = "Zusätzliche Rahmen: Block 4",
 } end)
