@@ -102,8 +102,8 @@ Options\Pages\Scale.lua
 Options\Pages\Performance.lua
 Options\Pages\Combat.lua
 Options\Pages\Auras.lua
-Options\Pages\General.lua
 Options\Pages\FrameStyle.lua
+Options\Pages\General.lua
 Options\Pages\ProfilesCommunity.lua
 Options\Pages\Profiles.lua
 Options\Welcome.lua

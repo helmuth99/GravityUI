@@ -5,7 +5,7 @@ local _, GUI = ...
 local UF = GUI:GetModule("UnitFrames")
 local W = GUI.Widgets
 local U = GUI.Utils
-local FSUI = GUI.FrameStyle.UI   -- Frame Style builders (Options\Pages\FrameStyle.lua)
+local FSUI = GUI.FrameStyle.UI   -- shared style builders (Options\Pages\FrameStyle.lua)
 
 local function Items(list)
     local out = {}
@@ -144,8 +144,8 @@ local function AuraSection(L, title, cfg, R, RB)
 end
 
 -------------------------------------------------------------------------------
--- Frame Style categories of all unit frames (General tab + Edit Mode):
--- "Use own style" off = the global look of Frame Style, greyed out
+-- Style categories of all unit frames (General tab + Edit Mode): "Use own
+-- style" off = the global style (Global Settings > Unit / Party / Raid Frames), greyed out
 -------------------------------------------------------------------------------
 local function RefreshAll() UF:RefreshAll() end
 
@@ -183,6 +183,9 @@ local function BuildGeneral(content, width)
     local L = W:Layout(content, width)
     local db = UF.db
     local function RA() UF:RefreshAll() end
+
+    -- info card: the shared look lives in Global Settings > Unit / Party / Raid Frames
+    FSUI.GlobalHint(L, "health")
 
     local S = L:Section("Preview")
     S:Toggle("Preview", function() return UF.testMode end, function(v) UF:SetTestMode(v) end,
@@ -791,4 +794,5 @@ GUI.Options:RegisterPage({
         or "Player, Target, Target of Target, Focus, Focus Target, Pet and Boss frames with castbars.",
     keywords = "player target focus focustarget boss encounter arena pvp trinket spec castbar health power alias elvuf kick sound portrait runes combo resting tooltip hover stance form shapeshift stealth aura test mode preview class resource vehicle pet battle",
     tabs = PAGE_TABS,
+    preview = UF.OptionsPreview,   -- live sample frames above the settings (Preview.lua)
 })

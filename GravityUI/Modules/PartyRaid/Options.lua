@@ -22,7 +22,7 @@ PR.optionsBroken = true
 local W = GUI.Widgets
 local T = GUI.Theme
 local FS = GUI.FrameStyle
-local FSUI = FS.UI   -- Frame Style builders (Options\Pages\FrameStyle.lua)
+local FSUI = FS.UI   -- shared style builders (Options\Pages\FrameStyle.lua)
 
 local function Items(list)
     local out = {}
@@ -574,7 +574,7 @@ function B.Icons(L, kind)
         S:Toggle("Show for tanks", Get(role, "tank"), Set(role, "tank", R)),
         S:Toggle("Show for healers", Get(role, "healer"), Set(role, "healer", R)),
         S:Toggle("Show for damage", Get(role, "dps"), Set(role, "dps", R)))
-    -- style / color / letters: Frame Style > Role Icons or this group's own
+    -- style / color / letters: the global style (Global Settings > Unit / Party / Raid Frames > Role Icons) or this group's own
     local own = FSUI.OwnRows(S, "pr." .. kind, "role")
     FSUI.RoleLook(S, function() return PR:Look(kind, "role") end, R,
         { letters = true, on = function() return roleOn() and own() end })
@@ -628,7 +628,7 @@ function B.Dispel(L, kind)
     local dc = LRef(kind, "dispel")
     local own
     -- mode stored as enabled + onlyMine (shown as the shared three-way mode);
-    -- the look is Frame Style or this group's own
+    -- the look is the global style or this group's own
     GUI.Absorbs.DispelOptions(L, {
         ref = function() return PR:Look(kind, "dispel") end,
         getMode = function()
@@ -668,6 +668,11 @@ end
 -------------------------------------------------------------------------------
 local GB = {}
 
+-- info card: the shared look lives in Global Settings > Unit / Party / Raid Frames
+function GB.GlobalHint(L)
+    FSUI.GlobalHint(L, "health")
+end
+
 function GB.Preview(L)
     local pv = GRef("preview")
     local S = L:Section("Preview")
@@ -702,7 +707,7 @@ end
 
 function GB.Style(L)
     local g = GRef()
-    -- module wide values of the groups with their own Frame Style > Bars & Font
+    -- module wide values of the groups with their own Bars & Fonts style
     local function AnyOwn() return FS:AnyOwn("pr", "bars") end
     local S = L:Section("Bars & Font (own style)")
     S:DependsOn(S:Dropdown("Bar texture", StatusbarItems("Theme statusbar"), Get(g, "texture"), Set(g, "texture", R),
@@ -712,9 +717,9 @@ function GB.Style(L)
     S:DependsOn(S:Dropdown("Default outline", FSUI.OUTLINES, function() local t = g() return t and t.outline or "global" end,
         Set(g, "outline", R), "Outline of the texts set to \"Global outline\"."), AnyOwn)
     S:DependsOn(S:Toggle("Smooth bars", Get(g, "smooth"), Set(g, "smooth", R), "Animate health and power changes."), AnyOwn)
-    local bt = S:Button(nil, "Open Frame Style", function() FS:Open("bars") end)
+    local bt = S:Button(nil, "Open global style", function() FS:Open("bars") end)
     bt.fsKeep = true
-    L:Text("Party & Raid groups use Frames & Bars > Frame Style > Bars & Font. These values only apply to groups " ..
+    L:Text("Party & Raid groups use Global Settings > Unit / Party / Raid Frames > Bars & Fonts. These values only apply to groups " ..
         "with \"Use own style\" on in their Health tab.")
 end
 
@@ -727,8 +732,8 @@ function GB.Colors(L)
         "Fades the health fill of dead and offline members.")
 
     S = L:Section("Debuff Type Colors")
-    S:Button(nil, "Open Frame Style", function() FS:Open("dispel") end, "primary",
-        "The debuff type colors are shared by every frame: Frames & Bars > Frame Style > Range & Dispel.")
+    S:Button(nil, "Open global style", function() FS:Open("dispel") end, "primary",
+        "The debuff type colors are shared by every frame: Global Settings > Unit / Party / Raid Frames > Range & Dispel.")
 end
 
 -------------------------------------------------------------------------------
@@ -810,7 +815,7 @@ GUI.Options:RegisterPage({
         "private auras extra frames co-tank healable npcs pets",
     tabs = {
         { key = "general", label = "General", subtabs = {
-            { key = "preview", label = "Preview & Blizzard", build = Tab(nil, GB.Preview, GB.Blizzard) },
+            { key = "preview", label = "Preview & Blizzard", build = Tab(nil, GB.GlobalHint, GB.Preview, GB.Blizzard) },
             { key = "look",    label = "Style & Colors",     build = Tab(nil, GB.Style, GB.Colors) },
         } },
         { key = "party",     label = "Party",         subtabs = PartySubtabs() },

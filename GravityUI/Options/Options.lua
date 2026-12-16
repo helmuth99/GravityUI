@@ -26,6 +26,7 @@
 --                         one row of it) and flash it - the search jump
 -- api.Path(target, sep)   "Tab  ›  Sub-tab  ›  Section" (translated; sep optional)
 --   target = { page =, tab =, sub =, section = "English title", label = "English row label" }
+--            (+ fallback = another target, used when that section is not found)
 -- The strip can be collapsed (remembered per page, account-wide).
 -------------------------------------------------------------------------------
 local _, GUI = ...
@@ -1004,6 +1005,8 @@ function O:JumpTo(target)
     if not h or not (target.section or target.label) then return end
     local entry = self:FindRow(h, target.section, target.label)
     if not entry and target.label then entry = self:FindRow(h, target.section) end
+    -- section not on that tab (moved / not built for this client): the fallback target
+    if not entry and type(target.fallback) == "table" then return self:JumpTo(target.fallback) end
     if not entry then return end
     local exact = target.label ~= nil and entry.rawLabel == target.label
     C_Timer.After(0, function()
@@ -1151,7 +1154,8 @@ end
 
 -- after settings / profile / theme changes: once on the next frame
 function O:QueuePreviewRefresh()
-    if self.previewPending or not self.previewStrip then return end
+    -- closed window: nothing to do (OnShow refreshes when it opens again)
+    if self.previewPending or not self.previewStrip or not (self.frame and self.frame:IsShown()) then return end
     self.previewPending = true
     C_Timer.After(0, function()
         O.previewPending = false
@@ -1753,7 +1757,8 @@ function O:Build()
     end)
     -- the live preview follows everything that changes a look
     local previewEvents = {}
-    for _, msg in ipairs({ "COLORS_CHANGED", "PIXEL_SCALE_CHANGED", "PROFILE_SECTION_RESET", "MODULE_ENABLED", "MODULE_DISABLED" }) do
+    for _, msg in ipairs({ "COLORS_CHANGED", "PIXEL_SCALE_CHANGED", "PROFILE_SECTION_RESET", "MODULE_ENABLED", "MODULE_DISABLED",
+                           "FRAMESTYLE_CHANGED" }) do
         GUI:On(msg, previewEvents, function() O:QueuePreviewRefresh() end)
     end
     GUI:On("UNLOCK_CHANGED", self, function(_, _, unlocked)

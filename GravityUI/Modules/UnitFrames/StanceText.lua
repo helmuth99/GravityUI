@@ -255,9 +255,13 @@ end
 function UF:CreateStanceText(frame)
     local cfg = Cfg()
     if not cfg then return end
-    local holder = GUI:CreateMover(MOVER_KEY, "Player Stance Text", 140, 24, { "CENTER", "CENTER", 0, -180 })
-    self.stanceHolder = holder
-    if self.StanceEditTabs then GUI:SetMoverSettings(MOVER_KEY, self:StanceEditTabs()) end
+    -- options preview frame (UnitFrames\Preview.lua): text only, no mover / events
+    local preview = frame.guiPreview
+    if not preview then
+        local holder = GUI:CreateMover(MOVER_KEY, "Player Stance Text", 140, 24, { "CENTER", "CENTER", 0, -180 })
+        self.stanceHolder = holder
+        if self.StanceEditTabs then GUI:SetMoverSettings(MOVER_KEY, self:StanceEditTabs()) end
+    end
 
     local layer = CreateFrame("Frame", nil, frame)
     layer:SetAllPoints(frame)
@@ -267,6 +271,7 @@ function UF:CreateStanceText(frame)
     layer.text = fs
     layer:Hide()
     frame.GUIStance = layer
+    if preview then return end
 
     SyncEvents(cfg.enabled)
     GUI:On("UNLOCK_CHANGED", ST, Update)
@@ -289,7 +294,20 @@ function UF:LayoutStanceText(frame)
     local cfg = Cfg()
     local fs = layer.text
     local holder = self.stanceHolder
+    local preview = frame.guiPreview
     local detached = cfg.detached and holder ~= nil
+    if preview then
+        -- the preview shows the attached text; a detached one sits elsewhere
+        WipeProcessCache()
+        T:ApplyTextFont(fs, cfg)
+        fs:SetTextColor(self:ResolveColor(cfg.colorMode, cfg.customColor, "player"))
+        fs:ClearAllPoints()
+        fs:SetPoint(cfg.point, frame, cfg.relPoint, cfg.x, cfg.y)
+        fs:SetJustifyH(Justify(cfg.point))
+        layer:SetFrameLevel((frame.TextLayer or frame):GetFrameLevel() + 2)
+        self:UpdateStanceText(frame)
+        return
+    end
     SyncEvents(cfg.enabled)
     WipeProcessCache()
 
@@ -333,15 +351,15 @@ function UF:UpdateStanceText(frame)
     local layer = frame and frame.GUIStance
     if not layer then return end
     local cfg = Cfg()
-    if not cfg.enabled or not self:StanceSupported() then
+    if not cfg.enabled or not self:StanceSupported() or (frame.guiPreview and cfg.detached) then
         layer:Hide()
         return
     end
 
     local name
-    local preview = GUI:IsUnlocked() or self.testMode or self.stancePreview
+    local preview = frame.guiPreview or GUI:IsUnlocked() or self.testMode or self.stancePreview
     if preview then
-        if Filtered(cfg) then layer:Hide() return end
+        if not frame.guiPreview and Filtered(cfg) then layer:Hide() return end
         name = SampleName()
     else
         if cfg.onlyCombat and not inCombat then layer:Hide() return end

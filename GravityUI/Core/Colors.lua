@@ -415,7 +415,7 @@ end
 
 -------------------------------------------------------------------------------
 -- Dispel type colors shared by Party & Raid and the Unit Frames. The values
--- are set on the Frame Style page (profile.framestyle.dispelColors, Core\
+-- are set in Global Settings > Unit / Party / Raid Frames (profile.framestyle.dispelColors, Core\
 -- FrameStyle.lua); without them the defaults below apply.
 --   C.DISPEL_TYPES, C:DispelColor(dtype) -> r, g, b
 -------------------------------------------------------------------------------

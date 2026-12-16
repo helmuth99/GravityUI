@@ -499,7 +499,8 @@ function UF:Layout(frame, unit)
     local inset = px * math.max(bsize, 0)
 
     frame:SetSize(udb.width, udb.height)
-    GUI:SetMoverSize("UF_" .. unit, udb.width, udb.height)
+    -- (options preview frames have no mover)
+    if not frame.guiPreview then GUI:SetMoverSize("UF_" .. unit, udb.width, udb.height) end
     GUI:SetBorderSize(frame, bsize)
     self:UpdateBorder(frame, unit)
 

@@ -1,13 +1,17 @@
 -------------------------------------------------------------------------------
--- GravityUI - Frame Style page (Frames & Bars) + shared option builders
+-- GravityUI - Global Settings > Unit / Party / Raid Frames + shared option
+-- builders
 --
--- The page edits the global look (Core\FrameStyle.lua). The builders below
--- are shared with the Unit Frames and Party & Raid options and their Edit
--- Mode panels: there every category starts with "Use own style" - off, the
--- fields show the global values greyed out (+ "Open Frame Style"); on, they
+-- The tab edits the global look (Core\FrameStyle.lua) and switches every
+-- frame group between the global style and its own. The builders below are
+-- shared with the Unit Frames and Party & Raid options and their Edit Mode
+-- panels: there every category starts with "Use own style" - off, the
+-- fields show the global values greyed out (+ "Open global style"); on, they
 -- edit the frame group's own values.
+-- (loaded before General.lua: hands its tab over via GUI.GlobalTabs.frames)
 --
 --   UI.OwnRows(S, id, cat, allUnitFrames)   switch + button (never greyed)
+--   UI.GlobalHint(L, cat)                   info card + button (module pages)
 --   UI.Grey(L, n0, fn)                     greys every row of the sections
 --                                          added to L after index n0 while
 --                                          fn() is false
@@ -121,21 +125,32 @@ local OUTLINES = {
 UI.OUTLINES = OUTLINES
 
 -------------------------------------------------------------------------------
--- "Use own style" switch + "Open Frame Style"
+-- "Use own style" switch + "Open global style"
 -------------------------------------------------------------------------------
 function UI.OwnRows(S, id, cat, allUnitFrames)
     -- frame groups outside the category always use their own values
     if not FS:HasScope(id, cat) then return function() return true end end
     local tip = allUnitFrames
-        and "Off: all unit frames use the global look of Frame Style (the fields below show it greyed out). On: the fields below set an own look for all unit frames."
-        or "Off: this frame uses the global look of Frame Style (the fields below show it greyed out). On: the fields below only change this frame."
+        and "Off: all unit frames use the global style of Global Settings > Unit / Party / Raid Frames (the fields below show it greyed out). On: the fields below set an own look for all unit frames."
+        or "Off: this frame uses the global style of Global Settings > Unit / Party / Raid Frames (the fields below show it greyed out). On: the fields below only change this frame."
     local tg = S:Toggle("Use own style", function() return FS:IsOwn(id, cat) end,
         function(v) FS:SetOwn(id, cat, v) end, tip)
     tg.fsKeep = true
-    local bt = S:Button(nil, "Open Frame Style", function() FS:Open(cat) end, nil,
-        "The global look of every unit and group frame: Frames & Bars > Frame Style.")
+    local bt = S:Button(nil, "Open global style", function() FS:Open(cat) end, nil,
+        "The global look of every unit and group frame: Global Settings > Unit / Party / Raid Frames.")
     bt.fsKeep = true
     return function() return FS:IsOwn(id, cat) end
+end
+
+-- info card at the top of the Unit Frames / Party & Raid pages
+function UI.GlobalHint(L, cat)
+    local S = L:Section("Global style")
+    S:Custom(nil, W:Label(S, "Health colors, absorbs, bar texture and font, range and dispel look and the role " ..
+        "icon look are set once for all unit and group frames in Global Settings > Unit / Party / Raid Frames. " ..
+        "Single frames can switch on \"Use own style\" in their options.", 12, "text", S:GetWidth() - 28), true)
+    S:Button(nil, "Open global style", function() FS:Open(cat) end, "primary",
+        "The global look of every unit and group frame: Global Settings > Unit / Party / Raid Frames.")
+    return S
 end
 
 function UI.Grey(L, n0, fn)
@@ -251,42 +266,53 @@ function UI.RoleLook(S, ref, after, o)
 end
 
 -------------------------------------------------------------------------------
--- Frame Style page
+-- Global Settings > Unit / Party / Raid Frames
 -------------------------------------------------------------------------------
-local function ScopeName(id)
-    local i = FS:Info(id)
-    if i.mod == "uf" and i.key then return GUI:Tr("%s (Unit Frames)"):format(GUI:Tr(FS:Label(id))) end
-    return GUI:Tr(FS:Label(id))
+-- Party & Raid groups in reading order (FS:Scopes keeps the tiebreak order)
+local PR_ORDER = { ["pr.party"] = 1, ["pr.raid"] = 2, ["pr.extra"] = 3, ["pr.cotank"] = 4, ["pr.pets"] = 5,
+                   ["pr.targets"] = 6, ["pr.boss"] = 7 }
+
+local function SortGroups(list)
+    table.sort(list, function(a, b) return (PR_ORDER[a] or 99) < (PR_ORDER[b] or 99) end)
+    return list
 end
 
-local function UsedByText(cat)
-    local glob, own = {}, {}
-    for _, s in ipairs(FS:Scopes(cat)) do
-        local list = s.own and own or glob
-        list[#list + 1] = ScopeName(s.id)
-    end
-    return ("|cff55dd77%s:|r %s\n|cffffbb44%s:|r %s"):format(GUI:Tr("Global style"),
-        #glob > 0 and table.concat(glob, ", ") or GUI:Tr("none"), GUI:Tr("Own style"),
-        #own > 0 and table.concat(own, ", ") or GUI:Tr("none"))
+-- full width sub heading inside a section (starts a new line)
+local function SubHead(S, text)
+    if S.count % 2 == 1 then S:Skip() end
+    S:Custom(nil, W:Label(S, text, 12, "text", S:GetWidth() - 28), true)
 end
 
-local function UsedBy(L, cat, title)
-    local S = L:Section(title or "Used By")
-    local label = W:Label(S, UsedByText(cat), 11, "text", S:GetWidth() - 28)
-    label.text.guiNoTr = true
-    label:SetHeight(math.max(label:GetHeight(), 44))
-    label.layoutHeight = label:GetHeight()
-    function label:Refresh() self.text:SetText(UsedByText(cat)) end
-    S:Custom(nil, label, true)
+local USE_TIP = "On: this frame group uses the global style of this page. Off: it uses its own style, set in its " ..
+    "own options (starts as a copy of the global look)."
+
+-- "Use the global style on": one switch per frame group of the category
+-- (o.groupsOnly: Party & Raid groups only)
+local function UseGlobal(L, cat, title, o)
+    o = o or {}
+    local S = L:Section(title or "Use the Global Style On")
+    local pr, uf = {}, {}
     for _, s in ipairs(FS:Scopes(cat)) do
-        local id = s.id
-        S:DependsOn(S:Button(ScopeName(id), "Back to global", function()
-            FS:SetOwn(id, cat, false)
-            GUI:NotifySettingsChanged()
-        end, nil, "Drops the own style of this frame group: it shows the global look again."), function()
-            return FS:IsOwn(id, cat)
-        end)
+        if FS:Info(s.id).mod == "uf" then
+            if not o.groupsOnly then uf[#uf + 1] = s.id end
+        else
+            pr[#pr + 1] = s.id
+        end
     end
+    SortGroups(pr)
+    if #pr == 0 and #uf == 0 then
+        S:Custom(nil, W:Label(S, "No frame group of this client uses it.", 12, "textDim", S:GetWidth() - 28), true)
+        return S
+    end
+    local heads = #pr > 0 and #uf > 0
+    local function Switch(id, label)
+        S:Toggle(label or FS:Label(id), function() return not FS:IsOwn(id, cat) end,
+            function(v) FS:SetOwn(id, cat, not v) end, USE_TIP)
+    end
+    if heads then SubHead(S, "Party & Raid") end
+    for _, id in ipairs(pr) do Switch(id) end
+    if heads then SubHead(S, "Unit Frames") end
+    for _, id in ipairs(uf) do Switch(id, id == "uf" and "All unit frames" or nil) end
     return S
 end
 
@@ -295,7 +321,7 @@ local function After(cat) return function() FS:Changed(cat) end end
 
 local function BuildHealth(content, width)
     local L = W:Layout(content, width)
-    UsedBy(L, "health")
+    UseGlobal(L, "health")
     UI.Health(L, GlobalRef("health"), After("health"), {
         beforeMode = function(v) FS:BeforeGlobalHealthMode(v) end,
     })
@@ -306,14 +332,14 @@ end
 
 local function BuildAbsorbs(content, width)
     local L = W:Layout(content, width)
-    UsedBy(L, "absorbs")
+    UseGlobal(L, "absorbs")
     GUI.Absorbs.BuildOptions(L, GlobalRef("absorbs"), After("absorbs"))
     return L
 end
 
 local function BuildBars(content, width)
     local L = W:Layout(content, width)
-    UsedBy(L, "bars")
+    UseGlobal(L, "bars")
     UI.Bars(L, GlobalRef("bars"), After("bars"))
     L:Text("Unit Frames: health and power bars and the left / right / center and power texts. Castbars, aura " ..
         "numbers and texts with a font of their own keep their settings.")
@@ -322,12 +348,12 @@ end
 
 local function BuildRangeDispel(content, width)
     local L = W:Layout(content, width)
-    UsedBy(L, "range", "Used By (Out of Range)")
+    UseGlobal(L, "range", "Use the Global Style On (Out of Range)")
     local S = L:Section("Out of Range")
     UI.RangeRows(S, GlobalRef("range"), After("range"))
     L:Text("Whether a frame fades at all stays a setting of the frame (Party & Raid > Out of Range).")
 
-    UsedBy(L, "dispel", "Used By (Dispel Highlight)")
+    UseGlobal(L, "dispel", "Use the Global Style On (Dispel Highlight)")
     S = L:Section("Dispel Highlight")
     UI.DispelLook(S, GlobalRef("dispel"), After("dispel"))
     L:Text("Which debuffs are highlighted (off / all / only what you can dispel) stays a setting of every frame.")
@@ -341,9 +367,80 @@ local function BuildRangeDispel(content, width)
     return L
 end
 
+-- role icon table of a Party & Raid group (partyraid.<kind>.icons.role)
+local function RoleIconRef(id)
+    return function()
+        local o = FS:Owner(id)
+        local ic = o and o.icons
+        local r = type(ic) == "table" and ic.role
+        return type(r) == "table" and r or nil
+    end
+end
+
+local function RefreshGroups()
+    local PR = GUI:GetModule("PartyRaid")
+    if PR and PR.Refresh then PR:Refresh() else GUI:NotifySettingsChanged() end
+end
+
+-- "Show role icons for": one line per group, Tank / Healer / Damage switches
+-- (the same fields as Party & Raid > Icons > Role Icon "Show for ...")
+local ROLE_COLS = { { "tank", "Tank" }, { "healer", "Healer" }, { "dps", "Damage" } }
+local GRID_ROW = 30
+
+local function RoleShowGrid(S, ids, sectionTitle)
+    local width = S:GetWidth() - 28
+    local labelW = math.floor(width * 0.4)
+    local colW = math.floor((width - labelW) / #ROLE_COLS)
+    local grid = CreateFrame("Frame", nil, S)
+    grid:SetSize(width, GRID_ROW * (#ids + 1))
+    grid.items = {}
+
+    for c, col in ipairs(ROLE_COLS) do
+        local fs = W:Text(grid, 11, "textDim")
+        fs:SetPoint("LEFT", grid, "TOPLEFT", labelW + (c - 1) * colW, -GRID_ROW / 2)
+        fs:SetText(col[2])
+    end
+    for r, id in ipairs(ids) do
+        local ref = RoleIconRef(id)
+        local row = CreateFrame("Frame", nil, grid)
+        row:SetPoint("TOPLEFT", 0, -r * GRID_ROW)
+        row:SetSize(width, GRID_ROW)
+        local fs = W:Text(row, 12)
+        fs:SetPoint("LEFT", 0, 0)
+        fs:SetWidth(labelW - 8)
+        fs:SetText(FS:Label(id))
+        for c, col in ipairs(ROLE_COLS) do
+            local key = col[1]
+            local tg = W:Toggle(row, nil, function() local t = ref() return t and t[key] end, function(v)
+                local t = ref()
+                if not t then return end
+                t[key] = v and true or false
+                RefreshGroups()
+            end)
+            tg:SetPoint("LEFT", row, "LEFT", labelW + (c - 1) * colW, 0)
+            W:SetTooltip(tg, GUI:Tr(FS:Label(id)) .. " - " .. GUI:Tr(col[2]),
+                "Shows the role icon for this role. Same setting as Party & Raid > Icons > Role Icon.")
+            grid.items[#grid.items + 1] = { tg = tg, on = function() local t = ref() return t and t.enabled end }
+        end
+        -- findable through the settings search
+        if GUI.Options and GUI.Options.buildCtx then GUI.Options:RegisterRow(FS:Label(id), sectionTitle, row) end
+    end
+
+    function grid:Refresh()
+        for _, it in ipairs(self.items) do
+            it.tg:Refresh()
+            W:SetEnabled(it.tg, it.on() and true or false)
+        end
+    end
+    grid:Refresh()
+    grid.layoutHeight = grid:GetHeight()
+    return grid
+end
+
 local function BuildRole(content, width)
     local L = W:Layout(content, width)
-    UsedBy(L, "role")
+    -- (the unit frame scopes stay; role icons matter for the group frames only)
+    UseGlobal(L, "role", nil, { groupsOnly = true })
     local S = L:Section("Role Icons")
     UI.RoleLook(S, GlobalRef("role"), After("role"), { letters = true,
         lettersTip = "Party & Raid only: shows T / H / D in the role colors; the size is the font size." })
@@ -351,18 +448,29 @@ local function BuildRole(content, width)
         if GUI.Options and GUI.Options.Open then GUI.Options:Open("general", "colors") end
     end, nil, "The role colors: Global Settings > Colors > Role Colors.")
     L:Text("Whether an icon shows, its size and position stay settings of every frame.")
+
+    local ids = {}
+    for _, s in ipairs(FS:Scopes("role")) do
+        if FS:Info(s.id).mod == "pr" and RoleIconRef(s.id)() then ids[#ids + 1] = s.id end
+    end
+    if #ids > 0 then
+        local title = "Show Role Icons For"
+        S = L:Section(title)
+        S:Custom(nil, RoleShowGrid(S, SortGroups(ids), title), true)
+        L:Text("Same settings as Party & Raid > Icons > Role Icon (\"Show for tanks / healers / damage\"). Greyed " ..
+            "out: the role icon of that frame group is turned off.")
+    end
     return L
 end
 
-GUI.Options:RegisterPage({
-    key = "framestyle", label = "Frame Style", order = 12, group = "Frames & Bars",
-    desc = "One look for the Unit Frames and every Party & Raid frame group: health colors, absorbs, bars and font, range, dispel highlight and role icons. Single frames can use an own style.",
-    keywords = "frame style look global health color absorb shield heal prediction texture font outline smooth range dispel debuff type colors role icons unit frames party raid",
-    tabs = {
+GUI.GlobalTabs = GUI.GlobalTabs or {}
+GUI.GlobalTabs.frames = {
+    key = "frames", label = "Unit / Party / Raid Frames",
+    subtabs = {
         { key = "health",  label = "Health",               build = BuildHealth },
         { key = "absorbs", label = "Absorbs & Prediction", build = BuildAbsorbs },
-        { key = "bars",    label = "Bars & Font",          build = BuildBars },
+        { key = "bars",    label = "Bars & Fonts",         build = BuildBars },
         { key = "dispel",  label = "Range & Dispel",       build = BuildRangeDispel },
         { key = "role",    label = "Role Icons",           build = BuildRole },
     },
-})
+}

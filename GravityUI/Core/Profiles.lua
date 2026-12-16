@@ -791,7 +791,7 @@ end
 function P:ImportParts(payload)
     local data = type(payload) == "table" and type(payload.data) == "table" and payload.data or {}
     local mods = type(data.modules) == "table" and data.modules or {}
-    local out = { { key = self.LOOK, label = "Look (theme, colors & frame style)",
+    local out = { { key = self.LOOK, label = "Look (theme, colors & global style)",
                     present = data.theme ~= nil or data.colors ~= nil or data.framestyle ~= nil } }
     for _, m in GUI:IterateModules() do
         if m.info.defaults and m:IsSupported() then

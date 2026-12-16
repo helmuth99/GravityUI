@@ -240,7 +240,7 @@ function UF:UpdateArenaTrinket(frame)
     local box = ax.trinket
     local tc = udb.trinket
     if not (tc and tc.enabled) then box:Hide() return end
-    if self.testMode then
+    if self.testMode or frame.guiPreview then
         box.icon:SetTexture(SpellIcon(PREVIEW_TRINKET_SPELL) or PREVIEW_TRINKET_ICON)
         if not box.guiPreview then
             box.guiPreview = true
@@ -274,7 +274,8 @@ function UF:UpdateArenaExtras(frame, event)
     if not ax then return end
     local udb = self:UnitDB(frame.guiUnit)
     if not udb then return end
-    local test = self.testMode
+    -- test mode and the options preview (UnitFrames\Preview.lua): own spec as sample
+    local test = self.testMode or frame.guiPreview
     local unit = self:FrameUnit(frame)
 
     local icon, specName, classFile

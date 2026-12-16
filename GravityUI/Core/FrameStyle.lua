@@ -984,8 +984,18 @@ end
 -------------------------------------------------------------------------------
 -- Options helpers
 -------------------------------------------------------------------------------
+-- Global Settings > Unit / Party / Raid Frames > tab of the category
+FS.OPTIONS_PAGE, FS.OPTIONS_TAB = "general", "frames"
 function FS:Open(cat)
-    if GUI.Options and GUI.Options.Open then GUI.Options:Open("framestyle", self.TAB[cat] or "health") end
+    local O = GUI.Options
+    if not (O and O.Open) then return end
+    -- the sub-tab is picked through the page's remembered sub-tab
+    local page = O.pages and O.pages[self.OPTIONS_PAGE]
+    if page then
+        page.currentSub = page.currentSub or {}
+        page.currentSub[self.OPTIONS_TAB] = self.TAB[cat] or "health"
+    end
+    O:Open(self.OPTIONS_PAGE, self.OPTIONS_TAB)
 end
 
 -- scopes of a category shown in the options: { id, label, own }

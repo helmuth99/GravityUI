@@ -6,6 +6,7 @@
     <Script file="UnitFrames\Elements.lua"/>
     <Script file="UnitFrames\Castbar.lua"/>
     <Script file="UnitFrames\StanceText.lua"/>
+    <Script file="UnitFrames\Preview.lua"/>
     <Script file="UnitFrames\Options.lua"/>
     <Script file="UnitFrames\Arena.lua"/>
     <!-- Party & Raid -->

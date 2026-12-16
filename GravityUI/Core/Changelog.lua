@@ -28,6 +28,9 @@ CL.entries = {
             { "new", "Nameplates > Advanced > Clickable Area: \"Grow evenly up and down\" - a set height adds the extra room above and below the bars, so they sit in the middle of the clickable area (before, a larger height only grew upwards)." },
             { "improved", "Nameplates > Colors & Threat > Threat: the preview names the role of every sample (Tank / DPS / Healer) and says when a state shows the normal color because its own color is switched off." },
             { "new", "Nameplates > Auras > Texts: remaining time and stack count get a position (9 points on the icon) and X / Y offsets - also per custom tracking group with its own placement. Default stays: time in the center, stacks bottom right." },
+            { "improved", "Frame Style moved into Global Settings > Unit / Party / Raid Frames (Health, Absorbs & Prediction, Bars & Fonts, Range & Dispel, Role Icons). Per category one switch per frame group decides whether it uses the global style or its own. The Unit Frames and Party & Raid pages point there. Nothing changes on your frames." },
+            { "new", "Global Settings > Unit / Party / Raid Frames > Role Icons: \"Show role icons for\" - tank / healer / damage per group frame (party, raid, extra frames, co-tank) in one place." },
+            { "new", "Unit Frames: live preview at the top of the options page like on the nameplates - the frame of the open tab (Player, Target, Target of Target, Focus, Focus Target, Pet, Boss, Arena) drawn with your current settings and sample data, updating with every change. Click any part (health, power, texts, icons, portrait, castbar, auras ...) to jump to its setting. Can be collapsed; costs nothing while the options are closed." },
         },
     },
     {

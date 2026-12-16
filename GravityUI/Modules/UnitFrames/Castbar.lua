@@ -253,8 +253,11 @@ function UF:CreateCastbar(frame, unit)
     local cdb = self:UnitDB(unit).castbar
     local label = self.INFO[unit].label
     local boss = self.GROUP_OF and self.GROUP_OF[unit]
+    -- options preview (UnitFrames\Preview.lua): no mover, no global name, not
+    -- registered; the bar hangs on the preview frame
+    local preview = frame.guiPreview
     local holder
-    if boss then
+    if boss or preview then
         -- boss / arena castbars hang below their frame (no own mover)
         holder = CreateFrame("Frame", nil, frame)
     else
@@ -270,10 +273,12 @@ function UF:CreateCastbar(frame, unit)
         end)
     end
 
-    local cb = self:Bar(boss and frame or UIParent, self.INFO[unit].name .. "Castbar")
+    local cb = self:Bar((boss or preview) and frame or UIParent, (not preview) and (self.INFO[unit].name .. "Castbar") or nil)
     cb.guiUnit = unit
-    cb:SetFrameStrata("MEDIUM")
-    cb:SetFrameLevel(20)
+    if not preview then
+        cb:SetFrameStrata("MEDIUM")
+        cb:SetFrameLevel(20)
+    end
     GUI:CreateBackdrop(cb, { shadow = true })
 
     local iconFrame = CreateFrame("Frame", nil, cb)
@@ -311,9 +316,11 @@ function UF:CreateCastbar(frame, unit)
         -- channel ticks: events only, no OnUpdate
         cb.PostCastStop = HideTicks
         cb:HookScript("OnHide", HideTicks)
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", tickOwner, OnPlayerCastStart, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", tickOwner, OnPlayerCastStart, "player")
-        GUI:RegisterUnitEvent("UNIT_SPELLCAST_EMPOWER_START", tickOwner, OnPlayerCastStart, "player")
+        if not preview then
+            GUI:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", tickOwner, OnPlayerCastStart, "player")
+            GUI:RegisterUnitEvent("UNIT_SPELLCAST_START", tickOwner, OnPlayerCastStart, "player")
+            GUI:RegisterUnitEvent("UNIT_SPELLCAST_EMPOWER_START", tickOwner, OnPlayerCastStart, "player")
+        end
     end
 
     cb.timeToHold = 0.6
@@ -326,7 +333,8 @@ function UF:CreateCastbar(frame, unit)
     cb.guiHolder = holder
     cb:Hide()
     if cdb.enabled then frame.Castbar = cb end
-    self.castbars[unit] = cb
+    frame.guiCastbar = cb
+    if not preview then self.castbars[unit] = cb end
     self:LayoutCastbar(cb, unit, frame)
 end
 
@@ -339,6 +347,7 @@ function UF:LayoutCastbar(cb, unit, frame)
     -- size / position: always through the mover (Edit Mode handles anchoring,
     -- e.g. "below the Target Frame, same width"); boss / arena castbars sit below their frame
     local width = cdb.width
+    local preview = frame and frame.guiPreview
     if self.GROUP_OF and self.GROUP_OF[unit] and frame then
         width = udb.width
         local h = cb.guiHolder
@@ -348,7 +357,7 @@ function UF:LayoutCastbar(cb, unit, frame)
         h:SetPoint("TOPRIGHT", frame, "BOTTOMRIGHT", 0, -gap)
         h:SetHeight(cdb.height)
     end
-    GUI:SetMoverSize("Castbar_" .. unit, width, cdb.height)
+    if not preview then GUI:SetMoverSize("Castbar_" .. unit, width, cdb.height) end
     local iconW = cdb.icon and (cdb.height + px) or 0
     cb:ClearAllPoints()
     do
@@ -361,7 +370,7 @@ function UF:LayoutCastbar(cb, unit, frame)
             cb:SetPoint("BOTTOMRIGHT", h, "BOTTOMRIGHT")
         end
     end
-    GUI:SetMoverEnabled("Castbar_" .. unit, cdb.enabled)
+    if not preview then GUI:SetMoverEnabled("Castbar_" .. unit, cdb.enabled) end
 
     -- how long "Interrupted" / "Failed" stays visible (0 = hide at once)
     cb.timeToHold = tonumber(cdb.failHold) or 0.6
