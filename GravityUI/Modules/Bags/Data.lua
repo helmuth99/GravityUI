@@ -237,6 +237,47 @@ end
 -------------------------------------------------------------------------------
 -- Scan
 -------------------------------------------------------------------------------
+-- Loot you may still trade (raid / dungeon loot, master looter): bound items
+-- whose tooltip carries Blizzard's trade timer line. Read from the item's
+-- tooltip data (no tooltip frame), only for bound items of uncommon quality
+-- and better, cached per slot + link for 60 s (the timer runs out silently).
+local tradePattern
+local function TradePattern()
+    if tradePattern ~= nil then return tradePattern or nil end
+    local s = rawget(_G, "BIND_TRADE_TIME_REMAINING")
+    if type(s) == "string" and s:find("%%s") then
+        s = s:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", ".+")
+        tradePattern = "^" .. s
+    else
+        tradePattern = false
+    end
+    return tradePattern or nil
+end
+
+local tradeCache = {}    -- "bag:slot" -> { link, at, yes }
+local function Tradeable(rec)
+    if not (rec.bound and rec.link and (rec.quality or 0) >= 2) then return false end
+    local TI = rawget(_G, "C_TooltipInfo")
+    local pat = TradePattern()
+    if not (TI and TI.GetBagItem and pat) then return false end
+    local key = rec.bag .. ":" .. rec.slot
+    local now = GetTime()
+    local c = tradeCache[key]
+    if c and c.link == rec.link and now - c.at < 60 then return c.yes end
+    local yes = false
+    local ok, data = pcall(TI.GetBagItem, rec.bag, rec.slot)
+    if ok and type(data) == "table" and type(data.lines) == "table" then
+        for _, line in ipairs(data.lines) do
+            local t = line.leftText
+            if type(t) == "string" and not (issecretvalue and issecretvalue(t)) and t:find(pat) then
+                yes = true
+                break
+            end
+        end
+    end
+    if c then c.link, c.at, c.yes = rec.link, now, yes else tradeCache[key] = { link = rec.link, at = now, yes = yes } end
+    return yes
+end
 local function KeystoneLevel(link)
     if type(link) ~= "string" then return nil end
     local lvl = link:match("|Hkeystone:%d+:%d+:(%d+)")
@@ -249,7 +290,7 @@ local function Clear(rec)
     rec.locked, rec.bound, rec.noValue, rec.filtered, rec.readable = nil, nil, nil, nil, nil
     rec.isQuest, rec.questID, rec.questActive, rec.static, rec.ilvl = nil, nil, nil, nil, nil
     rec.isNew, rec.inSet, rec.setName, rec.wue, rec.junk, rec.upgrade, rec.keystone = nil, nil, nil, nil, nil, nil, nil
-    rec.bindText, rec.hasLoot = nil, nil
+    rec.bindText, rec.hasLoot, rec.tradeable = nil, nil, nil
 end
 
 -- fills and returns the record of one slot
@@ -319,6 +360,7 @@ function D:Scan(bag, slot, opts)
     end
     rec.isNew = C_NewItems and C_NewItems.IsNewItem(bag, slot) or false
     rec.junk = self:IsJunk(rec)
+    rec.tradeable = Tradeable(rec)
     return rec
 end
 

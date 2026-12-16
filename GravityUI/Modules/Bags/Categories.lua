@@ -27,6 +27,7 @@ local MISC_PET, MISC_MOUNT = 2, 5
 
 -- built-in categories (label, removable = can be switched off)
 C.BUILTIN = {
+    tradeable    = { label = "Tradeable Loot" },
     new          = { label = "New Items" },
     quest        = { label = "Quest Items" },
     junk         = { label = "Junk" },
@@ -48,10 +49,10 @@ C.BUILTIN = {
 }
 
 -- rule order (first match wins); misc is the catch-all
-C.PRIORITY = { "reagentbag", "new", "quest", "junk", "sets", "boe", "keys", "collectibles", "weapons", "armor",
+C.PRIORITY = { "reagentbag", "tradeable", "new", "quest", "junk", "sets", "boe", "keys", "collectibles", "weapons", "armor",
                "consumables", "enhancements", "tradegoods", "professions", "housing", "containers" }
 
-C.DEFAULT_ORDER = { "new", "sets", "weapons", "armor", "boe", "consumables", "enhancements", "tradegoods",
+C.DEFAULT_ORDER = { "tradeable", "new", "sets", "weapons", "armor", "boe", "consumables", "enhancements", "tradegoods",
                     "professions", "reagentbag", "collectibles", "housing", "keys", "containers", "quest", "misc",
                     "junk", "empty" }
 
@@ -96,6 +97,8 @@ end
 
 local RULES = {
     reagentbag = function(r) return r.bag == B.REAGENT end,
+    -- loot you may still trade (trade timer, see Data.lua)
+    tradeable = function(r) return r.tradeable end,
     new = function(r) return r.isNew end,
     quest = function(r, s) return r.isQuest or r.questID ~= nil or (s and s.classID == CL.quest) end,
     junk = function(r) return r.junk end,

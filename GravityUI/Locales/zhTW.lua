@@ -6809,4 +6809,5 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "所有框架共用離線顏色、死亡顏色與淡化：全域設定 > 單位/隊伍/團隊框架 > 生命力。",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "離線與死亡顏色適用於所有單位框架和團隊框架：全域設定 > 單位/隊伍/團隊框架 > 生命力。",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "擲骰和放棄按鈕以及擲骰動畫保持暴雪原樣；物品上的小圖示顯示你的拾取專精。位置：Frame Mover 模組。擲骰確認：Quality of Life > 拾取。",
+    ["Tradeable Loot"] = "可交易的戰利品",
 } end)

@@ -6807,4 +6807,5 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Цвет «не в сети», цвет «мертв» и затемнение общие для всех рамок: Глобальные настройки > Рамки юнитов / группы / рейда > Здоровье.",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Цвета «не в сети» и «мертв» действуют для всех рамок юнитов и групп: Глобальные настройки > Рамки юнитов / группы / рейда > Здоровье.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Кнопки броска и отказа и анимация броска остаются от Blizzard; маленький значок на предмете показывает вашу специализацию добычи. Положение: модуль Frame Mover. Подтверждение броска: Quality of Life > Добыча.",
+    ["Tradeable Loot"] = "Добыча для обмена",
 } end)

@@ -6740,4 +6740,5 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Cor off-line, cor de morto e escurecimento são compartilhados por todos os quadros: Configurações globais > Quadros de unidade / grupo / raide > Vida.",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "As cores off-line e de morto valem para todos os quadros de unidade e de grupo: Configurações globais > Quadros de unidade / grupo / raide > Vida.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Os botões de rolar e passar e a animação da rolagem continuam da Blizzard; o pequeno ícone no item mostra sua especialização de saque. Posição: módulo Frame Mover. Confirmação da rolagem: Quality of Life > Saque.",
+    ["Tradeable Loot"] = "Saque negociável",
 } end)

@@ -6685,4 +6685,5 @@ GUI:RegisterLocale("itIT", function() return {
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Colore non in linea, colore morto e attenuazione sono condivisi da ogni riquadro: Impostazioni globali > Riquadri unità / gruppo / incursione > Salute.",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "I colori non in linea e morto valgono per ogni riquadro di unità e di gruppo: Impostazioni globali > Riquadri unità / gruppo / incursione > Salute.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "I pulsanti Tira e Passa e l'animazione del tiro restano di Blizzard; la piccola icona sull'oggetto mostra la tua specializzazione del bottino. Posizione: modulo Frame Mover. Conferma del tiro: Quality of Life > Bottino.",
+    ["Tradeable Loot"] = "Bottino scambiabile",
 } end)

@@ -6744,4 +6744,5 @@ GUI:RegisterLocale("esES", function() return {
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "El color de desconectado, el color de muerto y la atenuación son compartidos por todos los marcos: Ajustes globales > Marcos de unidad / grupo / banda > Salud.",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Los colores de desconectado y muerto se aplican a todos los marcos de unidad y de grupo: Ajustes globales > Marcos de unidad / grupo / banda > Salud.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Los botones de tirar y pasar y la animación de la tirada siguen siendo de Blizzard; el pequeño icono del objeto muestra tu especialización de botín. Posición: módulo Frame Mover. Confirmación de tirada: Quality of Life > Botín.",
+    ["Tradeable Loot"] = "Botín comerciable",
 } end)

@@ -6668,4 +6668,5 @@ GUI:RegisterLocale("frFR", function() return {
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "La couleur hors ligne, la couleur de mort et l'atténuation sont partagées par tous les cadres : Paramètres globaux > Cadres d'unité / groupe / raid > Points de vie.",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Les couleurs hors ligne et de mort s'appliquent à tous les cadres d'unité et de groupe : Paramètres globaux > Cadres d'unité / groupe / raid > Points de vie.",
     ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "Les boutons Lancer et Passer ainsi que l'animation du lancer restent ceux de Blizzard ; la petite icône sur l'objet indique votre spécialisation de butin. Position : module Frame Mover. Confirmation du lancer : Quality of Life > Butin.",
+    ["Tradeable Loot"] = "Butin échangeable",
 } end)
