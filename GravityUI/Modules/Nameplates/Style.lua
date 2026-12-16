@@ -582,7 +582,7 @@ local function LayoutIcons(_, frame, _, db, tdb)
     if tdb.markerPos and tdb.markerPos ~= "global" then
         mp, mx, my = tdb.markerPos, tdb.markerX or 0, tdb.markerY or 0
     end
-    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, mp, mx, my, self:MarkerSize(tdb), self:MarkerSize(tdb))
+    NP.PlaceBeside(frame.RaidTargetIndicator, tdb.nameOnly and frame.GUIName or health, mp, mx, my, NP:MarkerSize(tdb), NP:MarkerSize(tdb))
     NP.PlaceBeside(frame.GUIClassification, health, cl.point, cl.x, cl.y, cl.size, cl.size)
     NP.PlaceBeside(frame.GUIQuest, health, qu.point, qu.x, qu.y, qu.size, qu.size)
 end
