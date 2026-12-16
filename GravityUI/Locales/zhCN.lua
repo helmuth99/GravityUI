@@ -6811,4 +6811,5 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "适用于所有单位框体和所有小队与团队框体（仅限玩家；NPC 保留各自的颜色）。",
     ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "所有框体共用离线颜色、死亡颜色和淡化：全局设置 > 单位/小队/团队框体 > 生命值。",
     ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "离线和死亡颜色适用于所有单位框体和团队框体：全局设置 > 单位/小队/团队框体 > 生命值。",
+    ["Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. Position: Frame Mover module. Roll confirmation: Quality of Life > Looting."] = "掷骰和放弃按钮以及掷骰动画保持暴雪原样；物品上的小图标显示你的拾取专精。位置：Frame Mover 模块。掷骰确认：Quality of Life > 拾取。",
 } end)

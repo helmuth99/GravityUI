@@ -932,6 +932,50 @@ end
 -- Position: Frame Mover module. Roll confirmation: Quality of Life.
 -------------------------------------------------------------------------------
 local bonusWatcher = {}
+local bonusSpec            -- own loot spec icon on the prompt (texture)
+
+-- icon of the loot specialization; "current spec" (0) = the active spec's icon
+local function LootSpecIcon()
+    if type(GetLootSpecialization) ~= "function" then return nil end
+    local ok, id = pcall(GetLootSpecialization)
+    id = ok and Num(id, 0) or 0
+    if id == 0 then
+        local SI = C_SpecializationInfo
+        local getSpec = (SI and SI.GetSpecialization) or GetSpecialization
+        local getInfo = (SI and SI.GetSpecializationInfo) or GetSpecializationInfo
+        local idx = getSpec and getSpec()
+        if type(idx) ~= "number" or issecretvalue(idx) or not getInfo then return nil end
+        local _, _, _, icon = getInfo(idx)
+        return Plain(icon) and icon or nil
+    end
+    if type(GetSpecializationInfoByID) ~= "function" then return nil end
+    local _, _, _, icon = GetSpecializationInfoByID(id)
+    return Plain(icon) and icon or nil
+end
+
+-- Blizzard only shows its spec ring for a chosen loot spec (not for "current
+-- specialization") and it sits below the prompt's icon here: an own small
+-- icon on the prompt shows the spec the roll goes to, always
+local function PaintBonusSpec(skin, f)
+    local p = f.PromptFrame
+    if not (Usable(p) and p.Icon) then return end
+    if f.SpecIcon then skin:Fade(f.SpecIcon) end
+    if f.SpecRing then skin:Fade(f.SpecRing) end
+    if not bonusSpec then
+        bonusSpec = p:CreateTexture(nil, "OVERLAY", nil, 7)
+        bonusSpec:SetSize(16, 16)
+        bonusSpec:SetPoint("TOPLEFT", p.Icon, "TOPLEFT", -4, 4)
+    end
+    local icon = LootSpecIcon()
+    skin:Own(bonusSpec)
+    if icon then
+        bonusSpec:SetTexture(icon)
+        skin:Icon(bonusSpec, { parent = p })
+        bonusSpec:Show()
+    else
+        bonusSpec:Hide()
+    end
+end
 
 local function ApplyBonusRoll(skin)
     local f = _G.BonusRollFrame
@@ -960,6 +1004,7 @@ local function ApplyBonusRoll(skin)
     end
     local cc = f.CurrentCountFrame
     if cc then TextIf(skin, cc.Text) end
+    PaintBonusSpec(skin, f)
 end
 
 US:RegisterSkin({
@@ -979,6 +1024,13 @@ US:RegisterSkin({
             end)
             return true
         end
+        -- loot spec changed while the window is open
+        if type(GetLootSpecialization) == "function" then
+            GUI:RegisterEvent("PLAYER_LOOT_SPEC_UPDATED", bonusWatcher, function()
+                local f = _G.BonusRollFrame
+                if skin:IsActive() and Usable(f) and f:IsShown() then skin:Safe(PaintBonusSpec, skin, f) end
+            end)
+        end
         if Hook() then return end
         -- defensive: window created later (load-on-demand UI)
         local done = false
@@ -989,6 +1041,6 @@ US:RegisterSkin({
         end)
     end,
     apply = ApplyBonusRoll,
-    note = "Roll and pass buttons, the spec icon and the roll animation stay Blizzard's. "
+    note = "Roll and pass buttons and the roll animation stay Blizzard's; the small icon on the item shows your loot specialization. "
         .. "Position: Frame Mover module. Roll confirmation: Quality of Life > Looting.",
 })
