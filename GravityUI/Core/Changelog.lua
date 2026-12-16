@@ -31,6 +31,7 @@ CL.entries = {
             { "improved", "Frame Style moved into Global Settings > Unit / Party / Raid Frames (Health, Absorbs & Prediction, Bars & Fonts, Range & Dispel, Role Icons). Per category one switch per frame group decides whether it uses the global style or its own. The Unit Frames and Party & Raid pages point there. Nothing changes on your frames." },
             { "new", "Global Settings > Unit / Party / Raid Frames > Role Icons: \"Show role icons for\" - tank / healer / damage per group frame (party, raid, extra frames, co-tank) in one place." },
             { "new", "Unit Frames: live preview at the top of the options page like on the nameplates - the frame of the open tab (Player, Target, Target of Target, Focus, Focus Target, Pet, Boss, Arena) drawn with your current settings and sample data, updating with every change. Click any part (health, power, texts, icons, portrait, castbar, auras ...) to jump to its setting. Can be collapsed; costs nothing while the options are closed." },
+            { "improved", "Nameplates / Unit Frames: no preview on the General tab (its settings apply to every plate / frame) - the preview shows up once a plate or frame tab is chosen." },
         },
     },
     {

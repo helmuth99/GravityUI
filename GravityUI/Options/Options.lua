@@ -1052,6 +1052,8 @@ local function PreviewSpec(page)
     if not page or Unsupported(page) then return nil end
     local spec = page.preview
     if type(spec) ~= "table" or type(spec.build) ~= "function" then return nil end
+    -- tabs without a preview (e.g. General: settings for every frame / plate)
+    if spec.skipTabs and page.currentTab and spec.skipTabs[page.currentTab] then return nil end
     return spec
 end
 

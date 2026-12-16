@@ -35,6 +35,7 @@ local P = { plates = {} }
 NP.OptionsPreview = {
     height = 132,
     build = function(host, api) return P:Build(host, api) end,
+    skipTabs = { general = true },   -- General: settings for all of them, no sample
 }
 
 -------------------------------------------------------------------------------
