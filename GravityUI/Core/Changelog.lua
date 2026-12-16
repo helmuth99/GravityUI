@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.39",
+        date    = "2026-12-16",
+        title   = "12.2 PTR fixes",
+        notes   = {
+            { "fixed", "12.2 PTR: buff duration bars of the Resources (Cooldown Manager) show their timer with one decimal (9.4) again - the old text format was refused by the new aura binding, which fell back to Blizzard's default text." },
+        },
+    },
+    {
         version = "5.38",
         date    = "2026-12-16",
         title   = "Party & Raid live preview",

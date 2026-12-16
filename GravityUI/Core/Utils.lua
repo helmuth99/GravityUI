@@ -171,6 +171,7 @@ end
 -- NumericRuleFormatter: banded rules picked by the raw value, no Lua reads it.
 --   "number" (default, also nil): 9  ...  89  ->  2m  ->  2h  ->  2d   (every band rounded up)
 --   "unit"  : nil = Blizzard's default formatter (9s / 2m)
+--   "decimal": 9.4 (one decimal, rounded up; resource bar timers)
 -- Formatter objects are shared (the engine copies them per registration).
 -------------------------------------------------------------------------------
 U.AURA_DURATION_FORMATS = {
@@ -181,16 +182,20 @@ U.AURA_DURATION_FORMATS = {
 local durationFormatters = {}
 function U.AuraDurationFormatter(mode)
     if mode == "unit" then return nil end
-    mode = "number"
+    if mode ~= "decimal" then mode = "number" end
     if durationFormatters[mode] ~= nil then return durationFormatters[mode] or nil end
     local f = false
     local R = Enum and Enum.NumericRuleFormatRounding
     if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and R then
         local up = R.Up
-        -- minutes from 90 s (89 still counts down in seconds), hours / days one
-        -- second past the switch so a rounded-up "90m" / "36h" stays in its band
         local ok, obj = pcall(function()
             local o = C_StringUtil.CreateNumericRuleFormatter()
+            if mode == "decimal" then
+                o:SetBreakpoints({ { threshold = 0, format = "%.1f", step = 0.1, rounding = up } })
+                return o
+            end
+            -- minutes from 90 s (89 still counts down in seconds), hours / days one
+            -- second past the switch so a rounded-up "90m" / "36h" stays in its band
             o:SetBreakpoints({
                 { threshold = 0,      format = "%d",  step = 1,     rounding = up },
                 { threshold = 90,     format = "%dm", step = 60,    rounding = up, components = { { div = 60 } } },

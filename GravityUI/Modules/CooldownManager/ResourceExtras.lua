@@ -179,7 +179,10 @@ local function BuildSlot(w, spellID, kind, maxStacks)
             CDM:ApplyFont(fs, textCfg)
             fs:SetPoint(textCfg.point or "CENTER", button, textCfg.point or "CENTER", textCfg.x or 0, textCfg.y or 0)
             if kind == "duration" then
-                if not pcall(button.SetDurationText, button, fs, { textFormat = "%.1f" }) then
+                -- the binding takes a NumericFormatter (textFormat would be a
+                -- { formatString, components } table): 9.4 like the Lua text
+                local f = GUI.AuraDurationFormatter and GUI.AuraDurationFormatter("decimal")
+                if not (f and pcall(button.SetDurationText, button, fs, { textFormatter = f })) then
                     pcall(button.SetDurationText, button, fs, {})
                 end
             else
