@@ -266,10 +266,12 @@ function PR:PaintPreview(f)
     local e = d.fake
     if not e then return end
     local l, g = self:L(d.kind), self:G()
+    -- offline / dead colors: Global Settings > Unit / Party / Raid Frames > Health
+    local st = GUI.FrameStyle:StatusColors()
     local h = d.health
     local fill = h:GetStatusBarTexture()
     local hc = self:Look(d.kind, "health")
-    local dim = g.dimDeadOffline
+    local dim = st.dimDeadOffline
     local mode, colors, bgMode = self:HealthSettings(d.kind)
     local shared = self:HealthUsesSharedLook(mode, bgMode)
     local ur, ug, ub = FakeUnitRGB(e)
@@ -283,7 +285,7 @@ function PR:PaintPreview(f)
     h:SetMinMaxValues(0, 100)
     if e.offline then
         h:SetValue(100)
-        h:SetStatusBarColor(g.offlineColor[1], g.offlineColor[2], g.offlineColor[3])
+        h:SetStatusBarColor(st.offlineColor[1], st.offlineColor[2], st.offlineColor[3])
         fill:SetAlpha(dim and hc.opacity * 0.35 or hc.opacity)
     else
         h:SetValue(e.hp)
@@ -291,7 +293,7 @@ function PR:PaintPreview(f)
         fill:SetAlpha((e.dead and dim) and hc.opacity * 0.5 or hc.opacity)
     end
     if e.dead then
-        d.healthBg:SetVertexColor(g.deadColor[1], g.deadColor[2], g.deadColor[3], 1)
+        d.healthBg:SetVertexColor(st.deadColor[1], st.deadColor[2], st.deadColor[3], 1)
     elseif shared then
         d.healthBg:SetVertexColor(br, bgg, bb, 1)
     elseif bgMode == "class" then

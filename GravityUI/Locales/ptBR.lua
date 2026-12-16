@@ -6731,4 +6731,12 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Tamanho do marcador de raide nestas placas. 0 = o tamanho de Geral > Ícones.",
     ["One group"] = "Um grupo",
     ["Enable Party & Raid to see the preview."] = "Ative Grupo e raide para ver a pré-visualização.",
+    ["Offline & Dead"] = "Off-line e morto",
+    ["Dead color"] = "Cor de morto",
+    ["Health bar of players who are offline."] = "Barra de vida de jogadores off-line.",
+    ["Health background of dead players and ghosts."] = "Fundo de vida de jogadores mortos e fantasmas.",
+    ["Fades the health fill of dead and offline players."] = "Esmaece o preenchimento de vida de jogadores mortos e desconectados.",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "Vale para todos os quadros de unidade e todos os quadros de Grupo e raide (só jogadores; PNJs mantêm suas cores).",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Cor off-line, cor de morto e escurecimento são compartilhados por todos os quadros: Configurações globais > Quadros de unidade / grupo / raide > Vida.",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "As cores off-line e de morto valem para todos os quadros de unidade e de grupo: Configurações globais > Quadros de unidade / grupo / raide > Vida.",
 } end)

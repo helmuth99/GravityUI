@@ -327,6 +327,17 @@ local function BuildHealth(content, width)
     })
     L:Text("Unit Frames show the first four modes and always the automatic background (\"Like Unit Frames\"). " ..
         "Choosing a gradient mode here switches them to their own style with the current colors.")
+
+    -- offline / dead players: global only (no own style per frame group)
+    local st = function() return FS:StatusColors() end
+    local S = L:Section("Offline & Dead")
+    S:Color("Offline color", CGet(st, "offlineColor"), CSet(st, "offlineColor", After("status")), false,
+        "Health bar of players who are offline.")
+    S:Color("Dead color", CGet(st, "deadColor"), CSet(st, "deadColor", After("status")), false,
+        "Health background of dead players and ghosts.")
+    S:Toggle("Dim dead / offline members", Get(st, "dimDeadOffline"), Set(st, "dimDeadOffline", After("status")),
+        "Fades the health fill of dead and offline players.")
+    L:Text("Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors).")
     return L
 end
 

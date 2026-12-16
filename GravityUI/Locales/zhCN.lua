@@ -6803,4 +6803,12 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "这些姓名板上团队标记的大小。0 = 常规 > 图标中的大小。",
     ["One group"] = "一个小队",
     ["Enable Party & Raid to see the preview."] = "启用小队与团队以查看预览。",
+    ["Offline & Dead"] = "离线与死亡",
+    ["Dead color"] = "死亡颜色",
+    ["Health bar of players who are offline."] = "离线玩家的生命条。",
+    ["Health background of dead players and ghosts."] = "死亡玩家与灵魂的生命条背景。",
+    ["Fades the health fill of dead and offline players."] = "使死亡和离线玩家的生命条填充淡出。",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "适用于所有单位框体和所有小队与团队框体（仅限玩家；NPC 保留各自的颜色）。",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "所有框体共用离线颜色、死亡颜色和淡化：全局设置 > 单位/小队/团队框体 > 生命值。",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "离线和死亡颜色适用于所有单位框体和团队框体：全局设置 > 单位/小队/团队框体 > 生命值。",
 } end)

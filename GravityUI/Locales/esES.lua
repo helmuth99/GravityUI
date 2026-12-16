@@ -6735,4 +6735,12 @@ GUI:RegisterLocale("esES", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Tamaño de la marca de banda en estas placas. 0 = el tamaño de General > Iconos.",
     ["One group"] = "Un grupo",
     ["Enable Party & Raid to see the preview."] = "Activa Grupo y banda para ver la vista previa.",
+    ["Offline & Dead"] = "Desconectado y muerto",
+    ["Dead color"] = "Color de muerto",
+    ["Health bar of players who are offline."] = "Barra de salud de los jugadores desconectados.",
+    ["Health background of dead players and ghosts."] = "Fondo de salud de los jugadores muertos y fantasmas.",
+    ["Fades the health fill of dead and offline players."] = "Atenúa el relleno de salud de los jugadores muertos y desconectados.",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "Se aplica a todos los marcos de unidad y a todos los marcos de Grupo y banda (solo jugadores; los PNJ conservan sus colores).",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "El color de desconectado, el color de muerto y la atenuación son compartidos por todos los marcos: Ajustes globales > Marcos de unidad / grupo / banda > Salud.",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Los colores de desconectado y muerto se aplican a todos los marcos de unidad y de grupo: Ajustes globales > Marcos de unidad / grupo / banda > Salud.",
 } end)

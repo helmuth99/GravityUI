@@ -6798,4 +6798,12 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Размер рейдовой метки на этих индикаторах. 0 = размер из Общее > Значки.",
     ["One group"] = "Одна группа",
     ["Enable Party & Raid to see the preview."] = "Включите «Группа и рейд», чтобы увидеть предпросмотр.",
+    ["Offline & Dead"] = "Не в сети и мертвые",
+    ["Dead color"] = "Цвет «мертв»",
+    ["Health bar of players who are offline."] = "Полоса здоровья игроков не в сети.",
+    ["Health background of dead players and ghosts."] = "Фон здоровья мертвых игроков и призраков.",
+    ["Fades the health fill of dead and offline players."] = "Затеняет заполнение здоровья мертвых игроков и игроков не в сети.",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "Действует для всех рамок юнитов и всех рамок группы и рейда (только игроки; NPC сохраняют свои цвета).",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Цвет «не в сети», цвет «мертв» и затемнение общие для всех рамок: Глобальные настройки > Рамки юнитов / группы / рейда > Здоровье.",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Цвета «не в сети» и «мертв» действуют для всех рамок юнитов и групп: Глобальные настройки > Рамки юнитов / группы / рейда > Здоровье.",
 } end)

@@ -6676,4 +6676,12 @@ GUI:RegisterLocale("itIT", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Dimensione del segnalino d'incursione su queste barre. 0 = la dimensione di Generale > Icone.",
     ["One group"] = "Un gruppo",
     ["Enable Party & Raid to see the preview."] = "Attiva Gruppo & incursione per vedere l'anteprima.",
+    ["Offline & Dead"] = "Non in linea & morti",
+    ["Dead color"] = "Colore morto",
+    ["Health bar of players who are offline."] = "Barra della salute dei giocatori non in linea.",
+    ["Health background of dead players and ghosts."] = "Sfondo della salute dei giocatori morti e degli spiriti.",
+    ["Fades the health fill of dead and offline players."] = "Sbiadisce il riempimento della salute dei giocatori morti e non in linea.",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "Vale per ogni riquadro delle unità e ogni riquadro Gruppo & incursione (solo giocatori; i PNG mantengono i loro colori).",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Colore non in linea, colore morto e attenuazione sono condivisi da ogni riquadro: Impostazioni globali > Riquadri unità / gruppo / incursione > Salute.",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "I colori non in linea e morto valgono per ogni riquadro di unità e di gruppo: Impostazioni globali > Riquadri unità / gruppo / incursione > Salute.",
 } end)

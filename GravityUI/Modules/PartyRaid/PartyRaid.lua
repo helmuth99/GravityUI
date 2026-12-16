@@ -188,6 +188,8 @@ local DEFAULTS = {
         font    = "",                    -- "" = theme font
         outline = "global",              -- default outline of the texts ("global" = theme)
         smooth  = true,
+        -- legacy (read by the Frame Style migration only, kept for older
+        -- strings): offline / dead colors now live in framestyle.status
         offlineColor = { 0.4, 0.4, 0.4 },
         deadColor    = { 0.3, 0.12, 0.12 },
         dimDeadOffline = true,           -- fade the health fill of dead / offline members

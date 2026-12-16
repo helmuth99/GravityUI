@@ -290,11 +290,12 @@ local function ClassGradientCurve(kind, hc, class)
     return curve
 end
 
--- background under the fill (hc = the health look of the group)
-local function PaintHealthBg(d, hc, g, r, gg, b, state)
+-- background under the fill (hc = the health look of the group, st = the
+-- global offline / dead colors, FS:StatusColors)
+local function PaintHealthBg(d, hc, st, r, gg, b, state)
     local bg = d.healthBg
     if state == "dead" then
-        local c = g.deadColor
+        local c = st.deadColor
         bg:SetVertexColor(c[1], c[2], c[3], 1)
         return
     end
@@ -332,7 +333,8 @@ local HEALTH_ONLY = {
 
 -- returns true when the painted color is health-independent (cacheable)
 local function PaintHealthColor(frame, d, unit, connected, dead)
-    local g = PR:G()
+    -- offline / dead colors + dimming: Global Settings > Unit / Party / Raid Frames > Health
+    local g = GUI.FrameStyle:StatusColors()
     local el = d.health
     local hc = PR:Look(d.kind, "health")
     local fill = el:GetStatusBarTexture()

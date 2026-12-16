@@ -724,12 +724,11 @@ function GB.Style(L)
 end
 
 function GB.Colors(L)
-    local g = GRef()
-    local S = L:Section("Colors")
-    S:Color("Offline", CGet(g, "offlineColor"), CSet(g, "offlineColor", R))
-    S:Color("Dead / ghost", CGet(g, "deadColor"), CSet(g, "deadColor", R))
-    S:Toggle("Dim dead / offline members", Get(g, "dimDeadOffline"), Set(g, "dimDeadOffline", R),
-        "Fades the health fill of dead and offline members.")
+    -- offline / dead colors: global for every unit and group frame (Core\FrameStyle.lua status)
+    local S = L:Section("Offline & Dead")
+    S:Button(nil, "Open global style", function() FS:Open("health") end, "primary",
+        "Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health.")
+    L:Text("The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health.")
 
     S = L:Section("Debuff Type Colors")
     S:Button(nil, "Open global style", function() FS:Open("dispel") end, "primary",

@@ -6800,4 +6800,12 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "這些名條上團隊標記的大小。0 = 一般 > 圖示中的大小。",
     ["One group"] = "一個小隊",
     ["Enable Party & Raid to see the preview."] = "啟用隊伍與團隊以查看預覽。",
+    ["Offline & Dead"] = "離線與死亡",
+    ["Dead color"] = "死亡顏色",
+    ["Health bar of players who are offline."] = "離線玩家的生命條。",
+    ["Health background of dead players and ghosts."] = "死亡玩家與鬼魂的生命條背景。",
+    ["Fades the health fill of dead and offline players."] = "讓死亡與離線玩家的生命條填充變淡。",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "適用於所有單位框架和所有隊伍與團隊框架（僅限玩家；NPC 保留各自的顏色）。",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "所有框架共用離線顏色、死亡顏色與淡化：全域設定 > 單位/隊伍/團隊框架 > 生命力。",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "離線與死亡顏色適用於所有單位框架和團隊框架：全域設定 > 單位/隊伍/團隊框架 > 生命力。",
 } end)

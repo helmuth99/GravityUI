@@ -20,10 +20,11 @@ CL.entries = {
     {
         version = "5.40",
         date    = "2026-12-16",
-        title   = "WoW Forever: surnames in the tooltip",
+        title   = "Offline & dead colors for every frame, Forever surnames in the tooltip",
         notes   = {
             { "fixed", "WoW Forever: the player tooltip shows \"Name Surname\" like Blizzard's tooltip - the surname was shown as a server (\"Name-Surname\" or a Server line). The Server option is hidden on WoW Forever (no realms)." },
             { "fixed", "WoW Forever: Extra Frames match players by their name again (the surname was taken for a realm)." },
+            { "new", "Global Settings > Unit / Party / Raid Frames > Health > Offline & Dead: offline color, dead color and dimming now apply to every frame - the Unit Frames (target, focus, target of target ...) get them too instead of a fixed gray. Your Party & Raid colors are taken over, Party & Raid looks the same." },
         },
     },
     {

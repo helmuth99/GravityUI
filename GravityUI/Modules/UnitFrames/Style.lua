@@ -7,6 +7,7 @@ local T = GUI.Theme
 local U = GUI.Utils
 
 local Interp = Enum.StatusBarInterpolation
+local issecretvalue = issecretvalue or function() return false end
 
 UF.POINTS = { "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }
 local SLOT_POINT = { left = "LEFT", right = "RIGHT", center = "CENTER" }
@@ -172,11 +173,55 @@ function UF:HealthColors()
     return colors
 end
 
+-- Offline / dead players (Global Settings > Unit / Party / Raid Frames >
+-- Health > Offline & Dead, FS:StatusColors): offline = offline color with
+-- the automatic background, dead / ghost = the dead color as background;
+-- "Dim" fades the fill like Party & Raid (offline x0.35, dead x0.5).
+-- Only units that show a class color (players, AI / group members); NPCs
+-- and secret answers (12.2) keep oUF's colors as before.
+local function StatusOf(unit)
+    local connected = UnitIsConnected(unit)
+    if connected == nil or issecretvalue(connected) then return false end
+    if not connected then return "offline" end
+    local dead = UnitIsDeadOrGhost(unit)
+    if dead == nil or issecretvalue(dead) then return false end
+    return dead and "dead" or false
+end
+
+-- skipHealthOnlyColor (Core\oUFPatches.lua): pure health events keep the
+-- color unless a player just died, came back or went offline
+local function KeepHealthColor(element, _, unit)
+    if not (element.guiStatusPlayer and unit) then return true end
+    return StatusOf(unit) == (element.guiStatus or false)
+end
+
 local function PostHealthColor(element, unit, color)
     local r, g, b
     if color then r, g, b = color:GetRGB() end
     local mode, colors = UF:HealthStyle()
-    GUI.Colors:PaintHealth(element, element.bg, mode, colors, r, g, b, element.bg.guiShade)
+    local bg = element.bg
+    -- (previews pass no unit)
+    local player = unit and GUI.Colors:UnitUsesClassColor(unit) or false
+    local status = player and StatusOf(unit) or false
+    element.guiStatusPlayer, element.guiStatus = player, status
+    local st = status and GUI.FrameStyle:StatusColors()
+    if status == "offline" then
+        local c = st.offlineColor
+        GUI.Colors:PaintHealth(element, bg, "class", colors, c[1], c[2], c[3], bg.guiShade)
+    else
+        GUI.Colors:PaintHealth(element, bg, mode, colors, r, g, b, bg.guiShade)
+        if status == "dead" then
+            local c = st.deadColor
+            bg:SetVertexColor(c[1], c[2], c[3], 1)
+            if bg.guiShade then bg.guiShade:Hide() end
+        end
+    end
+    local fill = element:GetStatusBarTexture()
+    if fill then
+        local a = 1
+        if status and st.dimDeadOffline then a = (status == "offline") and 0.35 or 0.5 end
+        fill:SetAlpha(a)
+    end
 
     local frame = element.__owner
     if frame then UF:UpdateBorder(frame, frame.guiUnit, unit, true) end
@@ -284,8 +329,9 @@ function UF:Style(frame, unit)
     health.colorHealth = true
     health.PostUpdateColor = PostHealthColor
     -- no Unit Frame color mode depends on the health value: pure health
-    -- events keep the color (skipHealthOnlyColor: Core\oUFPatches.lua)
-    health.skipHealthOnlyColor = true
+    -- events keep the color (skipHealthOnlyColor: Core\oUFPatches.lua),
+    -- unless the offline / dead state of a player changed
+    health.skipHealthOnlyColor = KeepHealthColor
     frame.Health = health
     -- the border's classification color followed health ticks before
     frame:RegisterEvent("UNIT_CLASSIFICATION_CHANGED", function(f, _, u)

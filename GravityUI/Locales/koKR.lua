@@ -6795,4 +6795,12 @@ GUI:RegisterLocale("koKR", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "이 이름표의 공격대 징표 크기입니다. 0 = 일반 > 아이콘의 크기.",
     ["One group"] = "그룹 하나",
     ["Enable Party & Raid to see the preview."] = "미리보기를 보려면 파티 & 공격대를 켜세요.",
+    ["Offline & Dead"] = "오프라인 & 죽음",
+    ["Dead color"] = "죽음 색상",
+    ["Health bar of players who are offline."] = "오프라인 플레이어의 생명력 바입니다.",
+    ["Health background of dead players and ghosts."] = "죽은 플레이어와 유령의 생명력 배경입니다.",
+    ["Fades the health fill of dead and offline players."] = "죽었거나 오프라인인 플레이어의 생명력 채우기를 흐리게 합니다.",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "모든 개체 창과 모든 파티 & 공격대 창에 적용됩니다 (플레이어만, NPC는 자신의 색상을 유지합니다).",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "오프라인 색상, 죽음 색상, 어둡게 하기는 모든 창에서 공유됩니다: 전역 설정 > 개체 / 파티 / 공격대 창 > 생명력.",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "오프라인 및 죽음 색상은 모든 개체 창과 그룹 창에 적용됩니다: 전역 설정 > 개체 / 파티 / 공격대 창 > 생명력.",
 } end)

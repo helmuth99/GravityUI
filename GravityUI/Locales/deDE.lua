@@ -6663,4 +6663,12 @@ GUI:RegisterLocale("deDE", function() return {
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Größe der Schlachtzugsmarkierung auf diesen Plaketten. 0 = die Größe aus Allgemein > Symbole.",
     ["One group"] = "Eine Gruppe",
     ["Enable Party & Raid to see the preview."] = "Aktiviere Gruppe & Schlachtzug, um die Vorschau zu sehen.",
+    ["Offline & Dead"] = "Offline & Tot",
+    ["Dead color"] = "Tot-Farbe",
+    ["Health bar of players who are offline."] = "Gesundheitsleiste von Spielern, die offline sind.",
+    ["Health background of dead players and ghosts."] = "Gesundheitshintergrund von toten Spielern und Geistern.",
+    ["Fades the health fill of dead and offline players."] = "Blendet die Gesundheitsfüllung toter und offline Spieler aus.",
+    ["Applies to every unit frame and every Party & Raid frame (players only; NPCs keep their colors)."] = "Gilt für alle Einheitenrahmen und alle Gruppe-&-Schlachtzug-Rahmen (nur Spieler; NPCs behalten ihre Farben).",
+    ["Offline color, dead color and dimming are shared by every frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Offline-Farbe, Tot-Farbe und Abdunkeln gelten für alle Rahmen: Globale Einstellungen > Einheiten-/Gruppen-/Schlachtzugsrahmen > Gesundheit.",
+    ["The offline and dead colors apply to every unit and group frame: Global Settings > Unit / Party / Raid Frames > Health."] = "Die Offline- und Tot-Farben gelten für alle Einheiten- und Gruppenrahmen: Globale Einstellungen > Einheiten-/Gruppen-/Schlachtzugsrahmen > Gesundheit.",
 } end)

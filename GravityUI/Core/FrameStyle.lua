@@ -17,6 +17,8 @@
 --   dispel        overlay, alpha, border, icon { enabled, size, point, x, y }
 --   dispelColors  [Magic | Curse | Disease | Poison | Bleed] = { r, g, b }
 --                 (global only - there was always just one set)
+--   status        offlineColor, deadColor, dimDeadOffline (global only:
+--                 offline / dead players on every unit and group frame)
 --   role          style, color, tankColor, healerColor, dpsColor, text
 -- The own / global switch lives with the frame group (travels with its
 -- copy, export and reset):
@@ -36,6 +38,7 @@
 --   FS:SetOwn(id, cat, on)  switch (on: starts from a copy of the global look)
 --   FS:Changed(cat)         after a change of the global style
 --   FS:DispelColor(dtype)   -> r, g, b
+--   FS:StatusColors()       -> { offlineColor, deadColor, dimDeadOffline }
 --
 -- Migration (once per profile, again after imports / profile switches /
 -- section resets): the look every scope shows today is compared; what most
@@ -44,12 +47,15 @@
 -- links "Use Unit Frames health colors" (partyraid.general.useUnitFrameColors)
 -- and "Same look as Party & Raid" (unitframes.dispelLikeGroup) are only read
 -- by the migration (kept for older strings).
+-- model 2: the offline / dead colors and "Dim dead / offline members" moved
+-- from Party & Raid > General (partyraid.general.offlineColor / deadColor /
+-- dimDeadOffline, kept for older strings, no longer read) to status.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local U = GUI.Utils
 local C = GUI.Colors
 
-local FS = { gen = 1, MODEL = 1, forceGlobal = {} }
+local FS = { gen = 1, MODEL = 2, forceGlobal = {} }
 GUI.FrameStyle = FS
 
 local function Copy(t) return U.DeepCopy(t) end
@@ -74,6 +80,8 @@ local DEFAULTS = {
     dispel  = { overlay = "fill", alpha = 0.5, border = 2,
                 icon = { enabled = false, size = 16, point = "TOPRIGHT", x = -2, y = -2 } },
     dispelColors = Copy(C.DISPEL_DEFAULTS),
+    -- (defaults as Party & Raid had them)
+    status  = { offlineColor = { 0.4, 0.4, 0.4 }, deadColor = { 0.3, 0.12, 0.12 }, dimDeadOffline = true },
     role    = { style = "gravity", color = "role", tankColor = { 0.23, 0.51, 0.96 },
                 healerColor = { 0.13, 0.79, 0.59 }, dpsColor = { 0.94, 0.39, 0.21 }, text = false },
 }
@@ -311,6 +319,16 @@ function FS:DispelColor(dtype)
     local c = self:DispelColors()[dtype]
     if type(c) ~= "table" or not c[3] then c = C.DISPEL_DEFAULTS[dtype] or { 1, 1, 1 } end
     return c[1], c[2], c[3]
+end
+
+-- offline / dead players (every unit and group frame)
+function FS:StatusColors()
+    local t = self:Root().status
+    if type(t) ~= "table" then return DEFAULTS.status end
+    if type(t.offlineColor) ~= "table" or type(t.deadColor) ~= "table" then
+        U.MergeDefaults(t, DEFAULTS.status)
+    end
+    return t
 end
 
 function FS:Changed(cat)
@@ -688,6 +706,22 @@ local function ValidDispelColors(t)
     return out
 end
 
+-- status values from Party & Raid > General (missing / broken ones: defaults)
+local function ValidStatus(g)
+    local D = DEFAULTS.status
+    g = type(g) == "table" and g or {}
+    local function C3(c, d)
+        if type(c) == "table" and type(c[1]) == "number" and type(c[2]) == "number" and type(c[3]) == "number" then
+            return { c[1], c[2], c[3] }
+        end
+        return { d[1], d[2], d[3] }
+    end
+    local dim = D.dimDeadOffline
+    if g.dimDeadOffline ~= nil then dim = g.dimDeadOffline and true or false end
+    return { offlineColor = C3(g.offlineColor, D.offlineColor), deadColor = C3(g.deadColor, D.deadColor),
+             dimDeadOffline = dim }
+end
+
 -------------------------------------------------------------------------------
 -- Migration
 -------------------------------------------------------------------------------
@@ -790,10 +824,14 @@ local function Adopt(p, fs)
             end
         end
     end
-    -- a Party & Raid section of an older string brings its debuff type colors along
+    -- a Party & Raid section of an older string brings its debuff type colors
+    -- and its offline / dead colors along
     if prDispel then
         local g = General(p)
         if g and type(g.dispelColors) == "table" then fs.dispelColors = ValidDispelColors(g.dispelColors) end
+        if g and (g.offlineColor ~= nil or g.deadColor ~= nil or g.dimDeadOffline ~= nil) then
+            fs.status = ValidStatus(g)
+        end
     end
     return changed
 end
@@ -824,11 +862,17 @@ function FS:Ensure()
         local fs = p.framestyle
         U.MergeDefaults(fs, DEFAULTS)
         PrepareModules(p)
-        if (tonumber(fs.model) or 0) < FS.MODEL then
+        local model = tonumber(fs.model) or 0
+        if model < 1 then
             Migrate(p, fs)
             migrated = true
         else
             migrated = Adopt(p, fs)
+        end
+        -- model 2: offline / dead colors came from Party & Raid > General
+        if model < 2 then
+            fs.status = ValidStatus(General(p))
+            migrated = true
         end
         fs.model = FS.MODEL
     end)
@@ -942,6 +986,10 @@ function FS:Materialize(key, section, srcFs)
         if type(section.general) ~= "table" then section.general = {} end
         section.general.useUnitFrameColors = false
         section.general.dispelColors = Copy(fsx.dispelColors)
+        -- (older versions read them here; newer ones take them over on import)
+        local st = ValidStatus(fsx.status)
+        section.general.offlineColor, section.general.deadColor = st.offlineColor, st.deadColor
+        section.general.dimDeadOffline = st.dimDeadOffline
     else
         section.dispelLikeGroup = false
     end

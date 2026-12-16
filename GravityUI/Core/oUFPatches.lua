@@ -15,6 +15,8 @@
 --                               health modifiers) keep the bar color
 --   Power.skipTickColor         power value ticks (UNIT_POWER_FREQUENT /
 --                               UNIT_POWER_UPDATE) keep the bar color
+-- A flag may also be a function(element, event, unit): true = keep the color
+-- for this event (e.g. the unit frames repaint when a player died).
 -- Connection, faction, flags, threat, display power, ForceUpdate and full
 -- updates (UpdateAllElements) still repaint.
 --
@@ -58,7 +60,9 @@ local wrappers = {
 local function NewWrapper(func, key, flag)
     return function(self, ...)
         local element = self[key]
-        if not (element and element[flag]) then return func(self, ...) end
+        local skip = element and element[flag]
+        if type(skip) == "function" then skip = skip(element, ...) end
+        if not skip then return func(self, ...) end
         local prev = rawget(element, "UpdateColor")
         if prev == NoColor then return func(self, ...) end   -- nested: the outer call restores
         rawset(element, "UpdateColor", NoColor)
