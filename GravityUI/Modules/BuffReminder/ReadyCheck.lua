@@ -306,7 +306,9 @@ end
 -------------------------------------------------------------------------------
 local function Listener()
     local f = _G.ReadyCheckListenerFrame
-    if type(f) == "table" and f.IsShown and f:IsShown() then return f end
+    -- IsVisible, not IsShown: after you answer Blizzard hides the parent
+    -- (ReadyCheckFrame), the listener itself stays "shown"
+    if type(f) == "table" and f.IsVisible and f:IsVisible() then return f end
     return nil
 end
 
@@ -619,6 +621,12 @@ function BR:OnReadyCheck(initiator, timeLeft)
 end
 
 function BR:OnReadyCheckConfirm(unit, isReady)
+    -- you answered (the initiator never gets the question: no listener seen)
+    if RC.active and not RC.test and RC.sawListener and DB().hideOnAnswer ~= false and not GUI:IsUnlocked()
+        and type(unit) == "string" and not (issecretvalue and issecretvalue(unit)) then
+        local ok, me = pcall(UnitIsUnit, unit, "player")
+        if ok and me == true then self:HideReadyCheck() end
+    end
     if self.RaidStatusConfirm then self:RaidStatusConfirm(unit, isReady) end
 end
 
