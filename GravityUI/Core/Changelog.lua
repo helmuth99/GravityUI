@@ -18,7 +18,7 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
-        version = "5.36",
+        version = "5.37",
         date    = "2026-12-16",
         title   = "Raid marker size per plate type",
         notes   = {
