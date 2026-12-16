@@ -6798,4 +6798,6 @@ GUI:RegisterLocale("zhTW", function() return {
     ["PvP trinket"] = "PvP 飾品",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "團隊標記在這些名條上的位置。啟用\"僅名字\"時，方向以名字為準。開 / 關：一般 > 圖示。",
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "這些名條上團隊標記的大小。0 = 一般 > 圖示中的大小。",
+    ["One group"] = "一個小隊",
+    ["Enable Party & Raid to see the preview."] = "啟用隊伍與團隊以查看預覽。",
 } end)

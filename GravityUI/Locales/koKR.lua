@@ -6793,4 +6793,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["PvP trinket"] = "PvP 장신구",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "이 이름표에서 공격대 징표가 표시되는 위치입니다. \"이름만\"일 때는 방향이 이름 기준입니다. 켜기 / 끄기: 일반 > 아이콘.",
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "이 이름표의 공격대 징표 크기입니다. 0 = 일반 > 아이콘의 크기.",
+    ["One group"] = "그룹 하나",
+    ["Enable Party & Raid to see the preview."] = "미리보기를 보려면 파티 & 공격대를 켜세요.",
 } end)

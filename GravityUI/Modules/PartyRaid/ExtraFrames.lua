@@ -549,23 +549,10 @@ local function HidePreview()
     if E.container then E.container:SetAlpha(1) end
 end
 
-local function LayoutPreview()
+-- the sample players into root (pool): the Edit Mode / test preview and the
+-- options preview (max: at most this many, OptionsPreview.lua)
+local function PlaceSamples(root, pool, max)
     local l = PR:L(KIND)
-    local want, dim = X.PreviewMode(KIND, l.enabled and true or false)
-    if not want then
-        HidePreview()
-        return
-    end
-    local fw, fh = Footprint(l)
-    local holder = X.Holder(MOVER, LABEL, fw, fh, DEFAULT_POS)
-    if not PV.root then
-        PV.root = X.PreviewRoot()
-        X.OnPreviewHide(HidePreview)
-    end
-    local root = PV.root
-    X.SetStrata(root, KIND)
-    X.PlaceRoot(root, holder, l, fw, fh)       -- always free (own mover)
-    X.PreviewCaption(root, LABEL, dim, false)
     local w, h = X.Size(KIND)
     local list = {}
     if l.tanks then list[1], list[2] = FAKE[1], FAKE[2] end
@@ -583,14 +570,39 @@ local function LayoutPreview()
     local dx, dy = X.Step(l.growth, w, h, s)
     local cx, cy = X.Step(l.wrapGrowth, w, h, cs)
     local parallel = X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth)
-    for i, e in ipairs(list) do
+    local n = math.min(#list, max or #list)
+    for i = 1, n do
+        local e = list[i]
         local col, row = math.floor((i - 1) / per), (i - 1) % per
         local x, y
         if parallel then x, y = dx * (i - 1), dy * (i - 1) else x, y = dx * row + cx * col, dy * row + cy * col end
         local fake = X.Fake(i, e[1], e[2], e[3], { role = e[4] })
-        X.Place(X.PreviewFrame(PV.pool, root, KIND, i), corner, root, corner, x, y, fake)
+        X.Place(X.PreviewFrame(pool, root, KIND, i), corner, root, corner, x, y, fake)
     end
-    X.HidePool(PV.pool, #list + 1)
+    X.HidePool(pool, n + 1)
+    return n
+end
+PR.previewPlacers = PR.previewPlacers or {}
+PR.previewPlacers[KIND] = PlaceSamples
+
+local function LayoutPreview()
+    local l = PR:L(KIND)
+    local want, dim = X.PreviewMode(KIND, l.enabled and true or false)
+    if not want then
+        HidePreview()
+        return
+    end
+    local fw, fh = Footprint(l)
+    local holder = X.Holder(MOVER, LABEL, fw, fh, DEFAULT_POS)
+    if not PV.root then
+        PV.root = X.PreviewRoot()
+        X.OnPreviewHide(HidePreview)
+    end
+    local root = PV.root
+    X.SetStrata(root, KIND)
+    X.PlaceRoot(root, holder, l, fw, fh)       -- always free (own mover)
+    X.PreviewCaption(root, LABEL, dim, false)
+    PlaceSamples(root, PV.pool)
     root:Show()
     if E.container then E.container:SetAlpha(0) end
 end

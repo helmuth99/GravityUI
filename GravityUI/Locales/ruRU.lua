@@ -6796,4 +6796,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["PvP trinket"] = "PvP-аксессуар",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "Где находится рейдовая метка на этих индикаторах. При «Только имя» стороны относятся к имени. Вкл./выкл.: Общее > Значки.",
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Размер рейдовой метки на этих индикаторах. 0 = размер из Общее > Значки.",
+    ["One group"] = "Одна группа",
+    ["Enable Party & Raid to see the preview."] = "Включите «Группа и рейд», чтобы увидеть предпросмотр.",
 } end)

@@ -808,6 +808,7 @@ PR.OptionsTab = Tab
 GUI.Options:RegisterPage({
     key = "partyraid", label = "Party & Raid", order = 15, group = "Modules",
     module = "PartyRaid",
+    preview = PR.OptionsPreview,   -- live sample frames above the settings (OptionsPreview.lua)
     desc = "Party and raid frames: layouts, sorting, size tiers, health, absorbs, indicators, range and dispel highlight.",
     keywords = "party raid group frames healer grid sorting role tank absorb shield heal absorb prediction dispel " ..
         "debuff range marker ready check summon resurrect phase leader assist aggro target hover tiers groups " ..

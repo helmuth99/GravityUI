@@ -10,6 +10,8 @@
 --       preview = {                                -- optional live preview (see below)
 --           height = 128,
 --           build = function(host, api) return handle end,
+--           skipTabs = { general = true },         -- tabs without the strip
+--           skipSubs = { ["raid/copy"] = true },   -- sub-tabs without it ("tab/sub")
 --       },
 --   })
 -- Tabs/pages are built lazily; the returned layout (anything with :Refresh)
@@ -26,7 +28,9 @@
 --                         one row of it) and flash it - the search jump
 -- api.Path(target, sep)   "Tab  ›  Sub-tab  ›  Section" (translated; sep optional)
 --   target = { page =, tab =, sub =, section = "English title", label = "English row label" }
---            (+ fallback = another target, used when that section is not found)
+--            (+ fallback = another target, used when that section is not found;
+--             + before = function run before the tab is selected, e.g. to pick
+--             the frame group a rebuilt tab shows)
 -- The strip can be collapsed (remembered per page, account-wide).
 -------------------------------------------------------------------------------
 local _, GUI = ...
@@ -710,6 +714,11 @@ function O:SelectSub(subKey)
     local tab = FindTab(page, page.currentTab)
     local sub = FindSub(tab, subKey)
     page.currentSub[tab.key] = sub.key
+    -- sub-tabs without a preview (page.preview.skipSubs): place the strip again
+    if type(page.preview) == "table" and page.preview.skipSubs and self.placeArgs then
+        local a = self.placeArgs
+        self:PlaceContent(a[1], a[2], a[3])
+    end
     ShowHolder(BuildHolder(page, tab, sub))
     self:UpdateTabState()
     self:RefreshPreview()
@@ -983,12 +992,29 @@ end
 local PREVIEW_HEAD, PREVIEW_COLLAPSED = 20, 22
 O.previewHosts = {}      -- [pageKey] = { host, handle }
 
--- first row of a built tab matching section (+ row label); English titles
+-- first row of a built tab matching section (+ row label); English titles.
+-- Visible rows first (tabs that rebuild themselves leave hidden old rows)
 function O:FindRow(holder, section, label)
+    local hidden
     for _, e in ipairs(self.index) do
         if e.holder == holder and (not section or e.section == section)
             and (not label or e.rawLabel == label) then
-            return e
+            if not (e.cell and e.cell.IsVisible) or e.cell:IsVisible() then return e end
+            hidden = hidden or e
+        end
+    end
+    return nil, hidden
+end
+
+-- visible section titled title (English) below root: rebuilt tabs register
+-- no rows, sections without rows none at all
+local function FindSection(root, title, depth)
+    if not (root and root.GetChildren) or (depth or 0) > 12 then return nil end
+    for _, c in ipairs({ root:GetChildren() }) do
+        if c.title == title and c.body and c:IsVisible() then return c end
+        if c:IsVisible() then
+            local s = FindSection(c, title, (depth or 0) + 1)
+            if s then return s end
         end
     end
 end
@@ -1000,11 +1026,22 @@ function O:JumpTo(target)
     if not (key and self.pages[key]) then return end
     self:ClearSearch()
     if self.ClearPageSearch then self:ClearPageSearch() end
+    -- e.g. choose the frame group a tab shows before it is selected
+    if type(target.before) == "function" then
+        local ok, err = pcall(target.before)
+        if not ok then geterrorhandler()(err) end
+    end
     self:Select(key, target.tab, target.sub)
     local h = self.currentHolder
     if not h or not (target.section or target.label) then return end
-    local entry = self:FindRow(h, target.section, target.label)
-    if not entry and target.label then entry = self:FindRow(h, target.section) end
+    local entry, hidden = self:FindRow(h, target.section, target.label)
+    if not entry and target.label then
+        local e2, h2 = self:FindRow(h, target.section)
+        entry, hidden = e2, hidden or h2
+    end
+    local sec = not entry and target.section and FindSection(h.child, target.section)
+    if not entry and sec then entry = { section = target.section, sectionFrame = sec } end
+    entry = entry or hidden
     -- section not on that tab (moved / not built for this client): the fallback target
     if not entry and type(target.fallback) == "table" then return self:JumpTo(target.fallback) end
     if not entry then return end
@@ -1012,8 +1049,8 @@ function O:JumpTo(target)
     C_Timer.After(0, function()
         if O.currentHolder ~= h then return end
         local cell = entry.cell
-        local body = cell and cell:GetParent()
-        local section = body and body:GetParent()
+        local body = cell and cell:GetParent() or (entry.sectionFrame and entry.sectionFrame.body)
+        local section = entry.sectionFrame or (body and body:GetParent())
         local box = exact and cell or section or cell
         local top, boxTop = h.child:GetTop(), box and box:GetTop()
         if top and boxTop then h.scroll:ScrollTo(top - boxTop - (exact and 40 or 6)) end
@@ -1054,6 +1091,9 @@ local function PreviewSpec(page)
     if type(spec) ~= "table" or type(spec.build) ~= "function" then return nil end
     -- tabs without a preview (e.g. General: settings for every frame / plate)
     if spec.skipTabs and page.currentTab and spec.skipTabs[page.currentTab] then return nil end
+    -- sub-tabs without one ("tab/sub")
+    local sub = page.currentTab and page.currentSub and page.currentSub[page.currentTab]
+    if spec.skipSubs and sub and spec.skipSubs[page.currentTab .. "/" .. sub] then return nil end
     return spec
 end
 

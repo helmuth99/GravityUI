@@ -307,6 +307,30 @@ local function HidePreview()
     if B.container then B.container:SetAlpha(1) end
 end
 
+-- the sample NPCs into root (pool): the Edit Mode / test preview and the
+-- options preview (max: at most this many, OptionsPreview.lua)
+local function PlaceSamples(root, pool, max)
+    local l = PR:L(KIND)
+    local w, h = X.Size(KIND)
+    h = h + CastExtra(l)
+    local s = PR:SpacingOf(KIND)
+    local corner = X.Corner(l.growth)
+    local dx, dy = X.Step(l.growth, w, h, s)
+    local used = 0
+    for _, b in ipairs(BOSSES) do
+        local friendly = b[3] >= 5
+        if (l.display == "all" or friendly) and used < (max or #BOSSES) then
+            used = used + 1
+            local e = X.Fake(used, b[1], "WARRIOR", b[2], { reaction = b[3], powerType = friendly and "MANA" or "RAGE" })
+            X.Place(X.PreviewFrame(pool, root, KIND, used), corner, root, corner, dx * (used - 1), dy * (used - 1), e)
+        end
+    end
+    X.HidePool(pool, used + 1)
+    return used
+end
+PR.previewPlacers = PR.previewPlacers or {}
+PR.previewPlacers[KIND] = PlaceSamples
+
 local function LayoutPreview()
     local l = PR:L(KIND)
     local want, dim = X.PreviewMode(KIND, l.enabled)
@@ -327,18 +351,7 @@ local function LayoutPreview()
     X.SetStrata(root, KIND)
     local attached = X.PlaceRoot(root, holder, l, fw, fh)
     X.PreviewCaption(root, LABEL, dim, attached)
-    local corner = X.Corner(l.growth)
-    local dx, dy = X.Step(l.growth, w, h, s)
-    local used = 0
-    for _, b in ipairs(BOSSES) do
-        local friendly = b[3] >= 5
-        if l.display == "all" or friendly then
-            used = used + 1
-            local e = X.Fake(used, b[1], "WARRIOR", b[2], { reaction = b[3], powerType = friendly and "MANA" or "RAGE" })
-            X.Place(X.PreviewFrame(PV.pool, root, KIND, used), corner, root, corner, dx * (used - 1), dy * (used - 1), e)
-        end
-    end
-    X.HidePool(PV.pool, used + 1)
+    PlaceSamples(root, PV.pool)
     root:Show()
     if B.container then B.container:SetAlpha(0) end
 end

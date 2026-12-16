@@ -6733,4 +6733,6 @@ GUI:RegisterLocale("esES", function() return {
     ["PvP trinket"] = "Abalorio JcJ",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "Dónde se coloca la marca de banda en estas placas. Con \"Solo nombre\" los lados se refieren al nombre. Activar / desactivar: General > Iconos.",
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Tamaño de la marca de banda en estas placas. 0 = el tamaño de General > Iconos.",
+    ["One group"] = "Un grupo",
+    ["Enable Party & Raid to see the preview."] = "Activa Grupo y banda para ver la vista previa.",
 } end)

@@ -228,6 +228,43 @@ local function Mob(i)
     return X.Fake(i, m[1], "WARRIOR", m[2], { reaction = m[3], powerType = "RAGE" })
 end
 
+-- the sample targets into root (pool): beside the frames of partyPool
+-- (attached) or in a line (free; root placed into holder when given).
+-- The Edit Mode / test preview and the options preview (OptionsPreview.lua)
+local function PlaceSamples(root, pool, max, partyPool, holder)
+    local l = PR:L(KIND)
+    local attached = l.mode ~= "free"
+    local w, h = X.Size(KIND)
+    local used, first = 0, nil
+    if attached then
+        local p, rp, x, y = AttachPoint(l)
+        for _, pf in ipairs(partyPool or {}) do
+            local e = pf:IsShown() and PR:FD(pf).fake
+            if e and (l.includeOwn or not e.isPlayer) and used < (max or 5) then
+                used = used + 1
+                local f = X.PreviewFrame(pool, root, KIND, used)
+                X.Place(f, p, pf, rp, x, y, Mob(used))
+                first = first or f
+            end
+        end
+    else
+        local corner = X.Corner(l.growth)
+        local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
+        local n = l.includeOwn and 5 or 4
+        local fw, fh = X.LineSize(n, l.growth, w, h, PR:SpacingOf(KIND))
+        if holder then X.PlaceRoot(root, holder, { position = "free" }, fw, fh) end
+        n = math.min(n, max or n)
+        for i = 1, n do
+            used = i
+            X.Place(X.PreviewFrame(pool, root, KIND, i), corner, root, corner, dx * (i - 1), dy * (i - 1), Mob(i))
+        end
+    end
+    X.HidePool(pool, used + 1)
+    return used, first
+end
+PR.previewPlacers = PR.previewPlacers or {}
+PR.previewPlacers[KIND] = PlaceSamples
+
 local function LayoutPreview()
     local l = PR:L(KIND)
     local attached = l.mode ~= "free"
@@ -245,31 +282,8 @@ local function LayoutPreview()
     end
     local root = PV.root
     root:SetFrameStrata(attached and (PR:L("party").strata or "LOW") or (l.strata or "LOW"))
-    local used, first = 0, nil
-    if attached then
-        local p, rp, x, y = AttachPoint(l)
-        for _, pf in ipairs(PR.preview and PR.preview.party or {}) do
-            local e = pf:IsShown() and PR:FD(pf).fake
-            if e and (l.includeOwn or not e.isPlayer) then
-                used = used + 1
-                local f = X.PreviewFrame(PV.pool, root, KIND, used)
-                X.Place(f, p, pf, rp, x, y, Mob(used))
-                first = first or f
-            end
-        end
-    else
-        local corner = X.Corner(l.growth)
-        local dx, dy = X.Step(l.growth, w, h, PR:SpacingOf(KIND))
-        local n = l.includeOwn and 5 or 4
-        local fw, fh = X.LineSize(n, l.growth, w, h, PR:SpacingOf(KIND))
-        X.PlaceRoot(root, holder, { position = "free" }, fw, fh)
-        for i = 1, n do
-            used = i
-            X.Place(X.PreviewFrame(PV.pool, root, KIND, i), corner, root, corner, dx * (i - 1), dy * (i - 1), Mob(i))
-        end
-    end
+    local _, first = PlaceSamples(root, PV.pool, nil, PR.preview and PR.preview.party, holder)
     X.PreviewCaption(root, LABEL, dim, attached, attached and first or nil)
-    X.HidePool(PV.pool, used + 1)
     root:Show()
     if T.container then T.container:SetAlpha(0) end
 end

@@ -6661,4 +6661,6 @@ GUI:RegisterLocale("deDE", function() return {
     ["PvP trinket"] = "PvP-Schmuckstück",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "Wo die Schlachtzugsmarkierung auf diesen Plaketten sitzt. Mit \"Nur Name\" beziehen sich die Seiten auf den Namen. An/Aus: Allgemein > Symbole.",
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Größe der Schlachtzugsmarkierung auf diesen Plaketten. 0 = die Größe aus Allgemein > Symbole.",
+    ["One group"] = "Eine Gruppe",
+    ["Enable Party & Raid to see the preview."] = "Aktiviere Gruppe & Schlachtzug, um die Vorschau zu sehen.",
 } end)

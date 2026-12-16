@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.38",
+        date    = "2026-12-16",
+        title   = "Party & Raid live preview",
+        notes   = {
+            { "new", "Party & Raid: live preview at the top of the options page like on the Unit Frames and nameplates - Party (5 frames), Raid (one group with your raid settings and size tier), Party Targets, Pets, Healable NPCs, Extra Frames and Co-Tank, the chosen group on Auras > Frame Auras and the group of the open buff indicator. Drawn with your current settings, updating with every change. Click any part (health, power, absorbs, texts, icons, auras, buff indicators ...) to jump to its setting. No preview on General and Click Casting; can be collapsed; costs nothing while the options are closed." },
+        },
+    },
+    {
         version = "5.37",
         date    = "2026-12-16",
         title   = "Raid marker size per plate type",

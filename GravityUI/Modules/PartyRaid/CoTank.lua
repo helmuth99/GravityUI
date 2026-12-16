@@ -281,6 +281,39 @@ local function HidePreview()
     if E.container then E.container:SetAlpha(1) end
 end
 
+-- the sample tanks into root (pool): the Edit Mode / test preview and the
+-- options preview (max: at most this many, OptionsPreview.lua)
+local function PlaceSamples(root, pool, max)
+    local l = PR:L(KIND)
+    local w, h = X.Size(KIND)
+    local list = { FAKE[1], FAKE[2] }
+    local mode = SelfMode(l)
+    if mode then
+        local _, class = UnitClass("player")
+        local me = { OwnName() or "You", class or "WARRIOR", 100, "TANK", true }
+        if mode == "last" then list[#list + 1] = me else table.insert(list, 1, me) end
+    end
+    local per = Wrap(l, CAP_TANKS)
+    local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
+    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
+    local dx, dy = X.Step(l.growth, w, h, s)
+    local cx, cy = X.Step(l.wrapGrowth, w, h, cs)
+    local parallel = X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth)
+    local n = math.min(#list, max or #list)
+    for i = 1, n do
+        local e = list[i]
+        local col, row = math.floor((i - 1) / per), (i - 1) % per
+        local x, y
+        if parallel then x, y = dx * (i - 1), dy * (i - 1) else x, y = dx * row + cx * col, dy * row + cy * col end
+        local fake = X.Fake(i, e[1], e[2], e[3], { role = e[4], isPlayer = e[5] or nil })
+        X.Place(X.PreviewFrame(pool, root, KIND, i), corner, root, corner, x, y, fake)
+    end
+    X.HidePool(pool, n + 1)
+    return n
+end
+PR.previewPlacers = PR.previewPlacers or {}
+PR.previewPlacers[KIND] = PlaceSamples
+
 local function LayoutPreview()
     local l = PR:L(KIND)
     local want, dim = X.PreviewMode(KIND, l.enabled and true or false)
@@ -298,28 +331,7 @@ local function LayoutPreview()
     X.SetStrata(root, KIND)
     X.PlaceRoot(root, holder, l, fw, fh)       -- always free (own mover)
     X.PreviewCaption(root, LABEL, dim, false)
-    local w, h = X.Size(KIND)
-    local list = { FAKE[1], FAKE[2] }
-    local mode = SelfMode(l)
-    if mode then
-        local _, class = UnitClass("player")
-        local me = { OwnName() or "You", class or "WARRIOR", 100, "TANK", true }
-        if mode == "last" then list[#list + 1] = me else table.insert(list, 1, me) end
-    end
-    local per = Wrap(l, CAP_TANKS)
-    local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
-    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
-    local dx, dy = X.Step(l.growth, w, h, s)
-    local cx, cy = X.Step(l.wrapGrowth, w, h, cs)
-    local parallel = X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth)
-    for i, e in ipairs(list) do
-        local col, row = math.floor((i - 1) / per), (i - 1) % per
-        local x, y
-        if parallel then x, y = dx * (i - 1), dy * (i - 1) else x, y = dx * row + cx * col, dy * row + cy * col end
-        local fake = X.Fake(i, e[1], e[2], e[3], { role = e[4], isPlayer = e[5] or nil })
-        X.Place(X.PreviewFrame(PV.pool, root, KIND, i), corner, root, corner, x, y, fake)
-    end
-    X.HidePool(PV.pool, #list + 1)
+    PlaceSamples(root, PV.pool)
     root:Show()
     if E.container then E.container:SetAlpha(0) end
 end

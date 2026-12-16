@@ -2224,7 +2224,8 @@ local function PreviewPool(f, d)
     local layer = CreateFrame("Frame", nil, f)
     layer:SetAllPoints(f)
     layer:SetFrameLevel(f:GetFrameLevel() + LVL_AURA)
-    P = { layer = layer, icons = {}, holders = {}, squares = {}, bars = {}, ni = 0, nh = 0, ns = 0, nb = 0 }
+    P = { layer = layer, icons = {}, holders = {}, squares = {}, bars = {}, ni = 0, nh = 0, ns = 0, nb = 0,
+          roles = {}, ids = {} }
     local tint = d.health:CreateTexture(nil, "ARTWORK", nil, 4)
     tint:Hide()
     P.tint = tint
@@ -2239,13 +2240,16 @@ local function PreviewPool(f, d)
     return P
 end
 
-local function PHolder(P)
+-- role / id: what the holder shows (the options preview makes it clickable,
+-- OptionsPreview.lua): debuffs, bigDebuffs, buffs, tile, indicator (+ id)
+local function PHolder(P, role, id)
     P.nh = P.nh + 1
     local h = P.holders[P.nh]
     if not h then
         h = CreateFrame("Frame", nil, P.layer)
         P.holders[P.nh] = h
     end
+    P.roles[h], P.ids[h] = role, id
     h:Show()
     return h
 end
@@ -2364,11 +2368,11 @@ local function PaintIcon(ic, st, texture, idx, borderColor)
     end
 end
 
-local function PaintRow(P, d, cfg, n, textures, dispel)
+local function PaintRow(P, d, cfg, n, textures, dispel, role)
     if not cfg.enabled or n <= 0 then return end
     n = math.min(n, cfg.max)
     local g = Geometry(cfg.point, cfg.growth, cfg.perRow, cfg.max, cfg.size, cfg.size, cfg.spacing)
-    local h = PHolder(P)
+    local h = PHolder(P, role)
     Place(h, g, d.health, cfg.point, cfg.x, cfg.y)
     local st = RowStyle(cfg, dispel)
     local colors = PR:DispelColors() or {}
@@ -2420,7 +2424,7 @@ local function PaintIndicators(P, f, d, e)
         if ind.type == "icon" then
             local cnt = foc and math.min(ind.max, n) or math.min(ind.max, n, 1 + idx % 3)
             local g = Geometry(ind.point, ind.growth, ind.perRow, ind.max, ind.size, ind.size, ind.spacing)
-            local h = PHolder(P)
+            local h = PHolder(P, "indicator", ind._src.id)
             Place(h, g, d.health, ind.point, ind.x, ind.y)
             if foc then FocusOutline(P, h) end
             local st = IndicatorStyle(ind)
@@ -2439,7 +2443,7 @@ local function PaintIndicators(P, f, d, e)
                 else cw, ch = ind.barWidth, ind.barHeight end
             end
             local g = Geometry(ind.point, ind.growth, ind.perRow, n, cw, ch, ind.spacing)
-            local h = PHolder(P)
+            local h = PHolder(P, "indicator", ind._src.id)
             Place(h, g, d.health, ind.point, ind.x, ind.y)
             if foc then FocusOutline(P, h) end
             local c = ind.color
@@ -2490,11 +2494,11 @@ end
 local function PaintTile(P, d, tile, idx)
     local c = tile.color or { 1, 0.35, 0.35, 1 }
     if tile.type == "icons" then
-        PaintRow(P, d, tile, 1 + idx % 2, PREVIEW_BIG, true)
+        PaintRow(P, d, tile, 1 + idx % 2, PREVIEW_BIG, true, "tile")
     elseif tile.type == "square" then
         local n = math.min(tile.max, 1 + idx % 2)
         local g = Geometry(tile.point, tile.growth, tile.perRow, tile.max, tile.size, tile.size, tile.spacing)
-        local h = PHolder(P)
+        local h = PHolder(P, "tile")
         Place(h, g, d.health, tile.point, tile.x, tile.y)
         for i = 1, n do
             local sq = PSquare(P)
@@ -2517,7 +2521,7 @@ local function PaintTile(P, d, tile, idx)
         local cw, ch = tile.barWidth, tile.barHeight
         if tile.orientation == "VERTICAL" then cw, ch = tile.barHeight, tile.barWidth end
         local g = Geometry(tile.point, tile.growth, tile.perRow, 1, cw, ch, tile.spacing)
-        local h = PHolder(P)
+        local h = PHolder(P, "tile")
         Place(h, g, d.health, tile.point, tile.x, tile.y)
         local b = PBar(P)
         b:ClearAllPoints()
@@ -2547,16 +2551,16 @@ function AU:PaintPreview(f)
     local idx = e.index or 1
     if not e.offline then
         local nd = ({ 1, 2, 0, 3, 1, 0, 2, 1 })[idx % 8 + 1]
-        PaintRow(P, d, a.debuffs, e.dead and 0 or nd, PREVIEW_DEBUFFS, true)
+        PaintRow(P, d, a.debuffs, e.dead and 0 or nd, PREVIEW_DEBUFFS, true, "debuffs")
         if a.bigDebuffs.enabled and (idx == 2 or idx % 6 == 0) then
-            PaintRow(P, d, a.bigDebuffs, 1, PREVIEW_BIG, true)
+            PaintRow(P, d, a.bigDebuffs, 1, PREVIEW_BIG, true, "bigDebuffs")
         end
         for ti, tile in ipairs(PR:AuraTiles(d.kind).list) do
             if tile.enabled and next(tile.claim) and not e.dead and (idx + ti) % 3 == 0 then
                 PR:Step(PaintTile, P, d, tile, idx)
             end
         end
-        PaintRow(P, d, a.buffs, 2, PREVIEW_BUFFS, false)
+        PaintRow(P, d, a.buffs, 2, PREVIEW_BUFFS, false, "buffs")
         if not e.dead and not (d.kind == "boss" and (e.reaction or 5) < 5) then PaintIndicators(P, f, d, e) end
     end
     -- missing raid buff sample

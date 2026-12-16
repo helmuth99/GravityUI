@@ -144,10 +144,12 @@ local function OnClick(f)
     end
 end
 
-local function PreviewFrame(kind, i)
-    local pool = PR.preview[kind]
+-- pool / root: the frame pool and parent (default: the Edit Mode / test
+-- preview of the kind; the options preview hands its own, OptionsPreview.lua)
+local function PreviewFrame(kind, i, pool, root)
+    pool = pool or PR.preview[kind]
     if pool[i] then return pool[i] end
-    local root = Root(kind)
+    root = root or Root(kind)
     local f = CreateFrame("Button", nil, root)
     f:SetSize(80, 40)
     local d = PR:FD(f)
@@ -421,22 +423,22 @@ local function Place(f, root, corner, x, y, w, h, e)
     PR:LayoutButton(f)
 end
 
-local function LayoutParty(root, n)
+local function LayoutParty(root, n, pool)
     local l = PR:L("party")
     local list = Sorted("party", Roster("party", n))
     local corner = (l.growth == "UP" and "BOTTOMLEFT") or (l.growth == "LEFT" and "TOPRIGHT") or "TOPLEFT"
     local dx, dy = UnitStep(l.growth, l.width, l.height, PR:SpacingOf("party"))
     local shift = l.centered and (5 - #list) / 2 or 0
     for i, e in ipairs(list) do
-        local f = PreviewFrame("party", i)
+        local f = PreviewFrame("party", i, pool, root)
         Place(f, root, corner, dx * (i - 1 + shift), dy * (i - 1 + shift), l.width, l.height, e)
     end
     return #list
 end
 
 -- group number labels of the preview (one per shown group, at its first frame)
-local function GroupLabel(root, i)
-    local pool = PR.preview.raid
+local function GroupLabel(root, i, pool)
+    pool = pool or PR.preview.raid
     pool.labels = pool.labels or {}
     local fs = pool.labels[i]
     if not fs then
@@ -453,7 +455,9 @@ local function GroupLabel(root, i)
     return fs
 end
 
-local function LayoutRaid(root, n)
+-- pool / root: as PreviewFrame; maxGroups: only this many groups (the
+-- options preview shows one group of the raid)
+local function LayoutRaid(root, n, pool, maxGroups)
     local l = PR:L("raid")
     -- size tier like Headers (CountMembers): hidden groups may not count
     local tn = n
@@ -476,10 +480,11 @@ local function LayoutRaid(root, n)
         local bw, bh = PR:GroupBox(w, h, l.unitGrowth, spacing)
         local flat = setmetatable({ groupsPerLine = 0 }, { __index = l })
         for i, e in ipairs(sorted) do
+            if maxGroups and i > maxGroups * 5 then break end
             local col, row = math.floor((i - 1) / 5), (i - 1) % 5
             local gx, gy = PR:GroupSlot(col, flat, bw, bh)
             used = used + 1
-            Place(PreviewFrame("raid", used), root, corner, gx + dx * row, gy + dy * row, w, h, e)
+            Place(PreviewFrame("raid", used, pool, root), root, corner, gx + dx * row, gy + dy * row, w, h, e)
         end
     else
         local bw, bh = PR:GroupBox(w, h, l.unitGrowth, spacing)
@@ -490,7 +495,7 @@ local function LayoutRaid(root, n)
             if l.groups[g] and ((members and #members > 0) or not l.collapseEmpty) then nslots = nslots + 1 end
         end
         local ox, oy = 0, 0
-        if l.centered and nslots > 0 and nslots < 4 then
+        if l.centered and nslots > 0 and nslots < 4 and not maxGroups then
             local fw, fh = PR:RaidFootprint(4, w, h)
             local uw, uh = PR:RaidFootprint(nslots, w, h)
             local hdir, vdir = PR.Directions(l.unitGrowth, l.groupGrowth)
@@ -500,31 +505,47 @@ local function LayoutRaid(root, n)
         local slot = 0
         for _, g in ipairs(l.groupOrder) do
             local members = sorted[g]
+            if maxGroups and slot >= maxGroups then break end
             if l.groups[g] and members and #members > 0 then
                 local gx, gy = PR:GroupSlot(slot, l, bw, bh)
                 gx, gy = gx + ox, gy + oy
                 slot = slot + 1
                 for i, e in ipairs(members) do
                     used = used + 1
-                    local f = PreviewFrame("raid", used)
+                    local f = PreviewFrame("raid", used, pool, root)
                     Place(f, root, corner, gx + dx * (i - 1), gy + dy * (i - 1), w, h, e)
                     if i == 1 and gn and gn.enabled then
                         labels = labels + 1
-                        PR:PaintGroupLabel(GroupLabel(root, labels), f, g)
+                        PR:PaintGroupLabel(GroupLabel(root, labels, pool), f, g)
                     end
                 end
-            elseif l.groups[g] and not l.collapseEmpty then
+            elseif l.groups[g] and not l.collapseEmpty and not maxGroups then
                 slot = slot + 1
             end
         end
     end
-    local pool = PR.preview.raid.labels or {}
-    for i = labels + 1, #pool do pool[i]:Hide() end
+    local lpool = (pool or PR.preview.raid).labels or {}
+    for i = labels + 1, #lpool do lpool[i]:Hide() end
     return used
 end
 
 function PR:IsPreviewShown(kind)
     return (self.previewShown[kind] or self.previewEdit) and true or false
+end
+
+-- Options page preview (OptionsPreview.lua): the same frames, layout and
+-- painter into an own pool / root (the options strip). party: n members;
+-- raid: the first shown group of an n player raid (size tier of n).
+-- Returns the frames used; the rest of the pool is hidden.
+function PR:LayoutPreviewInto(kind, root, pool, n)
+    local used
+    if kind == "party" then
+        used = LayoutParty(root, U.Clamp(tonumber(n) or 5, 1, 5), pool)
+    else
+        used = LayoutRaid(root, U.Clamp(tonumber(n) or 20, 1, 40), pool, 1)
+    end
+    for i = used + 1, #pool do pool[i]:Hide() end
+    return used
 end
 
 function PR:LayoutPreview()

@@ -28,6 +28,7 @@
     <Script file="PartyRaid\AurasOptions.lua"/>
     <Script file="PartyRaid\ExtrasOptions.lua"/>
     <Script file="PartyRaid\ClickCastOptions.lua"/>
+    <Script file="PartyRaid\OptionsPreview.lua"/>
     <Script file="PartyRaid\Options.lua"/>
     <!-- M2: Action Bars -->
     <Script file="ActionBars\ActionBars.lua"/>

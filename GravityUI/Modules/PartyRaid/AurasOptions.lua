@@ -668,8 +668,15 @@ function PR:IndicatorFocus()
     return sel
 end
 
+-- the options page preview strip as well (OptionsPreview.lua)
+local function QueueStrip()
+    local O = GUI.Options
+    if O and O.QueuePreviewRefresh then O:QueuePreviewRefresh() end
+end
+
 local function RepaintPreview()
     if PR.RefreshPreview then PR:RefreshPreview() end
+    QueueStrip()
 end
 
 -- one indicator card: icon, name, summary, up / down, on / off
@@ -1518,7 +1525,10 @@ local function FrameAurasPage(L, D)
     S:Custom(nil, GroupPicker(S:GetWidth() - 28, function() return D.shown end, function(k)
         if k == D.shown then return end
         frameSel = k
-        C_Timer.After(0, function() D:Rebuild() end)
+        C_Timer.After(0, function()
+            D:Rebuild()
+            QueueStrip()
+        end)
     end), true)
     if not GroupOn(g) then L:Text(EnableHint(g)) end
     FramePreview(L, kind)
@@ -1556,6 +1566,7 @@ end
 function PR:SelectFrameAuraGroup(kind)
     frameSel = kind
     if frameTab.D then frameTab.D:Rebuild() end
+    QueueStrip()
 end
 
 -- group the Frame Auras page shows (nil: not built yet)
@@ -1597,6 +1608,7 @@ end
 function PR:SelectAuraIndicator(id)
     sel = id
     if indTab.D then indTab.D:Rebuild() end
+    QueueStrip()
 end
 
 GUI:On("PROFILE_CHANGED", indTab, function()

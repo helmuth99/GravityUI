@@ -198,6 +198,37 @@ local function HidePreview()
     if P.container then P.container:SetAlpha(1) end
 end
 
+-- the sample pets into root (pool): the Edit Mode / test preview and the
+-- options preview (max: at most this many, OptionsPreview.lua)
+local function PlaceSamples(root, pool, max)
+    local l = PR:L(KIND)
+    local w, h = X.Size(KIND)
+    local upc = Counts(l)
+    local n = math.min(Capacity(l), (l.raid and not l.party) and 10 or 5, max or 10)
+    local _, _, corner = PR.Directions(l.growth, l.columnGrowth)
+    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "columnSpacing")
+    local dx, dy = X.Step(l.growth, w, h, s)
+    local parallel = X.IsVertical(l.growth) == X.IsVertical(l.columnGrowth)
+    local cx, cy = X.Step(l.columnGrowth, w, h, cs)
+    for i = 1, n do
+        local col, row = math.floor((i - 1) / upc), (i - 1) % upc
+        local x, y
+        if parallel then
+            x, y = dx * (i - 1), dy * (i - 1)
+        else
+            x, y = dx * row + cx * col, dy * row + cy * col
+        end
+        local pet = PETS[(i - 1) % #PETS + 1]
+        local e = X.Fake(i, pet[1], pet[2], pet[3], { powerType = "FOCUS", dead = (i == 7) or nil })
+        if i == 7 then e.hp = 0 end
+        X.Place(X.PreviewFrame(pool, root, KIND, i), corner, root, corner, x, y, e)
+    end
+    X.HidePool(pool, n + 1)
+    return n
+end
+PR.previewPlacers = PR.previewPlacers or {}
+PR.previewPlacers[KIND] = PlaceSamples
+
 local function LayoutPreview()
     local l = PR:L(KIND)
     local want, dim = X.PreviewMode(KIND, (l.party or l.raid) and true or false)
@@ -216,28 +247,7 @@ local function LayoutPreview()
     -- where the container sits (free or attached), without needing it
     local attached = X.PlaceRoot(root, holder, l, fw, fh)
     X.PreviewCaption(root, LABEL, dim, attached)
-    local w, h = X.Size(KIND)
-    local upc = Counts(l)
-    local n = math.min(Capacity(l), (l.raid and not l.party) and 10 or 5)
-    local _, _, corner = PR.Directions(l.growth, l.columnGrowth)
-    local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "columnSpacing")
-    local dx, dy = X.Step(l.growth, w, h, s)
-    local parallel = X.IsVertical(l.growth) == X.IsVertical(l.columnGrowth)
-    local cx, cy = X.Step(l.columnGrowth, w, h, cs)
-    for i = 1, n do
-        local col, row = math.floor((i - 1) / upc), (i - 1) % upc
-        local x, y
-        if parallel then
-            x, y = dx * (i - 1), dy * (i - 1)
-        else
-            x, y = dx * row + cx * col, dy * row + cy * col
-        end
-        local pet = PETS[(i - 1) % #PETS + 1]
-        local e = X.Fake(i, pet[1], pet[2], pet[3], { powerType = "FOCUS", dead = (i == 7) or nil })
-        if i == 7 then e.hp = 0 end
-        X.Place(X.PreviewFrame(PV.pool, root, KIND, i), corner, root, corner, x, y, e)
-    end
-    X.HidePool(PV.pool, n + 1)
+    PlaceSamples(root, PV.pool)
     root:Show()
     if P.container then P.container:SetAlpha(0) end
 end

@@ -6729,4 +6729,6 @@ GUI:RegisterLocale("ptBR", function() return {
     ["PvP trinket"] = "Berloque JxJ",
     ["Where the raid marker sits on these plates. With \"Name only\" the sides refer to the name. On / off: General > Icons."] = "Onde o marcador de raide fica nestas placas. Com \"Só nome\" os lados se referem ao nome. Ligar / desligar: Geral > Ícones.",
     ["Size of the raid marker on these plates. 0 = the size from General > Icons."] = "Tamanho do marcador de raide nestas placas. 0 = o tamanho de Geral > Ícones.",
+    ["One group"] = "Um grupo",
+    ["Enable Party & Raid to see the preview."] = "Ative Grupo e raide para ver a pré-visualização.",
 } end)
