@@ -60,6 +60,8 @@ PR.petFrames = P
 local function Counts(l)
     local upc = U.Clamp(math.floor(tonumber(l.unitsPerColumn) or 5), 1, 40)
     local cols = U.Clamp(math.floor(tonumber(l.maxColumns) or 8), 1, 8)
+    -- column direction along the growth: one line of the same count (PR.WrapOf)
+    if PR.WrapsInLine(l, "growth", "columnGrowth") then return math.min(upc * cols, 40), 1 end
     return upc, cols
 end
 
@@ -80,7 +82,7 @@ local function Attrs(l)
         point = point, xOffset = x, yOffset = y,
         unitsPerColumn = upc, maxColumns = cols,
         columnSpacing = PR:SpacingOf(KIND, "columnSpacing"),
-        columnAnchorPoint = COLUMN_ANCHOR[l.columnGrowth] or "LEFT",
+        columnAnchorPoint = COLUMN_ANCHOR[PR.WrapOf(l, "growth", "columnGrowth")] or "LEFT",
         sortMethod = "INDEX",
     }
 end
@@ -171,7 +173,7 @@ function PR:LayoutPets()
     Prespawn(Capacity(l))
     local fw, fh = Footprint(l)
     local attached = X.Anchor(c, GUI:GetMover(MOVER), l, fw, fh)
-    local _, _, corner = PR.Directions(l.growth, l.columnGrowth)
+    local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l, "growth", "columnGrowth"))
     hdr:ClearAllPoints()
     hdr:SetPoint(corner, c, corner, 0, 0)
     hdr:Show()
@@ -205,7 +207,7 @@ local function PlaceSamples(root, pool, max)
     local w, h = X.Size(KIND)
     local upc = Counts(l)
     local n = math.min(Capacity(l), (l.raid and not l.party) and 10 or 5, max or 10)
-    local _, _, corner = PR.Directions(l.growth, l.columnGrowth)
+    local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l, "growth", "columnGrowth"))
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "columnSpacing")
     local dx, dy = X.Step(l.growth, w, h, s)
     local parallel = X.IsVertical(l.growth) == X.IsVertical(l.columnGrowth)

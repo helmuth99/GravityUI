@@ -107,6 +107,22 @@ local function Directions(unitG, groupG)
 end
 PR.Directions = Directions
 
+-- wrap direction of a group with columns (Extra Frames, Co-Tank, Pets, merged
+-- raid): only a direction across the growth makes columns. One along it
+-- (Down + Down, Up + Down ...) means one line: no columns (PR.WrapsInLine),
+-- and the next header continues in the growth direction - before, the header
+-- anchored its columns onto / into each other: frames stretched or overlapped.
+-- gk / wk: the setting keys (default growth / wrapGrowth)
+function PR.WrapsInLine(l, gk, wk)
+    local g, w = l and l[gk or "growth"], l and l[wk or "wrapGrowth"]
+    return not (w and IsVertical(g) ~= IsVertical(w))
+end
+function PR.WrapOf(l, gk, wk)
+    if not PR.WrapsInLine(l, gk, wk) then return l[wk or "wrapGrowth"] end
+    return (l and l[gk or "growth"]) or "DOWN"
+end
+PR.IsVerticalDir = IsVertical
+
 -- size of one group of 5 (spacing in UI units, see SpacingOf)
 function PR:GroupBox(w, h, unitG, spacing)
     if IsVertical(unitG) then return w, 5 * h + 4 * spacing end
@@ -282,11 +298,13 @@ local COLUMN_ANCHOR = { RIGHT = "LEFT", LEFT = "RIGHT", DOWN = "TOP", UP = "BOTT
 
 local function MergedAttrs(l)
     local point, x, y = UnitPoint(l.unitGrowth, PR:SpacingOf("raid"))
-    local colAnchor = COLUMN_ANCHOR[l.groupGrowth] or "LEFT"
+    -- group direction along the unit growth: one line (see PR.WrapOf)
+    local line = PR.WrapsInLine(l, "unitGrowth", "groupGrowth")
+    local colAnchor = COLUMN_ANCHOR[PR.WrapOf(l, "unitGrowth", "groupGrowth")] or "LEFT"
     return {
         showRaid = true, showParty = false, showPlayer = true, showSolo = false,
         groupFilter = "1,2,3,4,5,6,7,8", point = point, xOffset = x, yOffset = y,
-        maxColumns = 8, unitsPerColumn = 5, columnSpacing = PR:SpacingOf("raid", "groupSpacing"),
+        maxColumns = line and 1 or 8, unitsPerColumn = line and 40 or 5, columnSpacing = PR:SpacingOf("raid", "groupSpacing"),
         columnAnchorPoint = colAnchor,
         sortMethod = "INDEX",
     }

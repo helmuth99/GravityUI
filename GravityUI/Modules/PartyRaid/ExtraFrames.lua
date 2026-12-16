@@ -70,6 +70,8 @@ local E = { prespawned = {} }
 PR.extraFrames = E
 
 local function Wrap(l, cap)
+    -- wrap along the growth = one line, no columns (PR.WrapOf)
+    if PR.WrapsInLine(l) then return cap, 1 end
     local per = math.floor(tonumber(l.wrapAfter) or 0)
     if per <= 0 then per = cap end
     per = U.Clamp(per, 1, cap)
@@ -259,7 +261,7 @@ local function BaseAttrs(l, cap)
         point = point, xOffset = x, yOffset = y,
         unitsPerColumn = per, maxColumns = cols,
         columnSpacing = PR:SpacingOf(KIND, "wrapSpacing"),
-        columnAnchorPoint = COLUMN_ANCHOR[l.wrapGrowth] or "LEFT",
+        columnAnchorPoint = COLUMN_ANCHOR[PR.WrapOf(l)] or "LEFT",
     }
 end
 
@@ -318,7 +320,7 @@ local function Footprint(l)
     local per = Wrap(l, CAP_PLAYERS)
     local total = (l.healers or l.damagers) and 10 or 6
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
-    if X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth) then return X.LineSize(total, l.growth, w, h, s) end
+    if X.IsVertical(l.growth) == X.IsVertical(PR.WrapOf(l)) then return X.LineSize(total, l.growth, w, h, s) end
     local along, across = math.min(per, total), math.ceil(total / per) + 1
     if X.IsVertical(l.growth) then
         return across * w + (across - 1) * cs, along * h + (along - 1) * s
@@ -388,7 +390,7 @@ local OPP = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
 local function Follow(l, corner)
     local v, h = corner:match("^(TOP)") or "BOTTOM", corner:find("RIGHT") and "RIGHT" or "LEFT"
     local ws = PR:SpacingOf(KIND, "wrapSpacing")
-    local wg = l.wrapGrowth
+    local wg = PR.WrapOf(l)
     if wg == "RIGHT" or wg == "LEFT" then
         return v .. h, v .. OPP[h], (wg == "RIGHT") and ws or -ws, 0
     end
@@ -406,7 +408,7 @@ function PR:LayoutExtra()
     end
     local c = E.container
     X.SetStrata(c, KIND)
-    local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
+    local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
     local T = E.tanks
     local prev                    -- last shown header: the next one follows it
     if T then
@@ -566,11 +568,11 @@ local function PlaceSamples(root, pool, max)
     if #list == 0 and nPlayers == 0 then nPlayers = 3 end
     for i = 1, nPlayers do list[#list + 1] = FAKE[2 + i] end
     local per = Wrap(l, CAP_PLAYERS)
-    local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
+    local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
     local dx, dy = X.Step(l.growth, w, h, s)
-    local cx, cy = X.Step(l.wrapGrowth, w, h, cs)
-    local parallel = X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth)
+    local cx, cy = X.Step(PR.WrapOf(l), w, h, cs)
+    local parallel = X.IsVertical(l.growth) == X.IsVertical(PR.WrapOf(l))
     local n = math.min(#list, max or #list)
     for i = 1, n do
         local e = list[i]

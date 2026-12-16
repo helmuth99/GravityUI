@@ -25,6 +25,7 @@ CL.entries = {
             { "new", "Global Settings > Unit / Party / Raid Frames > Health > Offline & Dead: offline color, dead color and dimming now apply to every frame - the Unit Frames (target, focus, target of target ...) get them too instead of a fixed gray. Your Party & Raid colors are taken over, Party & Raid looks the same." },
             { "fixed", "UI Styling > Bonus Roll: a small icon on the item shows the loot specialization the roll goes to - also with \"Current specialization\" (Blizzard only showed it for a chosen loot spec, and it was hidden below the styled icon)." },
             { "fixed", "Buff Reminder > Ready Check: the consumables window closes again once you answered the ready check (\"Hide once you answered\") - it stayed until the ready check ended." },
+            { "fixed", "Party & Raid > Extra Frames, Co-Tank, Pets and merged raid groups: a wrap / column direction along the growth (e.g. Down + Down, Up + Down) made frames overlap or stretch to a huge size. It now means one line without columns, continuing in the growth direction; directions across the growth (Down + Right ...) wrap into columns as before." },
         },
     },
     {

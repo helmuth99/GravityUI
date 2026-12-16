@@ -74,6 +74,8 @@ local E = { prespawned = {} }
 PR.coTankFrames = E
 
 local function Wrap(l, cap)
+    -- wrap along the growth = one line, no columns (PR.WrapOf)
+    if PR.WrapsInLine(l) then return cap, 1 end
     local per = math.floor(tonumber(l.wrapAfter) or 0)
     if per <= 0 then per = cap end
     per = U.Clamp(per, 1, cap)
@@ -108,7 +110,7 @@ local function BaseAttrs(l, cap)
         point = point, xOffset = x, yOffset = y,
         unitsPerColumn = per, maxColumns = cols,
         columnSpacing = PR:SpacingOf(KIND, "wrapSpacing"),
-        columnAnchorPoint = COLUMN_ANCHOR[l.wrapGrowth] or "LEFT",
+        columnAnchorPoint = COLUMN_ANCHOR[PR.WrapOf(l)] or "LEFT",
     }
 end
 
@@ -157,7 +159,7 @@ local function Footprint(l)
     local total = Count(l)
     local per = Wrap(l, CAP_TANKS)
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
-    if per >= total or X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth) then return X.LineSize(total, l.growth, w, h, s) end
+    if per >= total or X.IsVertical(l.growth) == X.IsVertical(PR.WrapOf(l)) then return X.LineSize(total, l.growth, w, h, s) end
     local along, across = per, math.ceil(total / per)
     if X.IsVertical(l.growth) then
         return across * w + (across - 1) * cs, along * h + (along - 1) * s
@@ -235,7 +237,7 @@ function PR:LayoutCoTank()
     end
     local c = E.container
     X.SetStrata(c, KIND)
-    local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
+    local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
     local mode = SelfMode(l)
     local own = (mode == "first" or mode == "last") and OwnName() ~= nil
     if own and not E.self then NewHeader("self", "GravityUI_CoTankSelf", SelfAttrs(l), 1) end
@@ -294,11 +296,11 @@ local function PlaceSamples(root, pool, max)
         if mode == "last" then list[#list + 1] = me else table.insert(list, 1, me) end
     end
     local per = Wrap(l, CAP_TANKS)
-    local _, _, corner = PR.Directions(l.growth, l.wrapGrowth)
+    local _, _, corner = PR.Directions(l.growth, PR.WrapOf(l))
     local s, cs = PR:SpacingOf(KIND), PR:SpacingOf(KIND, "wrapSpacing")
     local dx, dy = X.Step(l.growth, w, h, s)
-    local cx, cy = X.Step(l.wrapGrowth, w, h, cs)
-    local parallel = X.IsVertical(l.growth) == X.IsVertical(l.wrapGrowth)
+    local cx, cy = X.Step(PR.WrapOf(l), w, h, cs)
+    local parallel = X.IsVertical(l.growth) == X.IsVertical(PR.WrapOf(l))
     local n = math.min(#list, max or #list)
     for i = 1, n do
         local e = list[i]
