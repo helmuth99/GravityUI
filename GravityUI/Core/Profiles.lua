@@ -999,6 +999,11 @@ function P:StandardPayload()
         standardCache = false
         return nil
     end
+    -- the standard never automates quests (accept / turn in stay off - the
+    -- shipped string was made on a profile that had them on); a community
+    -- profile keeps what its author set
+    local qol = payload.data.qol
+    if type(qol) == "table" then qol.questAccept, qol.questTurnIn = nil, nil end
     standardCache = payload
     return payload
 end
