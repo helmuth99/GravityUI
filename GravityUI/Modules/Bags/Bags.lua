@@ -256,6 +256,34 @@ end
 -- Always 0 on Retail (the reagent bag has its own rules there). Read once
 -- per frame and bag (the layout asks for many slots of the same bag).
 local familyCache, familyStamp = {}, nil
+
+-- family from the equipped bag item itself (some special bags report 0 as
+-- the container's family): GetItemFamily of the bag, else its class /
+-- subclass (quiver / ammo pouch / soul bag / profession bag)
+local function ItemBagFamily(bag)
+    local toInv = C_Container and C_Container.ContainerIDToInventoryID
+    if not toInv then return 0 end
+    local ok, inv = pcall(toInv, bag)
+    if not ok or type(inv) ~= "number" then return 0 end
+    local id = GetInventoryItemID("player", inv)
+    if type(id) ~= "number" then return 0 end
+    local getFam = (C_Item and C_Item.GetItemFamily) or rawget(_G, "GetItemFamily")
+    if getFam then
+        local ok2, fam = pcall(getFam, id)
+        fam = ok2 and tonumber(B.Safe(fam)) or 0
+        if fam ~= 0 then return fam end
+    end
+    local info = (C_Item and C_Item.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
+    if not info then return 0 end
+    local _, _, _, _, _, classID, subclassID = info(id)
+    local CLS = (Enum and Enum.ItemClass) or {}
+    if classID == (CLS.Quiver or 11) then return subclassID == 3 and 2 or 1 end
+    if classID == (CLS.Container or 1) and type(subclassID) == "number" and subclassID ~= 0 then
+        return subclassID == 1 and 4 or 32       -- soul bag / profession bag
+    end
+    return 0
+end
+
 function B.BagFamily(bag)
     if not GUI.isForever or bag == nil or bag == B.BACKPACK then return 0 end
     local now = GetTime()
@@ -267,6 +295,7 @@ function B.BagFamily(bag)
     if v == nil then
         local ok, _, fam = pcall(C_Container.GetContainerNumFreeSlots, bag)
         v = ok and tonumber(B.Safe(fam)) or 0
+        if v == 0 then v = ItemBagFamily(bag) end
         familyCache[bag] = v
     end
     return v

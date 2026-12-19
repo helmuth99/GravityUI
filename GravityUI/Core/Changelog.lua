@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.43",
+        date    = "2026-12-19",
+        title   = "WoW Forever: special bag slots",
+        notes   = {
+            { "fixed", "WoW Forever > Bags: free slots of special bags (quiver, ammo pouch, soul and profession bags) count apart again when the game reports no bag type for them - the bag's own item decides now. Before, they were counted as normal free slots." },
+        },
+    },
+    {
         version = "5.42",
         date    = "2026-12-16",
         title   = "Extra Frames blocks on their own, readable mail text",
