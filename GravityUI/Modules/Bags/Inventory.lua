@@ -113,9 +113,10 @@ function B:CategorySections(all, opts)
                     local tiles, firstOf, count = {}, {}, {}
                     local reagentTile = B.DB().reagentTile ~= false or opts.bank
                     for _, e in ipairs(g) do
-                        local kind = (e.rec.bag == REAGENT) and "r" or "n"
+                        local kind = B.IsReagentSlotBag(e.rec.bag) and "r" or "n"
                         -- WoW Forever: free slots of quivers / ammo / soul / profession bags apart
-                        if GUI.isForever and B.IsSpecialBag(e.rec.bag) then kind = "s" end
+                        if kind == "n" and GUI.isForever and B.IsSpecialBag(e.rec.bag) then kind = "s" end
+                        e.__kind = kind
                         count[kind] = (count[kind] or 0) + 1
                         if not firstOf[kind] and (kind ~= "r" or reagentTile) then
                             firstOf[kind] = e
@@ -123,13 +124,11 @@ function B:CategorySections(all, opts)
                         end
                     end
                     for _, e in ipairs(tiles) do
-                        local isR = e.rec.bag == REAGENT
-                        e.free = count[isR and "r" or "n"]
-                        e.freeKind = isR and "reagent" or (opts.bank and "bank" or "bags")
-                        if GUI.isForever and B.IsSpecialBag(e.rec.bag) then
-                            e.free, e.freeKind = count.s, "special"
-                        end
+                        local kind = e.__kind
+                        e.free = count[kind]
+                        e.freeKind = (kind == "r" and "reagent") or (kind == "s" and "special") or (opts.bank and "bank" or "bags")
                     end
+                    for _, e in ipairs(g) do e.__kind = nil end
                     g = tiles
                 end
             else
@@ -184,17 +183,19 @@ end
 
 local function FreeCounts()
     local free, total, rfree, rtotal = 0, 0, 0, 0
+    local anyReagent = false
     for _, bag in ipairs(B.INVENTORY) do
         local n = D:NumSlots(bag)
         local f = D:FreeSlots(bag)
-        -- (WoW Forever: special bags - quiver, ammo, soul, profession - count apart)
-        if bag == REAGENT or (GUI.isForever and n > 0 and B.IsSpecialBag(bag)) then
+        -- (WoW Forever: reagent bags and special bags - quiver, ammo, soul, profession - count apart)
+        if B.IsReagentSlotBag(bag) or (GUI.isForever and n > 0 and B.IsSpecialBag(bag)) then
             rtotal, rfree = rtotal + n, rfree + f
+            if n > 0 and B.IsReagentSlotBag(bag) then anyReagent = true end
         else
             total, free = total + n, free + f
         end
     end
-    return free, total, rfree, rtotal
+    return free, total, rfree, rtotal, anyReagent
 end
 
 function B.FreeFormat(fr, to)
@@ -207,26 +208,26 @@ end
 local function FreeText()
     local mode = B.DB().footerFree or "bags"
     if mode == "off" then return "" end
-    local free, total, rfree, rtotal = FreeCounts()
+    local free, total, rfree, rtotal, anyReagent = FreeCounts()
     local r, g, b = B:FreeColor(free)
     local txt = B.GlyphMarkup("bag", 13, r, g, b) .. " " .. B.Hex(r, g, b) .. B.FreeFormat(free, total) .. "|r"
     if rtotal > 0 and mode == "both" then
         local dr, dg, db_ = T:Color("textDim")
-        txt = txt .. "   " .. B.GlyphMarkup(GUI.isForever and "bag" or "reagent", 13, dr, dg, db_) .. " " .. B.Hex(dr, dg, db_) .. B.FreeFormat(rfree, rtotal) .. "|r"
+        txt = txt .. "   " .. B.GlyphMarkup((anyReagent or not GUI.isForever) and "reagent" or "bag", 13, dr, dg, db_) .. " " .. B.Hex(dr, dg, db_) .. B.FreeFormat(rfree, rtotal) .. "|r"
     end
     return txt
 end
 
 local function FreeTip(_, tt)
-    local free, total, rfree, rtotal = FreeCounts()
+    local free, total, rfree, rtotal, anyReagent = FreeCounts()
     local used = B.DB().freeFormat == "used_total"
     tt:AddLine(used and "Used / total slots" or "Free / total slots", 1, 1, 1)
     local r, g, b = B:FreeColor(free)
     tt:AddDoubleLine(B.GlyphMarkup("bag", 13, r, g, b) .. " Bags", B.FreeFormat(free, total), r, g, b, 1, 1, 1)
     if rtotal > 0 then
         local dr, dg, db_ = T:Color("textDim")
-        local glyph = GUI.isForever and "bag" or "reagent"
-        local label = GUI.isForever and " Special bags" or " Reagent bag"
+        local glyph = (anyReagent or not GUI.isForever) and "reagent" or "bag"
+        local label = (not GUI.isForever and " Reagent bag") or (anyReagent and " Reagent & special bags") or " Special bags"
         tt:AddDoubleLine(B.GlyphMarkup(glyph, 13, dr, dg, db_) .. label, B.FreeFormat(rfree, rtotal),
             dr, dg, db_, 1, 1, 1)
     end

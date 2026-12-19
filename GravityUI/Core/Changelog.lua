@@ -20,9 +20,10 @@ CL.entries = {
     {
         version = "5.43",
         date    = "2026-12-19",
-        title   = "WoW Forever: special bag slots",
+        title   = "WoW Forever: reagent and special bag slots",
         notes   = {
             { "fixed", "WoW Forever > Bags: free slots of special bags (quiver, ammo pouch, soul and profession bags) count apart again when the game reports no bag type for them - the bag's own item decides now. Before, they were counted as normal free slots." },
+            { "new", "WoW Forever > Bags: reagent bags (e.g. Woolen Reagent Bag) get their own free slot tile with the reagent icon like on Retail, and the footer / its tooltip list them as reagent slots." },
         },
     },
     {

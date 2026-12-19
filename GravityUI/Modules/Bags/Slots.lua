@@ -292,7 +292,15 @@ local function TargetSlot(w)
     if not C_Container.GetContainerItemInfo(w.bag, w.slot) then return w.bag, w.slot end
     local D = B.Data
     if not (D and D.FirstFree) then return nil end
-    if w.freeKind == "reagent" then return D:FirstFree({ B.REAGENT }) end
+    if w.freeKind == "reagent" then
+        -- (WoW Forever: reagent bags can sit in any bag slot)
+        local list = {}
+        for _, bag in ipairs(B.INVENTORY) do
+            if B.IsReagentSlotBag and B.IsReagentSlotBag(bag) then list[#list + 1] = bag end
+        end
+        if #list == 0 then list[1] = B.REAGENT end
+        return D:FirstFree(list)
+    end
     if w.freeKind == "bags" then
         local list = {}
         for _, bag in ipairs(B.INVENTORY) do

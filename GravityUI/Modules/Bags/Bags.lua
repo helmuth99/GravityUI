@@ -305,6 +305,40 @@ function B.IsSpecialBag(bag)
     return B.BagFamily(bag) ~= 0
 end
 
+-- WoW Forever: an equipped reagent bag (container subclass 11, e.g. "Woolen
+-- Reagent Bag") - its free slots get the reagent tile like on Retail
+local reagentCache, reagentStamp = {}, nil
+function B.IsForeverReagentBag(bag)
+    if not GUI.isForever or bag == nil or bag == B.BACKPACK then return false end
+    local now = GetTime()
+    if reagentStamp ~= now then
+        wipe(reagentCache)
+        reagentStamp = now
+    end
+    local v = reagentCache[bag]
+    if v == nil then
+        v = false
+        local toInv = C_Container and C_Container.ContainerIDToInventoryID
+        local ok, inv = false, nil
+        if toInv then ok, inv = pcall(toInv, bag) end
+        local id = ok and type(inv) == "number" and GetInventoryItemID("player", inv)
+        local info = (C_Item and C_Item.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
+        if type(id) == "number" and info then
+            local _, _, _, _, _, classID, subclassID = info(id)
+            local CLS = (Enum and Enum.ItemClass) or {}
+            local SUB = (Enum and Enum.ItemContainerSubclass) or {}
+            v = classID == (CLS.Container or 1) and subclassID == (SUB.ReagentBag or 11)
+        end
+        reagentCache[bag] = v
+    end
+    return v
+end
+
+-- bags whose free slots count as reagent slots (Retail: the reagent bag)
+function B.IsReagentSlotBag(bag)
+    return (B.REAGENT_BAG and bag == B.REAGENT_BAG) or B.IsForeverReagentBag(bag)
+end
+
 -- arrows (1) / bullets (2) / soul shards (4) only: quiver, ammo pouch, soul bag
 function B.IsAmmoBag(bag)
     local f = B.BagFamily(bag)
