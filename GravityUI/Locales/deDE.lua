@@ -6680,4 +6680,6 @@ GUI:RegisterLocale("deDE", function() return {
     ["Extra Frames: Block 2"] = "Zusätzliche Rahmen: Block 2",
     ["Extra Frames: Block 3"] = "Zusätzliche Rahmen: Block 3",
     ["Extra Frames: Block 4"] = "Zusätzliche Rahmen: Block 4",
+    ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI: Zeilen-Abruf ist hier nicht verfügbar - nutze Alt + Pfeil hoch / runter.",
+    ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "Pfeil hoch / runter ruft deine gesendeten Zeilen ab. Gesicherte Befehle (/cast, /ping ...) und der Abruf während Bosskämpfen / Mythisch+ bleiben auf Alt + Pfeil hoch / runter. Aus = Alt + Pfeil hoch / runter wie bei Blizzard.",
 } end)

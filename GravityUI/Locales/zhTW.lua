@@ -6817,4 +6817,6 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Extra Frames: Block 2"] = "額外框架：區塊 2",
     ["Extra Frames: Block 3"] = "額外框架：區塊 3",
     ["Extra Frames: Block 4"] = "額外框架：區塊 4",
+    ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI：此處無法調出已傳送的內容 - 請使用 Alt + 上 / 下。",
+    ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "上 / 下調出你傳送過的內容。安全指令（/cast、/ping ...）以及首領戰 / 傳奇鑰石期間的調出仍使用 Alt + 上 / 下。關閉 = 與暴雪一樣使用 Alt + 上 / 下。",
 } end)

@@ -6676,4 +6676,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["Extra Frames: Block 2"] = "Cadres supplémentaires : bloc 2",
     ["Extra Frames: Block 3"] = "Cadres supplémentaires : bloc 3",
     ["Extra Frames: Block 4"] = "Cadres supplémentaires : bloc 4",
+    ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI : le rappel de ligne n'est pas disponible ici - utilisez Alt + Haut / Bas.",
+    ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "Haut / Bas rappellent les lignes envoyées. Les commandes sécurisées (/cast, /ping ...) et le rappel pendant les rencontres / Mythique+ restent sur Alt + Haut / Bas. Désactivé = Alt + Haut / Bas comme Blizzard.",
 } end)

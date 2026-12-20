@@ -6693,4 +6693,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["Extra Frames: Block 2"] = "Riquadri extra: blocco 2",
     ["Extra Frames: Block 3"] = "Riquadri extra: blocco 3",
     ["Extra Frames: Block 4"] = "Riquadri extra: blocco 4",
+    ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI: il richiamo delle righe non è disponibile qui - usa Alt + Su / Giù.",
+    ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "Su / Giù richiamano le righe inviate. I comandi protetti (/cast, /ping ...) e il richiamo durante gli scontri / Mitiche+ restano su Alt + Su / Giù. Disattivato = Alt + Su / Giù come Blizzard.",
 } end)

@@ -6815,4 +6815,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Extra Frames: Block 2"] = "Дополнительные рамки: блок 2",
     ["Extra Frames: Block 3"] = "Дополнительные рамки: блок 3",
     ["Extra Frames: Block 4"] = "Дополнительные рамки: блок 4",
+    ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI: вызов строк здесь недоступен - используйте Alt + Вверх / Вниз.",
+    ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "Вверх / Вниз вызывают отправленные строки. Защищённые команды (/cast, /ping ...) и вызов во время боёв с боссами / в М+ остаются на Alt + Вверх / Вниз. Выкл. = Alt + Вверх / Вниз, как у Blizzard.",
 } end)

@@ -292,7 +292,7 @@ function B.EditBox(L)
     S:Slider("Offset X", -100, 100, 1, Get(ref, "x"), Set(ref, "x"), nil, W.PX)
     S:Slider("Offset Y", -100, 100, 1, Get(ref, "y"), Set(ref, "y"), nil, W.PX)
     S:Toggle("Arrow keys browse sent lines", Get(ref, "arrows"), Set(ref, "arrows"),
-        "Up / Down recall what you sent (Blizzard's own list, secure commands included); off = Alt+Up / Down like Blizzard.")
+        "Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard.")
 end
 
 function B.EditText(L)

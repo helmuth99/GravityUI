@@ -6812,4 +6812,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["Extra Frames: Block 2"] = "추가 창: 블록 2",
     ["Extra Frames: Block 3"] = "추가 창: 블록 3",
     ["Extra Frames: Block 4"] = "추가 창: 블록 4",
+    ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI: 여기서는 입력 기록을 불러올 수 없습니다 - Alt + 위 / 아래를 사용하세요.",
+    ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "위 / 아래 키로 보낸 줄을 불러옵니다. 보안 명령어(/cast, /ping ...)와 우두머리 전투 / 신화+ 중 불러오기는 Alt + 위 / 아래로 유지됩니다. 끄기 = 블리자드처럼 Alt + 위 / 아래.",
 } end)
