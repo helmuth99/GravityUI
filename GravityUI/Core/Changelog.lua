@@ -25,6 +25,7 @@ CL.entries = {
             { "fixed", "WoW Forever > Bags: free slots of special bags (quiver, ammo pouch, soul and profession bags) count apart again when the game reports no bag type for them - the bag's own item decides now. Before, they were counted as normal free slots." },
             { "new", "WoW Forever > Bags: reagent bags (e.g. Woolen Reagent Bag) get their own free slot tile with the reagent icon like on Retail, and the footer / its tooltip list them as reagent slots." },
             { "fixed", "GravityUI Standard (setup wizard \"Fresh start\", \"Reset module\") no longer switches on automatic quest accept / turn in - it stays off unless you turn it on (Quality of Life > General > Quests)." },
+            { "fixed", "Chat > Input Box: \"Arrow keys browse sent lines\" works again - the mode is set again whenever the input box gets focus (the game put it back to Alt + arrows)." },
         },
     },
     {

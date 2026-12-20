@@ -185,7 +185,20 @@ function CH:RestoreEditBoxes()
     wipe(touched)
 end
 
--- typing in the box keeps the chat awake (idle fade) and shows the skin
+-- typing in the box keeps the chat awake (idle fade) and shows the skin.
+-- "Arrow keys browse sent lines": the mode is set again whenever a box gets
+-- focus / shows (the client puts it back to Alt + arrows on its own - new
+-- whisper tabs, chat style changes ...)
+local function ApplyArrows(eb)
+    if type(eb) ~= "table" or not eb.SetAltArrowKeyMode or not touched[eb] then return end
+    local want = not DB().editBox.arrows
+    if eb.GetAltArrowKeyMode then
+        local ok, cur = pcall(eb.GetAltArrowKeyMode, eb)
+        if ok and cur == want then return end
+    end
+    pcall(eb.SetAltArrowKeyMode, eb, want)
+end
+
 local registered = false
 function CH:HookEditBoxEvents()
     if registered or not EventRegistry or not EventRegistry.RegisterCallback then return end
@@ -193,7 +206,10 @@ function CH:HookEditBoxEvents()
     local function Focus(_, eb)
         if not CH:IsEnabled() then return end
         CH:Wake()
-        if type(eb) == "table" and skins[eb] then UpdateVisibility(eb) end
+        if type(eb) == "table" and skins[eb] then
+            UpdateVisibility(eb)
+            ApplyArrows(eb)
+        end
     end
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusGained", Focus, CH)
     EventRegistry:RegisterCallback("ChatFrame.OnEditBoxFocusLost", Focus, CH)
@@ -202,6 +218,9 @@ end
 
 CH:OnPoll("editbox", function()
     for eb in pairs(skins) do
-        if touched[eb] then UpdateVisibility(eb) end
+        if touched[eb] then
+            UpdateVisibility(eb)
+            if eb.HasFocus and eb:HasFocus() then ApplyArrows(eb) end
+        end
     end
 end)
