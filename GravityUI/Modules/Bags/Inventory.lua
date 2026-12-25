@@ -501,6 +501,8 @@ function B:CreateInventory()
             end
             B:ClearSearch()
             if B.DB().clearNewOnClose and C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
+            -- the session's own "new" marks end with the window (see Data.lua)
+            if D.ClearSeenNew then D:ClearSeenNew() end
             HighlightBag(self, nil)
         end,
     })

@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.44",
+        date    = "2026-12-25",
+        title   = "New items stay new until the bags close",
+        notes   = {
+            { "fixed", "Bags: new items stay in \"New Items\" until you close the bags - they jumped into their category right away when the game dropped its new flag on its own (e.g. the mouse resting over the slot)." },
+        },
+    },
+    {
         version = "5.43",
         date    = "2026-12-20",
         title   = "Chat arrow key recall, Forever reagent bags, no quest automation in the Standard",

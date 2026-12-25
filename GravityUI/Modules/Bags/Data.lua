@@ -25,6 +25,9 @@ local staticCount = 0
 local ilvlCache = {}     -- link -> item level
 local waiting = {}       -- itemID -> true while GetItemInfo has no data
 local records = {}       -- bag -> slot -> record
+local seenNew = {}       -- "bag:slot" -> link: new this bag session (D:ClearSeenNew)
+
+function D:ClearSeenNew() wipe(seenNew) end
 local loc                -- reused ItemLocation
 
 local CLASS = (Enum and Enum.ItemClass) or {}
@@ -359,6 +362,15 @@ function D:Scan(bag, slot, opts)
         if ok and isKey then rec.keystone = KeystoneLevel(rec.link) end
     end
     rec.isNew = C_NewItems and C_NewItems.IsNewItem(bag, slot) or false
+    -- stays new until the bags close: Blizzard drops the flag on its own
+    -- (hovering the slot, its hidden bag frames closing ...), the item would
+    -- jump out of "New Items" before you saw it there
+    local key = bag .. ":" .. slot
+    if rec.isNew then
+        seenNew[key] = rec.link or true
+    elseif seenNew[key] ~= nil then
+        if seenNew[key] == (rec.link or true) then rec.isNew = true else seenNew[key] = nil end
+    end
     rec.junk = self:IsJunk(rec)
     rec.tradeable = Tradeable(rec)
     return rec
