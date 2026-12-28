@@ -142,6 +142,78 @@ end
 GUI.UNSUPPORTED_TEXT = "Not available in WoW Forever"
 
 -------------------------------------------------------------------------------
+-- 12.2 (PTR 71601+): secret values carry capabilities (Enum.SecretCapability:
+-- Scalar, Index, Format, Toggle, Color, Asset). A setter takes a secret only
+-- when it carries the capability the setter asks for:
+--   SetValue / SetMinMaxValues / SetDesaturation .. Scalar
+--   SetAlphaFromBoolean / Evaluate*FromBoolean ...... Toggle
+--   SetAlpha / SetVertexColor / SetTextColor /
+--   SetStatusBarColor / SetSwipeColor ............... Color
+--   SetTexture / SetAtlas ............................ Asset
+--   number formatters (AbbreviateNumbers ...) ........ Format
+-- Values read back from our own regions (colors, alphas) carry none.
+-- Shared helpers, every caller behind GUI.is122:
+--   C.Takes(source, cap, v)   may v go where cap ("Scalar" | "Toggle") is
+--                             asked? plain v: true; a secret is tried once per
+--                             source (the API it came from) on a hidden bar of
+--                             ours (pcall) - a source Blizzard opens in a later
+--                             build works again by itself
+--   C.StepAlpha(v, from)      alpha 0 below `from`, 1 from it up, for a Scalar
+--                             secret (count / duration): a step color curve
+--                             answers a color, whose alpha SetAlpha takes
+--   C.CountAlpha(count)       StepAlpha(count, 1): show a count from 1 up
+--   C.SafeSet(obj, method, ...)  pcall'd setter call, false when refused
+-------------------------------------------------------------------------------
+if GUI.is122 then
+    local probe
+    local takes = {}
+    function C.Takes(source, cap, v)
+        if not (issecretvalue and issecretvalue(v)) then return true end
+        local key = tostring(source) .. ":" .. tostring(cap)
+        local ok = takes[key]
+        if ok == nil then
+            if not probe then
+                probe = CreateFrame("StatusBar")
+                probe:Hide()
+            end
+            if cap == "Toggle" then
+                ok = pcall(probe.SetAlphaFromBoolean, probe, v, 1, 0)
+            elseif cap == "Color" then
+                ok = pcall(probe.SetAlpha, probe, v)
+                probe:SetAlpha(1)
+            else
+                ok = pcall(probe.SetValue, probe, v)
+            end
+            takes[key] = ok and true or false
+        end
+        return ok
+    end
+
+    local stepCurves = {}
+    function C.StepAlpha(v, from)
+        from = from or 1
+        local c = stepCurves[from]
+        if not c then
+            c = C_CurveUtil.CreateColorCurve()
+            c:SetType(Enum.LuaCurveType.Step)
+            c:AddPoint(0, CreateColor(1, 1, 1, 0))
+            c:AddPoint(from, CreateColor(1, 1, 1, 1))
+            stepCurves[from] = c
+        end
+        local ok, col = pcall(c.Evaluate, c, v)
+        if not ok or not col then return 1 end
+        return col.a
+    end
+    function C.CountAlpha(count) return C.StepAlpha(count, 1) end
+
+    function C.SafeSet(obj, method, ...)
+        local fn = obj and obj[method]
+        if type(fn) ~= "function" then return false end
+        return pcall(fn, obj, ...)
+    end
+end
+
+-------------------------------------------------------------------------------
 -- Helpers
 -------------------------------------------------------------------------------
 local function Plain(v)
