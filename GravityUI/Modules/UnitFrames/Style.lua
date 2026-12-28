@@ -440,15 +440,27 @@ end
 local function BuildPrediction(frame)
     if frame.GUIAbsorb then return end
     local health = frame.Health
-    frame.GUIPrediction = SubBar(health, GUI.Media.tex.white)
-    frame.GUIAbsorb = SubBar(health, GUI.Media.tex.stripe)
-    frame.GUIHealAbsorb = SubBar(health, GUI.Media.tex.white)
-    frame.GUIMaxLoss = SubBar(health, GUI.Media.tex.stripe)
+    -- 12.2: the bars sit in a clip frame over the health bar (Core\Absorbs.lua)
+    local parent = GUI.is122 and GUI.Absorbs.ClipFrame122(health) or health
+    frame.GUIPrediction = SubBar(parent, GUI.Media.tex.white)
+    frame.GUIAbsorb = SubBar(parent, GUI.Media.tex.stripe)
+    frame.GUIHealAbsorb = SubBar(parent, GUI.Media.tex.white)
+    frame.GUIMaxLoss = SubBar(parent, GUI.Media.tex.stripe)
     frame.GUIMaxLoss:SetAllPoints(health)
     -- over-absorb indicator (alpha set by oUF from the "clamped" flag)
     local over = frame.GUIAbsorb:CreateTexture(nil, "OVERLAY", nil, 2)
     over:SetAlpha(0)
     frame.GUIOverAbsorb = over
+    if GUI.is122 then
+        -- 12.2: the calculator's amounts / flags may lack the capability
+        -- the setters ask for: guarded setters (Core\Absorbs.lua)
+        local G = GUI.Absorbs.Guard122
+        G(frame.GUIPrediction, "HealingAll", health)
+        G(frame.GUIAbsorb, "DamageAbsorb", health)
+        G(frame.GUIHealAbsorb, "HealAbsorb", health)
+        G(frame.GUIMaxLoss, "TempLoss", health)
+        G(over, "OverDamageAbsorbIndicator", health)
+    end
     frame.GUIStrips = GUI.Absorbs.NewStrips(frame, health:GetFrameLevel() + 7)
     health.PostUpdate = HealthPostUpdate
 end

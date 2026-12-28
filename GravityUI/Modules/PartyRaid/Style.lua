@@ -107,16 +107,18 @@ function PR:BuildButton(frame)
     d.health, d.healthBg = health, hbg
 
     -- absorb family (oUF sub-widgets of Health)
-    local absorb = Bar(health)
+    -- 12.2: the bars sit in a clip frame over the health bar (Core\Absorbs.lua)
+    local abParent = GUI.is122 and GUI.Absorbs.ClipFrame122(health) or health
+    local absorb = Bar(abParent)
     absorb:SetFrameLevel(base + LVL_ABSORB)
     d.absorb = absorb
-    local healAbsorb = Bar(health)
+    local healAbsorb = Bar(abParent)
     healAbsorb:SetFrameLevel(base + LVL_ABSORB)
     d.healAbsorb = healAbsorb
-    local pred = Bar(health)
+    local pred = Bar(abParent)
     pred:SetFrameLevel(base + LVL_ABSORB - 1)
     d.prediction = pred
-    local loss = Bar(health)
+    local loss = Bar(abParent)
     loss:SetFrameLevel(base + LVL_ABSORB)
     loss:SetAllPoints(health)
     d.maxLoss = loss
@@ -124,6 +126,16 @@ function PR:BuildButton(frame)
     over:SetTexture([[Interface\RaidFrame\Shield-Overshield]])
     over:SetBlendMode("ADD")
     d.overAbsorb = over
+    if GUI.is122 then
+        -- 12.2: the calculator's amounts / flags may lack the capability
+        -- the setters ask for: guarded setters (Core\Absorbs.lua)
+        local G = GUI.Absorbs.Guard122
+        G(absorb, "DamageAbsorb", health)
+        G(healAbsorb, "HealAbsorb", health)
+        G(pred, "HealingAll", health)
+        G(loss, "TempLoss", health)
+        G(over, "OverDamageAbsorbIndicator", health)
+    end
 
     -- power + separator / border box
     local power = Bar(frame)
@@ -371,10 +383,25 @@ local function PaintHealthColor(frame, d, unit, connected, dead)
             if class and not issecretvalue(class) then curve = ClassGradientCurve(d.kind, hc, class) end
         end
         curve = curve or GradientCurve(d.kind, hc)
-        local color = curve and el.values and el.values.EvaluateCurrentHealthPercent
-            and el.values:EvaluateCurrentHealthPercent(curve)
+        local color
+        if GUI.is122 then
+            -- 12.2: the result of EvaluateCurrentHealthPercent carries only
+            -- Scalar / Format, the color setters ask for Color: the curve is
+            -- evaluated here with the percent (Scalar), which answers a Color
+            -- with that capability; anything refused keeps the base color
+            local calc = curve and el.values
+            if calc and calc.GetCurrentHealthPercent then
+                local okP, pct = pcall(calc.GetCurrentHealthPercent, calc)
+                local okC, col = false, nil
+                if okP then okC, col = pcall(curve.Evaluate, curve, pct) end
+                if okC and col and GUI.Compat.SafeSet(el, "SetStatusBarColor", col:GetRGB()) then color = col end
+            end
+        else
+            color = curve and el.values and el.values.EvaluateCurrentHealthPercent
+                and el.values:EvaluateCurrentHealthPercent(curve)
+        end
         if color then
-            el:SetStatusBarColor(color:GetRGB())
+            if not GUI.is122 then el:SetStatusBarColor(color:GetRGB()) end   -- (12.2: set above)
             if bgMode == "auto" and not dead then
                 -- like the Unit Frame class mode: the bar color, darkened
                 local cr, cg, cb = color:GetRGB()
@@ -1490,7 +1517,9 @@ function PR:Style(frame)
     frame.AssistantIndicator = ic.assist
     frame.RaidTargetIndicator = ic.raidMarker
     -- 12.2: the secret raid target index has no Quantity tag: own update
-    -- (inline texture glyph) instead of oUF's SetRaidTargetIconTexture
+    -- (inline texture glyph) instead of oUF's SetRaidTargetIconTexture.
+    -- 71601: now Index (SetSpriteSheetCell asks for Index) - can be
+    -- simplified after an in-game test
     if GUI.is122 then ic.raidMarker.Override = GUI.Compat.RaidMarkerOverride end
     frame.ReadyCheckIndicator = ic.readyCheck
     frame.SummonIndicator = ic.summon

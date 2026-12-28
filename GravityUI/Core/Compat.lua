@@ -66,6 +66,9 @@ end
 -- texture stays the box: anchors, size and Show / Hide (mirrored onto the
 -- glyph) remain the caller's; its own art is held at alpha 0. Only for our
 -- own textures, only called behind GUI.is122.
+-- (71601: GetRaidTargetIndex now carries Index and SetSpriteSheetCell asks
+-- for Index - SetRaidTargetIconTexture may take it; can be simplified after
+-- in-game test)
 --   C.SetRaidMarker(tex, index, size)  index: plain or secret (nil clears);
 --                                      size: glyph size (nil = follow the
 --                                      texture height)

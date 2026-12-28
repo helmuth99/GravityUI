@@ -627,7 +627,17 @@ function Bar:UpdateActive()
             if active == nil then
                 host:SetAlpha(0)
             elseif issecretvalue(active) then
-                if host.SetAlphaFromBoolean then host:SetAlphaFromBoolean(active, 1, 0) else host:SetAlpha(0) end
+                if GUI.is122 then
+                    -- 12.2: IsRaidMarkerActive carries no Toggle capability
+                    -- (71601), SetAlphaFromBoolean refuses it: no highlight
+                    -- while the answer is such a secret. Checked once per
+                    -- source, pcall'd - never an error from this ticker.
+                    local C = GUI.Compat
+                    if not (C.Takes("IsRaidMarkerActive", "Toggle", active)
+                        and C.SafeSet(host, "SetAlphaFromBoolean", active, 1, 0)) then
+                        host:SetAlpha(0)
+                    end
+                elseif host.SetAlphaFromBoolean then host:SetAlphaFromBoolean(active, 1, 0) else host:SetAlpha(0) end
             else
                 host:SetAlpha(active and 1 or 0)
             end

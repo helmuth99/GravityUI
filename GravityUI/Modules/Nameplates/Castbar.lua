@@ -229,6 +229,8 @@ local function SampleKick(k, unit, spell, notInt, cd)
         -- 12.2: duration object times carry no Quantity tag and the bars refuse
         -- them while secret: the marker hides then (false), plain times still
         -- place it. A ready interrupt hides the tick anyway (cd:IsZero below).
+        -- 71601: the duration getters now carry Scalar - can be simplified
+        -- (SetValue / SetMinMaxValues straight) after an in-game test
         local at = k.mode == "channel" and dur:GetRemainingDuration() or dur:GetElapsedDuration()
         local left = cd:GetRemainingDuration()
         if issecretvalue(total) or issecretvalue(at) or issecretvalue(left) then return false end

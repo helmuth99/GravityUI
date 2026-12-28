@@ -34,6 +34,11 @@
 --
 -- Rules: no fields on Blizzard frames (weak tables below), hooksecurefunc
 -- only, issecretvalue before every test of a value read off an item.
+--
+-- 12.2 (PTR 71601): Blizzard removed the access restrictions of the item
+-- templates, so CanAccess(item) may answer true in combat too. The twins stay
+-- until that is tested in game; the first paint off an answering item
+-- (PrimeFromItem) handles the secret parts the way PrimeOwn does.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local CDM = GUI:GetModule("CooldownManager")
@@ -389,7 +394,13 @@ local function AuraRefresh(tw)
     local r = rec[tw]
     local a = r and r.aura
     if not a then return end
-    HostAlpha(a, srcOf[tw], r.auraTimer and tw:GetAlpha() or 0, tw)
+    local al = 0
+    if r.auraTimer then
+        al = tw:GetAlpha()
+        -- 12.2: an alpha read back carries no capability (never compared or passed on)
+        if issecretvalue(al) then al = 1 end
+    end
+    HostAlpha(a, srcOf[tw], al, tw)
 end
 
 local function SetAuraTimer(tw, on)
@@ -600,11 +611,24 @@ local function PaintSecretCount(item, tw)
     rec[tw].countSecret = true
     local cc = tw.ChargeCount
     cc:Show()
+    local n = Field(item, "cooldownChargesCount")
     if Truncate then
-        local ok, s = pcall(Truncate, Field(item, "cooldownChargesCount"))
+        local ok, s = pcall(Truncate, n)
         if ok then
             pcall(cc.Current.SetText, cc.Current, s)
             return
+        end
+    end
+    -- 12.2 (71601): TruncateWhenZero asks for the Format capability; charges
+    -- carry it, a cast count (C_Spell.GetSpellCastCount) does not. The game's
+    -- own display string of the spell stands in (SetText takes any secret;
+    -- it may read "0" where Blizzard's item hides the count)
+    local S = C_Spell
+    if issecretvalue(n) and S and S.GetSpellDisplayCount then
+        local sid = RecordSpell(item, tw, CHARGE_KEYS)
+        if sid then
+            local ok, s = pcall(S.GetSpellDisplayCount, sid)
+            if ok and pcall(cc.Current.SetText, cc.Current, s) then return end
         end
     end
     cc.Current:SetText("")
@@ -848,21 +872,32 @@ local function PrimeFromItem(tw, item, family)
     if not (issecretvalue(r) or issecretvalue(g) or issecretvalue(b) or issecretvalue(a)) and type(r) == "number" then
         tw.Icon:SetVertexColor(r, g, b, a or 1)
     end
+    -- 12.2 (71601): an item answers in combat now while its values stay
+    -- secret: those parts are painted as PrimeOwn paints them
+    if issecretvalue(de) then tw.Icon:SetDesaturated(DerivedDesat(item, tw)) end
     if family == "cd" then PlainSwipe(item, tw) end
     local start, dur = item.Cooldown:GetCooldownTimes()
-    if not issecretvalue(start) and not issecretvalue(dur) and type(start) == "number" and type(dur) == "number"
-        and dur > 0 then
+    if issecretvalue(start) or issecretvalue(dur) then
+        ArmSecret(item, tw, family)                 -- (sets the aura timer itself)
+    elseif type(start) == "number" and type(dur) == "number" and dur > 0 then
         tw.Cooldown:SetCooldown(start / 1000, dur / 1000)
+        SetAuraTimer(tw, false)
     else
         tw.Cooldown:Clear()
+        SetAuraTimer(tw, false)
     end
-    SetAuraTimer(tw, false)
     if family == "cd" then
         local cc = item.ChargeCount
         local shown = cc:IsShown()
-        if not issecretvalue(shown) then tw.ChargeCount:SetShown(shown and true or false) end
-        tw.ChargeCount.Current:SetText(cc.Current:GetText())
+        if issecretvalue(shown) then
+            PaintSecretCount(item, tw)
+        else
+            rec[tw].countSecret = nil
+            tw.ChargeCount:SetShown(shown and true or false)
+            tw.ChargeCount.Current:SetText(cc.Current:GetText())
+        end
         local oor = item.OutOfRange:IsShown()
+        if issecretvalue(oor) then oor = Field(item, "spellOutOfRange") end
         if not issecretvalue(oor) then tw.OutOfRange:SetShown(oor and true or false) end
     else
         tw.Applications.Applications:SetText(item.Applications.Applications:GetText())
@@ -1246,6 +1281,8 @@ if TB then
         if not host then return end
         local a = 0
         if b.engineOn and b:IsVisible() then a = b:GetEffectiveAlpha() end
+        -- 12.2: an alpha read back carries no capability (OnUpdate: never an error)
+        if issecretvalue(a) then a = 1 end
         HostAlpha(host, itemOf[b], a, b.sb)
         if a == 0 and not b.engineOn then liveBars[b] = nil end
     end
@@ -1339,6 +1376,28 @@ if TB then
         b.sb:SetValue(1)
     end
 
+    -- the record spell's art (a bar icon the item's own art cannot reach)
+    local function SpellArt(item)
+        local sid = RecordSpell(item, nil, CD_KEYS)
+        local S = C_Spell
+        if not (sid and S and S.GetSpellTexture) then return nil end
+        local ok, t = pcall(S.GetSpellTexture, sid)
+        if ok then return t end
+        return nil
+    end
+
+    -- 12.2 (71601): the item answers now while its bar's values stay secret,
+    -- and Blizzard's buff bar values carry no Scalar: true = the game's timer
+    -- has to stand in (ArmBar), as for a secret write of the item's
+    local function BarValueSecret(item)
+        local bar = Field(item, "Bar")
+        if not bar then return false end
+        local okV, v = pcall(bar.GetValue, bar)
+        local okM, mn, mx = pcall(bar.GetMinMaxValues, bar)
+        if not okV or not okM then return true end
+        return issecretvalue(v) or issecretvalue(mn) or issecretvalue(mx)
+    end
+
     local function Hook122(item)
         local bar = Field(item, "Bar")
         if bar then
@@ -1377,7 +1436,13 @@ if TB then
             if tex then
                 Hook(tex, "SetTexture", function(_, t)
                     local b = barOf[item]
-                    if b then pcall(b.icon.SetTexture, b.icon, t) end
+                    if not b then return end
+                    -- 12.2: SetTexture asks for the Asset capability: a refused
+                    -- art leaves the record spell's (never the last item's)
+                    if not pcall(b.icon.SetTexture, b.icon, t) then
+                        local art = SpellArt(item)
+                        if art then pcall(b.icon.SetTexture, b.icon, art) end
+                    end
                 end)
             end
             local apps = Field(icon, "Applications")
@@ -1412,15 +1477,26 @@ if TB then
         Hook122(item)
         local okE, errE = pcall(EnsureBarEngine, b, item)
         if not okE then geterrorhandler()(errE) end
-        if CanAccess(item) and TB.Mirror and pcall(TB.Mirror, b, item, GetTime()) then return end
         local sid = RecordSpell(item, nil, CD_KEYS)
         local S = C_Spell
-        if sid and S then
+        -- 12.2: name and art from our own reads first; a first paint off the
+        -- item overwrites them only where the game takes its values
+        local function OwnIdentity()
+            if not (sid and S) then return end
             local okN, name = pcall(S.GetSpellName, sid)
             if okN then pcall(b.name.SetText, b.name, name) end
             local okT, t = pcall(S.GetSpellTexture, sid)
             if okT then pcall(b.icon.SetTexture, b.icon, t) end
         end
+        if CanAccess(item) and TB.Mirror then
+            OwnIdentity()
+            if pcall(TB.Mirror, b, item, GetTime()) then
+                -- 12.2 (71601): a secret bar value went nowhere: the game's timer
+                if BarValueSecret(item) then ArmBar(b, item) end
+                return
+            end
+        end
+        OwnIdentity()
         b.time:SetText("")
         b.stacks:SetText("")
         ArmBar(b, item)

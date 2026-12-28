@@ -70,6 +70,9 @@ end
 -- while secret (power / health values are tagged and pass). Fill value for
 -- such a count: the count when plain, else `fallback` (default 0: empty pips /
 -- bar; the text still shows the count). Only called behind GUI.is122.
+-- 71601: applications and C_Spell.GetSpellCastCount still carry no Scalar
+-- (confirmed in game by EllesmereUI); currentCharges is Scalar now - its
+-- callers can be simplified after an in-game test.
 function RES.Fill122(v, fallback)
     if issecretvalue(v) then return fallback or 0 end
     return v
@@ -485,6 +488,37 @@ function RES:IdleCurve(restsFull)
     end)
     curveCache[sig] = curve
     return curve
+end
+
+-- 12.2: SetAlpha takes a secret only with the Color capability, and a percent
+-- carries Scalar alone. The IdleCurve points in a color curve (alpha channel)
+-- answer a color whose alpha SetAlpha takes. pct: 0..1, plain or secret.
+-- Returns the alpha or nil. Only called behind GUI.is122.
+function RES:IdleAlpha122(pct, restsFull)
+    local sig = restsFull and "idleCF" or "idleCE"
+    local curve = curveCache[sig]
+    if not curve then
+        if not (C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor) then return nil end
+        local ok, c = pcall(C_CurveUtil.CreateColorCurve)
+        if not ok or not c then return nil end
+        pcall(function()
+            local on, off = CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 0)
+            if restsFull then
+                c:AddPoint(0, on)
+                c:AddPoint(1 - EPS, on)
+                c:AddPoint(1, off)
+            else
+                c:AddPoint(0, off)
+                c:AddPoint(EPS, on)
+                c:AddPoint(1, on)
+            end
+        end)
+        curveCache[sig] = c
+        curve = c
+    end
+    local ok, col = pcall(curve.Evaluate, curve, pct)
+    if ok and col then return col.a end
+    return nil
 end
 
 -- plain threshold test (Lua side, plain values only)
@@ -1116,9 +1150,17 @@ function RES:ApplyIdle(w, src)
     if db and db.hideIdle and src and src.idle and not GUI:IsUnlocked() then
         local ok, a = pcall(src.idle, self, w, src)
         if ok and RES.Has(a) then
-            w.fader:SetAlpha(a)
-            w.idleOn = true
-            return
+            -- 12.2: a refused alpha (no Color capability) leaves the bar visible
+            if GUI.is122 then
+                if GUI.Compat.SafeSet(w.fader, "SetAlpha", a) then
+                    w.idleOn = true
+                    return
+                end
+            else
+                w.fader:SetAlpha(a)
+                w.idleOn = true
+                return
+            end
         end
     end
     if w.idleOn then

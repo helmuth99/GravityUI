@@ -122,13 +122,27 @@ local function CardCurve(w, card, r, g, b)
 end
 
 -- the game evaluates the (secret) percent and returns a color object
+-- 12.2: a curve handed to UnitPowerPercent / UnitHealthPercent answers without
+-- the Color capability (SetStatusBarColor refuses it). The percent itself is
+-- Scalar, and our color curve evaluated with it answers a color that carries
+-- Color. (Both callers pcall: a refusal keeps the base color.)
 local function PowerCurveColor(w, ptype, curve)
-    local col = UnitPowerPercent("player", ptype, false, curve)
+    local col
+    if GUI.is122 then
+        col = curve:Evaluate(UnitPowerPercent("player", ptype, false))
+    else
+        col = UnitPowerPercent("player", ptype, false, curve)
+    end
     RES:FillColor(w, col:GetRGB())
 end
 
 local function HealthCurveColor(w, curve)
-    local col = UnitHealthPercent("player", true, curve)
+    local col
+    if GUI.is122 then
+        col = curve:Evaluate(UnitHealthPercent("player", true))
+    else
+        col = UnitHealthPercent("player", true, curve)
+    end
     RES:FillColor(w, col:GetRGB())
 end
 
@@ -175,6 +189,12 @@ end
 
 local function PowerIdle(_, _, src)
     if not UnitPowerPercent then return nil end
+    if GUI.is122 then
+        -- 12.2: the alpha goes to SetAlpha, which asks for Color (RES:IdleAlpha122)
+        local pct = Num(UnitPowerPercent, "player", src.ptype, false)
+        if not RES.Has(pct) then return nil end
+        return RES:IdleAlpha122(pct, src.restsFull)
+    end
     local curve = RES:IdleCurve(src.restsFull)
     if not curve then return nil end
     local ok, a = pcall(UnitPowerPercent, "player", src.ptype, false, curve)
@@ -362,6 +382,39 @@ local function HealthText(w, cur, maxv)
     end
 end
 
+-- 12.2: the heal prediction overlays. The calculator's GetDamageAbsorbs /
+-- GetHealAbsorbs / GetIncomingHeals amounts document no capability in 71601
+-- (EllesmereUI confirms GetDamageAbsorbs in game), so SetValue may refuse
+-- them; the unclamped UnitGetTotal* / UnitGetIncomingHeals values carry
+-- Scalar and stand in (the bar clips its overlays). A value the bar still
+-- refuses leaves that overlay empty, never an error.
+local function OverlayValue122(o, maxv, v)
+    local Set = GUI.Compat.SafeSet
+    if not (Set(o, "SetMinMaxValues", 0, maxv) and Set(o, "SetValue", v)) then
+        Set(o, "SetValue", 0)
+    end
+end
+
+local function PredictionAmount122(calc, method, fallbackFn)
+    local amount
+    if calc then amount = Num(calc[method], calc) end
+    if RES.Has(amount) and not GUI.Compat.Takes("calc." .. method, "Scalar", amount) then amount = nil end
+    if not RES.Has(amount) and fallbackFn then amount = Num(fallbackFn, "player") end
+    return RES.Val(amount, 0)
+end
+
+local function HealPrediction122(w, db, calc, maxv)
+    if db.absorb.show then
+        OverlayValue122(w.absorb, maxv, PredictionAmount122(calc, "GetDamageAbsorbs", UnitGetTotalAbsorbs))
+    end
+    if db.healAbsorb.show then
+        OverlayValue122(w.healAbsorb, maxv, PredictionAmount122(calc, "GetHealAbsorbs", UnitGetTotalHealAbsorbs))
+    end
+    if db.incoming.show then
+        OverlayValue122(w.incoming, maxv, PredictionAmount122(calc, "GetIncomingHeals", UnitGetIncomingHeals))
+    end
+end
+
 local function UpdateHealth(_, w, _, event)
     local db = RES:BarDB("health")
     local calc = w.calc
@@ -392,25 +445,30 @@ local function UpdateHealth(_, w, _, event)
 
     if w.absorb then
         local Val = RES.Val
-        if db.absorb.show then
-            local amount
-            if calc then amount = Num(calc.GetDamageAbsorbs, calc) end
-            if not RES.Has(amount) then amount = Num(UnitGetTotalAbsorbs, "player") end
-            w.absorb:SetMinMaxValues(0, maxv)
-            w.absorb:SetValue(Val(amount, 0))
-        end
-        if db.healAbsorb.show then
-            local amount
-            if calc then amount = Num(calc.GetHealAbsorbs, calc) end
-            if not RES.Has(amount) then amount = Num(UnitGetTotalHealAbsorbs, "player") end
-            w.healAbsorb:SetMinMaxValues(0, maxv)
-            w.healAbsorb:SetValue(Val(amount, 0))
-        end
-        if db.incoming.show then
-            local amount
-            if calc then amount = Num(calc.GetIncomingHeals, calc) end
-            w.incoming:SetMinMaxValues(0, maxv)
-            w.incoming:SetValue(Val(amount, 0))
+        if GUI.is122 then
+            -- 12.2: calculator amounts without Scalar (HealPrediction122)
+            HealPrediction122(w, db, calc, maxv)
+        else
+            if db.absorb.show then
+                local amount
+                if calc then amount = Num(calc.GetDamageAbsorbs, calc) end
+                if not RES.Has(amount) then amount = Num(UnitGetTotalAbsorbs, "player") end
+                w.absorb:SetMinMaxValues(0, maxv)
+                w.absorb:SetValue(Val(amount, 0))
+            end
+            if db.healAbsorb.show then
+                local amount
+                if calc then amount = Num(calc.GetHealAbsorbs, calc) end
+                if not RES.Has(amount) then amount = Num(UnitGetTotalHealAbsorbs, "player") end
+                w.healAbsorb:SetMinMaxValues(0, maxv)
+                w.healAbsorb:SetValue(Val(amount, 0))
+            end
+            if db.incoming.show then
+                local amount
+                if calc then amount = Num(calc.GetIncomingHeals, calc) end
+                w.incoming:SetMinMaxValues(0, maxv)
+                w.incoming:SetValue(Val(amount, 0))
+            end
         end
         if db.maxLoss.show then
             local loss = GetUnitTotalModifiedMaxHealthPercent and Num(GetUnitTotalModifiedMaxHealthPercent, "player")
@@ -426,6 +484,12 @@ end
 
 local function HealthIdle()
     if not UnitHealthPercent then return nil end
+    if GUI.is122 then
+        -- 12.2: the alpha goes to SetAlpha, which asks for Color (RES:IdleAlpha122)
+        local pct = Num(UnitHealthPercent, "player", true)
+        if not RES.Has(pct) then return nil end
+        return RES:IdleAlpha122(pct, true)
+    end
     local curve = RES:IdleCurve(true)
     if not curve then return nil end
     local ok, a = pcall(UnitHealthPercent, "player", true, curve)
@@ -823,7 +887,7 @@ local function VengeanceSource()
         if C_Spell and C_Spell.GetSpellCastCount then cur = Num(C_Spell.GetSpellCastCount, SPELL_SPIRIT_BOMB) end
         cur = RES.Val(cur, 0)
         -- 12.2: the cast count has no Quantity tag: empty pips while secret,
-        -- the text keeps the count (RES.Fill122)
+        -- the text keeps the count (RES.Fill122). 71601: still no Scalar.
         if GUI.is122 then RES:SetPips(w, RES.Fill122(cur)) else RES:SetPips(w, cur) end
         PipText(w, cur, s.n)
     end

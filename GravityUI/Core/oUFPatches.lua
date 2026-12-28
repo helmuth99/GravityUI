@@ -29,6 +29,9 @@
 -- 12.2: oUF:DisableBlizzard("bossN") also takes Blizzard's compact boss frame
 -- container (BossFrameContainer) out, the way oUF handles the classic boss
 -- frames. Only a hook; nothing is written on Blizzard frames.
+--
+--   GUI.AuraCountFormatter122()  12.2: countFormatter for oUF's auras element
+--                                (callers check GUI.is122; see below)
 -------------------------------------------------------------------------------
 local _, GUI = ...
 
@@ -111,6 +114,33 @@ function GUI.oUFPatch(frame)
         if w ~= func then unregister(self, event, func, ...) end
         return r
     end
+end
+
+-------------------------------------------------------------------------------
+-- 12.2: aura buttons (oUF auras element -> button:SetApplicationCount). Given
+-- no formatter the 12.2 client writes an aura's count from 1 up (a "1" on
+-- every aura that never stacks; live: from 2 up). A rule formatter writes
+-- nothing below 2 and the count from 2 up, as live does; the count itself
+-- stays on the C side. Built once; nil where the client refuses it (oUF's
+-- bare registration then stands). This file loads before Core\Compat.lua:
+-- only called at runtime, by callers behind GUI.is122.
+-------------------------------------------------------------------------------
+local countFormatter
+function GUI.AuraCountFormatter122()
+    if countFormatter == nil then
+        countFormatter = false
+        local SU, R = C_StringUtil, Enum and Enum.NumericRuleFormatRounding
+        if SU and SU.CreateNumericRuleFormatter and R then
+            local ok, f = pcall(SU.CreateNumericRuleFormatter)
+            if ok and f and pcall(f.SetBreakpoints, f, {
+                { threshold = 0, format = "" },
+                { threshold = 2, format = "%d", step = 1, rounding = R.Down },
+            }) then
+                countFormatter = f
+            end
+        end
+    end
+    return countFormatter or nil
 end
 
 -------------------------------------------------------------------------------

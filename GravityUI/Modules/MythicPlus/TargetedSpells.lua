@@ -442,6 +442,8 @@ local function SetMarker(r, index)
     if GUI.is122 then
         -- 12.2: the secret index has no Quantity tag and SetTexture refuses a
         -- secret path: drawn as an inline texture glyph
+        -- (71601: GetRaidTargetIndex now carries Index - SetRaidTargetIconTexture
+        -- may take it; can be simplified after in-game test)
         GUI.Compat.SetRaidMarker(r.marker, index)
         r.marker:Show()
         return
@@ -529,7 +531,13 @@ local function FillLive(r, e, kickOk, kickReady)
     SetMarker(r, UnitMarker(e.unit))
     -- secret filter answers: fade instead of hide
     local fade = U.Clamp(tonumber(db.fadeAlpha) or 0.25, 0, 1)
-    if not (db.onlyMe and Secret(e.me) and pcall(r.SetAlphaFromBoolean, r, e.me, 1, fade)) then r:SetAlpha(1) end
+    -- 12.2: PlayerIsSpellTarget carries no Toggle capability (71601):
+    -- SetAlphaFromBoolean refuses such a secret, the bar stays fully shown
+    -- ("Only on me" can't filter it). Probed once instead of a failing
+    -- pcall per row and layout.
+    local meOk = true
+    if GUI.is122 and db.onlyMe and Secret(e.me) then meOk = GUI.Compat.Takes("PlayerIsSpellTarget", "Toggle", e.me) end
+    if not (db.onlyMe and Secret(e.me) and meOk and pcall(r.SetAlphaFromBoolean, r, e.me, 1, fade)) then r:SetAlpha(1) end
     if not (db.onlyInterruptible and Secret(e.notInt) and pcall(r.v.SetAlphaFromBoolean, r.v, e.notInt, fade, 1)) then
         r.v:SetAlpha(1)
     end

@@ -23,6 +23,8 @@
 --   GUI.Absorbs.NewStrips(frame, level)            -> { shieldBar = sb, healAbsorbBar = sb }
 --   GUI.Absorbs.LayoutStrips(strips, ab, frame, health, barTex, reverse)
 --   GUI.Absorbs.UpdateStrips(strips, unit, max)    (Health.PostUpdate; secret-safe)
+--   GUI.Absorbs.ClipFrame122(health)               12.2: parent for the prediction bars
+--   GUI.Absorbs.Guard122(widget, key, health)      12.2: guarded setters (see below)
 --   GUI.Absorbs.BuildOptions(L, ref, after, features)
 --   GUI.Absorbs.DispelOptions(L, o)
 -------------------------------------------------------------------------------
@@ -151,6 +153,103 @@ function A.UpdateStrips(strips, unit, max)
         if not issecret(v) and type(v) ~= "number" then v = 0 end
         sb:SetMinMaxValues(0, max or 1)
         sb:SetValue(v)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- 12.2 (PTR 71601): heal prediction sub-widgets of oUF's health element.
+-- The calculator's multi-value getters GetIncomingHeals / GetDamageAbsorbs /
+-- GetHealAbsorbs document no secret capability (EllesmereUI confirms it in
+-- game for GetDamageAbsorbs), and oUF hands their values straight to our
+-- widgets: StatusBar:SetValue asks for Scalar, SetAlphaFromBoolean (the
+-- "clamped" flag) for Toggle - a refusal is a Lua error in oUF's update.
+-- Libs\oUF stays untouched; our own widgets get guarded setters instead:
+--   amount refused -> the calculator's unclamped total of the same kind
+--                     (GetTotal*, Scalar); the clip frame below then cuts the
+--                     bars at the health bar edges, which is the clamp
+--                     (shield / heals: missing health, heal absorb: current)
+--   flag refused   -> indicator hidden (alpha 0)
+-- Plain values and secrets that carry the capability pass unchanged
+-- (GUI.Compat.Takes probes each source once), so a capability Blizzard
+-- grants in a later build works again by itself.
+--   A.ClipFrame122(health)  frame over the health bar for the prediction bars
+--                           (unit / group frames; the nameplate bar clips
+--                           itself); clips only once a fallback was needed
+--   A.Guard122(widget, key, health)  key = oUF's widget key ("DamageAbsorb",
+--                           "HealAbsorb", "HealingAll", "HealingPlayer",
+--                           "HealingOther", "TempLoss", "Over*Indicator")
+-------------------------------------------------------------------------------
+if GUI.is122 then
+    -- widget key -> { source of the value oUF sets, calculator total for a refused amount }
+    local HEALS, DMG, HEAL_ABS = "calc:GetIncomingHeals", "calc:GetDamageAbsorbs", "calc:GetHealAbsorbs"
+    local KEYS = {
+        HealingAll                = { HEALS, "GetTotalIncomingHeals" },
+        HealingPlayer             = { HEALS, "GetTotalIncomingHealsFromHealer" },
+        HealingOther              = { HEALS },                              -- no total: empty
+        DamageAbsorb              = { DMG, "GetTotalDamageAbsorbs" },
+        HealAbsorb                = { HEAL_ABS, "GetTotalHealAbsorbs" },
+        -- documents no capability either (never seen secret so far)
+        TempLoss                  = { "GetUnitTotalModifiedMaxHealthPercent", "GetTotalModifiedMaxHealthPercent" },
+        OverHealIndicator         = { HEALS, flag = true },
+        OverDamageAbsorbIndicator = { DMG, flag = true },
+        OverHealAbsorbIndicator   = { HEAL_ABS, flag = true },
+    }
+    local clips = setmetatable({}, { __mode = "k" })      -- health -> clip frame
+    local clipping = setmetatable({}, { __mode = "k" })   -- clip frame -> clipping on
+    local guarded = setmetatable({}, { __mode = "k" })    -- widget -> true
+
+    function A.ClipFrame122(health)
+        local f = clips[health]
+        if f then return f end
+        f = CreateFrame("Frame", nil, health)
+        f:SetAllPoints(health)
+        f:SetFrameLevel(health:GetFrameLevel())
+        clips[health] = f
+        return f
+    end
+
+    local function ClipOn(health)
+        local f = clips[health]
+        if f and not clipping[f] then
+            clipping[f] = true
+            f:SetClipsChildren(true)
+        end
+    end
+
+    -- the calculator's total (oUF filled health.values just before); nil = none
+    local function Total(health, method)
+        local calc = method and health.values
+        local fn = calc and calc[method]
+        if type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, calc)
+        if not ok or not GUI.Compat.Takes("calc:" .. method, "Scalar", v) then return nil end
+        return v
+    end
+
+    function A.Guard122(widget, key, health)
+        local k = KEYS[key]
+        if not (k and widget and health) or guarded[widget] then return end
+        guarded[widget] = true
+        local source, total = k[1], k[2]
+        if k.flag then
+            local raw = widget.SetAlphaFromBoolean
+            if type(raw) ~= "function" then return end
+            widget.SetAlphaFromBoolean = function(self, flag, ...)
+                if GUI.Compat.Takes(source, "Toggle", flag) then return raw(self, flag, ...) end
+                self:SetAlpha(0)                 -- 12.2: refused flag - indicator hidden
+            end
+            return
+        end
+        local raw = widget.SetValue
+        if type(raw) ~= "function" then return end
+        widget.SetValue = function(self, v, ...)
+            if GUI.Compat.Takes(source, "Scalar", v) then return raw(self, v, ...) end
+            -- 12.2: refused amount - the unclamped total, clipped at the bar edges
+            ClipOn(health)
+            local t = Total(health, total)
+            if type(t) == "nil" then t = 0 end      -- (type(): t may be secret)
+            return raw(self, t, ...)
+        end
     end
 end
 

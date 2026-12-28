@@ -264,6 +264,7 @@ function AB:LayoutBar(key)
         btn:SetPoint(corner, frame, corner, ox, oy)
         btn:SetSize(w, h)
         -- 12.2: Blizzard's proc alert refuses addon calls while auras are secret
+        -- (71601: restriction removed, CanAccess answers true; kept until tested)
         if btn.SpellActivationAlert and (not GUI.is122 or GUI.Compat.CanAccess(btn.SpellActivationAlert)) then
             btn.SpellActivationAlert:ClearAllPoints()
             btn.SpellActivationAlert:SetAllPoints(btn)

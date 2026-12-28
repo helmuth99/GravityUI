@@ -200,6 +200,8 @@ local function Setup(el, size, spacing, showCount, showDuration)
     el.showCount = showCount
     el.showDuration = showDuration
     el.durationFormatter = GUI.AuraDurationFormatter(NP.db.auras.duration.format)
+    -- 12.2: the client draws an aura count from 1 up (live: from 2)
+    if GUI.is122 then el.countFormatter = GUI.AuraCountFormatter122() end
     el.disableMouse = not NP.db.auras.tooltips
     el.tooltipAnchor = "ANCHOR_TOP"
     el.PostCreateButton = StyleButton

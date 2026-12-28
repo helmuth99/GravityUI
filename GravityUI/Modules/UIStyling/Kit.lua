@@ -1103,6 +1103,10 @@ function Skin:CheckBox(cb, opts)
         local function Upd(c)
             if not skin:IsActive() then return end
             local on = c.GetChecked and c:GetChecked()
+            -- 12.2: CheckButton:GetChecked can answer a secret without a
+            -- capability (71601): no test, no setter takes it - the mark
+            -- keeps its last look
+            if GUI.is122 and issecretvalue and issecretvalue(on) then return end
             mark:SetShown(on and true or false)
         end
         cb:HookScript("OnClick", Upd)
@@ -1114,7 +1118,11 @@ function Skin:CheckBox(cb, opts)
     mark:SetPoint("TOPLEFT", cb, "TOPLEFT", mi, -mi)
     mark:SetPoint("BOTTOMRIGHT", cb, "BOTTOMRIGHT", -mi, mi)
     mark:SetVertexColor(T:Accent())
-    mark:SetShown(cb.GetChecked and cb:GetChecked() and true or false)
+    local on = cb.GetChecked and cb:GetChecked()
+    -- 12.2: a secret checked state (no capability) keeps the mark's last look
+    if not (GUI.is122 and issecretvalue and issecretvalue(on)) then
+        mark:SetShown(on and true or false)
+    end
 end
 
 -- status bars: global bar style; opts.box = true adds background + border,

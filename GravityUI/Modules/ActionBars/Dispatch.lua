@@ -170,7 +170,8 @@ end
 local function IconDesatValue(icon, fd, v)
     if Secret(v) then
         -- 12.2: SetDesaturation refuses untagged secrets (RefreshCooldownVisual
-        -- never sends one there; kept as a guard)
+        -- never sends one there; kept as a guard). 71601: the duration curve
+        -- result is Scalar now - can be simplified after in-game test.
         if IS122 then return end
         -- secret: passed straight to the setter, never compared or cached
         iconWriting = true
@@ -269,6 +270,8 @@ end
 -- duration object's curve result carries none. With the result secret the
 -- plain (never secret) isOnGCD of the same cooldown read decides: grey
 -- unless only the global cooldown runs. Returns ok, value.
+-- 71601: EvaluateTotalDuration's result carries Scalar now (SetDesaturation
+-- takes it) - can be simplified after in-game test.
 local function PlainDesat122(info)
     if type(info) ~= "table" or not info.isActive then return false, nil end
     local gcd = info.isOnGCD
@@ -1400,7 +1403,9 @@ function AB:StartDispatcher()
                 if IS122 then
                     -- 12.2: the alert (ActionButtonSpellAlertTemplate) refuses addon
                     -- calls while auras are secret; our buttons never request one
-                    -- there (AB:Own122, Buttons.lua), this only fades older ones
+                    -- there (AB:Own122, Buttons.lua), this only fades older ones.
+                    -- 71601: the restriction is gone (CanAccess true); kept until
+                    -- tested in game
                     local alert = btn.SpellActivationAlert
                     if CanAccess(alert) then alert:SetAlpha(0) end
                 else

@@ -232,8 +232,15 @@ function RES:UpdateTotems()
         end
         if issecretvalue(have) then
             plain = false
-            s.frame:SetAlphaFromBoolean(have, 1, 0)
-            s.icon:SetTexture(icon)
+            -- 12.2: haveTotem carries Toggle and the icon Asset (71601 docs);
+            -- a refusal shows the slot with our own art instead of an error
+            if GUI.is122 then
+                if not GUI.Compat.SafeSet(s.frame, "SetAlphaFromBoolean", have, 1, 0) then s.frame:SetAlpha(1) end
+                if not GUI.Compat.SafeSet(s.icon, "SetTexture", icon) then s.icon:SetTexture(PREVIEW_ICON) end
+            else
+                s.frame:SetAlphaFromBoolean(have, 1, 0)
+                s.icon:SetTexture(icon)
+            end
         else
             if have then
                 shown = shown + 1

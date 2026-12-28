@@ -419,6 +419,7 @@ local function FireBlastSource()
             -- come from the plain flags: all when no recharge runs, none while
             -- the spell itself cools down (past the GCD), else at least one.
             -- The text keeps the exact count.
+            -- 71601: now Scalar - can be simplified after in-game test.
             RES:SetPips(w, RES.Fill122(cur, FireBlastFloor(info, s.n)))
         else
             RES:SetPips(w, cur)

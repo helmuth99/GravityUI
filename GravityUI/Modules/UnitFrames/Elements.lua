@@ -21,7 +21,9 @@ function UF:CreateIndicators(frame, unit)
 
     local raid = layer:CreateTexture(nil, "OVERLAY", nil, 2)
     -- 12.2: the secret raid target index has no Quantity tag: own update
-    -- (inline texture glyph) instead of oUF's SetRaidTargetIconTexture
+    -- (inline texture glyph) instead of oUF's SetRaidTargetIconTexture.
+    -- 71601: now Index (SetSpriteSheetCell asks for Index) - can be
+    -- simplified after an in-game test
     if GUI.is122 then raid.Override = GUI.Compat.RaidMarkerOverride end
     frame.GUIRaid = raid
     if udb.raidMarker.enabled then frame.RaidTargetIndicator = raid end
@@ -183,6 +185,12 @@ end
 -------------------------------------------------------------------------------
 -- Portrait (2D / 3D / class icon) - attached next to the frame
 -------------------------------------------------------------------------------
+-- 12.2: oUF Portrait.PreUpdate of the class icon (see UF:CreatePortrait)
+local function ClassPortraitPreUpdate122(element, unit)
+    local _, class = UnitClass(unit)
+    element.showClass = not issecretvalue(class)
+end
+
 function UF:CreatePortrait(frame, unit)
     local mode = self:UnitDB(unit).portrait.mode
     if mode == "none" then return end
@@ -197,7 +205,14 @@ function UF:CreatePortrait(frame, unit)
         p = CreateFrame("PlayerModel", nil, holder)
     else
         p = holder:CreateTexture(nil, "ARTWORK")
-        if mode == "class" then p.showClass = true end
+        if mode == "class" then
+            p.showClass = true
+            -- 12.2: oUF joins the class into an atlas name; joined with a
+            -- secret class it carries no Asset capability and SetAtlas
+            -- refuses it. A secret class shows the 2D portrait instead
+            -- (oUF's own path without showClass)
+            if GUI.is122 then p.PreUpdate = ClassPortraitPreUpdate122 end
+        end
     end
     p:SetPoint("TOPLEFT", 1, -1)
     p:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -388,6 +403,8 @@ local function NewAuraElement(self, frame, unit, cfg, filter)
     auras.showCount = true
     auras.showDuration = cfg.duration
     auras.durationFormatter = GUI.AuraDurationFormatter(cfg.durationFormat)
+    -- 12.2: the client draws an aura count from 1 up (live: from 2)
+    if GUI.is122 then auras.countFormatter = GUI.AuraCountFormatter122() end
     auras.tooltipAnchor = "ANCHOR_TOP"
     auras.PostCreateButton = StyleAuraButton
     auras:AddGroup(filter, { maxFrameCount = cfg.max })

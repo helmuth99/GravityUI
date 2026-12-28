@@ -161,6 +161,9 @@ end
 --     never reaches our buttons (ActionBarActionEventsFrame is quiet, and
 --     12.2 keeps a requested alert across Update / charge / cooldown events).
 --     Our buttons never request one; our own glow (Dispatch.lua) covers procs.
+--     71601 removed the access restriction, but Blizzard's RefreshSpellAlert
+--     still tests a secret cooldown IsActive once an alert is requested (it
+--     runs as our code on our buttons): the request stays off.
 --   * Ping attribute: with the request replaced, the rest of Blizzard's
 --     UpdateAction runs as our code and its write of "ping-receiver" is
 --     refused in combat. Our buttons write it themselves (Blizzard's rule:

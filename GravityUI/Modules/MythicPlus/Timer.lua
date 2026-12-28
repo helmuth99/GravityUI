@@ -379,6 +379,7 @@ function TM:ReadPull(r)
             if GUI.is122 then
                 -- 12.2: these values carry no Quantity tag; StatusBar:SetValue
                 -- refuses them while secret, so a secret one adds no pull bar
+                -- (71601: now Scalar - can be simplified after in-game test)
                 if type(v) == "number" and Plain(v) ~= nil then out[#out + 1] = v end
             elseif type(v) == "number" then out[#out + 1] = v end
         end

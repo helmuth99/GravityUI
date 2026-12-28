@@ -1101,6 +1101,8 @@ local function SetupIcons(el, st, tooltip)
     el.showCount = st.stacks and st.stacks.show and true or false
     el.showDuration = st.durText and true or false
     el.durationFormatter = GUI.AuraDurationFormatter(st.duration and st.duration.format)
+    -- 12.2: the client draws an aura count from 1 up (live: from 2)
+    if GUI.is122 then el.countFormatter = GUI.AuraCountFormatter122() end
     el.disableCooldown = not (st.swipe or st.durText)
     el.disableMouse = (tooltip == nil or tooltip == "never")
     el.tooltipHideInCombat = (tooltip == "ooc") or nil

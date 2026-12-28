@@ -189,6 +189,8 @@ local function SetMarker(v, index, ref)
     if GUI.is122 then
         -- 12.2: the secret index has no Quantity tag (SetRaidTargetIconTexture
         -- refuses it): drawn as an inline texture glyph
+        -- (71601: GetRaidTargetIndex now carries Index - can be simplified
+        -- after in-game test)
         GUI.Compat.SetRaidMarker(v.marker, index)
         v.marker:Show()
         v.markerRef = ref
@@ -445,6 +447,8 @@ function handlers.gate(t, units, before, after)
         -- 12.2: the counts are C_DamageMeter amounts without a Quantity tag;
         -- the gate StatusBar refuses them while secret, so such a kick stays
         -- unattributed (no overlay; sure kicks are unaffected)
+        -- (71601: C_DamageMeter amounts now Scalar - can be simplified after
+        -- in-game test)
         local usable = true
         if GUI.is122 then usable = not (Secret(before[u]) or Secret(after[u])) end
         if usable and r and r.entry and m and before[u] ~= nil and after[u] ~= nil then

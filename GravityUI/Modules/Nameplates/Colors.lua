@@ -66,10 +66,42 @@ end
 
 -- r, g, b folded towards the off-tank color for every other tank that holds
 -- the mob (flags may be secret; evaluated by the client)
+--
+-- 12.2: a secret isTanking carries no Toggle capability (EV refuses it).
+-- The scaled threat percent (Scalar) is 100 exactly for the unit the mob is
+-- on, so a step color curve (base color below 100, off-tank color from 100)
+-- answers the same, as a Color the bar takes. Curve points cannot be
+-- secret: only while r, g, b are still plain (the first such tank counts).
+local offTankCurves, offTankCurveCount = {}, 0
+local function OffTankCurve(r, g, b, oc)
+    local key = ("%.3f,%.3f,%.3f|%.3f,%.3f,%.3f"):format(r, g, b, oc[1], oc[2], oc[3])
+    local c = offTankCurves[key]
+    if c then return c end
+    -- a dragged color picker makes a pair per step: start over then
+    if offTankCurveCount >= 32 then wipe(offTankCurves) offTankCurveCount = 0 end
+    c = C_CurveUtil.CreateColorCurve()
+    c:SetType(Enum.LuaCurveType.Step)
+    c:AddPoint(0, CreateColor(r, g, b, 1))
+    c:AddPoint(100, CreateColor(oc[1], oc[2], oc[3], 1))
+    offTankCurves[key] = c
+    offTankCurveCount = offTankCurveCount + 1
+    return c
+end
+
+local function OffTankFold122(r, g, b, oc, pct)
+    if issecretvalue(r) or issecretvalue(g) or issecretvalue(b) or type(pct) ~= "number" then return r, g, b end
+    local ok, col = pcall(OffTankCurve, r, g, b, oc)
+    if ok and col then ok, col = pcall(col.Evaluate, col, pct) end
+    if not (ok and col) then return r, g, b end
+    return col:GetRGB()
+end
+
 local function OffTankFold(unit, r, g, b, oc)
     for _, tok in ipairs(NP:OtherTanks()) do
-        local ok, isTanking = pcall(UnitDetailedThreatSituation, tok, unit)
-        if ok and type(isTanking) == "boolean" then
+        local ok, isTanking, _, pct = pcall(UnitDetailedThreatSituation, tok, unit)
+        if ok and GUI.is122 and not GUI.Compat.Takes("UnitDetailedThreatSituation:isTanking", "Toggle", isTanking) then
+            r, g, b = OffTankFold122(r, g, b, oc, pct)
+        elseif ok and type(isTanking) == "boolean" then
             if EV then
                 r = EV(isTanking, oc[1], r)
                 g = EV(isTanking, oc[2], g)
@@ -275,7 +307,15 @@ local EXEC_OFF = { 0, 0, 0, 1 }
 local EXEC_THROTTLE = 0.1
 
 local function ApplyExecute(tex, unit, curve)
-    local col = UnitHealthPercent(unit, true, curve)
+    local col
+    if GUI.is122 then
+        -- 12.2: UnitHealthPercent with a curve answers Scalar / Format only
+        -- (no Color for SetVertexColor): the curve is evaluated with the
+        -- percent itself (Scalar), which answers a Color with that capability
+        col = curve:Evaluate(UnitHealthPercent(unit, true))
+    else
+        col = UnitHealthPercent(unit, true, curve)
+    end
     tex:SetVertexColor(col:GetRGBA())
 end
 

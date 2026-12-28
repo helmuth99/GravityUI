@@ -228,6 +228,9 @@ DM.IsSecret, DM.Plain, DM.PlainString, DM.BarValue = IsSecret, Plain, PlainStrin
 -- whose value or max is secret gets a fixed fill instead (full by default,
 -- like the Deaths rows); the row text still shows the amount. Plain values
 -- (out of combat) keep their proportional fill. Only called behind GUI.is122.
+-- (71601: C_DamageMeter amounts now Scalar - can be simplified after in-game
+-- test; C_DeathRecap health still carries no capability, keep the fixed fill
+-- for it)
 function DM.SetBar122(bar, v, maxV, secretFill)
     if issecretvalue(v) or issecretvalue(maxV) then
         bar:SetMinMaxValues(0, 1)

@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.45",
+        date    = "2026-12-28",
+        title   = "12.2 PTR: new secret value rules (build 71601)",
+        notes   = {
+            { "fixed", "12.2 PTR (build 71601): GravityUI follows the new rules for hidden combat values - heal prediction and absorbs on unit, group and nameplate frames, Party & Raid health gradients, nameplate off-tank and execute colors, aura stack counts, class icon portraits, Cooldown Manager twins and tracking bars, Resources (heal prediction, threshold colors, hide while resting), World Marks, Targeted Spells. Where the game hides a value, the element falls back cleanly instead of erroring. Live and WoW Forever are unchanged." },
+        },
+    },
+    {
         version = "5.44",
         date    = "2026-12-25",
         title   = "New items stay new until the bags close",

@@ -238,8 +238,13 @@ local function StartCast(frame)
     local cb = frame.Castbar
     local d = NP:FD(frame)
     if not cb or casts[cb] or d.noCast or not d.unit then return end
+    local shieldA = cb.GUIShield and cb.GUIShield:GetAlpha()
+    -- 12.2: an alpha read back from a region carries no capability (SetAlpha
+    -- in StopCast would refuse a secret one, e.g. after oUF's secret
+    -- SetAlphaFromBoolean): the default then
+    if GUI.is122 and issecretvalue(shieldA) then shieldA = nil end
     casts[cb] = { onUpdate = cb:GetScript("OnUpdate"), t = GetTime() - math.random() * 3,
-                  shieldA = cb.GUIShield and cb.GUIShield:GetAlpha() or 1 }
+                  shieldA = shieldA or 1 }
     cb:SetScript("OnUpdate", CastUpdate)
     cb:Show()
     CastUpdate(cb)

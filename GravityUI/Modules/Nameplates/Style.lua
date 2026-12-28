@@ -273,6 +273,14 @@ function NP:NewBaseKit()
     local over = absorb:CreateTexture(nil, "OVERLAY", nil, 2)
     over:SetAlpha(0)
     kit.over = over
+    if GUI.is122 then
+        -- 12.2: the calculator's amounts / flags may lack the capability the
+        -- setters ask for: guarded setters (Core\Absorbs.lua; the bar clips
+        -- its children itself)
+        GUI.Absorbs.Guard122(absorb, "DamageAbsorb", health)
+        GUI.Absorbs.Guard122(healAbsorb, "HealAbsorb", health)
+        GUI.Absorbs.Guard122(over, "OverDamageAbsorbIndicator", health)
+    end
     -- shared absorb behavior (Core\Absorbs.lua): shield clamped to the
     -- missing health, heal absorb to the current health
     local E = Enum
@@ -717,7 +725,14 @@ local function UpdateAbsorbOver(frame)
     local bar = frame.GUIAbsorbOver
     if not (calc and bar and calc.GetDamageAbsorbs) then return end
     bar:SetMinMaxValues(0, calc:GetMaximumHealth())
-    bar:SetValue((calc:GetDamageAbsorbs()))
+    local v = (calc:GetDamageAbsorbs())
+    -- 12.2: the multi-value getter documents no capability (SetValue asks
+    -- for Scalar): the total instead - the clamp to the maximum health is
+    -- the bar's own (its range is the maximum health)
+    if GUI.is122 and not GUI.Compat.Takes("calc:GetDamageAbsorbs", "Scalar", v) then
+        v = calc:GetTotalDamageAbsorbs()
+    end
+    bar:SetValue(v)
 end
 
 -- oUF Health PostUpdate (after every health / max / absorb change)
@@ -747,7 +762,9 @@ function NP:UpdateRaidMarker(frame)
         tex:Hide()
     elseif GUI.is122 then
         -- 12.2: the secret index has no Quantity tag (SetRaidTargetIconTexture
-        -- refuses it): drawn as an inline texture glyph at the marker size
+        -- refuses it): drawn as an inline texture glyph at the marker size.
+        -- 71601: now Index (SetSpriteSheetCell asks for Index) - can be
+        -- simplified after an in-game test
         GUI.Compat.SetRaidMarker(tex, index, self:MarkerSize(tdb))
         tex:Show()
     else
