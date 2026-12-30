@@ -228,11 +228,20 @@ DM.IsSecret, DM.Plain, DM.PlainString, DM.BarValue = IsSecret, Plain, PlainStrin
 -- whose value or max is secret gets a fixed fill instead (full by default,
 -- like the Deaths rows); the row text still shows the amount. Plain values
 -- (out of combat) keep their proportional fill. Only called behind GUI.is122.
--- (71601: C_DamageMeter amounts now Scalar - can be simplified after in-game
--- test; C_DeathRecap health still carries no capability, keep the fixed fill
--- for it)
+-- (71601: C_DamageMeter amounts carry Scalar now - their bars fill in combat,
+-- see below; C_DeathRecap health still carries no capability: fixed fill)
 function DM.SetBar122(bar, v, maxV, secretFill)
     if issecretvalue(v) or issecretvalue(maxV) then
+        -- 71601: C_DamageMeter amounts (and the session's maxAmount) carry the
+        -- Scalar capability: the bar fills in combat too. Death recap health
+        -- (secretFill given) still carries none: fixed fill. Each source is
+        -- tried once (GUI.Compat.Takes), a refusal keeps the fixed fill.
+        local C = GUI.Compat
+        local src = secretFill ~= nil and "C_DeathRecap" or "C_DamageMeter"
+        if C.Takes and C.Takes(src, "Scalar", v) and C.Takes(src .. ".max", "Scalar", maxV)
+            and C.SafeSet(bar, "SetMinMaxValues", 0, maxV) and C.SafeSet(bar, "SetValue", v) then
+            return
+        end
         bar:SetMinMaxValues(0, 1)
         bar:SetValue(secretFill or 1)
         return

@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.46",
+        date    = "2026-12-30",
+        title   = "12.2 PTR: damage meter bars fill in combat",
+        notes   = {
+            { "improved", "12.2 PTR: the Damage Meter bars follow the amounts in combat again (build 71601 hands them out as usable values) instead of staying full until the fight ends. Death recap health keeps its fixed bar." },
+        },
+    },
+    {
         version = "5.45",
         date    = "2026-12-28",
         title   = "12.2 PTR: new secret value rules (build 71601)",
