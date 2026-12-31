@@ -1403,8 +1403,8 @@ function P:MaybeSuggest()
     if not r.suggest then return end
     if Opts().suggest == false then r.suggest = nil return end
     -- the first-start window of a fresh install has priority
-    local M = GUI.Migration
-    if M and M.IsDone and not M:IsDone() then return end
+    local g = GUI.sv and GUI.sv.global
+    if g and g.setupDone ~= true then return end
     local src = self:GetSuggestionSource()
     local srcProfile = src and GUI.sv.profileKeys[src]
     if not srcProfile or srcProfile == GUI:GetProfileName() and not (Rec(src) or {}).specEnabled then

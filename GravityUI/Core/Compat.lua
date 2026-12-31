@@ -234,7 +234,7 @@ end
 C.SafeCall = SafeCall
 
 -------------------------------------------------------------------------------
--- Client gating (modules, skins, sub-features, migrators)
+-- Client gating (modules, skins, sub-features)
 --   def.retailOnly = true            -> off on Forever
 --   def.clients = { retail = true }  -> only the listed clients (value true)
 -------------------------------------------------------------------------------

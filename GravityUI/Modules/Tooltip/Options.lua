@@ -73,11 +73,14 @@ local function Fonts(S, ref, label)
         S:Slider(label .. " font size", 6, 32, 1, Get(ref, "size"), Set(ref, "size"))
 end
 
--- another addon's tooltip skin is active (double backgrounds / anchors)
+-- another addon's tooltip skin is active (double backgrounds / anchors):
+-- EllesmereUI with its custom tooltips on (read only, while it is loaded)
 local function ForeignSkinActive()
-    local M = GUI.Migration
-    local db = M and M.EUIDB and M:EUIDB()
-    return type(db) == "table" and db.customTooltips ~= false
+    if not (C_AddOns and C_AddOns.IsAddOnLoaded) then return false end
+    local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, "EllesmereUI")
+    if not (ok and loaded) then return false end
+    local db = rawget(_G, "EllesmereUIDB")
+    return type(db) == "table" and type(db.profiles) == "table" and db.customTooltips ~= false
 end
 
 local function Tab(...)

@@ -273,9 +273,6 @@ local function Main(msg)
     elseif cmd == "setup" or cmd == "install" then
         -- the setup wizard (UI scale, accent, start, modules)
         if GUI.Welcome and GUI.Welcome.OpenSetup then GUI.Welcome:OpenSetup() end
-    elseif cmd == "migrate" then
-        -- hidden (testing): re-open the first-start welcome / import window
-        if GUI.Migration then GUI.Migration:ShowWelcome(true) end
     elseif cmd == "thdebug" then
         -- hidden (support): textures of the talking head
         local US = GUI:GetModule("UIStyling")

@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.47",
+        date    = "2026-12-31",
+        title   = "Import from GravityUI v1 / EllesmereUI removed",
+        notes   = {
+            { "improved", "The one-time import of settings from GravityUI v1 and EllesmereUI is removed (the transition is over) - a much smaller addon. The setup wizard for new users stays as it is; importing GravityUI profile strings, community profiles and GravityUI Standard are unchanged, and your profiles load exactly as before." },
+        },
+    },
+    {
         version = "5.46",
         date    = "2026-12-31",
         title   = "Focus overlay, Secondary Stats crit, 12.2 damage meter bars and Calibration Chamber",

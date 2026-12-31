@@ -344,6 +344,85 @@ end
 -- (partyraid.healerMana + mover PR_healermana) - once per profile, only when
 -- that display was on and ours was still off. The old keys are removed.
 -------------------------------------------------------------------------------
+-- Former Party & Raid healer mana -> Group Trackers healer mana
+--   src  { mode, textSize, font, outline, spacing, showNames, classNames,
+--          nameWidth, align, growth, colorMode, color }
+--   hm   our healerMana table (full or sparse)
+--   opts { moduleFont = font that src.font "" stood for,
+--          themeOutline = outline that src.outline "global" stood for }
+-- returns true when the display was on (mode ~= none)
+local PR_MODES = {
+    party = { dungeon = true, world = true, raid = false },
+    raid  = { dungeon = false, world = false, raid = true },
+    both  = { dungeon = true, world = true, raid = true },
+}
+local PR_OUTLINES = { global = true, [""] = true, OUTLINE = true, THICKOUTLINE = true }
+
+local function PRNum(v)
+    v = tonumber(v)
+    if v == nil or v ~= v then return nil end
+    return v
+end
+
+local function PRInt(v, lo, hi, fallback)
+    v = PRNum(v)
+    if not v then return fallback end
+    return math.min(math.max(U.Round(v), lo), hi)
+end
+
+-- { r=, g=, b= } | { 1, 2, 3 } -> { r, g, b }
+local function PRColor(c)
+    if type(c) ~= "table" then return nil end
+    local r, g, b = PRNum(c.r or c[1]), PRNum(c.g or c[2]), PRNum(c.b or c[3])
+    if not (r and g and b) then return nil end
+    return { r, g, b }
+end
+
+local function HealerManaFromPR(src, hm, opts)
+    if type(src) ~= "table" or type(hm) ~= "table" then return false end
+    local m = PR_MODES[src.mode]
+    if not m then return false end
+    opts = opts or {}
+    local function Sec(k)
+        if type(hm[k]) ~= "table" then hm[k] = {} end
+        return hm[k]
+    end
+    hm.enabled = true
+    hm.inDungeon, hm.inWorld, hm.inRaid = m.dungeon, m.world, m.raid
+    hm.onlyIfHealer = false
+    hm.includePlayer = true          -- the old list always contained yourself
+    hm.maxHealers = 8                -- ... and every healer
+    hm.showOffline = true
+    hm.style = "INLINE"
+    local align = type(src.align) == "string" and src.align:upper() or "LEFT"
+    hm.align = (align == "CENTER" or align == "RIGHT") and align or "LEFT"
+    hm.growth = (type(src.growth) == "string" and src.growth:upper() == "UP") and "UP" or "DOWN"
+    local size = PRInt(src.textSize, 6, 40, 12)
+    hm.spacing = PRInt(src.spacing, 0, 40, 2)
+    local nw = PRInt(src.nameWidth, 10, 300, 80)
+    hm.nameWidth = nw
+    hm.width = PRInt(nw + 4 + math.floor(size * 3.2 + 0.5), 60, 400, 160)
+    Sec("icon").mode = "none"
+    local font = (type(src.font) == "string" and src.font ~= "") and src.font or opts.moduleFont
+    font = (type(font) == "string") and font or ""
+    local outline = src.outline
+    if outline == nil or outline == "global" then outline = opts.themeOutline or "global" end
+    if not PR_OUTLINES[outline] then outline = "global" end
+    local col = PRColor(src.color) or { 1, 1, 1 }
+    local show = src.showNames
+    local name = Sec("name")
+    name.show = (show == "always" or show == "never") and show or "raid"
+    name.classColor = src.classNames ~= false
+    name.color = { col[1], col[2], col[3] }    -- names without class color took the value color
+    name.size, name.font, name.outline = size, font, outline
+    local mana = Sec("mana")
+    mana.size, mana.font, mana.outline = size, font, outline
+    mana.colorMode = (src.colorMode == "power") and "power" or "custom"
+    mana.color = col
+    Sec("bar").show = false
+    return true
+end
+
 function GT:AdoptPartyRaid()
     local p = GUI.db and GUI.db.profile
     if type(p) ~= "table" then return false end
@@ -354,8 +433,8 @@ function GT:AdoptPartyRaid()
     local src = pr and pr.healerMana
     local movers = type(p.movers) == "table" and p.movers or nil
     local adopted = false
-    local map = GUI.Migration and GUI.Migration.HealerManaFromPR
-    if map and type(src) == "table" and type(gt.healerMana) == "table" and not gt.healerMana.enabled then
+    local map = HealerManaFromPR
+    if type(src) == "table" and type(gt.healerMana) == "table" and not gt.healerMana.enabled then
         local general = type(pr.general) == "table" and pr.general or {}
         local theme = type(p.theme) == "table" and p.theme or {}
         adopted = map(src, gt.healerMana, { moduleFont = general.font, themeOutline = theme.fontOutline })

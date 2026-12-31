@@ -17,8 +17,7 @@ GUI.WEBSITE_URL = "https://www.gravity-guild.eu"
 
 -- This addon is "GravityUI" and replaces v1 (same folder name), so v1 is
 -- never loaded next to it. isV1Replaced keeps the old side-by-side code
--- (Core/Legacy.lua) inactive; v1's data (GravityUI_DB) is still read for
--- the first-start import (Core/Migration.lua, listed in our SavedVariables).
+-- (Core/Legacy.lua) inactive.
 GUI.isV1Replaced = (ADDON_NAME == "GravityUI")
 GUI.slash        = "/gui"
 

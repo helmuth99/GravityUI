@@ -1,14 +1,12 @@
 -------------------------------------------------------------------------------
--- GravityUI - Welcome / first-start import window
+-- GravityUI - Welcome / first-start setup window
 --
--- Shown once (see Core/Migration.lua). Users of the previous GravityUI
--- version get the import offer; everyone else a short welcome.
--- /gui migrate re-opens it (testing).
+-- Shown once on new installs (global.setupDone): a short welcome, then the
+-- setup wizard. /gui setup opens the wizard any time.
 -------------------------------------------------------------------------------
 local _, GUI = ...
 local W = GUI.Widgets
 local T = GUI.Theme
-local M = GUI.Migration
 
 local Welcome = {}
 GUI.Welcome = Welcome
@@ -29,14 +27,12 @@ local FEATURES = {
     { "Profiles & sharing",       "Per character, shareable per module." },
 }
 
-local state = { profile = nil, source = nil }
 local win
 local pages = {}
 local WIN_NAME = "GravityUI_Welcome"
-local imported = false   -- import finished: hiding the window must not mark "skipped"
+local finished = false   -- setup finished: hiding the window must not mark it again
 
--- first-start state: the setup has its own flag (global.setupDone); the
--- migration flag is set too while the migration still exists
+-- first-start state (global.setupDone)
 local function SetupDone()
     local g = GUI.sv and GUI.sv.global
     return g and g.setupDone == true
@@ -44,7 +40,6 @@ end
 local function Done()
     local g = GUI.sv and GUI.sv.global
     if g then g.setupDone = true end
-    if M and M.MarkDone then M:MarkDone(false) end
 end
 
 -------------------------------------------------------------------------------
@@ -194,142 +189,17 @@ end
 -------------------------------------------------------------------------------
 -- Pages
 -------------------------------------------------------------------------------
-local function ProfileItems()
-    local out = {}
-    if state.source == "eui" then
-        local active = M:EUIActiveProfile()
-        for _, name in ipairs(M:EUIProfiles()) do
-            out[#out + 1] = { value = name, text = (name == active) and (name .. "  (active)") or name }
-        end
-        return out
-    end
-    local mine = M:V1ProfileOf(GUI.charKey)
-    for _, name in ipairs(M:V1Profiles()) do
-        out[#out + 1] = { value = name, text = (name == mine) and (name .. "  (this character)") or name }
-    end
-    out[#out + 1] = { value = M.ALL, text = "All profiles (one profile each, keeps character assignments)" }
-    return out
-end
-
-local function BuildSummary(result)
-    if pages.summary then pages.summary:Hide() end
-    local p = NewPage()
-    pages.summary = p
-    p:Hero("Import complete", "Your settings were converted into GravityUI.")
-
-    local lines = {}
-    local names = {}
-    for _, e in ipairs(result.profiles or {}) do names[#names + 1] = "|cffffffff" .. e.to .. "|r" end
-    if #names > 0 then
-        lines[#lines + 1] = (#names == 1 and "Created profile: " or "Created profiles: ") .. table.concat(names, ", ")
-        lines[#lines + 1] = "Active profile for this character: |cffffffff" .. tostring(result.active) .. "|r"
-        if #names > 1 then lines[#lines + 1] = "Every character uses the imported copy of the profile it had before." end
-    end
-    if result.source == "eui" and #names > 0 then
-        lines[#lines + 1] = "Characters on the default profile use the imported profile as well."
-    end
-    lines[#lines + 1] = "Your previous settings were not changed."
-    if result.disabled and #result.disabled > 0 then
-        lines[#lines + 1] = "Replaced modules of other UI addons were turned off (you can re-enable them in the AddOn list)."
-    end
-    if result.errors and #result.errors > 0 then
-        lines[#lines + 1] = ("%d setting group(s) could not be imported and use the defaults."):format(#result.errors)
-    end
-
-    local cardPad = 16
-    local card = Card(p, INNER, 10)
-    local y = -cardPad
-    for _, text in ipairs(lines) do
-        local b = Bullet(card, text, INNER - cardPad * 2)
-        b:SetPoint("TOPLEFT", cardPad, y)
-        y = y - b:GetHeight() - 8
-    end
-    card:SetHeight(-y - 8 + cardPad)
-    p:Place(card, card:GetHeight(), 14)
-
-    local note = Para(p, "A reload is required to apply everything. Fine-tune positions any time in Edit Mode ("
-        .. T:AccentText(GUI.slash .. " edit") .. ").", 12, "textDim", INNER)
-    p:Place(note, TextHeight(note), GAP)
-    p:Footer({ { RELOADUI or "Reload UI", function() ReloadUI() end, "primary", 170 } })
-    return p
-end
-
-local function DoImport()
-    local ok, result = pcall(M.Import, M, { profile = state.profile })
-    if not ok then
-        geterrorhandler()(result)
-        GUI:Print("|cffff5555Import failed:|r", tostring(result))
-        return
-    end
-    for _, e in ipairs(result.errors or {}) do GUI:Debug("import:", e) end
-    if not result.profiles or #result.profiles == 0 then
-        GUI:Print("|cffff5555Import failed:|r", result.errors and result.errors[1] or "unknown error")
-        return
-    end
-    win.close:Hide()   -- the only way on is the reload
-    imported = true
-    -- no Esc either on the summary
-    for i = #UISpecialFrames, 1, -1 do
-        if UISpecialFrames[i] == WIN_NAME then table.remove(UISpecialFrames, i) end
-    end
-    BuildSummary(result)
-    ShowPage("summary")
-end
-
-local function ImportCard(p)
-    local cardPad = 16
-    local width = INNER - cardPad * 2
-    local card = Card(p, INNER, 10)
-    local title = W:Text(card, 14)
-    local desc
-    local list
-    if state.source == "eui" then
-        title:SetText("Import settings from your current UI")
-        desc = Para(card, "Settings of your current UI addons were found - action bars, unit frames, cooldowns, "
-            .. "nameplates, positions and more. They are imported into a new profile and the modules GravityUI "
-            .. "replaces are turned off. Their own settings stay untouched.", 12, "textDim", width)
-        list = M:EUIProfiles()
-    else
-        title:SetText("Import settings from the previous GravityUI version")
-        desc = Para(card, "Your settings of the previous version were found. They are imported into a new profile - "
-            .. "your previous settings stay untouched.", 12, "textDim", width)
-        list = M:V1Profiles()
-    end
-    title:SetPoint("TOPLEFT", cardPad, -cardPad)
-    desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    local h = cardPad + 16 + 8 + TextHeight(desc)
-    state.profile = list[1]
-    if #list > 1 then
-        local dd = W:Dropdown(card, "Profile to import", width, ProfileItems,
-            function() return state.profile end,
-            function(v) state.profile = v end)
-        dd:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -12)
-        h = h + 12 + 44
-    end
-    card:SetHeight(h + cardPad)
-    p:Place(card, card:GetHeight(), GAP)
-end
-
-local function BuildWelcome(source)
-    state.source = source
+local function BuildWelcome()
     local p = NewPage()
     p:Hero("Welcome to GravityUI", "What's new - the complete interface, rebuilt.")
     FeatureGrid(p)
-    if source then
-        ImportCard(p)
-        p:Footer({
-            { "Start fresh", function() Done() win:Hide() end, nil, 140 },
-            { "Import settings", DoImport, "primary", 170 },
-        })
-    else
-        local hint = Para(p, "A short setup follows: UI scale, accent color, how you want to start and which modules "
-            .. "you use. Everything can be changed later in " .. T:AccentText(GUI.slash) .. ".", 12, "textDim", INNER)
-        p:Place(hint, TextHeight(hint), GAP)
-        p:Footer({
-            { "Skip setup", function() Done() win:Hide() end, nil, 130 },
-            { "Set up GravityUI", function() Welcome:StartSetup() end, "primary", 170 },
-        })
-    end
+    local hint = Para(p, "A short setup follows: UI scale, accent color, how you want to start and which modules "
+        .. "you use. Everything can be changed later in " .. T:AccentText(GUI.slash) .. ".", 12, "textDim", INNER)
+    p:Place(hint, TextHeight(hint), GAP)
+    p:Footer({
+        { "Skip setup", function() Done() win:Hide() end, nil, 130 },
+        { "Set up GravityUI", function() Welcome:StartSetup() end, "primary", 170 },
+    })
     return p
 end
 
@@ -755,7 +625,7 @@ function Welcome:FinishSetup()
         for name, on in pairs(setup.modules or {}) do prof.modules[name] = on end
     end
     Done()
-    imported = true
+    finished = true
     win.close:Hide()
     for i = #UISpecialFrames, 1, -1 do
         if UISpecialFrames[i] == WIN_NAME then table.remove(UISpecialFrames, i) end
@@ -794,10 +664,10 @@ end
 -------------------------------------------------------------------------------
 local function Build()
     win = W:Window(WIN_NAME, WIDTH, 560)
-    -- closing with X / Esc counts as "Start fresh": nothing is changed and
-    -- the popup does not come back (no X / Esc on the post-import summary)
+    -- closing with X / Esc counts as "Skip setup": nothing is changed and
+    -- the popup does not come back (no X / Esc on the final "All set" page)
     win:HookScript("OnHide", function()
-        if not imported then Done() end
+        if not finished then Done() end
     end)
     win:SetFrameStrata("DIALOG")
     win.titleBar:SetHeight(TITLE_H)
@@ -815,8 +685,8 @@ local function Build()
     ver:SetPoint("LEFT", word, "RIGHT", 8, -5)
 end
 
--- GravityUI was used on this account before (settings, imports, more than
--- one profile, the options were opened): no first-start setup for them
+-- GravityUI was used on this account before (settings, more than one
+-- profile, the options were opened): no first-start setup for them
 local function HasExistingSetup()
     local sv = GUI.sv
     if type(sv) ~= "table" then return false end
@@ -840,10 +710,9 @@ end
 Welcome.HasExistingSetup = HasExistingSetup
 
 function Welcome:Show(force)
-    local source = M and M.ImportSource and M:ImportSource() or nil
-    if not force and M and M:IsDone() then return end
-    -- the plain welcome / setup only for new installs; import offers stay
-    if not force and not source and HasExistingSetup() then
+    if not force and SetupDone() then return end
+    -- the welcome / setup only for new installs
+    if not force and HasExistingSetup() then
         Done()
         return
     end
@@ -853,9 +722,9 @@ function Welcome:Show(force)
         pages[k] = nil
     end
     win.close:Show()
-    imported = false
+    finished = false
     if not tContains(UISpecialFrames, WIN_NAME) then tinsert(UISpecialFrames, WIN_NAME) end
-    pages.welcome = BuildWelcome(source)
+    pages.welcome = BuildWelcome()
     ShowPage("welcome")
     win:Show()
 end
@@ -874,19 +743,16 @@ function Welcome:OpenSetup()
         pages[k] = nil
     end
     win.close:Show()
-    imported = false
+    finished = false
     if not tContains(UISpecialFrames, WIN_NAME) then tinsert(UISpecialFrames, WIN_NAME) end
-    pages.welcome = BuildWelcome(nil)
+    pages.welcome = BuildWelcome()
     win:Show()
     self:StartSetup()
 end
 
--- first start without anything to import (independent of the migration,
--- which goes away later): new installs get the welcome + setup once
+-- first start: new installs get the welcome + setup once
 GUI:On("GUI_READY", Welcome, function()
     if SetupDone() then return end
-    -- the migration offer (previous version / other UI) runs the window itself
-    if M and not M:IsDone() then return end
     if HasExistingSetup() then Done() return end
     C_Timer.After(2, function()
         if not SetupDone() then GUI:RunOOC(function() Welcome:Show(true) end, "welcome-first") end
