@@ -36,7 +36,6 @@ GUI:RegisterGlobalDefaults("errorcatcher", {
     blizzardFrame = false,      -- also pass Lua errors on to Blizzard's error frame
     warnings      = false,      -- catch LUA_WARNING too
     catcherTint   = true,       -- Icon Catcher toggle red on new errors
-    drawerButton  = true,       -- own button in the Icon Catcher drawer
     chat          = false,      -- chat line on the first new error of a session
     sound         = false,      -- sound on the first new error of a session
     filter        = "all",      -- window: gui | other | all
@@ -142,43 +141,7 @@ if MM and MM.RegisterToggleExtension then
     })
 end
 
-if MM and MM.RegisterDrawerButton then
-    MM:RegisterDrawerButton({
-        id = "GravityUI_ErrorCatcherButton", label = "Error Catcher", icon = BUG_ICON, crop = true,
-        want = function() return M:IsEnabled() and G().drawerButton and true or false end,
-        onClick = function(btn, button)
-            if button == "RightButton" then M:ShowMenu(btn) else M:Open() end
-        end,
-        onEnter = function(btn)
-            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, btn) then return end   -- 12.2: protected tooltip / owner in combat
-            GameTooltip:SetOwner(btn, "ANCHOR_LEFT")
-            GameTooltip:AddLine(GUI:Tr("Error Catcher"), 1, 1, 1)
-            M:StatusLines(GameTooltip)
-            GameTooltip:AddLine(GUI:Tr("Left-click: open"), 0.8, 0.8, 0.8)
-            GameTooltip:AddLine(GUI:Tr("Right-click: menu"), 0.8, 0.8, 0.8)
-            GameTooltip:Show()
-        end,
-        -- red icon + count while there are new errors (own button: own fields)
-        update = function(btn)
-            if not btn.badge then
-                local fs = btn:CreateFontString(nil, "OVERLAY")
-                GUI.Theme:ApplyFont(fs, 11, "OUTLINE")
-                fs:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
-                fs:SetTextColor(1, 1, 1)
-                btn.badge = fs
-            end
-            local n = HasNew() and EC.newCount or 0
-            if n > 0 then
-                btn.icon:SetVertexColor(1, 0.35, 0.35)
-                btn.badge:SetText(n > 99 and "99+" or tostring(n))
-                btn.badge:Show()
-            else
-                btn.icon:SetVertexColor(1, 1, 1)
-                btn.badge:Hide()
-            end
-        end,
-    })
-end
+-- (no own drawer button: the Icon Catcher toggle itself opens the window)
 
 local function RefreshCatcher()
     if MM and MM.RefreshExtensions and MM:IsEnabled() then MM:RefreshExtensions() end

@@ -51,8 +51,6 @@ local function Build(content, width)
     S = L:Section("Notification")
     S:Toggle("Color the Icon Catcher red on new errors", function() return G().catcherTint end, Set("catcherTint", Indicators),
         "The toggle (icon or bar) of the Icon Catcher turns red while there are new errors. Needs the Minimap module with the Icon Catcher on.")
-    S:Toggle("Error Catcher button in the Icon Catcher drawer", function() return G().drawerButton end, Set("drawerButton", Indicators),
-        "Bug button inside the drawer: red with the number of new errors. Right-click: menu.")
     S:Toggle("Chat message on the first new error", function() return G().chat end, Set("chat"),
         "One line per session, the first time an error is caught.")
     S:Toggle("Sound on the first new error", function() return G().sound end, Set("sound"),
