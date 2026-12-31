@@ -223,6 +223,7 @@
     <Script file="Extras\QuickSalvage.lua"/>
     <Script file="Extras\FlightTimer.lua"/>
     <Script file="Extras\SecondaryStats.lua"/>
+    <Script file="Extras\AuraTracker.lua"/>
     <Script file="Extras\Waypoint.lua"/>
     <Script file="Extras\Options.lua"/>
     <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->

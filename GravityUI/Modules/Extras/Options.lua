@@ -65,7 +65,37 @@ end
 -------------------------------------------------------------------------------
 -- Tabs
 -------------------------------------------------------------------------------
+-- extra.dynamic: the tab can rebuild itself (lists that grow / shrink);
+-- X:Sections gets the rebuild handle as 4th argument
+local function DynamicTab(extra, edit)
+    return function(content, width)
+        local D = {}
+        function D:Rebuild()
+            if self.page then self.page:Hide() end
+            local page = CreateFrame("Frame", nil, content)
+            page:SetPoint("TOPLEFT")
+            page:SetWidth(width + 16)
+            local L = W:Layout(page, width)
+            if not extra:IsSupported() then
+                L:Text("|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r")
+            else
+                extra:Sections(L, O, edit, self)
+                if not edit and extra.mover then O.Position(L, extra) end
+            end
+            L:CloseSection()
+            content:SetHeight(page:GetHeight())
+            self.page, self.L = page, L
+        end
+        function D:Refresh()
+            if self.L then self.L:Refresh() end
+        end
+        D:Rebuild()
+        return D
+    end
+end
+
 local function Tab(extra, edit)
+    if extra.dynamic and extra.Sections then return DynamicTab(extra, edit) end
     return function(content, width)
         local L = W:Layout(content, width)
         if not extra:IsSupported() then
