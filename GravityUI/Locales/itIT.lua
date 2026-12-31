@@ -6838,4 +6838,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["To the side"] = "Di lato",
     ["Behind you"] = "Dietro di te",
     ["Distance text"] = "Testo distanza",
+    ["Item level in the swap menu"] = "Livello oggetto nel menu di scambio",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "Tieni premuto Alt su uno slot dell'equipaggiamento: ogni oggetto del menu di scambio mostra il suo livello.",
 } end)

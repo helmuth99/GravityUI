@@ -6897,4 +6897,6 @@ GUI:RegisterLocale("esES", function() return {
     ["To the side"] = "A un lado",
     ["Behind you"] = "Detrás de ti",
     ["Distance text"] = "Texto de distancia",
+    ["Item level in the swap menu"] = "Nivel de objeto en el menú de cambio",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "Mantén Alt sobre una ranura de equipo: cada objeto del menú de cambio muestra su nivel.",
 } end)

@@ -6824,4 +6824,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["To the side"] = "Sur le côté",
     ["Behind you"] = "Derrière vous",
     ["Distance text"] = "Texte de distance",
+    ["Item level in the swap menu"] = "Niveau d'objet dans le menu d'échange",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "Maintenez Alt sur un emplacement d'équipement : chaque objet du menu d'échange affiche son niveau.",
 } end)

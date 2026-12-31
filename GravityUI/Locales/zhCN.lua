@@ -6965,4 +6965,6 @@ GUI:RegisterLocale("zhCN", function() return {
     ["To the side"] = "侧面",
     ["Behind you"] = "身后",
     ["Distance text"] = "距离文字",
+    ["Item level in the swap menu"] = "切换菜单中的物品等级",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "在装备栏上按住 Alt：切换菜单中的每件物品都会显示物品等级。",
 } end)

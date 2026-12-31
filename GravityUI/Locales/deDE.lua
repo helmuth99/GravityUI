@@ -6828,4 +6828,6 @@ GUI:RegisterLocale("deDE", function() return {
     ["To the side"] = "Seitlich",
     ["Behind you"] = "Hinter dir",
     ["Distance text"] = "Entfernungstext",
+    ["Item level in the swap menu"] = "Itemlevel im Tausch-Menü",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "Alt über einem Ausrüstungsplatz halten: Jedes Item im Tausch-Menü zeigt sein Itemlevel.",
 } end)

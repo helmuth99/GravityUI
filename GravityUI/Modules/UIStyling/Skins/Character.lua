@@ -1502,6 +1502,89 @@ local function SlotClick(btn, button)
 end
 
 -------------------------------------------------------------------------------
+-- Item swap menu (Alt over an equipment slot): item level on every choice
+-------------------------------------------------------------------------------
+local flyoutText = setmetatable({}, { __mode = "k" })   -- flyout button -> our FontString
+
+-- bag, slot of a flyout location (bag nil = equipped slot); nil for the
+-- special buttons (place in bags, ignore slot) and bank / void storage
+local function FlyoutLocation(loc)
+    if type(loc) ~= "number" or issecretvalue(loc) then return nil end
+    local special = EQUIPMENTFLYOUT_FIRST_SPECIAL_LOCATION
+    if type(special) == "number" and loc >= special then return nil end
+    if type(EquipmentManager_GetLocationData) == "function" then
+        local d = Call(EquipmentManager_GetLocationData, loc)
+        if type(d) == "table" then
+            if d.isBags and PlainNumber(d.bag) and PlainNumber(d.slot) then return d.bag, d.slot end
+            if d.isPlayer and not d.isBank and PlainNumber(d.slot) then return nil, d.slot end
+            return nil
+        end
+    end
+    if type(EquipmentManager_UnpackLocation) == "function" then
+        local ok, player, bank, bags, a, b, c = pcall(EquipmentManager_UnpackLocation, loc)
+        if not ok then return nil end
+        -- retail: player, bank, bags, voidStorage, slot, bag; classic: player, bank, bags, slot, bag
+        local slot, bag = b, c
+        if type(a) == "number" then slot, bag = a, b end
+        if bags and PlainNumber(bag) and PlainNumber(slot) then return bag, slot end
+        if player and not bank and PlainNumber(slot) then return nil, slot end
+    end
+    return nil
+end
+
+local function FlyoutItemLevel(bag, slot)
+    local ilvl, quality
+    if ItemLocation and C_Item and C_Item.GetCurrentItemLevel then
+        local loc = bag and ItemLocation:CreateFromBagAndSlot(bag, slot) or ItemLocation:CreateFromEquipmentSlot(slot)
+        if loc and Call(C_Item.DoesItemExist, loc) then
+            ilvl = PlainNumber(Call(C_Item.GetCurrentItemLevel, loc))
+            quality = PlainNumber(Call(C_Item.GetItemQuality, loc))
+        end
+    end
+    if not ilvl and C_Item and C_Item.GetDetailedItemLevelInfo then
+        local link
+        if bag then
+            link = C_Container and C_Container.GetContainerItemLink and Call(C_Container.GetContainerItemLink, bag, slot)
+        else
+            link = Call(GetInventoryItemLink, "player", slot)
+        end
+        link = PlainString(link)
+        if link then
+            ilvl = PlainNumber(Call(C_Item.GetDetailedItemLevelInfo, link))
+            if not quality and C_Item.GetItemQualityByID then quality = PlainNumber(Call(C_Item.GetItemQualityByID, link)) end
+        end
+    end
+    return ilvl, quality
+end
+
+local function FlyoutButton(button)
+    if not (SKIN and Usable(button)) then return end
+    local fs = flyoutText[button]
+    local db = SKIN:DB()
+    if db.flyoutItemLevel == false then
+        if fs then fs:Hide() end
+        return
+    end
+    local bag, slot = FlyoutLocation(button.location)
+    local ilvl, quality
+    if slot then ilvl, quality = FlyoutItemLevel(bag, slot) end
+    if not (ilvl and ilvl > 1) then
+        if fs then fs:Hide() end
+        return
+    end
+    if not fs then
+        fs = button:CreateFontString(nil, "OVERLAY")
+        fs:SetPoint("BOTTOM", button, "BOTTOM", 0, 2)
+        flyoutText[button] = fs
+    end
+    SetFont(fs, 12, "OUTLINE")
+    fs:SetText(tostring(floor(ilvl + 0.5)))
+    local qc = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if qc then fs:SetTextColor(qc.r, qc.g, qc.b, 1) else fs:SetTextColor(1, 1, 1, 1) end
+    fs:Show()
+end
+
+-------------------------------------------------------------------------------
 -- Registration
 -------------------------------------------------------------------------------
 local tokenOwner = {}
@@ -1540,6 +1623,7 @@ SKIN = US:RegisterSkin({
         statBars = true,                        -- colored bars for secondary / tertiary stats
         gemClick = true,                        -- click a gem / socket icon: socket window
         rightClickSockets = true,               -- right click a socketed item: socket window
+        flyoutItemLevel = true,                 -- item level on the item swap menu (Alt over a slot)
     },
     note = FOREVER and ("WoW Forever: flat window, item slots with quality borders and overlays (name, item level, "
         .. "enchant, gems, durability), wide layout, stats pane, sidebar and side tabs. The Mythic+ rating "
@@ -1560,6 +1644,10 @@ SKIN = US:RegisterSkin({
     end,
 
     setup = function(skin)
+        -- item swap menu (both clients; Blizzard's flyout is shared)
+        if type(EquipmentFlyout_DisplayButton) == "function" then
+            skin:SecureHook("EquipmentFlyout_DisplayButton", FlyoutButton, "char-flyout-ilvl")
+        end
         if FOREVER then
             local F = ForeverPath()
             if F then F.Setup(skin) end
@@ -1660,6 +1748,8 @@ SKIN = US:RegisterSkin({
         S = L:Section("Slot Overlays")
         S:Toggle("Item name", H.Get(ref, "showItemName"), H.Set(ref, "showItemName"), "Item name in its quality color.")
         S:Toggle("Item level & upgrade track", H.Get(ref, "showItemLevel"), H.Set(ref, "showItemLevel"))
+        S:Toggle("Item level in the swap menu", H.Get(ref, "flyoutItemLevel"), H.Set(ref, "flyoutItemLevel"),
+            "Hold Alt over an equipment slot: every item in the swap menu shows its item level.")
         S:Toggle("Enchant status", H.Get(ref, "showEnchants"), H.Set(ref, "showEnchants"),
             "Enchant name, or \"No Enchant\" on enchantable slots (at max level).")
         S:Toggle("Gem indicators", H.Get(ref, "showGems"), H.Set(ref, "showGems"), "Socketed gems and empty sockets.")

@@ -6893,4 +6893,6 @@ GUI:RegisterLocale("ptBR", function() return {
     ["To the side"] = "Ao lado",
     ["Behind you"] = "Atrás de você",
     ["Distance text"] = "Texto de distância",
+    ["Item level in the swap menu"] = "Nível de item no menu de troca",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "Segure Alt sobre um espaço de equipamento: cada item do menu de troca mostra seu nível.",
 } end)

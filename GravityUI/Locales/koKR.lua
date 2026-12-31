@@ -6957,4 +6957,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["To the side"] = "측면",
     ["Behind you"] = "뒤쪽",
     ["Distance text"] = "거리 텍스트",
+    ["Item level in the swap menu"] = "교체 메뉴에 아이템 레벨",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "장비 칸 위에서 Alt를 누르면 교체 메뉴의 모든 아이템에 아이템 레벨이 표시됩니다.",
 } end)

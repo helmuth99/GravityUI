@@ -6960,4 +6960,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["To the side"] = "Сбоку",
     ["Behind you"] = "Позади",
     ["Distance text"] = "Текст расстояния",
+    ["Item level in the swap menu"] = "Уровень предметов в меню замены",
+    ["Hold Alt over an equipment slot: every item in the swap menu shows its item level."] = "Удерживайте Alt над ячейкой экипировки: у каждого предмета в меню замены виден его уровень.",
 } end)
