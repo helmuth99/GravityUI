@@ -6854,4 +6854,13 @@ GUI:RegisterLocale("zhCN", function() return {
     ["This page has no settings of its own to search: the search looks through all pages."] = "此页面没有可搜索的自身设置：将搜索所有页面。",
     ["Search all modules instead"] = "改为搜索所有模块",
     ["Shows matching settings from every page."] = "显示所有页面中匹配的设置。",
+    ["Button Order"] = "按钮顺序",
+    ["New / close window"] = "新建窗口 / 关闭窗口",
+    ["Position 1 (left)"] = "位置 1（左）",
+    ["Position 5 (right)"] = "位置 5（右）",
+    ["Default order"] = "默认顺序",
+    ["Puts the buttons back in their default order."] = "将按钮恢复为默认顺序。",
+    ["Window settings"] = "窗口设置",
+    ["Select segment"] = "选择片段",
+    ["Switch meter type"] = "切换统计类型",
 } end)

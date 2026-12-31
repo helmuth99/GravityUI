@@ -6849,4 +6849,13 @@ GUI:RegisterLocale("ruRU", function() return {
     ["This page has no settings of its own to search: the search looks through all pages."] = "На этой странице нет собственных настроек для поиска: поиск идёт по всем страницам.",
     ["Search all modules instead"] = "Искать во всех модулях",
     ["Shows matching settings from every page."] = "Показывает подходящие настройки со всех страниц.",
+    ["Button Order"] = "Порядок кнопок",
+    ["New / close window"] = "Новое окно / закрыть окно",
+    ["Position 1 (left)"] = "Позиция 1 (слева)",
+    ["Position 5 (right)"] = "Позиция 5 (справа)",
+    ["Default order"] = "Порядок по умолчанию",
+    ["Puts the buttons back in their default order."] = "Возвращает кнопки в порядок по умолчанию.",
+    ["Window settings"] = "Настройки окна",
+    ["Select segment"] = "Выбрать сегмент",
+    ["Switch meter type"] = "Сменить тип счётчика",
 } end)

@@ -196,6 +196,25 @@ DM.SESSION_CURRENT = SESSION_CURRENT
 DM.MAX_WINDOWS = MAX_WINDOWS
 DM.MIN_W, DM.MIN_H = MIN_W, MIN_H
 DM.MEDIA = MEDIA
+
+-- header buttons, left to right (header.buttonOrder: own order; nil = this one)
+DM.HEADER_BUTTONS = { "action", "reset", "mode", "segment", "settings" }
+function DM:ButtonOrder()
+    local saved = self:DB().header.buttonOrder
+    local out, seen = {}, {}
+    local known = {}
+    for _, k in ipairs(DM.HEADER_BUTTONS) do known[k] = true end
+    if type(saved) == "table" then
+        for _, k in ipairs(saved) do
+            if known[k] and not seen[k] then out[#out + 1] = k; seen[k] = true end
+        end
+    end
+    -- buttons missing in an old / broken list keep their default place
+    for i, k in ipairs(DM.HEADER_BUTTONS) do
+        if not seen[k] then table.insert(out, math.min(i, #out + 1), k); seen[k] = true end
+    end
+    return out
+end
 DM.windows = {}          -- [i] = window object (Window.lua); object i always uses mover DM_Win<i>
 DM.gen = 1               -- style generation (bumped by every look setting)
 

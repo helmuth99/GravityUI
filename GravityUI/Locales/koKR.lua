@@ -6846,4 +6846,13 @@ GUI:RegisterLocale("koKR", function() return {
     ["This page has no settings of its own to search: the search looks through all pages."] = "이 페이지에는 검색할 자체 설정이 없습니다. 모든 페이지에서 검색합니다.",
     ["Search all modules instead"] = "대신 모든 모듈 검색",
     ["Shows matching settings from every page."] = "모든 페이지에서 일치하는 설정을 표시합니다.",
+    ["Button Order"] = "버튼 순서",
+    ["New / close window"] = "새 창 / 창 닫기",
+    ["Position 1 (left)"] = "위치 1 (왼쪽)",
+    ["Position 5 (right)"] = "위치 5 (오른쪽)",
+    ["Default order"] = "기본 순서",
+    ["Puts the buttons back in their default order."] = "버튼을 기본 순서로 되돌립니다.",
+    ["Window settings"] = "창 설정",
+    ["Select segment"] = "구간 선택",
+    ["Switch meter type"] = "미터 종류 변경",
 } end)

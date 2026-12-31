@@ -6727,4 +6727,13 @@ GUI:RegisterLocale("itIT", function() return {
     ["This page has no settings of its own to search: the search looks through all pages."] = "Questa pagina non ha impostazioni proprie da cercare: la ricerca esamina tutte le pagine.",
     ["Search all modules instead"] = "Cerca invece in tutti i moduli",
     ["Shows matching settings from every page."] = "Mostra le impostazioni corrispondenti di tutte le pagine.",
+    ["Button Order"] = "Ordine dei pulsanti",
+    ["New / close window"] = "Nuova finestra / chiudi finestra",
+    ["Position 1 (left)"] = "Posizione 1 (sinistra)",
+    ["Position 5 (right)"] = "Posizione 5 (destra)",
+    ["Default order"] = "Ordine predefinito",
+    ["Puts the buttons back in their default order."] = "Riporta i pulsanti nel loro ordine predefinito.",
+    ["Window settings"] = "Impostazioni finestra",
+    ["Select segment"] = "Scegli segmento",
+    ["Switch meter type"] = "Cambia tipo di misuratore",
 } end)

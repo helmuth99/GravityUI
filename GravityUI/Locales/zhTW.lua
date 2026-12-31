@@ -6851,4 +6851,13 @@ GUI:RegisterLocale("zhTW", function() return {
     ["This page has no settings of its own to search: the search looks through all pages."] = "此頁面沒有可搜尋的自身設定：將搜尋所有頁面。",
     ["Search all modules instead"] = "改為搜尋所有模組",
     ["Shows matching settings from every page."] = "顯示所有頁面中相符的設定。",
+    ["Button Order"] = "按鈕順序",
+    ["New / close window"] = "新增視窗 / 關閉視窗",
+    ["Position 1 (left)"] = "位置 1（左）",
+    ["Position 5 (right)"] = "位置 5（右）",
+    ["Default order"] = "預設順序",
+    ["Puts the buttons back in their default order."] = "將按鈕恢復為預設順序。",
+    ["Window settings"] = "視窗設定",
+    ["Select segment"] = "選擇片段",
+    ["Switch meter type"] = "切換統計類型",
 } end)

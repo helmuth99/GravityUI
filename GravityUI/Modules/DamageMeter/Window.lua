@@ -612,9 +612,13 @@ function Window:LayoutButtons()
     local size = h.buttonSize or 24
     local hdrH = self.hdrH or 22
     size = min(size, hdrH + 6)
-    local order = { "settings", "segment", "mode" }
-    if not db.hideReset then order[#order + 1] = "reset" end
-    order[#order + 1] = "action"
+    -- laid out from the right edge: the saved left-to-right order, reversed
+    local order = {}
+    local lr = DM:ButtonOrder()
+    for i = #lr, 1, -1 do
+        local k = lr[i]
+        if k ~= "reset" or not db.hideReset then order[#order + 1] = k end
+    end
     self.btn.reset:SetShown(not db.hideReset)
     local x = -2
     local gap = tonumber(h.buttonSpacing) or 2
@@ -625,7 +629,7 @@ function Window:LayoutButtons()
         btn:SetPoint("RIGHT", self.header, "RIGHT", x, 0)
         x = x - size - ((i < #order) and gap or 0)
     end
-    self.btnLeft = self.btn.action
+    self.btnLeft = self.btn[order[#order]]
     self.buttonsWidth = -x
     -- window action: + on the first window, x on the others
     local act = self.btn.action

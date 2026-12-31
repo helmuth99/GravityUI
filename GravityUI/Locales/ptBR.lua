@@ -6782,4 +6782,13 @@ GUI:RegisterLocale("ptBR", function() return {
     ["This page has no settings of its own to search: the search looks through all pages."] = "Esta página não tem configurações próprias para pesquisar: a pesquisa percorre todas as páginas.",
     ["Search all modules instead"] = "Pesquisar em todos os módulos",
     ["Shows matching settings from every page."] = "Mostra as configurações correspondentes de todas as páginas.",
+    ["Button Order"] = "Ordem dos botões",
+    ["New / close window"] = "Nova janela / fechar janela",
+    ["Position 1 (left)"] = "Posição 1 (esquerda)",
+    ["Position 5 (right)"] = "Posição 5 (direita)",
+    ["Default order"] = "Ordem padrão",
+    ["Puts the buttons back in their default order."] = "Coloca os botões de volta na ordem padrão.",
+    ["Window settings"] = "Configurações da janela",
+    ["Select segment"] = "Escolher segmento",
+    ["Switch meter type"] = "Trocar tipo de medidor",
 } end)

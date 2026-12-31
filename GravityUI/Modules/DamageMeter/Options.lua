@@ -400,6 +400,30 @@ function B.LookHeader(L)
     S:DependsOn(S:Color("Custom icon color", CGet(h, "iconColor"), CSet(h, "iconColor", R)), Is(h, "iconColorMode", "custom"))
     S:Slider("Icon opacity", 0.2, 1, 0.05, Get(h, "iconAlpha"), Set(h, "iconAlpha", R), "Hovered buttons are always fully visible.", W.PCT)
 
+    -- order of the header buttons: picking a button for a position swaps it
+    -- with the button that was there
+    S = L:Section("Button Order")
+    local BUTTON_ITEMS = Items({ { "action", "New / close window" }, { "reset", "Reset all data" }, { "mode", "Switch meter type" },
+                                 { "segment", "Select segment" }, { "settings", "Window settings" } })
+    local POS_LABELS = { "Position 1 (left)", "Position 2", "Position 3", "Position 4", "Position 5 (right)" }
+    for i = 1, #DM.HEADER_BUTTONS do
+        S:Dropdown(POS_LABELS[i], BUTTON_ITEMS, function() return DM:ButtonOrder()[i] end, function(v)
+            local order = DM:ButtonOrder()
+            for j, k in ipairs(order) do
+                if k == v then order[j] = order[i] break end
+            end
+            order[i] = v
+            h().buttonOrder = order
+            R()
+            GUI:NotifySettingsChanged()
+        end)
+    end
+    S:Button(nil, "Default order", function()
+        h().buttonOrder = nil
+        R()
+        GUI:NotifySettingsChanged()
+    end, nil, "Puts the buttons back in their default order.")
+
     local tt = DBRef("header", "title")
     local S2, color = TextSection(L, "Title & Timer", tt, R, function(S3)
         S3:Toggle("Accent colored title", Get(tt, "accent"), Set(tt, "accent", R))
