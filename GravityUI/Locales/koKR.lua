@@ -6921,4 +6921,7 @@ GUI:RegisterLocale("koKR", function() return {
     ["Automatic (wide windows)"] = "자동(넓은 창)",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "창을 열 때 표시할 페이지: 개요(한눈에 보기), 클릭한 창의 측정 유형 또는 마지막으로 사용한 탭.",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "왼쪽의 플레이어 목록(클릭하여 전환). 자동: 창 너비가 700픽셀 이상일 때 표시. 창의 화살표로도 접거나 펼칠 수 있습니다.",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "웨이포인트 화살표가 잠겼습니다. Extras > Waypoint Arrow에서 잠금 해제하세요.",
+    ["Drag: move  ·  Right-click: lock"] = "드래그: 이동  ·  우클릭: 잠금",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "끄기: 왼쪽 버튼으로 화살표를 드래그해 이동합니다 (우클릭으로 잠금). 켜기: 클릭이 화살표를 통과하며, 편집 모드에서 이동합니다.",
 } end)

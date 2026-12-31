@@ -6926,4 +6926,7 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Automatic (wide windows)"] = "自動（寬視窗）",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "視窗開啟時顯示的頁面：概覽（一目了然）、所點擊視窗的統計類型，或上次使用的分頁。",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "左側的玩家列表（點擊切換）。自動：視窗寬度至少 700 像素時顯示。視窗中的箭頭也可以折疊 / 展開。",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "路徑點箭頭已鎖定。在 Extras > Waypoint Arrow 中解鎖。",
+    ["Drag: move  ·  Right-click: lock"] = "拖曳：移動  ·  右鍵：鎖定",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "關閉：按住左鍵拖曳箭頭移動（右鍵鎖定）。開啟：點擊穿透箭頭；在編輯模式中移動。",
 } end)

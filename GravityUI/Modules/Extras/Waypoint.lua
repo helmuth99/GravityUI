@@ -71,6 +71,7 @@ local WP = EX:RegisterExtra({
         clearOnArrival = true,     -- remove a pin set by /way on arrival
         corpse = true,             -- point to the corpse while a ghost
         preview = true,            -- sample in Edit Mode
+        locked = false,            -- false: the arrow can be dragged directly
     },
     mover = { key = "EX_Waypoint", label = "Waypoint Arrow", w = 160, h = 84,
               default = { "TOP", "TOP", 0, -150 } },
@@ -309,6 +310,46 @@ function WP:Build()
     title:SetTextColor(0.8, 0.8, 0.8, 1)
     title:SetWordWrap(false)
     self.titleText = title
+
+    -- drag handle over the arrow (outside Edit Mode, while not locked)
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetFrameLevel(f:GetFrameLevel() + 5)
+    grip:RegisterForDrag("LeftButton")
+    grip:RegisterForClicks("RightButtonUp")
+    grip:SetScript("OnDragStart", function()
+        if WP:DB().locked then return end
+        GameTooltip_Hide()
+        GUI:StartMoverDrag(WP.mover.key)
+    end)
+    grip:SetScript("OnDragStop", function() GUI:StopMoverDrag(WP.mover.key) end)
+    grip:SetScript("OnClick", function(_, button)
+        if button ~= "RightButton" or WP:DB().locked then return end
+        WP:DB().locked = true
+        WP:UpdateGrip()
+        GameTooltip_Hide()
+        GUI:Print(GUI:Tr("Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."))
+        GUI:NotifySettingsChanged()
+    end)
+    grip:SetScript("OnEnter", function(self)
+        if GUI.is122 and GUI.TooltipUsable and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(GUI:Tr("Waypoint Arrow"), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr("Drag: move  ·  Right-click: lock"), 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", GameTooltip_Hide)
+    self.grip = grip
+    GUI:On("UNLOCK_CHANGED", self, function() WP:UpdateGrip() end)
+    self:UpdateGrip()
+end
+
+-- mouse only while it can be dragged (Edit Mode has its own overlay)
+function WP:UpdateGrip()
+    local g = self.grip
+    if not g then return end
+    local on = not self:DB().locked and not GUI:IsUnlocked()
+    g:EnableMouse(on)
+    g:SetShown(on)
 end
 
 function WP:Layout()
@@ -342,6 +383,11 @@ function WP:Layout()
     end
     self.titleText:SetWidth(w)
     self.titleText:SetShown(db.showTitle and true or false)
+
+    self.grip:ClearAllPoints()
+    self.grip:SetSize(size, size)
+    self.grip:SetPoint("CENTER", self.arrow, "CENTER", 0, 0)
+    self:UpdateGrip()
 end
 
 -------------------------------------------------------------------------------
@@ -798,7 +844,9 @@ function WP:Sections(L, O, edit)
         S:Toggle("Track corpse", O.Get(r, "corpse"), O.Set(self, r, "corpse"),
             "Points to your corpse while you are a ghost."),
         S:Toggle("Edit Mode preview", O.Get(r, "preview"), O.Set(self, r, "preview"),
-            "Shows a sample arrow while Edit Mode is open."))
+            "Shows a sample arrow while Edit Mode is open."),
+        S:Toggle("Lock position", O.Get(r, "locked"), O.Set(self, r, "locked"),
+            "Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."))
 
     S = L:Section("Text")
     S:DependAll(arrowOn,

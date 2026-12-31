@@ -6792,4 +6792,7 @@ GUI:RegisterLocale("deDE", function() return {
     ["Automatic (wide windows)"] = "Automatisch (breite Fenster)",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "Die Seite, mit der sich das Fenster öffnet: die Übersicht (alles auf einen Blick), die Messart des angeklickten Fensters oder der zuletzt benutzte Reiter.",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "Liste der Spieler links (Klick wechselt). Automatisch: sichtbar, wenn das Fenster mindestens 700 Pixel breit ist. Der Pfeil im Fenster klappt sie ebenfalls ein / aus.",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "Wegpunkt-Pfeil gesperrt. Entsperren unter Extras > Waypoint Arrow.",
+    ["Drag: move  ·  Right-click: lock"] = "Ziehen: verschieben  ·  Rechtsklick: sperren",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "Aus: Pfeil mit der linken Maustaste ziehen, um ihn zu verschieben (Rechtsklick sperrt ihn). An: Klicks gehen durch den Pfeil; verschieben im Edit Mode.",
 } end)

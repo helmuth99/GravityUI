@@ -6857,4 +6857,7 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Automatic (wide windows)"] = "Automático (janelas largas)",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "A página com que a janela abre: a visão geral (tudo de relance), o tipo de medidor da janela clicada ou a última aba usada.",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "Lista de jogadores à esquerda (clique para trocar). Automático: mostrada quando a janela tem pelo menos 700 pixels de largura. A seta na janela também a recolhe / expande.",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "Seta de ponto de referência travada. Destrave em Extras > Waypoint Arrow.",
+    ["Drag: move  ·  Right-click: lock"] = "Arrastar: mover  ·  Clique direito: travar",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "Desligado: arraste a seta com o botão esquerdo para movê-la (clique direito trava). Ligado: os cliques atravessam a seta; mova-a no modo de edição.",
 } end)

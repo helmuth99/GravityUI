@@ -1768,6 +1768,24 @@ function GUI:SetMoverPosition(key, pos)
     Moved(m)
 end
 
+-- dragging an element directly, outside Edit Mode (e.g. the waypoint arrow):
+-- same snapping and saving as the Edit Mode overlay; not in combat
+function GUI:StartMoverDrag(key)
+    local m = movers[key]
+    if not m or drag or unlocked or InCombatLockdown() then return false end
+    return BeginDrag(m)
+end
+
+function GUI:StopMoverDrag(key)
+    local m = movers[key]
+    if not (m and drag and drag.m == m) then return end
+    EndDrag()
+    if InCombatLockdown() then ApplyPosition(m) return end
+    SetPos(m, CapturePosition(m))
+    ApplyPosition(m)
+    Moved(m)
+end
+
 function GUI:AttachMover(key, targetKey, point, relPoint, x, y, matchWidth)
     local m = movers[key]
     if not m or not movers[targetKey] then return end

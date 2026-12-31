@@ -6924,4 +6924,7 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Automatic (wide windows)"] = "Автоматически (широкие окна)",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "Страница при открытии окна: обзор (всё сразу), тип измерения окна, по которому щёлкнули, или последняя использованная вкладка.",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "Список игроков слева (щелчок — переключить). Автоматически: показан, если ширина окна не меньше 700 пикселей. Стрелка в окне тоже сворачивает / разворачивает его.",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "Стрелка путевой точки закреплена. Открепить: Extras > Waypoint Arrow.",
+    ["Drag: move  ·  Right-click: lock"] = "Перетащить: переместить  ·  ПКМ: закрепить",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "Выкл.: перетаскивайте стрелку левой кнопкой мыши (ПКМ закрепляет). Вкл.: клики проходят сквозь стрелку; перемещение в режиме редактирования.",
 } end)

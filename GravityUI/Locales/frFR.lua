@@ -6788,4 +6788,7 @@ GUI:RegisterLocale("frFR", function() return {
     ["Automatic (wide windows)"] = "Automatique (fenêtres larges)",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "La page à l'ouverture de la fenêtre : l'aperçu (tout en un coup d'œil), le type de compteur de la fenêtre cliquée ou le dernier onglet utilisé.",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "Liste des joueurs à gauche (clic pour changer). Automatique : affichée quand la fenêtre fait au moins 700 pixels de large. La flèche de la fenêtre la replie / déplie aussi.",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "Flèche de point de passage verrouillée. Déverrouillez-la dans Extras > Waypoint Arrow.",
+    ["Drag: move  ·  Right-click: lock"] = "Glisser : déplacer  ·  Clic droit : verrouiller",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "Désactivé : faites glisser la flèche avec le clic gauche pour la déplacer (clic droit pour la verrouiller). Activé : les clics traversent la flèche ; déplacez-la en mode édition.",
 } end)

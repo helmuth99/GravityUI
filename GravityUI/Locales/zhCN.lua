@@ -6929,4 +6929,7 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Automatic (wide windows)"] = "自动（宽窗口）",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "窗口打开时显示的页面：概览（一目了然）、所点击窗口的统计类型，或上次使用的标签。",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "左侧的玩家列表（点击切换）。自动：窗口宽度至少 700 像素时显示。窗口中的箭头也可以折叠 / 展开。",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "路径点箭头已锁定。在 Extras > Waypoint Arrow 中解锁。",
+    ["Drag: move  ·  Right-click: lock"] = "拖动：移动  ·  右键：锁定",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "关闭：按住左键拖动箭头移动（右键锁定）。开启：点击穿透箭头；在编辑模式中移动。",
 } end)

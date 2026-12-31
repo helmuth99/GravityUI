@@ -6802,4 +6802,7 @@ GUI:RegisterLocale("itIT", function() return {
     ["Automatic (wide windows)"] = "Automatico (finestre larghe)",
     ["The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last."] = "La pagina con cui si apre la finestra: la panoramica (tutto a colpo d'occhio), il tipo di misuratore della finestra cliccata o l'ultima scheda usata.",
     ["List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too."] = "Elenco dei giocatori a sinistra (clic per cambiare). Automatico: mostrato quando la finestra è larga almeno 700 pixel. Anche la freccia nella finestra lo comprime / espande.",
+    ["Waypoint arrow locked. Unlock it in Extras > Waypoint Arrow."] = "Freccia del waypoint bloccata. Sbloccala in Extras > Waypoint Arrow.",
+    ["Drag: move  ·  Right-click: lock"] = "Trascina: sposta  ·  Clic destro: blocca",
+    ["Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."] = "Disattivo: trascina la freccia con il tasto sinistro per spostarla (clic destro la blocca). Attivo: i clic passano attraverso la freccia; spostala in modalità modifica.",
 } end)
