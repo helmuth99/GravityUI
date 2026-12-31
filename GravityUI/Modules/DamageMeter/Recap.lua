@@ -326,9 +326,15 @@ function View:Layout(fs, width)
     DM:ApplyFont(self.potion, nil, max(9, fs - 1))
     DM:ApplyFont(self.empty, nil, fs)
     local rowH = fs + 9
-    local cw = { time = floor(fs * 4.2), icon = rowH, amount = floor(fs * 12), hp = floor(fs * 8.5) }
-    local rest = width - cw.time - cw.icon - cw.amount - cw.hp - 5 * 6
-    cw.spell = max(60, floor(rest * 0.58))
+    local cw = { time = floor(fs * 4.2), icon = rowH, amount = floor(fs * 6), hp = floor(fs * 8.5), extra = floor(fs * 16) }
+    -- own column for absorbed / blocked / resisted / overkill (no overlap
+    -- with the source); it gives way first on narrow windows
+    local rest = width - cw.time - cw.icon - cw.extra - cw.amount - cw.hp - 6 * 6
+    if rest < 200 then
+        cw.extra = max(floor(fs * 6), cw.extra - (200 - rest))
+        rest = width - cw.time - cw.icon - cw.extra - cw.amount - cw.hp - 6 * 6
+    end
+    cw.spell = max(60, floor(rest * 0.55))
     cw.source = max(40, rest - cw.spell)
     self.cw, self.rowH = cw, rowH
     local x = 0
@@ -344,6 +350,7 @@ function View:Layout(fs, width)
     x = x + cw.icon
     Place(self.colSpell, cw.spell - 6)
     Place(self.colSource, cw.source)
+    x = x + cw.extra + 6
     Place(self.colAmount, cw.amount)
     Place(self.colHP, cw.hp)
     self.sig = nil
@@ -405,6 +412,9 @@ local function PaintRow(v, r, row, k)
     x = x + cw.spell
     r.source:ClearAllPoints(); r.source:SetPoint("LEFT", r, "LEFT", x, 0); r.source:SetWidth(cw.source)
     x = x + cw.source + 6
+    r.extra:ClearAllPoints(); r.extra:SetPoint("LEFT", r, "LEFT", x, 0); r.extra:SetWidth(cw.extra)
+    r.extra:SetJustifyH("RIGHT"); r.extra:SetWordWrap(false)
+    x = x + cw.extra + 6
     r.amount:ClearAllPoints(); r.amount:SetPoint("LEFT", r, "LEFT", x, 0); r.amount:SetWidth(cw.amount)
     x = x + cw.amount + 6
     r.hp:ClearAllPoints(); r.hp:SetPoint("LEFT", r, "LEFT", x, 0); r.hp:SetSize(cw.hp, rowH - 5)
@@ -438,8 +448,6 @@ local function PaintRow(v, r, row, k)
     end
     r.extra:SetText(table.concat(parts, ", "))
     r.extra:SetTextColor(0.56, 0.72, 1, 1)
-    r.extra:ClearAllPoints()
-    r.extra:SetPoint("RIGHT", r.amount, "RIGHT", -(DM.Num(r.amount:GetUnboundedStringWidth(), 40) + 5), 0)
     -- health before the hit
     r.hp:SetShown(not row.mine)
     if not row.mine then
