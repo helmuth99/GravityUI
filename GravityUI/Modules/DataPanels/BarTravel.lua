@@ -291,7 +291,7 @@ end
 local DUNGEON_EXP = {}
 for exp, maps in pairs({
     [3]  = { 556 },
-    [4]  = { 438, 456, 507 },
+    [4]  = { 438, 456, 507, 541, 592 },
     [5]  = { 2, 56, 57, 58, 59, 60, 76, 77, 78 },
     [6]  = { 161, 163, 164, 165, 166, 167, 168, 169 },
     [7]  = { 197, 198, 199, 200, 206, 207, 208, 209, 210, 227, 234, 239 },
@@ -299,19 +299,32 @@ for exp, maps in pairs({
     [9]  = { 375, 376, 377, 378, 379, 380, 381, 382, 391, 392 },
     [10] = { 399, 400, 401, 402, 403, 404, 405, 406, 463, 464 },
     [11] = { 499, 500, 501, 502, 503, 504, 505, 506, 525, 542 },
-    [12] = { 557, 558, 559, 560, 584, 585, 586, 587, 588 },
+    [12] = { 557, 558, 559, 560, 584, 585, 586, 587, 588, 593 },
 }) do
     for _, m in ipairs(maps) do DUNGEON_EXP[m] = exp end
 end
 
--- raid teleports (achievement rewards)
+-- raid teleports (achievement rewards); ji = Encounter Journal instance
+-- (localized raid name), name = fallback
 local RAIDS = {
-    { spell = 432254,  name = "Vault of the Incarnates" },
-    { spell = 432257,  name = "Aberrus, the Shadowed Crucible" },
-    { spell = 432258,  name = "Amirdrassil, the Dream's Hope" },
-    { spell = 1226482, name = "Liberation of Undermine" },
-    { spell = 1239155, name = "Manaforge Omega" },
+    { spell = 373190,  ji = 1190, name = "Castle Nathria" },
+    { spell = 373191,  ji = 1193, name = "Sanctum of Domination" },
+    { spell = 373192,  ji = 1195, name = "Sepulcher of the First Ones" },
+    { spell = 432254,  ji = 1200, name = "Vault of the Incarnates" },
+    { spell = 432257,  ji = 1208, name = "Aberrus, the Shadowed Crucible" },
+    { spell = 432258,  ji = 1207, name = "Amirdrassil, the Dream's Hope" },
+    { spell = 1226482, ji = 1296, name = "Liberation of Undermine" },
+    { spell = 1239155, ji = 1302, name = "Manaforge Omega" },
 }
+
+local function RaidName(r)
+    if r.ji and EJ_GetInstanceInfo then
+        local ok, name = pcall(EJ_GetInstanceInfo, r.ji)
+        name = ok and H.Str(name) or nil
+        if name and name ~= "" then return name end
+    end
+    return r.name
+end
 
 -- class and race teleports (mage teleports in expansion order)
 local CLASS_SPELLS = {
@@ -326,6 +339,7 @@ local CLASS_SPELLS = {
     344587,                                             -- Oribos
     395277,                                             -- Valdrakken
     446540,                                             -- Dornogal
+    1259190,                                            -- Silvermoon City (Midnight)
     193753, 18960,                                      -- Druid: Dreamwalk, Moonglade
     50977,                                              -- Death Knight: Death Gate
     126892,                                             -- Monk: Zen Pilgrimage
@@ -406,7 +420,7 @@ function BAR:TeleportCategories()
     if cfg.raids then
         local list = {}
         for _, r in ipairs(RAIDS) do
-            if Known(r.spell) then list[#list + 1] = SpellEntry(r.spell, r.name) end
+            if Known(r.spell) then list[#list + 1] = SpellEntry(r.spell, RaidName(r)) end
         end
         Add("More", "Raids", list)
     end

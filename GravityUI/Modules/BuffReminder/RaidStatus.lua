@@ -179,7 +179,7 @@ local function ScanUnit(unit, group)
     end
     m.flask = Timed(BR:UnitAura(unit, nil, D.FLASK_BUFFS))
     m.rune = { s = (BR:UnitAura(unit, nil, D.RUNE_BUFFS)) }
-    if RS.vantus then m.vantus = { s = (BR:UnitAura(unit, nil, D.VANTUS_BUFFS)) } end
+    if RS.vantus then m.vantus = { s = (BR:VantusAura(unit)) } end
     m.buffs = {}
     for _, b in ipairs(D.RAID_BUFFS) do
         if GUI.isForever then m.buffs[b.key] = (BR:FamilyAura(unit, b))     -- rank families

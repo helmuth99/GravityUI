@@ -116,6 +116,10 @@ function S.DungeonShort(mapID)
     end
     local name = S.MapInfo(mapID)
     if not name then return tostring(mapID) end
+    if d and d.ShortFromName then
+        local ok, s = pcall(d.ShortFromName, name)
+        if ok and type(s) == "string" and s ~= "?" then return s end
+    end
     local init = name:gsub("^The ", ""):gsub("[^%w%s%-]", ""):gsub("(%w)%w*[%s%-]*", "%1"):upper()
     if #init >= 2 and #init <= 5 then return init end
     return name:sub(1, 4):upper()
@@ -150,9 +154,13 @@ end
 -------------------------------------------------------------------------------
 -- Currencies
 -------------------------------------------------------------------------------
--- seed / fallback crest family: Midnight Mistcrests (Adventurer..Myth),
+-- seed / fallback crest family (Adventurer..Myth): Midnight Mistcrests,
 -- confirmed active in live data of 2026-12-06 (quantities and season caps)
-S.CREST_SEED = { 3442, 3443, 3444, 3445, 3446 }
+S.CREST_SEED_MIST = { 3442, 3443, 3444, 3445, 3446 }
+-- 12.2: Midnight Season 3 Prismcrests (CurrencyTypes 12.2.0.71601; the
+-- hidden tracker twins 3597 / 3605 / 3599 / 3601 / 3603 are skipped)
+S.CREST_SEED_PRISM = { 3596, 3604, 3598, 3600, 3602 }
+S.CREST_SEED = GUI.is122 and S.CREST_SEED_PRISM or S.CREST_SEED_MIST
 local TRACK_WORDS_EN = { "Adventurer", "Veteran", "Champion", "Hero", "Myth" }
 S.CREST_TRACKS = TRACK_WORDS_EN
 local SCAN_FROM, SCAN_TO = 3300, 4800
@@ -234,21 +242,31 @@ end
 
 -- All complete crest families of the currency table (cached per client build):
 -- currencies whose names contain the five tier words and are otherwise equal.
+-- Every tier has a visible currency and a hidden tracker twin of the same
+-- name (season cap 0); the visible one wins, then the higher ID (the twin
+-- is the lower ID for Mistcrests, the higher one for Dawn- / Prismcrests).
+local FAMILIES_VERSION = 2
 local function Families(words)
     local data = AM:Data()
     local build = select(2, GetBuildInfo()) or "?"
     local cache = data.crests
-    if cache.build == build and type(cache.families) == "table" then return cache.families end
+    if cache.build == build and cache.v == FAMILIES_VERSION and type(cache.families) == "table" then
+        return cache.families
+    end
     local fam = {}
     for id = SCAN_FROM, SCAN_TO do
-        local _, name = S.CurrencyInfo(id)
+        local info, name = S.CurrencyInfo(id)
         if name then
+            local visible = (Num(info.maxQuantity) or 0) > 0
             for t, w in ipairs(words) do
                 local key = Plain(name, w)
                 if key then
-                    local f = fam[key] or {}
+                    local f = fam[key] or { vis = {} }
                     fam[key] = f
-                    if not f[t] or id > f[t] then f[t] = id end
+                    local cur = f[t]
+                    if not cur or (visible and not f.vis[t]) or (visible == f.vis[t] and id > cur) then
+                        f[t], f.vis[t] = id, visible
+                    end
                 end
             end
         end
@@ -257,13 +275,18 @@ local function Families(words)
     for _, f in pairs(fam) do
         if f[1] and f[2] and f[3] and f[4] and f[5] then
             local top = math.max(f[1], f[2], f[3], f[4], f[5])
-            list[#list + 1] = { f[1], f[2], f[3], f[4], f[5], top = top }
+            local settled = f.vis[1] and f.vis[2] and f.vis[3] and f.vis[4] and f.vis[5] or false
+            list[#list + 1] = { f[1], f[2], f[3], f[4], f[5], top = top, settled = settled }
         end
     end
     table.sort(list, function(a, b) return a.top > b.top end)
     local out = {}
     for i, f in ipairs(list) do out[i] = { f[1], f[2], f[3], f[4], f[5] } end
-    cache.build, cache.families = build, out
+    -- kept for the build only once the newest family shows its season caps
+    -- (before a season starts both twins may answer 0: asked again next session)
+    if list[1] and list[1].settled then
+        cache.build, cache.families, cache.v = build, out, FAMILIES_VERSION
+    end
     return out
 end
 

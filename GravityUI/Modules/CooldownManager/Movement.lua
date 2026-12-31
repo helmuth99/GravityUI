@@ -263,7 +263,7 @@ for _, id in ipairs({ 375226, 375229, 375230, 375234, 375238, 375240, 375252, 37
                       375256, 375257, 375258, 374968 }) do
     FM_AURAS[#FM_AURAS + 1] = { id = id, label = FREE }
 end
-for _, id in ipairs({ 406732, 406789, 443328 }) do FM_AURAS[#FM_AURAS + 1] = { id = id, label = PARADOX } end
+for _, id in ipairs({ 406732, 406789 }) do FM_AURAS[#FM_AURAS + 1] = { id = id, label = PARADOX } end
 -- talents that light a movement ability for other reasons: casting one of
 -- the listed spells ignores the next glow for a moment
 local FM_GLOW_NOISE = {

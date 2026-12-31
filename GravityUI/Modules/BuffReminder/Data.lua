@@ -141,7 +141,7 @@ D.FLASKS = {
     { key = "thalassian_resistance", label = "Flask of Thalassian Resistance", buff = 1235057, items = { 241321, 241320, 245926, 245927 } },
     { key = "thalassian_horror",     label = "Vicious Thalassian Flask of Honor", buff = 1239355, items = { 241334 } },
 }
-D.FLASK_BUFFS = Set({ 1235110, 1235108, 1235111, 1235057, 1239355, 1235113, 1235114, 1235115, 1235116,
+D.FLASK_BUFFS = Set({ 1235110, 1235108, 1235111, 1235057, 1239355, 1235113, 1235114, 1235115,
                       1236763, 1239755, 1236767, 432473, 432021, 431974, 431973, 431972, 431971 })
 D.FLASK_ICON = 7548902
 
@@ -165,7 +165,7 @@ D.FOODS = {
 
 -- augment runes
 D.RUNE_BUFFS = Set({ 1295329, 1264426, 1234969, 1242347, 453250, 393438, 347901, 367405 })
-D.RUNE_ITEMS = { 259085, 243191, 274797 }
+D.RUNE_ITEMS = { 259085, 243191, 274797, 289753 }   -- 289753 Radiant Augment Rune (12.2; buff ID still unknown)
 D.RUNE_ICON = 4549099
 
 -- weapon enhancement (cat: BLADED / BLUNT / RANGED / NEUTRAL; items better quality first)
@@ -228,6 +228,7 @@ D.DAMAGE_POTIONS = {
 }
 D.MANA_POTIONS = { 241301, 241300, 245917, 245916, 241287, 241286 }
 D.HEAL_POTIONS = {
+    288946, 288945,                                                 -- Transcendent Silvermoon Health Potion (12.2)
     271884, 271883, 241305, 241304, 241299, 241298, 241307, 241306,
     244839, 244838, 244835, 244849, 212244, 212243, 212242, 211880, 211879, 211878,
 }
@@ -237,6 +238,7 @@ D.POTION_ICON, D.HEAL_POTION_ICON = 7548911, 7548909
 D.VANTUS_ITEMS = {
     [2912] = { 245880, 245879 }, [2913] = { 245880, 245879 }, [2939] = { 245880, 245879 },
     [3004] = { 272195, 272194 },
+    [3051] = { 288940, 288939 },      -- The Worldcore (12.2): Vantus Rune: Shadow
     [2657] = { 226036, 226035, 226034 }, [2769] = { 232937, 232936, 232935 },
     [1301] = { 244149, 244148, 244147 }, [2810] = { 244149, 244148, 244147 },
 }

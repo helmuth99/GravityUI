@@ -85,8 +85,12 @@ Track("ritual", { 698 })
 Track("magetable", { 190336 })
 Track("gateway", { 111771 })
 Track("repair", { 67826, 199109, 199115, 126459, 161414, 261602, 300203, 22700, 44389, 54710 })
-Track("portal", { 120146, 224871, 281403, 281404, 344587, 395277, 10059, 11416, 11419, 11420, 11418, 11417,
-    32271, 32272, 49359, 49358, 49360, 49361, 53140, 88344, 88342, 132621, 132627, 176248, 176242 })
+-- group portals only (the mage's Portal flyouts; personal teleports open nothing)
+Track("portal", { 10059, 11416, 11417, 11418, 11419, 11420,            -- Stormwind, Ironforge, Orgrimmar, Undercity, Darnassus, Thunder Bluff
+    32266, 32267, 33691, 35717, 49360, 49361,                          -- Exodar, Silvermoon (TBC), Shattrath x2, Theramore, Stonard
+    53142, 88345, 88346, 120146, 132620, 132626,                       -- Dalaran (Northrend), Tol Barad x2, Ancient Dalaran, Vale x2
+    176244, 176246, 224871, 281400, 281402,                            -- Warspear, Stormshield, Dalaran (Broken Isles), Boralus, Dazar'alor
+    344597, 395289, 446534, 1259194 })                                 -- Oribos, Valdrakken, Dornogal, Silvermoon City (Midnight)
 Track("feast", { 201351, 201352, 259409, 259410, 297048, 308458, 308462, 327706, 327821, 383063, 382426, 396092,
     433066, 462213, 242745, 266985, 127892,
     1259657, 1278915, 1259658, 1278929, 1237104, 1278909, 1259659, 1278895 })   -- Midnight feasts
@@ -239,7 +243,14 @@ function A:SetMessage(l, spellID, cat, name, classFile)
     local fmt = c.text
     local hex = db.classColor and CA.ClassHex(classFile) or nil
     if hex then fmt = fmt:gsub("%%s", function() return "|cff" .. hex .. "%s|r" end) end
-    local spell = Escape(SpellName(spellID) or c.label)
+    local sname = SpellName(spellID)
+    -- portals: the text brings its own "Portal:" ("Portal: Orgrimmar" -> "Orgrimmar")
+    if cat == "portal" and sname then
+        local _, e = sname:find(":%s*")
+        if not e then _, e = sname:find("\239\188\154%s*") end   -- full-width colon (zhCN / zhTW)
+        if e and e < #sname then sname = sname:sub(e + 1) end
+    end
+    local spell = Escape(sname or c.label)
     fmt = fmt:gsub("{spell}", function() return spell end)
     if not pcall(l.text.SetFormattedText, l.text, fmt, name) then
         l.text:SetText(SpellName(spellID) or c.label)

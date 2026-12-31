@@ -76,6 +76,8 @@ CDM.RACIALS = {
     VoidElf = { 256948 }, LightforgedDraenei = { 255647 }, ZandalariTroll = { 291944 },
     KulTiran = { 287712 }, DarkIronDwarf = { 265221 }, Vulpera = { 312411 }, MagharOrc = { 274738 },
     Mechagnome = { 312924 }, Dracthyr = { 368970, 357214 }, EarthenDwarf = { 436344 },
+    -- Haranir: Thorn Bloom (ChrRaces lists the race file as "Harronir"; both spellings covered)
+    Harronir = { 1237885 }, Haranir = { 1237885 },
 }
 
 -- item families (first owned id is shown, the first id is the identity)

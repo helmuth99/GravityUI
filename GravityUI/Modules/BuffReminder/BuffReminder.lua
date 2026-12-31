@@ -341,6 +341,8 @@ local function ReadAura(a)
         info.dur = (type(dur) == "number" and dur > 0) and dur or nil
     end
     info.source = Plain(a.sourceUnit)
+    local name = Plain(a.name)
+    if type(name) == "string" and name ~= "" then info.name = name end
     local mine = Plain(a.isFromPlayerOrPlayerPet)
     if mine ~= nil then info.mine = mine and true or false end
     return info
@@ -490,6 +492,60 @@ function BR:PlayerAuraSet(set)
     end
     if allReadable then return false end
     return nil
+end
+
+-------------------------------------------------------------------------------
+-- Vantus rune: the known buff IDs first; when they miss in a readable scan,
+-- the buff name ("Vantus Rune: <boss>") is matched against the localized
+-- prefix of the raid's vantus item name ("Vantus Rune: Shadow" -> "Vantus
+-- Rune"). Covers new raids whose buff IDs are not in the table yet. Only
+-- readable (non-secret) scans are matched; nothing is read in restricted
+-- moments.
+-------------------------------------------------------------------------------
+local vantusPrefix = {}          -- [itemID] = localized prefix | false (no usable prefix)
+local function VantusPrefix(itemID)
+    local p = vantusPrefix[itemID]
+    if p ~= nil then return p or nil end
+    if not (C_Item and C_Item.GetItemNameByID) then return nil end
+    local ok, name = pcall(C_Item.GetItemNameByID, itemID)
+    name = ok and Plain(name) or nil
+    if type(name) ~= "string" or name == "" then
+        if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+        return nil                -- not loaded yet: asked again next pass
+    end
+    local a = name:find(":", 1, true)
+    local b = name:find("\239\188\154", 1, true)      -- full-width colon (zhCN / zhTW)
+    local cut = (a and b) and math.min(a, b) or a or b
+    p = cut and name:sub(1, cut - 1):gsub("%s+$", "") or ""
+    vantusPrefix[itemID] = (#p >= 4) and p or false
+    return vantusPrefix[itemID] or nil
+end
+
+local function NameMatch(scan, prefix)
+    if not (scan and prefix) then return nil end
+    local n = #prefix
+    for _, info in pairs(scan.byId) do
+        if info.name and info.name:sub(1, n) == prefix then return info end
+    end
+    return nil
+end
+
+-- state, info of the vantus rune buff (unit nil = player; nil = cannot tell)
+function BR:VantusAura(unit, items)
+    local D = self.Data
+    local state, info
+    if unit then state, info = self:UnitAura(unit, nil, D.VANTUS_BUFFS)
+    else state, info = self:PlayerAuraSet(D.VANTUS_BUFFS) end
+    if state ~= false then return state, info end
+    local P = self.pass
+    items = items or (P and D.VANTUS_ITEMS[P.instanceID])
+    if not (P and items and items[1]) then return state, info end
+    local scan
+    if not unit or UnitIsUnit(unit, "player") then scan = P.player
+    elseif not P.aurasSecret then scan = UnitScan(unit, P) or nil end
+    local hit = NameMatch(scan, VantusPrefix(items[1]))
+    if hit then return true, hit end
+    return state, info
 end
 
 -- player aura by icon (Well Fed); nil = cannot tell

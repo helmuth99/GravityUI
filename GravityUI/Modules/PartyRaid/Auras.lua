@@ -92,7 +92,7 @@ local FILTER_PRESETS = {
         364343, 366155, 355941,                          -- preservation: Echo, Reversion, Dream Breath
         410089, 395152, 413984, 360827 } },              -- augmentation: Prescience, Ebon Might, Shifting Sands, Blistering Scales
     { key = "lesserheals", name = "Lesser Heals", spells = {
-        102351, 102352, 207386, 200389, 391891, 191840, 200025, 363502, 373862, 207400, 73685 } },
+        102351, 102352, 207386, 200389, 391891, 200025, 363502, 373862, 207400, 73685 } },
     { key = "offensive", name = "Offensive Buffs", spells = {
         10060, 2825, 32182, 80353, 390386, 264667, 29166, 369459 } },
     { key = "movement", name = "Movement", spells = {
@@ -113,7 +113,7 @@ PR.SPEC_BUFFS = {
     [105]  = { main = { 774, 155777, 33763, 8936, 48438 }, more = { 102352, 207386, 200389, 102342, 29166 } },  -- Restoration Druid
     [256]  = { main = { 194384, 17, 41635 }, more = { 139, 33206, 10060 } },                                  -- Discipline Priest
     [257]  = { main = { 139, 41635, 77489 }, more = { 17, 47788, 10060 } },                                   -- Holy Priest
-    [270]  = { main = { 119611, 124682, 115175 }, more = { 191840, 116849 } },                                -- Mistweaver Monk
+    [270]  = { main = { 119611, 124682, 115175 }, more = { 116849 } },                                        -- Mistweaver Monk
     [264]  = { main = { 61295, 974, 383648 }, more = { 207400, 73685 } },                                     -- Restoration Shaman
     [65]   = { main = { 53563, 156910, 287280 }, more = { 200025, 1022, 6940, 1044 } },                       -- Holy Paladin
     [1468] = { main = { 364343, 366155, 355941 }, more = { 363502, 373862, 357170 } },                        -- Preservation Evoker

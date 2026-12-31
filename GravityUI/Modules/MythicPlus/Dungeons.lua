@@ -38,13 +38,14 @@ local SPELL = {
     [399] = 393256, [400] = 393262, [401] = 393279, [402] = 393273,           -- Dragonflight
     [403] = 393222, [404] = 393276, [405] = 393267, [406] = 393283,
     [463] = 424197, [464] = 424197,
-    [438] = 410080, [456] = 424142,                                           -- Cataclysm
+    [438] = 410080, [456] = 424142, [541] = 1326101,                          -- Cataclysm (Stonecore: 12.2)
     [499] = 445444, [500] = 445443, [501] = 445269, [502] = 445416,           -- The War Within
     [503] = 445417, [504] = 445441, [505] = 445414, [506] = 445440,
     [507] = 445424, [525] = 1216786, [542] = 1237215,
     [557] = 1254400, [558] = 1254572, [559] = 1254563, [560] = 1254559,       -- Midnight season 1
     [249] = 1286831, [250] = 1286828, [584] = 1286801, [585] = 1286804,       -- Midnight season 2
     [586] = 1286807, [587] = 1286809, [588] = 1286812,
+    [593] = 1326003,                                                          -- Midnight season 3 (12.2): Thraegar's Stand
 }
 local FACTION_SPELL = {
     [247] = { 467555, 467553 },   -- The MOTHERLODE!! (Horde, Alliance)
@@ -63,11 +64,12 @@ local SHORT = {
     [382] = "TOP", [391] = "STRT", [392] = "GMBT",
     [399] = "POOLS", [400] = "NO", [401] = "AV", [402] = "AA", [403] = "ULD", [404] = "NELTH", [405] = "BH",
     [406] = "HOI", [463] = "FALL", [464] = "RISE",
-    [438] = "VP", [456] = "TOTT",
+    [438] = "VP", [456] = "TOTT", [541] = "SC", [592] = "HOO",
     [499] = "PSF", [500] = "ROOK", [501] = "SV", [502] = "COT", [503] = "ARAK", [504] = "DFC", [505] = "DAWN",
     [506] = "BREW", [507] = "GB", [525] = "FLOOD", [542] = "EDA",
     [557] = "SPIRE", [558] = "MT", [559] = "XENAS", [560] = "CAVERN",
     [584] = "VALE", [585] = "ARENA", [586] = "DEN", [587] = "MURDER", [588] = "ALTAR",
+    [583] = "SEAT", [593] = "TS",
 }
 
 local learned = {}   -- maps resolved from the spellbook at runtime
@@ -83,14 +85,39 @@ function D.Name(mapID)
     return (D.MapInfo(mapID)) or ("Dungeon " .. tostring(mapID))
 end
 
+-- short name for a dungeon without a table entry (shared with the Alt
+-- Manager): a leading article is skipped ("The Stonecore" -> "STON", not
+-- "THE "), several words give their initials ("Nexus-Point Xenas" -> NPX),
+-- else the first letters (whole UTF-8 characters, non-Latin locales too)
+local ARTICLES = { "The", "Der", "Die", "Das", "Le", "La", "Les", "El", "Los", "Las", "Il", "Lo", "Gli", "O", "A", "Os", "As" }
+function D.ShortFromName(name)
+    if type(name) ~= "string" or name == "" then return "?" end
+    local rest = name:gsub("^[Ll]'", "")
+    for _, a in ipairs(ARTICLES) do
+        local s = rest:match("^" .. a .. "%s+(.+)$")
+        if s then rest = s break end
+    end
+    local words = rest:gsub("[^%w%s%-]", "")
+    local init = words:gsub("(%w)%w*[%s%-]*", "%1"):upper()
+    if #init >= 2 and #init <= 5 and init:find("^%w+$") then return init end
+    if #words >= 2 and not words:find("[%s%-]") and words == rest then return words:sub(1, 4):upper() end
+    local out, n = {}, 0
+    for ch in rest:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        if not ch:find("^[%s%-]") then
+            n = n + 1
+            out[n] = ch
+            if n == 4 then break end
+        end
+    end
+    if n == 0 then return "?" end
+    return table.concat(out):upper()
+end
+
 function D.Short(mapID)
     if SHORT[mapID] then return SHORT[mapID] end
     local name = D.MapInfo(mapID)
     if not name then return "?" end
-    -- initials of the words ("Nexus-Point Xenas" -> NPX), else the first letters
-    local init = name:gsub("^The ", ""):gsub("[^%w%s%-]", ""):gsub("(%w)%w*[%s%-]*", "%1"):upper()
-    if #init >= 2 and #init <= 5 then return init end
-    return name:sub(1, 4):upper()
+    return D.ShortFromName(name)
 end
 
 -- current season pool (sorted by name)

@@ -246,7 +246,7 @@ local function Evaluate()
             st.item = id or items[1]
             st.count = BR:ItemCount(st.item)
             st.icon = BR:ItemIcon(st.item)
-            local state, info = BR:PlayerAuraSet(D.VANTUS_BUFFS)
+            local state, info = BR:VantusAura(nil, items)
             st.ready = state
             if state then st.rem, st.auraInstance = info and info.rem, info and info.instance end
         end
