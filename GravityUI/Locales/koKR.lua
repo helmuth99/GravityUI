@@ -7029,4 +7029,5 @@ GUI:RegisterLocale("koKR", function() return {
     ["3. Click Copy, press Ctrl+C and paste it in the GravityUI Discord with a short note what you were doing."] = "3. 복사를 클릭하고 Ctrl+C를 누른 뒤, 무엇을 하던 중이었는지 짧게 적어 GravityUI 디스코드에 붙여넣으세요.",
     ["The same error is counted (xN) instead of listed again. Up to 200 errors are kept across sessions (one session per login or reload); the oldest go first."] = "같은 오류는 다시 나열되지 않고 횟수(xN)로 집계됩니다. 세션에 걸쳐 최대 200개의 오류가 보관되며 (접속 또는 리로드마다 한 세션), 가장 오래된 것부터 삭제됩니다.",
     ["Errors that happen before GravityUI is loaded - in addons that load earlier - can't be caught by GravityUI. With BugGrabber installed GravityUI takes over its errors, which also covers those."] = "GravityUI가 로드되기 전에 발생한 오류(먼저 로드되는 애드온의 오류)는 GravityUI가 수집할 수 없습니다. BugGrabber가 설치되어 있으면 GravityUI가 그 오류를 가져오므로 이러한 오류도 포함됩니다.",
+    ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 설정: Icon Catcher 색상, 채팅 메시지, 소리, Lua 경고.",
 } end)

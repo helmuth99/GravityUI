@@ -361,10 +361,17 @@ local function Build()
         M:RefreshWindow()
     end)
     f.session:SetPoint("TOPRIGHT", -12, -TOP)
+    -- module options (closes this window, the options page takes over)
+    f.options = W:Button(f, "Options", 86, 22, function()
+        f:Hide()
+        GUI.Options:Open("errorcatcher")
+    end)
+    W:SetTooltip(f.options, "Options", "Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings.")
+    f.options:SetPoint("RIGHT", f.session, "LEFT", -8, 0)
     f.status = W:Text(f, 11, "textDim")
     f.status.guiNoTr = true
     f.status:SetPoint("LEFT", f.tabs.all, "RIGHT", 14, 0)
-    f.status:SetPoint("RIGHT", f.session, "LEFT", -10, 0)
+    f.status:SetPoint("RIGHT", f.options, "LEFT", -10, 0)
 
     -- list
     local listH = HEIGHT - TOP - TOOL_H - BOTTOM

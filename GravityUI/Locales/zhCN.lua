@@ -7037,4 +7037,5 @@ GUI:RegisterLocale("zhCN", function() return {
     ["3. Click Copy, press Ctrl+C and paste it in the GravityUI Discord with a short note what you were doing."] = "3. 点击复制，按 Ctrl+C，然后粘贴到 GravityUI Discord，并简短说明你当时在做什么。",
     ["The same error is counted (xN) instead of listed again. Up to 200 errors are kept across sessions (one session per login or reload); the oldest go first."] = "相同的错误会计数（xN），而不会重复列出。跨会话最多保留 200 个错误（每次登录或重载为一个会话）；最旧的最先删除。",
     ["Errors that happen before GravityUI is loaded - in addons that load earlier - can't be caught by GravityUI. With BugGrabber installed GravityUI takes over its errors, which also covers those."] = "在 GravityUI 加载之前发生的错误（在更早加载的插件中）无法被 GravityUI 捕获。安装 BugGrabber 后，GravityUI 会接管其错误，从而也涵盖这些错误。",
+    ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 设置：Icon Catcher 颜色、聊天提示、声音、Lua 警告。",
 } end)
