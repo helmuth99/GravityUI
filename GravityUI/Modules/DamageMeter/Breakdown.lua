@@ -130,6 +130,7 @@ local function IconButton(parent, icon, size, tip, onClick, rot)
     b:SetScript("OnClick", onClick)
     return b
 end
+DM.BWIconButton = IconButton      -- shared with the death recap window (Recap.lua)
 
 -------------------------------------------------------------------------------
 -- Frame
@@ -1864,6 +1865,14 @@ local function MeterWindow()
     return nil
 end
 
+-- a death of the overview: the recap window (default) or the meter's drill-down
+local function OpenDeath(src)
+    if not src then return end
+    if DM.DeathsUseRecapWindow and DM:DeathsUseRecapWindow() and DM:OpenRecapWindow(src, BW.state) then return end
+    local w = MeterWindow()
+    if w and w.OpenRecapFor then w:OpenRecapFor(src) end
+end
+
 local function NewOvRow(block)
     local r = CreateFrame("Button", nil, block)
     r:RegisterForClicks("LeftButtonUp")
@@ -1886,8 +1895,7 @@ local function NewOvRow(block)
     r:SetScript("OnClick", function(self)
         local b = self.block
         if self.goRecap or (b and b.key == "death") then
-            local w = MeterWindow()
-            if w and w.OpenRecapFor and b.deathSrc then w:OpenRecapFor(b.deathSrc) end
+            OpenDeath(b and b.deathSrc)
         elseif self.goTab then
             DM:BreakdownGo(self.goTab, self.goSpell, self.goIndex)
         elseif b and b.tab then
@@ -1935,8 +1943,7 @@ local function EnsureBlock(f, key)
     b.title:SetPoint("RIGHT", b.sum, "LEFT", -6, 0)
     b.head:SetScript("OnClick", function()
         if b.key == "death" then
-            local w = MeterWindow()
-            if w and w.OpenRecapFor and b.deathSrc then w:OpenRecapFor(b.deathSrc) end
+            OpenDeath(b.deathSrc)
         elseif b.key == "potions" then
             local w = MeterWindow()
             if w and w.OpenPotions then w:OpenPotions() end

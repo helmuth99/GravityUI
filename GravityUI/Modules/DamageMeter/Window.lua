@@ -134,6 +134,9 @@ local function NewRow(W_, parent)
         local w = self.owner
         if button == "RightButton" then w:ToggleHome() return end
         if not self.src then return end
+        -- deaths: own death recap window (option), else the drill-down below
+        if self.meter == MT.Deaths and DM.DeathsUseRecapWindow and DM:DeathsUseRecapWindow()
+            and not w.editPreview and DM:OpenRecapWindow(self.src, w:State()) then return end
         -- breakdown window (default) for players; deaths / enemies / option: drill-down
         if DM:DB().clickAction ~= "drill" and DM.OpenBreakdownWindow and DM:OpenBreakdownWindow(w, self.src) then return end
         w:OpenBreakdown(self)

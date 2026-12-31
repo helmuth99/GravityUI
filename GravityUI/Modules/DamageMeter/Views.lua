@@ -400,8 +400,11 @@ local function RecapInfo(self, e, heal, caster, pct)
     return #info > 0 and info or nil
 end
 
--- death recap: chronological, killing blow last
-function DM:RecapEntries(recapID, limit)
+-- structured hits of a death recap, chronological (killing blow last); the
+-- base of the drill-down rows (RecapEntries) and the recap window (Recap.lua).
+-- Fields that may be secret: name, caster, icon, amount, hp, maxHP; the
+-- rest is plain or nil.
+function DM:RecapRows(recapID, limit)
     local out = {}
     local events, maxHP = self:ReadRecap(recapID)
     if not events then return out end
@@ -419,53 +422,68 @@ function DM:RecapEntries(recapID, limit)
     for i = #list, 1, -1 do
         if not IsHeal(Plain(list[i].event)) then fatal = i break end
     end
+    local mhOK = issecretvalue(maxHP) or (type(maxHP) == "number" and maxHP > 0)
     for i = first, #list do
         local e = list[i]
         local ev = Plain(e.event)
         local heal = IsHeal(ev)
-        local name = RecapEventName(e, ev, heal)
         local ts = Plain(e.timestamp)
         local icon = MELEE_ICON
         if issecretvalue(e.spellId) or e.spellId ~= nil then icon = SpellIcon(e.spellId) end
-        local entry = { icon = icon, iconKind = "spell",
-                        spellID = Plain(e.spellId), color = heal and { 0.1, 0.5, 0.1 } or { 0.6, 0.08, 0.08 } }
+        local row = { e = e, heal = heal, name = RecapEventName(e, ev, heal), caster = RecapCaster(e), icon = icon,
+                      spellID = Plain(e.spellId), amount = e.amount, fatal = i == fatal }
+        if tLast and ts then row.tBefore = max(0, tLast - ts) end
+        local hp = e.currentHP
+        if (issecretvalue(hp) or type(hp) == "number") and mhOK then row.hp, row.maxHP = hp, maxHP end
+        local php, pmh = Plain(hp), Plain(maxHP)
+        if type(php) == "number" and type(pmh) == "number" and pmh > 0 then row.pct = floor(php / pmh * 100 + 0.5) end
+        local over, ab, bl, rs = Plain(e.overkill), Plain(e.absorbed), Plain(e.blocked), Plain(e.resisted)
+        if type(over) == "number" and over > 0 then row.over = over end
+        if type(ab) == "number" and ab > 0 then row.ab = ab end
+        if type(bl) == "number" and bl > 0 then row.bl = bl end
+        if type(rs) == "number" and rs > 0 then row.rs = rs end
+        local deadly, avoid = e.deadly, e.avoidable
+        if not issecretvalue(deadly) and not issecretvalue(avoid) then
+            row.mark = (deadly == true and MARK_DEADLY) or (avoid == true and MARK_AVOIDABLE) or nil
+        end
+        row.info = RecapInfo(self, e, heal, row.caster, row.pct)
+        out[#out + 1] = row
+    end
+    return out
+end
+
+-- death recap rows of the drill-down / tooltips: chronological, killing blow last
+function DM:RecapEntries(recapID, limit)
+    local out = {}
+    for _, row in ipairs(self:RecapRows(recapID, limit)) do
+        local entry = { icon = row.icon, iconKind = "spell", spellID = row.spellID,
+                        color = row.heal and { 0.1, 0.5, 0.1 } or { 0.6, 0.08, 0.08 } }
         -- label: [-time] spell [(attacker)] [avoidable / deadly mark]; the
         -- format is built from literals only, secret names stay arguments
         local fmt, a = "", {}
-        if tLast and ts then fmt = "-%.1fs "; a[#a + 1] = max(0, tLast - ts) end
-        fmt = fmt .. "%s"; a[#a + 1] = name
-        local caster = RecapCaster(e)
-        if caster then fmt = fmt .. " (%s)"; a[#a + 1] = caster end
-        local deadly, avoid = e.deadly, e.avoidable
-        if not issecretvalue(deadly) and not issecretvalue(avoid) then
-            local mark = (deadly == true and MARK_DEADLY) or (avoid == true and MARK_AVOIDABLE) or nil
-            if mark then fmt = fmt .. " %s"; a[#a + 1] = mark end
-        end
+        if row.tBefore then fmt = "-%.1fs "; a[#a + 1] = row.tBefore end
+        fmt = fmt .. "%s"; a[#a + 1] = row.name
+        if row.caster then fmt = fmt .. " (%s)"; a[#a + 1] = row.caster end
+        if row.mark then fmt = fmt .. " %s"; a[#a + 1] = row.mark end
         entry.label = { fmt, a[1], a[2], a[3], a[4] }
-        local hp, mh = e.currentHP, maxHP
-        if (issecretvalue(hp) or type(hp) == "number") and (issecretvalue(mh) or (type(mh) == "number" and mh > 0)) then
-            entry.max, entry.val = mh, hp
+        if issecretvalue(row.hp) or row.hp ~= nil then
+            entry.max, entry.val = row.maxHP, row.hp
             -- 12.2: a secret recap health draws an empty bar (a full one would read as full health)
             if GUI.is122 then entry.secretFill = 0 end
         else
             entry.max, entry.val = 1, 0
         end
-        local pct
-        local php, pmh = Plain(hp), Plain(mh)
-        if type(php) == "number" and type(pmh) == "number" and pmh > 0 then pct = floor(php / pmh * 100 + 0.5) end
         -- value: amount [overkill] [absorbed] [health %] (pieces as plain strings)
-        local vf, va = (heal and "+" or "-") .. "%s", { self:Abbrev(e.amount) }
-        local over = Plain(e.overkill)
-        if i == fatal and type(over) == "number" and over > 0 then
-            vf = vf .. " |cffff4040(%s)|r"; va[#va + 1] = GUI:Tr("%s overkill"):format(self:Abbrev(over))
+        local vf, va = (row.heal and "+" or "-") .. "%s", { self:Abbrev(row.amount) }
+        if row.fatal and row.over then
+            vf = vf .. " |cffff4040(%s)|r"; va[#va + 1] = GUI:Tr("%s overkill"):format(self:Abbrev(row.over))
         end
-        local ab = Plain(e.absorbed)
-        if type(ab) == "number" and ab > 0 then
-            vf = vf .. " |cff8fb8ff(%s)|r"; va[#va + 1] = GUI:Tr("%s absorbed"):format(self:Abbrev(ab))
+        if row.ab then
+            vf = vf .. " |cff8fb8ff(%s)|r"; va[#va + 1] = GUI:Tr("%s absorbed"):format(self:Abbrev(row.ab))
         end
-        if pct then vf = vf .. " (%d%%)"; va[#va + 1] = pct end
+        if row.pct then vf = vf .. " (%d%%)"; va[#va + 1] = row.pct end
         entry.value = { vf, va[1], va[2], va[3], va[4] }
-        entry.info = RecapInfo(self, e, heal, caster, pct)
+        entry.info = row.info
         out[#out + 1] = entry
     end
     return out

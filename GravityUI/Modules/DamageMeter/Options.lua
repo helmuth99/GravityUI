@@ -44,6 +44,7 @@ local ANIM = Items({ { "none", "None" }, { "slide", "Slide in" }, { "fly", "Fly 
 local SH_COLOR = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "accent", "Accent color" } })
 local ICON_COLOR = Items({ { "accent", "Accent color" }, { "white", "White" }, { "custom", "Custom color" } })
 local CLICK_ACTION = Items({ { "window", "Open breakdown window" }, { "drill", "Drill down in the meter" } })
+local DEATH_CLICK = Items({ { "window", "Own recap window" }, { "meter", "Inside the meter" } })
 local START_PAGE = Items({ { "overview", "Overview" }, { "meter", "Meter type of the window" }, { "last", "Last used tab" } })
 local PLAYER_LIST = Items({ { "auto", "Automatic (wide windows)" }, { "on", "Always" }, { "off", "Off" } })
 local HOME_COLORS = Items({ { "category", "Category colors" }, { "accent", "Accent color" }, { "white", "White" } })
@@ -516,7 +517,7 @@ function B.Breakdown(L)
     S:DependsOn(S:Dropdown("Position", ANCHORS, Get(b, "anchor"), Set(b, "anchor")), hover)
     S = L:Section("Drill-down")
     S:Dropdown("Click on a player", CLICK_ACTION, Get(DBRef(), "clickAction"), Set(DBRef(), "clickAction"),
-        "Deaths (death recap) and enemies always use the drill-down inside the meter.")
+        "Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below.")
     S:Dropdown("Bar texture", function() return StatusbarItems({ value = "match", text = "Same as the meter" }) end, Get(b, "texture"), Set(b, "texture", RF))
     S:Toggle("Spell tooltips on breakdown rows", Get(b, "spellTooltips"), Set(b, "spellTooltips"))
     local bw = DBRef("bdWindow")
@@ -529,6 +530,13 @@ function B.Breakdown(L)
         "List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too.")
     S:Toggle("Spell details on the right", Get(bw, "details"), Set(bw, "details", RBW), "Shown when the window is at least 520 pixels wide.")
     S:Button(nil, "Reset window size and position", function() DM:ResetBreakdownWindow() end)
+    local rw = DBRef("recapWindow")
+    local function RRW() if DM.RestyleRecapWindow then DM:RestyleRecapWindow() end end
+    S = L:Section("Death Recap Window")
+    S:Dropdown("Clicking a death opens", DEATH_CLICK, Get(DBRef(), "deathClick"), Set(DBRef(), "deathClick"),
+        "A click on a death (Deaths list, death block of the breakdown overview) opens its own death recap window - or the recap inside the meter as before.")
+    S:Slider("Font size", 9, 16, 1, Get(rw, "fontSize"), Set(rw, "fontSize", RRW))
+    S:Button(nil, "Reset window size and position", function() if DM.ResetRecapWindow then DM:ResetRecapWindow() end end)
     L:Text("The window shows one player: tabs for the metric, the segment button and previous / next player in its title. "
         .. "Drag the title to move it, the corner to resize it; Escape or X closes it. It updates live during combat.")
     L:Text("Left click a row: spells (and the top 3 targets for damage done), the death recap or who damaged an enemy. "

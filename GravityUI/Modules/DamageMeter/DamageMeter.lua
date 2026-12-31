@@ -160,6 +160,8 @@ local DEFAULTS = {
     bdWindow = { width = 620, height = 400, fontSize = 12, details = true,
                  startPage = "overview",   -- overview | meter (the window's meter type) | last (last used tab)
                  playerList = "auto" },    -- auto (wide windows) | on | off
+    deathClick = "window",        -- click on a death: window (death recap window) | meter (drill-down)
+    recapWindow = { width = 600, height = 340, fontSize = 12 },
     timer = {
         enabled = false, size = 26, font = "", outline = "global", align = "CENTER", decimal = false,
         width = 70, height = 32, bgColor = { 0, 0, 0, 0 }, borderColor = { 0, 0, 0, 1 }, borderSize = 0,
@@ -1066,6 +1068,7 @@ function DM:RefreshAll(fromTicker)
     end
     self:UpdateTimers()
     if self.RefreshBreakdownWindow then self:RefreshBreakdownWindow() end
+    if self.RefreshRecapWindow then self:RefreshRecapWindow() end
 end
 
 function DM:UpdateTimers()
@@ -1555,6 +1558,7 @@ function DM:Restyle()
         if DM.RefreshTimerFrame then DM:RefreshTimerFrame() end
         if DM.RefreshSpellHistory then DM:RefreshSpellHistory() end
         if DM.RestyleBreakdownWindow then DM:RestyleBreakdownWindow() end
+        if DM.RestyleRecapWindow then DM:RestyleRecapWindow() end
     end)
 end
 
@@ -1620,6 +1624,7 @@ function DM:OnDisable()
     if self.Menu then self.Menu:Close() end
     if self.HideTooltip then self:HideTooltip() end
     if self.HideBreakdownWindow then self:HideBreakdownWindow() end
+    if self.HideRecapWindow then self:HideRecapWindow() end
     self:ApplyBlizzardMeter(true)
 end
 
