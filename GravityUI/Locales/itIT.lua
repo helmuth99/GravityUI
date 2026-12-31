@@ -6736,4 +6736,6 @@ GUI:RegisterLocale("itIT", function() return {
     ["Window settings"] = "Impostazioni finestra",
     ["Select segment"] = "Scegli segmento",
     ["Switch meter type"] = "Cambia tipo di misuratore",
+    ["The game has no death recap for this death."] = "Il gioco non ha un riepilogo per questa morte.",
+    ["No death recap available."] = "Nessun riepilogo della morte disponibile.",
 } end)

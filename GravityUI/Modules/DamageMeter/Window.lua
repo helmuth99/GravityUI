@@ -1191,6 +1191,10 @@ function Window:Refresh(fromTicker)
         list = self:BuildList(session, meter)
         self.editPreview = true
     end
+    -- death recaps are read (and kept) as soon as the deaths show up
+    if meter == MT.Deaths and list and not DM.preview and not self.editPreview and DM.WarmRecaps then
+        DM:WarmRecaps(list)
+    end
     self.session, self.list = session, list
     local count = list and min(#list, POOL_MAX) or 0
     local had = self.count > 0

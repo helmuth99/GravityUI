@@ -6795,4 +6795,6 @@ GUI:RegisterLocale("esES", function() return {
     ["Window settings"] = "Ajustes de la ventana",
     ["Select segment"] = "Elegir segmento",
     ["Switch meter type"] = "Cambiar tipo de medidor",
+    ["The game has no death recap for this death."] = "El juego no tiene un resumen de muerte para esta muerte.",
+    ["No death recap available."] = "No hay resumen de muerte disponible.",
 } end)

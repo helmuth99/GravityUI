@@ -6726,4 +6726,6 @@ GUI:RegisterLocale("deDE", function() return {
     ["Window settings"] = "Fenstereinstellungen",
     ["Select segment"] = "Segment wählen",
     ["Switch meter type"] = "Messart wechseln",
+    ["The game has no death recap for this death."] = "Das Spiel hat keine Todesübersicht zu diesem Tod.",
+    ["No death recap available."] = "Keine Todesübersicht verfügbar.",
 } end)

@@ -702,6 +702,8 @@ end
 function DM:ClearSegments()
     S.pin, S.endTime = 0, 0
     if self.ClearCaches then self:ClearCaches() end
+    -- kept death recaps belong to the segments (not cleared per fight)
+    if self.ClearRecapCache then self:ClearRecapCache() end
     for _, w in pairs(self.windows) do w.sessionID, w.segInfo = nil, nil end
 end
 

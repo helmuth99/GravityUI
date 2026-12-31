@@ -6722,4 +6722,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["Window settings"] = "Paramètres de la fenêtre",
     ["Select segment"] = "Choisir le segment",
     ["Switch meter type"] = "Changer le type de compteur",
+    ["The game has no death recap for this death."] = "Le jeu n'a pas de récapitulatif pour cette mort.",
+    ["No death recap available."] = "Aucun récapitulatif de mort disponible.",
 } end)

@@ -18,6 +18,14 @@ GUI.Changelog = CL
 
 CL.entries = {
     {
+        version = "5.48",
+        date    = "2026-12-31",
+        title   = "Damage Meter death recap",
+        notes   = {
+            { "fixed", "Damage Meter > Deaths: clicking a death always opens the death recap - for every group member, also in combat. It now shows who hit (or healed) them, environmental damage by name and marks avoidable / deadly hits. Recaps are kept as soon as a death shows up, so they stay readable later; if the game has no recap for a death, the panel says so instead of doing nothing." },
+        },
+    },
+    {
         version = "5.47",
         date    = "2026-12-31",
         title   = "Aura Tracker, one search bar, Damage Meter button order and 12.2 Season 3 prepared",

@@ -233,14 +233,101 @@ function DM:TargetEntries(target, limit)
     return out
 end
 
+-- Death recap data (C_DeathRecap, the same IDs Blizzard's own meter hands to
+-- its recap frame - for every group member, not only you). The events come
+-- newest first (killing blow = [1]), at most ~10 per death; currentHP is the
+-- health before that hit. A recap read with plain values is kept here until
+-- the meter is reset, so a death stays explainable even if the game later
+-- stops handing out its recap (Details! keeps its own copy for the same
+-- reason); secret recaps are read fresh every time. HasRecapEvents is the
+-- cheap gate Blizzard's API offers.
+local RECAP_FIELDS = { "event", "spellId", "spellName", "environmentalType", "amount", "overkill",
+                       "currentHP", "timestamp", "sourceName", "hideCaster", "avoidable", "deadly" }
+local RECAP_CACHE_MAX = 300
+local NO_RECAP_MSG = "The game has no death recap for this death."
+DM.recapCache, DM.recapTried, DM.recapCount = {}, {}, 0
+
+function DM:ClearRecapCache()
+    wipe(self.recapCache)
+    wipe(self.recapTried)
+    self.recapCount = 0
+end
+
+-- events (newest first) + max health of a death, or nil (no recap stored)
+function DM:ReadRecap(recapID)
+    if issecretvalue(recapID) or type(recapID) ~= "number" or recapID <= 0 then return nil end
+    local c = self.recapCache[recapID]
+    if c then return c.events, c.maxHP end
+    local R = C_DeathRecap
+    if not (R and R.GetRecapEvents) then return nil end
+    if R.HasRecapEvents then
+        local okHas, has = pcall(R.HasRecapEvents, recapID)
+        if okHas and not issecretvalue(has) and has == false then return nil end
+    end
+    local ok, events = pcall(R.GetRecapEvents, recapID)
+    if not ok or issecretvalue(events) or type(events) ~= "table" or #events == 0 then return nil end
+    local maxHP
+    if R.GetRecapMaxHealth then
+        local okH, mh = pcall(R.GetRecapMaxHealth, recapID)
+        if okH then maxHP = mh end
+    end
+    -- plain copy for the cache (any secret field: no copy)
+    local plain, copy = not issecretvalue(maxHP), {}
+    for i = 1, plain and #events or 0 do
+        local e = events[i]
+        if issecretvalue(e) or type(e) ~= "table" then plain = false break end
+        local t = {}
+        for _, k in ipairs(RECAP_FIELDS) do
+            local v = e[k]
+            if issecretvalue(v) then plain = false break end
+            t[k] = v
+        end
+        if not plain then break end
+        copy[i] = t
+    end
+    if not plain then return events, maxHP end
+    if self.recapCount >= RECAP_CACHE_MAX then self:ClearRecapCache() end
+    self.recapCache[recapID] = { events = copy, maxHP = maxHP }
+    self.recapCount = self.recapCount + 1
+    return copy, maxHP
+end
+
+-- read the recaps of a Deaths list as soon as the deaths show up (each ID at
+-- most every 3 s until it is kept)
+function DM:WarmRecaps(list)
+    if type(list) ~= "table" or not C_DeathRecap then return end
+    local now = GetTime()
+    for _, s in ipairs(list) do
+        local rid = Plain(s.deathRecapID)
+        if type(rid) == "number" and rid > 0 and not self.recapCache[rid] then
+            local t = self.recapTried[rid]
+            if not t or now - t >= 3 then
+                self.recapTried[rid] = now
+                self:ReadRecap(rid)
+            end
+        end
+    end
+end
+
+function DM:NoRecapText() return GUI:Tr(NO_RECAP_MSG) end
+
+local function AtlasMarkup(atlas)
+    if not (CreateAtlasMarkup and C_Texture and C_Texture.GetAtlasInfo) then return nil end
+    local ok, info = pcall(C_Texture.GetAtlasInfo, atlas)
+    if not ok or not info then return nil end
+    return CreateAtlasMarkup(atlas, 12, 12)
+end
+local MARK_AVOIDABLE, MARK_DEADLY
+
 -- death recap: chronological, killing blow last
 function DM:RecapEntries(recapID, limit)
     local out = {}
-    if not (C_DeathRecap and C_DeathRecap.GetRecapEvents) then return out end
-    local ok, events = pcall(C_DeathRecap.GetRecapEvents, recapID)
-    if not ok or type(events) ~= "table" or #events == 0 then return out end
-    local okH, maxHP = pcall(C_DeathRecap.GetRecapMaxHealth, recapID)
-    if not okH then maxHP = nil end
+    local events, maxHP = self:ReadRecap(recapID)
+    if not events then return out end
+    if MARK_AVOIDABLE == nil then
+        MARK_AVOIDABLE = AtlasMarkup("damagemeters-avoidabledamage-icon") or false
+        MARK_DEADLY = AtlasMarkup("icons_16x16_deadly") or false
+    end
     local list = {}
     for i = #events, 1, -1 do list[#list + 1] = events[i] end
     local first = 1
@@ -257,19 +344,35 @@ function DM:RecapEntries(recapID, limit)
         local ev = Plain(e.event)
         local heal = ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL"
         local name = e.spellName
+        if ev == "ENVIRONMENTAL_DAMAGE" then
+            -- falling, drowning, lava ...: Blizzard's localized action names
+            local env = PlainString(e.environmentalType)
+            name = env and (_G["ACTION_ENVIRONMENTAL_DAMAGE_" .. env:upper()] or env) or name
+        end
         if not issecretvalue(name) and (type(name) ~= "string" or name == "") then
-            name = heal and "Heal" or (ev == "SWING_DAMAGE" and "Melee") or "Unknown"
+            name = heal and "Heal" or (ev == "SWING_DAMAGE" and (ACTION_SWING or "Melee")) or "Unknown"
         end
         local ts = Plain(e.timestamp)
         local icon = MELEE_ICON
         if issecretvalue(e.spellId) or e.spellId ~= nil then icon = SpellIcon(e.spellId) end
         local entry = { icon = icon, iconKind = "spell",
                         spellID = Plain(e.spellId), color = heal and { 0.1, 0.5, 0.1 } or { 0.6, 0.08, 0.08 } }
-        if tLast and ts then
-            entry.label = { "-%.1fs %s", max(0, tLast - ts), name }
-        else
-            entry.label = { "%s", name }
+        -- label: [-time] spell [(attacker)] [avoidable / deadly mark]; the
+        -- format is built from literals only, secret names stay arguments
+        local fmt, a = "", {}
+        if tLast and ts then fmt = "-%.1fs "; a[#a + 1] = max(0, tLast - ts) end
+        fmt = fmt .. "%s"; a[#a + 1] = name
+        local hide, caster = e.hideCaster, e.sourceName
+        if not issecretvalue(hide) and hide ~= true
+            and (issecretvalue(caster) or (type(caster) == "string" and caster ~= "")) then
+            fmt = fmt .. " (%s)"; a[#a + 1] = caster
         end
+        local deadly, avoid = e.deadly, e.avoidable
+        if not issecretvalue(deadly) and not issecretvalue(avoid) then
+            local mark = (deadly == true and MARK_DEADLY) or (avoid == true and MARK_AVOIDABLE) or nil
+            if mark then fmt = fmt .. " %s"; a[#a + 1] = mark end
+        end
+        entry.label = { fmt, a[1], a[2], a[3], a[4] }
         local hp, mh = e.currentHP, maxHP
         if (issecretvalue(hp) or type(hp) == "number") and (issecretvalue(mh) or (type(mh) == "number" and mh > 0)) then
             entry.max, entry.val = mh, hp
@@ -793,13 +896,10 @@ end
 function Window:OpenBreakdown(row)
     local target, why = DM:TargetOf(self, row.src)
     if not target then
-        if why then GUI:Print(why) end
+        if why then GUI:Print(GUI:Tr(why)) end
         return
     end
-    if target.recapID and #DM:RecapEntries(target.recapID, 1) == 0 then
-        GUI:Print("No death recap available.")
-        return
-    end
+    -- a death without recap data still opens: the panel says why
     if self.homeShown then self:HideHome(true) end
     self.bdTarget = target
     local p = self:EnsureBreakdown()
@@ -892,7 +992,8 @@ function Window:RefreshBreakdown()
         y = y - stride
     end
     for i = tn + 1, #p.tRows do p.tRows[i]:Hide() end
-    p.msg:SetText(n == 0 and "No details for this entry." or "")
+    p.msg:SetWidth(max(60, DM.Num(p:GetWidth(), 200) - 20))
+    p.msg:SetText(n == 0 and (kind == "recap" and DM:NoRecapText() or GUI:Tr("No details for this entry.")) or "")
     p.content:SetHeight(max(1, -y))
     local viewH = DM.Num(p:GetHeight(), 0) - 18
     p.maxScroll = max(0, -y - viewH)
@@ -1034,7 +1135,7 @@ function DM:ShowTooltip(w, row)
     end
     Hide(tip.tRows, tn + 1)
     if #entries == 0 and tn == 0 then
-        tip.msg:SetText("No details yet.")
+        tip.msg:SetText(target.recapID and DM:NoRecapText() or GUI:Tr("No details yet."))
         tip.msg:Show()
         y = y - 30
     end

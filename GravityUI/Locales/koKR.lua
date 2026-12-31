@@ -6855,4 +6855,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["Window settings"] = "창 설정",
     ["Select segment"] = "구간 선택",
     ["Switch meter type"] = "미터 종류 변경",
+    ["The game has no death recap for this death."] = "이 죽음에 대한 죽음 요약 정보가 게임에 없습니다.",
+    ["No death recap available."] = "죽음 요약 정보가 없습니다.",
 } end)

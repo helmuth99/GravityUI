@@ -6863,4 +6863,6 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Window settings"] = "窗口设置",
     ["Select segment"] = "选择片段",
     ["Switch meter type"] = "切换统计类型",
+    ["The game has no death recap for this death."] = "游戏中没有此次死亡的死亡回顾。",
+    ["No death recap available."] = "没有可用的死亡回顾。",
 } end)

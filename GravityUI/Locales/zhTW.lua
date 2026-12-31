@@ -6860,4 +6860,6 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Window settings"] = "視窗設定",
     ["Select segment"] = "選擇片段",
     ["Switch meter type"] = "切換統計類型",
+    ["The game has no death recap for this death."] = "遊戲中沒有這次死亡的死亡回顧。",
+    ["No death recap available."] = "沒有可用的死亡回顧。",
 } end)

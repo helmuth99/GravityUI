@@ -6858,4 +6858,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Window settings"] = "Настройки окна",
     ["Select segment"] = "Выбрать сегмент",
     ["Switch meter type"] = "Сменить тип счётчика",
+    ["The game has no death recap for this death."] = "У игры нет сводки для этой смерти.",
+    ["No death recap available."] = "Сводка смерти недоступна.",
 } end)
