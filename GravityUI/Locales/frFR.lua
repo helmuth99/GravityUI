@@ -6704,4 +6704,10 @@ GUI:RegisterLocale("frFR", function() return {
     ["Sound when gained"] = "Son à l'obtention",
     ["Sound when it fades"] = "Son à la disparition",
     ["No valid spell ID yet - this entry is not shown."] = "Pas encore d'ID de sort valide - cette entrée n'est pas affichée.",
+    ["Search all settings…"] = "Rechercher dans tous les paramètres…",
+    ["Search scope"] = "Portée de la recherche",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "Tout : toutes les pages des options. Ou choisissez le module ouvert pour ne chercher que dans ses paramètres.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "Cette page n'a pas de paramètres propres à rechercher : la recherche parcourt toutes les pages.",
+    ["Search all modules instead"] = "Rechercher plutôt dans tous les modules",
+    ["Shows matching settings from every page."] = "Affiche les paramètres correspondants de toutes les pages.",
 } end)

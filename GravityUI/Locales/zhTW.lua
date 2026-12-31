@@ -6845,4 +6845,10 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Sound when gained"] = "獲得時音效",
     ["Sound when it fades"] = "消失時音效",
     ["No valid spell ID yet - this entry is not shown."] = "尚無有效的法術ID——此項目不會顯示。",
+    ["Search all settings…"] = "搜尋全部設定…",
+    ["Search scope"] = "搜尋範圍",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "全部：選項的所有頁面。或選擇目前開啟的模組，只搜尋其設定。",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "此頁面沒有可搜尋的自身設定：將搜尋所有頁面。",
+    ["Search all modules instead"] = "改為搜尋所有模組",
+    ["Shows matching settings from every page."] = "顯示所有頁面中相符的設定。",
 } end)

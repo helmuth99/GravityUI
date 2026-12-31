@@ -6708,4 +6708,10 @@ GUI:RegisterLocale("deDE", function() return {
     ["Sound when gained"] = "Sound beim Erhalten",
     ["Sound when it fades"] = "Sound beim Auslaufen",
     ["No valid spell ID yet - this entry is not shown."] = "Noch keine gültige Zauber-ID - dieser Eintrag wird nicht angezeigt.",
+    ["Search all settings…"] = "Alle Einstellungen durchsuchen…",
+    ["Search scope"] = "Suchbereich",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "Alle: jede Seite der Optionen. Oder wähle das geöffnete Modul, um nur dessen Einstellungen zu durchsuchen.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "Diese Seite hat keine eigenen Einstellungen zum Durchsuchen: Die Suche geht durch alle Seiten.",
+    ["Search all modules instead"] = "Stattdessen alle Module durchsuchen",
+    ["Shows matching settings from every page."] = "Zeigt passende Einstellungen von allen Seiten.",
 } end)

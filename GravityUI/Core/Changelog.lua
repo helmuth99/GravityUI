@@ -23,6 +23,7 @@ CL.entries = {
         title   = "New Aura Tracker, import from GravityUI v1 / EllesmereUI removed",
         notes   = {
             { "new", "Extras > Aura Tracker (off by default): track your own buffs such as Power Infusion as icons with cooldown swipe, remaining time, stacks and an optional name - plus a sound when the buff is gained or fades. Add any aura by spell ID, \"Add Power Infusion\" sets it up in one click; own position in Edit Mode." },
+            { "improved", "Options: one search bar instead of two - a large search field at the top of the window with a switch \"All / <module>\" to search every setting or only the open module. Nothing found in the module? One click searches all modules instead." },
             { "improved", "The one-time import of settings from GravityUI v1 and EllesmereUI is removed (the transition is over) - a much smaller addon. The setup wizard for new users stays as it is; importing GravityUI profile strings, community profiles and GravityUI Standard are unchanged, and your profiles load exactly as before." },
             { "improved", "The GravityUI v1 detection is gone as well (it never applied any more), and GravityUI no longer keeps the old v1 saved variables (GravityUI_DB) - your GravityUI 2.0 data is not touched." },
         },

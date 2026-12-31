@@ -6721,4 +6721,10 @@ GUI:RegisterLocale("itIT", function() return {
     ["Sound when gained"] = "Suono all'ottenimento",
     ["Sound when it fades"] = "Suono alla scomparsa",
     ["No valid spell ID yet - this entry is not shown."] = "Nessun ID di incantesimo valido - questa voce non viene mostrata.",
+    ["Search all settings…"] = "Cerca in tutte le impostazioni…",
+    ["Search scope"] = "Ambito di ricerca",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "Tutti: tutte le pagine delle opzioni. Oppure scegli il modulo aperto per cercare solo nelle sue impostazioni.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "Questa pagina non ha impostazioni proprie da cercare: la ricerca esamina tutte le pagine.",
+    ["Search all modules instead"] = "Cerca invece in tutti i moduli",
+    ["Shows matching settings from every page."] = "Mostra le impostazioni corrispondenti di tutte le pagine.",
 } end)

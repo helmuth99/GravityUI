@@ -6840,4 +6840,10 @@ GUI:RegisterLocale("koKR", function() return {
     ["Sound when gained"] = "획득 시 소리",
     ["Sound when it fades"] = "사라질 때 소리",
     ["No valid spell ID yet - this entry is not shown."] = "아직 유효한 주문 ID가 없습니다 - 이 항목은 표시되지 않습니다.",
+    ["Search all settings…"] = "모든 설정 검색…",
+    ["Search scope"] = "검색 범위",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "전체: 옵션의 모든 페이지. 또는 열려 있는 모듈을 선택하면 해당 모듈의 설정만 검색합니다.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "이 페이지에는 검색할 자체 설정이 없습니다. 모든 페이지에서 검색합니다.",
+    ["Search all modules instead"] = "대신 모든 모듈 검색",
+    ["Shows matching settings from every page."] = "모든 페이지에서 일치하는 설정을 표시합니다.",
 } end)

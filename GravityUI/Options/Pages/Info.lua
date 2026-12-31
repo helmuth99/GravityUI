@@ -926,6 +926,7 @@ end
 -------------------------------------------------------------------------------
 O:RegisterPage({
     key = "info", label = "Info", group = "General", order = 0, quick = true, pinTop = true,
+    noScopedSearch = true,   -- title-bar search: "All" only (no settings of its own)
     desc = "What GravityUI is, what changed, how to get started - and every module at a glance.",
     keywords = "info about version changelog patch notes what's new news getting started tour guide help "
         .. "slash commands discord features modules overview",

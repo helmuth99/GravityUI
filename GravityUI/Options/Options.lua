@@ -5,6 +5,7 @@
 --       key = "unitframes", label = "Unit Frames", group = "Modules", order = 10,
 --       desc = "...", module = "UnitFrames",       -- module = power toggle in sidebar
 --       quick = true,                              -- listed in the top quick section
+--       noScopedSearch = true,                     -- title-bar search: "All" only, no page scope
 --       tabs = { { key = "general", label = "General", build = fn }, ... },
 --       -- or a single build = function(content, width) return layout end
 --       preview = {                                -- optional live preview (see below)
@@ -657,7 +658,7 @@ function O:Select(key, tabKey, subKey)
     self.pageTitle:SetText(page.label)
     self.pageDesc:SetText(page.desc or "")
     if self.resetBtn then self.resetBtn:SetShown(self:ResetKey(page) ~= nil) end
-    if self.UpdatePageSearch and prev ~= page then self:UpdatePageSearch(page) end
+    if prev ~= page then self:UpdateSearchScope() end
     local blocked = Unsupported(page)
     self.tabRows = LayoutBar(self.tabBar, (not blocked) and page.tabs or nil, false, function(k) O:SelectTab(k) end)
     -- a wrapped main tab row pushes the sub-tabs down
@@ -1025,7 +1026,6 @@ function O:JumpTo(target)
     local key = target.page or (self.current and self.current.key)
     if not (key and self.pages[key]) then return end
     self:ClearSearch()
-    if self.ClearPageSearch then self:ClearPageSearch() end
     -- e.g. choose the frame group a tab shows before it is selected
     if type(target.before) == "function" then
         local ok, err = pcall(target.before)
@@ -1206,9 +1206,10 @@ function O:QueuePreviewRefresh()
 end
 
 -------------------------------------------------------------------------------
--- Search inside the current module: a box in the page header (fixed, also
--- while the page scrolls). Builds only this page's tabs (spread over frames)
--- and lists matching settings of this module; click = jump there.
+-- Settings search: one box in the title bar with a scope chip, "All" (every
+-- page: O:Search over the background index) or the open module (only its
+-- tabs are built, spread over frames: O:IndexPage + O:SearchPage). One
+-- results popup below the box; click / Enter = jump there.
 -------------------------------------------------------------------------------
 local PAGE_INDEX_BUDGET = 8   -- ms per frame
 
@@ -1279,31 +1280,132 @@ function O:SearchPage(page, text)
     return out
 end
 
-function O:BuildPageSearch(header, reset)
-    local box = W:EditBox(header, nil, 190, function() return "" end, nil)
-    box:SetPoint("TOPRIGHT", reset, "TOPLEFT", -8, 0)
-    local eb = box.editBox
-    local ph = W:Text(eb, 12, "textDim")
-    ph:SetPoint("LEFT", 8, 0)
-    self.pageSearch = box
+-- a page whose own settings can be searched ("Search in <page>")
+local function Searchable(page)
+    return page and not Unsupported(page) and not page.noScopedSearch
+        and (page.build or page.tabs) and true or false
+end
 
-    local results = CreateFrame("Frame", nil, self.frame)
-    results:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -4)
-    results:SetWidth(430)
+-- scope the search runs in right now: "module" only where the open page allows it
+-- (the choice is kept for the session: back on a module page it applies again)
+function O:SearchScope()
+    if self.searchScope == "module" and Searchable(self.current) then return "module" end
+    return "all"
+end
+
+-- empty search field + closed results (after a jump / closing the window)
+function O:ClearSearch()
+    local s = self.search
+    if not s then return end
+    if s.eb:HasFocus() then s.eb:ClearFocus() end
+    if (s.eb:GetText() or "") ~= "" then s.eb:SetText("") end
+    s.ph:Show()
+    s.results:Hide()
+end
+
+-- scope chip + placeholder for the open page; a running search follows it
+function O:UpdateSearchScope()
+    local s = self.search
+    if not s then return end
+    local page = self.current
+    W:SetEnabled(s.chip, Searchable(page))
+    s.chip:Refresh()
+    if self:SearchScope() == "module" then
+        s.ph:SetText(GUI:Tr("Search in %s…"):format(GUI:Tr(page.label or "module")))
+    else
+        s.ph:SetText("Search all settings…")
+    end
+    if s.eb:HasFocus() then s.Show(s.eb:GetText() or "") end
+end
+
+function O:SetSearchScope(scope)
+    self.searchScope = (scope == "module") and "module" or "all"
+    self:UpdateSearchScope()
+    local s = self.search
+    if s and #(s.eb:GetText() or "") >= 2 then
+        s.eb:SetFocus()            -- (shows the results of the new scope)
+        s.Show(s.eb:GetText())
+    end
+end
+
+local SEARCH_W, SEARCH_MIN_W, SEARCH_H, SEARCH_GAP = 420, 220, 28, 28
+local SCOPE_W, RESULT_H, MAX_RESULTS = 130, 36, 12
+
+-- f = the options window, left = where the wordmark ends, reservedRight() =
+-- width taken by the window scale + close button on the right
+function O:BuildSearch(f, left, reservedRight)
+    local bar = f.titleBar
+    local box = W:EditBox(bar, nil, SEARCH_W, function() return "" end, nil)
+    box:SetHeight(SEARCH_H)
+    local eb = box.editBox
+    eb:SetHeight(SEARCH_H)
+    eb:SetTextInsets(26, SCOPE_W + 8, 0, 0)
+    local mag = eb:CreateTexture(nil, "OVERLAY")
+    mag:SetAtlas("common-search-magnifyingglass")
+    mag:SetSize(13, 13)
+    mag:SetPoint("LEFT", 8, 0)
+    mag:SetAlpha(0.7)
+    local ph = W:Text(eb, 12, "textDim")
+    ph:SetPoint("LEFT", 26, 0)
+    ph:SetPoint("RIGHT", -(SCOPE_W + 8), 0)
+
+    -- between wordmark and window scale, centered in the free space, narrower
+    -- when that space is small
+    local function Fit()
+        local from = left + SEARCH_GAP
+        local avail = f:GetWidth() - reservedRight() - SEARCH_GAP - from
+        local w = math.max(SEARCH_MIN_W, math.min(SEARCH_W, math.floor(avail)))
+        box:SetWidth(w)
+        box:ClearAllPoints()
+        box:SetPoint("LEFT", bar, "LEFT", from + math.max(0, math.floor((avail - w) / 2)), 0)
+    end
+    Fit()   -- (again on every show, see O:Build: its OnShow is set with SetScript)
+    f:HookScript("OnSizeChanged", Fit)
+
+    -- scope chip inside the field (right): "All" or the open module
+    local function ScopeItems()
+        local page = O.current
+        if Searchable(page) then
+            return { { value = "all", text = "All" }, { value = "module", text = page.label } }
+        end
+        return { { value = "all", text = "All" } }
+    end
+    local chip = W:Dropdown(eb, nil, SCOPE_W, ScopeItems,
+        function() return O:SearchScope() end,
+        function(v) O:SetSearchScope(v) end)
+    chip:SetPoint("RIGHT", eb, "RIGHT", -2, 0)
+    local chipBtn = chip:GetChildren()
+    if chipBtn then
+        chipBtn:HookScript("OnEnter", function(self)
+            if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end   -- 12.2: protected tooltip / owner in combat
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(GUI:Tr("Search scope"), 1, 1, 1)
+            GameTooltip:AddLine(GUI:Tr(Searchable(O.current)
+                and "All: every page of the options. Or pick the open module to search only its settings."
+                or "This page has no settings of its own to search: the search looks through all pages."),
+                0.75, 0.77, 0.8, true)
+            GameTooltip:Show()
+        end)
+        chipBtn:HookScript("OnLeave", GameTooltip_Hide)
+    end
+
+    -- results popup (individual settings, click = jump there)
+    local results = CreateFrame("Frame", nil, f)
+    results:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -4)
     results:SetFrameStrata("DIALOG")
     results:EnableMouse(true)
     GUI:Style(results, "window")
     results.rows = {}
     results:Hide()
-    self.pageSearchResults = results
-    local MAX = 12
+    self.searchResults = results
+
     local function Row(i)
         local r = results.rows[i]
         if r then return r end
         r = CreateFrame("Button", nil, results)
-        r:SetHeight(36)
-        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 36)
-        r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * 36)
+        r:SetHeight(RESULT_H)
+        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * RESULT_H)
+        r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * RESULT_H)
         r.hl = W:Tex(r, "BACKGROUND")
         r.hl:SetAllPoints()
         r.hl:Hide()
@@ -1314,79 +1416,95 @@ function O:BuildPageSearch(header, reset)
         r.path:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -3)
         r.path:SetPoint("RIGHT", -10, 0)
         r:SetScript("OnEnter", function(self)
+            if not (self.entry or self.action) then return end   -- hint rows
             local cr, cg, cb = T:Accent()
             self.hl:SetVertexColor(cr, cg, cb, 0.16)
             self.hl:Show()
         end)
         r:SetScript("OnLeave", function(self) self.hl:Hide() end)
         r:SetScript("OnClick", function(self)
-            if not self.entry then return end
-            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
-            local entry = self.entry
-            O:ClearPageSearch()
-            O:Jump(entry)
+            if self.action then
+                PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+                self.action()
+            elseif self.entry then
+                PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+                O:Jump(self.entry)   -- (clears the search)
+            end
         end)
         results.rows[i] = r
         return r
     end
+    -- entry = a found setting, action = a clickable hint, neither = plain hint
+    local function SetRow(i, label, path, entry, action)
+        local r = Row(i)
+        r.entry, r.action = entry, action
+        r.label:SetText(label)
+        if action then r.label:SetTextColor(T:Accent()) else r.label:SetTextColor(T:Color("text")) end
+        r.path:SetText(path)
+        r.hl:Hide()
+        r:Show()
+    end
+    local function AllInstead() O:SetSearchScope("all") end
+
+    local Progress
+    local rendering = false
     local function ShowResults(text)
+        text = text or ""
+        if #text < 2 then results:Hide() return end
+        rendering = true
         local page = O.current
-        if not page or #(text or "") < 2 then results:Hide() return end
-        local list = O:SearchPage(page, text)
-        local n = math.min(#list, MAX)
-        for i = 1, MAX do
-            local r = results.rows[i]
+        local scope = O:SearchScope()
+        local list, busy
+        if scope == "module" then
+            O:IndexPage(page, Progress)
+            list, busy = O:SearchPage(page, text), page.indexRunning
+        else
+            list = O:Search(text)   -- (starts the background index)
+            busy = O.indexing
+        end
+        rendering = false
+        local n = math.min(#list, MAX_RESULTS)
+        for i = 1, MAX_RESULTS do
+            local hit = list[i]
             if i <= n then
-                r = Row(i)
-                r.entry = list[i].e
-                r.label:SetText(list[i].e.label)
-                r.path:SetText(list[i].path)
-                r:Show()
-            elseif r then
-                r:Hide()
+                SetRow(i, hit.e.label, hit.path or hit.e.path, hit.e)
+            elseif results.rows[i] then
+                results.rows[i]:Hide()
             end
         end
         if n == 0 then
-            local r = Row(1)
-            r.entry = nil
-            if page.indexRunning then
-                r.label:SetText("Searching…")
-                r.path:SetText("Going through the tabs of this module.")
+            if busy then
+                SetRow(1, "Searching…", scope == "module" and "Going through the tabs of this module."
+                    or "Going through every page, results appear in a moment.")
+                n = 1
+            elseif scope == "module" then
+                SetRow(1, GUI:Tr("Nothing found in %s"):format(GUI:Tr(page.label or "this module")),
+                    "Try another word, e.g. \"castbar\", \"border\" or \"font\".")
+                SetRow(2, "Search all modules instead", "Shows matching settings from every page.", nil, AllInstead)
+                n = 2
             else
-                r.label:SetText(GUI:Tr("Nothing found in %s"):format(GUI:Tr(page.label or "this module")))
-                r.path:SetText("The search box at the top left searches every module.")
+                SetRow(1, "No settings found", "Try another word, e.g. \"castbar\", \"border\" or \"font\".")
+                n = 1
             end
-            r:Show()
-            n = 1
         end
         results.first = list[1] and list[1].e
-        results:SetHeight(n * 36 + 8)
+        results:SetWidth(math.max(400, box:GetWidth()))
+        results:SetHeight(n * RESULT_H + 8)
         results:Show()
     end
-    local function Progress()
+    -- results fill in while an index is built (refreshed at most every 0.25 s)
+    local lastProgress = 0
+    Progress = function(done)
+        if rendering then return end   -- (first index step runs inside ShowResults)
         local t = eb:GetText() or ""
-        if #t >= 2 and eb:HasFocus() then ShowResults(t) end
-    end
-
-    function O:ClearPageSearch()
-        if eb:HasFocus() then eb:ClearFocus() end
-        if (eb:GetText() or "") ~= "" then eb:SetText("") end
-        ph:Show()
-        results:Hide()
-    end
-    -- placeholder + visibility for the shown page
-    function O:UpdatePageSearch(page)
-        self:ClearPageSearch()
-        local show = page and not Unsupported(page) and (page.build or page.tabs) and true or false
-        box:SetShown(show)
-        box:ClearAllPoints()
-        if self.resetBtn and self.resetBtn:IsShown() then
-            box:SetPoint("TOPRIGHT", self.resetBtn, "TOPLEFT", -8, 0)
-        else
-            box:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
+        if #t < 2 or not eb:HasFocus() then return end
+        local now = GetTime()
+        if done or now - lastProgress >= 0.25 then
+            lastProgress = now
+            ShowResults(t)
         end
-        ph:SetText(GUI:Tr("Search in %s…"):format(GUI:Tr((page and page.label) or "module")))
     end
+    O.onIndexProgress = Progress
 
     eb:HookScript("OnTextChanged", function(self)
         local t = self:GetText() or ""
@@ -1394,25 +1512,26 @@ function O:BuildPageSearch(header, reset)
         ShowResults(t)
     end)
     eb:HookScript("OnEditFocusGained", function(self)
-        if O.current then O:IndexPage(O.current, Progress) end
+        -- build in the background while the player types
+        if O:SearchScope() == "module" then O:IndexPage(O.current, Progress) else O:StartIndexing() end
         ShowResults(self:GetText() or "")
     end)
     eb:HookScript("OnEnterPressed", function()
-        if results:IsShown() and results.first then
-            local entry = results.first
-            O:ClearPageSearch()
-            O:Jump(entry)
-        end
+        if results:IsShown() and results.first then O:Jump(results.first) end
     end)
     eb:HookScript("OnEscapePressed", function(self)
         self:SetText("")
         results:Hide()
     end)
     eb:HookScript("OnEditFocusLost", function()
+        -- give a click on a result row / the scope chip time to register
         C_Timer.After(0.25, function()
-            if not results:IsMouseOver() then results:Hide() end
+            if not eb:HasFocus() and not results:IsMouseOver() then results:Hide() end
         end)
     end)
+
+    self.search = { box = box, eb = eb, ph = ph, chip = chip, results = results, Show = ShowResults, Fit = Fit }
+    self:UpdateSearchScope()
 end
 
 -------------------------------------------------------------------------------
@@ -1433,7 +1552,6 @@ function O:Build()
         local strata = edit and "FULLSCREEN" or "HIGH"
         if f:GetFrameStrata() ~= strata then f:SetFrameStrata(strata) end
         if O.searchResults then O.searchResults:SetFrameStrata(edit and "FULLSCREEN_DIALOG" or "DIALOG") end
-        if O.pageSearchResults then O.pageSearchResults:SetFrameStrata(edit and "FULLSCREEN_DIALOG" or "DIALOG") end
     end
     f:HookScript("OnHide", Layer)
     GUI:On("UNLOCK_CHANGED", layerOwner, Layer)
@@ -1464,6 +1582,11 @@ function O:Build()
     scaleLbl:SetText("Window scale")
     self.scaleSlider = scale
 
+    -- settings search between the wordmark and the window scale
+    self:BuildSearch(f, 14 + 32 + 8 + 162, function()
+        return 8 + 28 + 16 + scale:GetWidth() + 10 + scaleLbl:GetStringWidth()
+    end)
+
     -- sidebar
     local side = CreateFrame("Frame", nil, f)
     side:SetPoint("TOPLEFT", 0, -TITLE_H)
@@ -1482,142 +1605,13 @@ function O:Build()
     end, "style")
     self.side = side
 
-    local search = W:EditBox(side, nil, SIDEBAR_W - 24, function() return O.filter or "" end, nil)
-    search:SetPoint("TOPLEFT", 12, -12)
-    local placeholder = W:Text(search.editBox, 12, "textDim")
-    placeholder:SetPoint("LEFT", 8, 0)
-    placeholder:SetText("Search settings…")
-    self.searchBox = search
-    -- empty search field + closed results (after a jump / closing the window)
-    function O:ClearSearch()
-        local eb = search.editBox
-        if eb:HasFocus() then eb:ClearFocus() end
-        if (eb:GetText() or "") ~= "" then eb:SetText("") end
-        placeholder:Show()
-        if self.searchResults then self.searchResults:Hide() end
-    end
-
-    -- search results popup (individual settings, click = jump there)
-    local results = CreateFrame("Frame", nil, f)
-    results:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -4)
-    results:SetWidth(430)
-    results:SetFrameStrata("DIALOG")
-    results:EnableMouse(true)
-    GUI:Style(results, "window")
-    results.rows = {}
-    results:Hide()
-    self.searchResults = results
-    local MAX_RESULTS = 12
-    local function ResultRow(i)
-        local r = results.rows[i]
-        if r then return r end
-        r = CreateFrame("Button", nil, results)
-        r:SetHeight(36)
-        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 36)
-        r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * 36)
-        r.hl = W:Tex(r, "BACKGROUND")
-        r.hl:SetAllPoints()
-        r.hl:Hide()
-        r.label = W:Text(r, 12)
-        r.label:SetPoint("TOPLEFT", 10, -4)
-        r.label:SetPoint("RIGHT", -10, 0)
-        r.path = W:Text(r, 10, "textDim")
-        r.path:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -3)
-        r.path:SetPoint("RIGHT", -10, 0)
-        r:SetScript("OnEnter", function(self)
-            local cr, cg, cb = T:Accent()
-            self.hl:SetVertexColor(cr, cg, cb, 0.16)
-            self.hl:Show()
-        end)
-        r:SetScript("OnLeave", function(self) self.hl:Hide() end)
-        r:SetScript("OnClick", function(self)
-            if not self.entry then return end   -- "No settings found" row
-            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
-            results:Hide()
-            search.editBox:ClearFocus()
-            O:Jump(self.entry)
-        end)
-        results.rows[i] = r
-        return r
-    end
-    local function ShowResults(text)
-        local list = O:Search(text)
-        if #text < 2 then results:Hide() return end
-        local n = math.min(#list, MAX_RESULTS)
-        for i = 1, MAX_RESULTS do
-            local r = results.rows[i]
-            if i <= n then
-                r = ResultRow(i)
-                r.entry = list[i].e
-                r.label:SetText(list[i].e.label)
-                r.path:SetText(list[i].e.path)
-                r:Show()
-            elseif r then
-                r:Hide()
-            end
-        end
-        if n == 0 then
-            local r = ResultRow(1)
-            r.entry = nil
-            if O.indexing then
-                r.label:SetText("Searching…")
-                r.path:SetText("Going through every page, results appear in a moment.")
-            else
-                r.label:SetText("No settings found")
-                r.path:SetText("Try another word, e.g. \"castbar\", \"border\" or \"font\".")
-            end
-            r:Show()
-            n = 1
-        end
-        results.first = list[1] and list[1].e
-        results:SetHeight(n * 36 + 8)
-        results:Show()
-    end
-
-    search.editBox:HookScript("OnTextChanged", function(self)
-        local t = self:GetText()
-        placeholder:SetShown(t == "")
-        ShowResults(t)
-    end)
-    search.editBox:HookScript("OnEnterPressed", function()
-        if results:IsShown() and results.first then
-            results:Hide()
-            O:Jump(results.first)
-        end
-    end)
-    search.editBox:HookScript("OnEscapePressed", function(self)
-        self:SetText("")
-        results:Hide()
-    end)
-    search.editBox:HookScript("OnEditFocusGained", function(self)
-        O:StartIndexing()   -- in the background while the player types
-        ShowResults(self:GetText() or "")
-    end)
-    -- results fill in while the index is built (refreshed at most every 0.25 s)
-    local lastProgress = 0
-    O.onIndexProgress = function(done)
-        local t = search.editBox:GetText() or ""
-        if #t < 2 or not search.editBox:HasFocus() then return end
-        local now = GetTime()
-        if done or now - lastProgress >= 0.25 then
-            lastProgress = now
-            ShowResults(t)
-        end
-    end
-    search.editBox:HookScript("OnEditFocusLost", function()
-        -- give a click on a result row time to register
-        C_Timer.After(0.25, function()
-            if not results:IsMouseOver() then results:Hide() end
-        end)
-    end)
-
-    -- Edit Mode: fixed below the search, stays in view while the list scrolls
+    -- Edit Mode: fixed at the top, stays in view while the list scrolls
     local editBtn = EditModeButton(side)
-    editBtn:SetPoint("TOPLEFT", 10, -48)
-    editBtn:SetPoint("TOPRIGHT", -10, -48)
+    editBtn:SetPoint("TOPLEFT", 10, -12)
+    editBtn:SetPoint("TOPRIGHT", -10, -12)
 
     local navScroll, navChild = W:ScrollArea(side)
-    navScroll:SetPoint("TOPLEFT", 0, -48 - EDIT_H - 6)
+    navScroll:SetPoint("TOPLEFT", 0, -12 - EDIT_H - 6)
     navScroll:SetPoint("BOTTOMRIGHT", -1, 34)
     self.nav = { scroll = navScroll, child = navChild, editBtn = editBtn }
 
@@ -1658,9 +1652,6 @@ function O:Build()
         .. "the defaults (asks first). Positions in Edit Mode and other modules stay as they are.")
     reset:Hide()
     self.resetBtn = reset
-
-    -- search inside the current module (header: stays put while the page scrolls)
-    self:BuildPageSearch(header, reset)
 
     local tabBar = CreateFrame("Frame", nil, f)
     tabBar:SetPoint("TOPLEFT", side, "TOPRIGHT", 18, -64)
@@ -1777,7 +1768,6 @@ function O:Build()
         local p = O.current
         if p and p.onLeave then p.onLeave(p) end
         O:ClearSearch()
-        if O.ClearPageSearch then O:ClearPageSearch() end
     end)
 
     f:SetScript("OnShow", function()
@@ -1786,6 +1776,7 @@ function O:Build()
         f:Raise()
         O.sideFoot:SetText(O.VersionText())
         O.scaleSlider:Refresh()
+        if O.search then O.search.Fit() end   -- (font / locale may have changed the scale label)
         O:RefreshCurrent()
         O:QueuePreviewRefresh()
     end)

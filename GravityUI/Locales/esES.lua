@@ -6780,4 +6780,10 @@ GUI:RegisterLocale("esES", function() return {
     ["Sound when gained"] = "Sonido al obtenerla",
     ["Sound when it fades"] = "Sonido al desaparecer",
     ["No valid spell ID yet - this entry is not shown."] = "Aún no hay un ID de hechizo válido - esta entrada no se muestra.",
+    ["Search all settings…"] = "Buscar en todos los ajustes…",
+    ["Search scope"] = "Ámbito de búsqueda",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "Todo: todas las páginas de las opciones. O elige el módulo abierto para buscar solo en sus ajustes.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "Esta página no tiene ajustes propios que buscar: la búsqueda recorre todas las páginas.",
+    ["Search all modules instead"] = "Buscar en todos los módulos",
+    ["Shows matching settings from every page."] = "Muestra los ajustes coincidentes de todas las páginas.",
 } end)

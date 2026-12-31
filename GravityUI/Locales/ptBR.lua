@@ -6776,4 +6776,10 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Sound when gained"] = "Som ao receber",
     ["Sound when it fades"] = "Som ao expirar",
     ["No valid spell ID yet - this entry is not shown."] = "Ainda sem ID de feitiço válido - esta entrada não é mostrada.",
+    ["Search all settings…"] = "Pesquisar em todas as configurações…",
+    ["Search scope"] = "Escopo da pesquisa",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "Todos: todas as páginas das opções. Ou escolha o módulo aberto para pesquisar apenas nas configurações dele.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "Esta página não tem configurações próprias para pesquisar: a pesquisa percorre todas as páginas.",
+    ["Search all modules instead"] = "Pesquisar em todos os módulos",
+    ["Shows matching settings from every page."] = "Mostra as configurações correspondentes de todas as páginas.",
 } end)

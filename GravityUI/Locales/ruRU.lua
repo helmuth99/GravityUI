@@ -6843,4 +6843,10 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Sound when gained"] = "Звук при получении",
     ["Sound when it fades"] = "Звук при исчезновении",
     ["No valid spell ID yet - this entry is not shown."] = "Пока нет действительного ID заклинания - запись не отображается.",
+    ["Search all settings…"] = "Поиск по всем настройкам…",
+    ["Search scope"] = "Область поиска",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "Все: все страницы настроек. Или выберите открытый модуль, чтобы искать только в его настройках.",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "На этой странице нет собственных настроек для поиска: поиск идёт по всем страницам.",
+    ["Search all modules instead"] = "Искать во всех модулях",
+    ["Shows matching settings from every page."] = "Показывает подходящие настройки со всех страниц.",
 } end)

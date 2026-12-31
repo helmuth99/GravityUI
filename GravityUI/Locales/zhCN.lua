@@ -6848,4 +6848,10 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Sound when gained"] = "获得时音效",
     ["Sound when it fades"] = "消失时音效",
     ["No valid spell ID yet - this entry is not shown."] = "尚无有效的法术ID——此条目不会显示。",
+    ["Search all settings…"] = "搜索全部设置…",
+    ["Search scope"] = "搜索范围",
+    ["All: every page of the options. Or pick the open module to search only its settings."] = "全部：选项的所有页面。或选择当前打开的模块，只搜索其设置。",
+    ["This page has no settings of its own to search: the search looks through all pages."] = "此页面没有可搜索的自身设置：将搜索所有页面。",
+    ["Search all modules instead"] = "改为搜索所有模块",
+    ["Shows matching settings from every page."] = "显示所有页面中匹配的设置。",
 } end)
