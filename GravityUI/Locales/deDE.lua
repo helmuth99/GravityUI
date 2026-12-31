@@ -6981,4 +6981,8 @@ GUI:RegisterLocale("deDE", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "Das Überfahren einer Quest in der Liste markiert ihren Pin auf der Karte.",
     ["Showing: %s"] = "Anzeige: %s",
     ["Left-click: show or hide the world quest list."] = "Linksklick: Weltquest-Liste ein- oder ausblenden.",
+    ["Show world quests on continent maps"] = "Weltquests auf Kontinentkarten zeigen",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "Blizzard zeigt Weltquest-Pins nur auf Zonenkarten: eigene Pins (Belohnungssymbol, Ring in Qualitäts- oder Zeitfarbe) für jede Weltquest auf Kontinentkarten. Hover, Klick und Shift-Klick funktionieren wie in der Liste.",
+    ["Map pins follow the list filters"] = "Kartenpins folgen den Listenfiltern",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "Die Kontinent-Pins zeigen nur die Quests, die auch die Liste zeigt (Belohnungsfilter, beobachtete Fraktion, Suche).",
 } end)

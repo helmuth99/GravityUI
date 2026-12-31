@@ -7046,4 +7046,8 @@ GUI:RegisterLocale("esES", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "Al pasar el ratón por una misión de la lista se marca su marcador en el mapa.",
     ["Showing: %s"] = "Mostrando: %s",
     ["Left-click: show or hide the world quest list."] = "Clic izquierdo: mostrar u ocultar la lista de misiones de mundo.",
+    ["Show world quests on continent maps"] = "Mostrar misiones de mundo en mapas de continente",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "Blizzard solo muestra marcadores de misiones de mundo en mapas de zona: marcadores propios (icono de recompensa, anillo con color de calidad o de tiempo) para cada misión de mundo en mapas de continente. Pasar el ratón, clic y Mayús-clic funcionan como en la lista.",
+    ["Map pins follow the list filters"] = "Los marcadores siguen los filtros de la lista",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "Los marcadores de continente solo muestran las misiones que muestra la lista (filtros de recompensa, facción seguida, búsqueda).",
 } end)

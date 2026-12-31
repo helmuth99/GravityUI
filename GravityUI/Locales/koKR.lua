@@ -7105,4 +7105,8 @@ GUI:RegisterLocale("koKR", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "목록에서 퀘스트에 마우스를 올리면 지도에서 해당 핀을 표시합니다.",
     ["Showing: %s"] = "표시 중: %s",
     ["Left-click: show or hide the world quest list."] = "왼쪽 클릭: 전역 퀘스트 목록 표시/숨기기.",
+    ["Show world quests on continent maps"] = "대륙 지도에 전역 퀘스트 표시",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "블리자드는 전역 퀘스트 핀을 지역 지도에만 표시합니다. 대륙 지도에서 모든 전역 퀘스트에 자체 핀(보상 아이콘, 품질 또는 시간 색상 테두리)을 표시합니다. 마우스 오버, 클릭, Shift-클릭은 목록과 같이 작동합니다.",
+    ["Map pins follow the list filters"] = "지도 핀에 목록 필터 적용",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "대륙 핀은 목록에 표시되는 퀘스트만 보여줍니다 (보상 필터, 추적 중인 평판, 검색).",
 } end)

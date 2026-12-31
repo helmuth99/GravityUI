@@ -7108,4 +7108,8 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "При наведении на задание в списке его метка на карте подсвечивается.",
     ["Showing: %s"] = "Показано: %s",
     ["Left-click: show or hide the world quest list."] = "ЛКМ: показать или скрыть список локальных заданий.",
+    ["Show world quests on continent maps"] = "Показывать локальные задания на картах континентов",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "Blizzard показывает метки локальных заданий только на картах зон: собственные метки (значок награды, кольцо цвета качества или времени) для каждого задания на картах континентов. Наведение, клик и Shift-клик работают как в списке.",
+    ["Map pins follow the list filters"] = "Метки следуют фильтрам списка",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "Метки на континенте показывают только задания из списка (фильтры наград, отслеживаемая фракция, поиск).",
 } end)

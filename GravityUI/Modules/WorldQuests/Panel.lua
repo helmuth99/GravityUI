@@ -286,10 +286,11 @@ end
 local function PaintBg(r)
     local item = r.item
     if not item then return end
+    local hot = r.hover or (item.entry and M.pinHoverQuest and item.entry.questID == M.pinHoverQuest)
     if item.header then
         local ar, ag, ab = T:Accent()
         r.bg:SetVertexColor(ar, ag, ab, r.hover and 0.28 or 0.16)
-    elseif r.hover then
+    elseif hot then
         local pr, pg, pb = T:Color("panelLight")
         r.bg:SetVertexColor(pr, pg, pb, 0.95)
     elseif r.index % 2 == 0 then
@@ -350,6 +351,7 @@ local function NewRow(i)
     r.mark:SetPoint("BOTTOMLEFT")
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetPoint("LEFT", 5, 0)
+    r.icon:SetSize(16, 16)            -- (always a valid rect: the amount anchors to it)
     r.amount = RowFont(r, -1)
     r.amount:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
     r.amount:SetJustifyH("LEFT")
@@ -374,6 +376,12 @@ local function PaintQuest(r, e, superID, rh)
     local db = DB()
     local isz = rh - 6
     r.icon:SetSize(isz, isz)
+    -- (a pooled row may have been a zone header: own anchors / justify every time)
+    r.amount:ClearAllPoints()
+    r.amount:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+    r.amount:SetJustifyH("LEFT")
+    r.title:SetJustifyH("LEFT")
+    r.time:SetJustifyH("RIGHT")
     local main = e.main
     if e.haveRewards then
         if main then
@@ -467,15 +475,21 @@ local function PaintHeader(r, h)
     r.sec1:Hide()
     r.sec2:Hide()
     r.mark:Hide()
+    -- every anchor / justify set here (a pooled row may have been a quest row)
+    r.amount:ClearAllPoints()
+    r.amount:SetPoint("LEFT", r, "LEFT", 6, 0)
     r.amount:SetWidth(14)
+    r.amount:SetJustifyH("CENTER")
     r.amount:SetText(h.collapsed and "+" or "-")
     r.amount:SetTextColor(T:Accent())
     r.time:SetText(tostring(h.count))
     r.time:SetTextColor(T:Color("textDim"))
     r.time:SetWidth(40)
+    r.time:SetJustifyH("RIGHT")
     r.title:ClearAllPoints()
-    r.title:SetPoint("LEFT", r.amount, "RIGHT", 2, 0)
+    r.title:SetPoint("LEFT", r.amount, "RIGHT", 4, 0)
     r.title:SetPoint("RIGHT", r.time, "LEFT", -4, 0)
+    r.title:SetJustifyH("LEFT")
     r.title:SetText(h.name ~= "" and h.name or ("#" .. tostring(h.zone)))
     r.title:SetTextColor(T:Accent())
 end
@@ -624,6 +638,23 @@ end
 
 function M:ResetScroll()
     if panel and panel.scroll.ScrollTo then panel.scroll:ScrollTo(0) end
+end
+
+-- continent pin hovered: its row lights up (scrolled into view)
+function M:HighlightRow(q)
+    self.pinHoverQuest = q
+    if not (panel and panel:IsShown()) then return end
+    local rh = RowHeight()
+    for i, r in ipairs(rows) do
+        if r:IsShown() and r.item then
+            PaintBg(r)
+            if q and r.item.entry and r.item.entry.questID == q and panel.scroll.ScrollTo then
+                local sf = panel.scroll
+                local top, cur, h = (i - 1) * rh, sf:GetVerticalScroll(), sf:GetHeight()
+                if top < cur or top + rh > cur + h then sf:ScrollTo(top - h / 2 + rh / 2) end
+            end
+        end
+    end
 end
 
 -------------------------------------------------------------------------------

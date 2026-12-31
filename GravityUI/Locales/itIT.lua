@@ -6986,4 +6986,8 @@ GUI:RegisterLocale("itIT", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "Passare il mouse su una missione dell'elenco ne evidenzia il segnalino sulla mappa.",
     ["Showing: %s"] = "Mostrati: %s",
     ["Left-click: show or hide the world quest list."] = "Clic sinistro: mostra o nascondi l'elenco delle missioni mondiali.",
+    ["Show world quests on continent maps"] = "Mostra le missioni mondiali sulle mappe di continente",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "Blizzard mostra i segnalini delle missioni mondiali solo sulle mappe di zona: segnalini propri (icona della ricompensa, anello nel colore della qualità o del tempo) per ogni missione mondiale sulle mappe di continente. Passaggio del mouse, clic e Maiusc-clic funzionano come nell'elenco.",
+    ["Map pins follow the list filters"] = "I segnalini seguono i filtri dell'elenco",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "I segnalini del continente mostrano solo le missioni mostrate dall'elenco (filtri ricompense, fazione osservata, ricerca).",
 } end)

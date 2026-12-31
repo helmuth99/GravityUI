@@ -57,6 +57,8 @@ local M = GUI:NewModule("WorldQuests", {
         pinScale    = 1,
         pinAmount   = false,         -- amount below the pin
         pinHighlight = true,         -- list hover highlights the pin
+        continentPins = true,        -- own pins for the world quests on continent maps
+        pinFilters  = true,          -- continent pins follow the list filters
     },
 })
 
@@ -682,6 +684,7 @@ function M:BuildView()
 
     local sorter = SORTERS[db.sort] or ByTime
     table.sort(shown, sorter)
+    self.filtered = shown            -- (continent pins: the filtered list)
 
     local view = self.view
     for i = #view, 1, -1 do view[i] = nil end
@@ -835,13 +838,17 @@ end
 function M:Refresh()
     self.refreshQueued = false
     if not self:Active() then return end
-    -- the list only while it is open (the pins read their quests themselves)
-    if self:DB().open then
+    -- the list only while it is open or the continent pins need it (the pin
+    -- icons on zone maps read their quests themselves)
+    local open = self:DB().open
+    local cont = self.ContinentPinsWanted and self:ContinentPinsWanted()
+    if open or cont then
         self:Collect()
         self:BuildView()
-        if self.Render then self:Render() end
+        if open and self.Render then self:Render() end
     end
     if self.UpdatePins then self:UpdatePins() end
+    if self.UpdateContinentPins then self:UpdateContinentPins() end
 end
 
 function M:RequestRefresh(delay)
@@ -854,9 +861,13 @@ end
 
 -- filters / sort / search changed: no new data needed
 function M:RequestView()
-    if not (self:Active() and self:DB().open) then return end
+    if not self:Active() then return end
+    local open = self:DB().open
+    local cont = self.ContinentPinsWanted and self:ContinentPinsWanted()
+    if not (open or cont) then return end
     self:BuildView()
-    if self.Render then self:Render() end
+    if open and self.Render then self:Render() end
+    if self.UpdateContinentPins then self:UpdateContinentPins() end
 end
 
 local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_DATA_LOAD_RESULT", "QUEST_TURNED_IN", "QUEST_REMOVED",
@@ -866,6 +877,7 @@ function M:OnQuestEvent(event)
     if not self:Active() then return end
     if event == "SUPER_TRACKING_CHANGED" or event == "QUEST_WATCH_LIST_CHANGED" then
         if self.Render then self:Render() end
+        if self.UpdateContinentPins then self:UpdateContinentPins() end
         return
     end
     self:RequestRefresh(0.5)
@@ -895,6 +907,7 @@ function M:OnMapHide()
     GUI.Tick:Remove(TICK_KEY)
     self.refreshQueued = false
     if self.OnPanelHidden then self:OnPanelHidden() end
+    if self.HideContinentPins then self:HideContinentPins() end
 end
 
 function M:OnMapChanged()
@@ -910,8 +923,7 @@ function M:ApplySettings()
     if self.ApplyPanelSettings then self:ApplyPanelSettings() end
     if self:Active() then
         self:UpdateTimeTicker()
-        self:BuildView()
-        if self.Render then self:Render() end
+        self:Refresh()
     end
     if self.UpdatePins then self:UpdatePins(true) end
 end
@@ -954,6 +966,7 @@ function M:HookMap()
         qmf:HookScript("OnHide", Relayout)
     end
     if self.HookPins then self:HookPins(map) end
+    if self.HookContinentPins then self:HookContinentPins(map) end
     return true
 end
 
@@ -986,6 +999,7 @@ function M:OnDisable()
     self:OnMapHide()
     if self.HidePanel then self:HidePanel() end
     if self.HideAllPins then self:HideAllPins() end
+    if self.HideContinentPins then self:HideContinentPins() end
 end
 
 function M:OnProfileChanged()

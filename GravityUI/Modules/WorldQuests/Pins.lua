@@ -131,6 +131,8 @@ end
 -- Halo below the pin of the hovered list row
 -------------------------------------------------------------------------------
 local function FindPin(q)
+    local own = M.ContinentPin and M:ContinentPin(q)
+    if own and own:IsShown() then return own end
     local map = Map()
     if not map then return nil end
     for tpl in pairs(PIN_TEMPLATES) do

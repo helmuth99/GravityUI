@@ -6974,4 +6974,8 @@ GUI:RegisterLocale("frFR", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "Survoler une quête de la liste met en évidence son marqueur sur la carte.",
     ["Showing: %s"] = "Affichage : %s",
     ["Left-click: show or hide the world quest list."] = "Clic gauche : afficher ou masquer la liste des expéditions.",
+    ["Show world quests on continent maps"] = "Afficher les expéditions sur les cartes de continent",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "Blizzard n'affiche les marqueurs d'expédition que sur les cartes de zone : marqueurs propres (icône de récompense, anneau couleur qualité ou temps) pour chaque expédition sur les cartes de continent. Survol, clic et Maj-clic fonctionnent comme dans la liste.",
+    ["Map pins follow the list filters"] = "Les marqueurs suivent les filtres de la liste",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "Les marqueurs de continent n'affichent que les quêtes affichées par la liste (filtres de récompense, faction suivie, recherche).",
 } end)

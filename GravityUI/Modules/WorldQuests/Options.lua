@@ -71,12 +71,17 @@ local function Build(content, width)
     S:Toggle("Reward icons on the map pins", Get("pinIcons"), Set("pinIcons"),
         "A small icon of the main reward on Blizzard's world quest pins of the world map.")
     S:DependsOn(S:Slider("Icon size", 0.6, 1.6, 0.1, Get("pinScale"), Set("pinScale"), nil, W.PCT),
-        function() return DB().pinIcons end)
+        function() return DB().pinIcons or DB().continentPins end)
     S:DependsOn(S:Toggle("Amount below the pin", Get("pinAmount"), Set("pinAmount"),
         "Gold, item level or currency amount of the main reward below the pin."),
-        function() return DB().pinIcons end)
+        function() return DB().pinIcons or DB().continentPins end)
     S:Toggle("Highlight the pin on hover", Get("pinHighlight"), Set("pinHighlight"),
         "Hovering a quest in the list marks its pin on the map.")
+    S:Toggle("Show world quests on continent maps", Get("continentPins"), Set("continentPins"),
+        "Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list.")
+    S:DependsOn(S:Toggle("Map pins follow the list filters", Get("pinFilters"), Set("pinFilters"),
+        "The continent pins show only the quests the list shows (reward filters, watched faction, search)."),
+        function() return DB().continentPins end)
     return L
 end
 

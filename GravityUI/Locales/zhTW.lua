@@ -7110,4 +7110,8 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Hovering a quest in the list marks its pin on the map."] = "在列表中懸停任務時會在地圖上標出其標記。",
     ["Showing: %s"] = "顯示：%s",
     ["Left-click: show or hide the world quest list."] = "左鍵：顯示或隱藏世界任務列表。",
+    ["Show world quests on continent maps"] = "在大陸地圖上顯示世界任務",
+    ["Blizzard shows world quest pins only on zone maps: own pins (reward icon, ring in quality or time color) for every world quest on continent maps. Hover, click and Shift-click work like in the list."] = "暴雪只在區域地圖上顯示世界任務標記：在大陸地圖上為每個世界任務顯示自有標記（獎勵圖示，品質或時間顏色的圓環）。懸停、點擊和 Shift-點擊與列表中相同。",
+    ["Map pins follow the list filters"] = "地圖標記遵循列表篩選",
+    ["The continent pins show only the quests the list shows (reward filters, watched faction, search)."] = "大陸標記只顯示列表中顯示的任務（獎勵篩選、關注陣營、搜尋）。",
 } end)

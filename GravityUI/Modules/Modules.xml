@@ -147,6 +147,7 @@
     <Script file="WorldQuests\WorldQuests.lua"/>
     <Script file="WorldQuests\Panel.lua"/>
     <Script file="WorldQuests\Pins.lua"/>
+    <Script file="WorldQuests\ContinentPins.lua"/>
     <Script file="WorldQuests\Options.lua"/>
     <!-- Chat (chat box, tabs, input box, message extras, bubbles) -->
     <Script file="Chat\Chat.lua"/>
