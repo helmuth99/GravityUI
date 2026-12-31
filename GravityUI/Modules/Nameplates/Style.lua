@@ -401,6 +401,11 @@ function NP:BuildDecor(frame, health)
     overlay:SetAllPoints(health)
     overlay:Hide()
     frame.GUIOverlay = overlay
+    -- focus overlay apart: a focus that is also the target keeps its stripes
+    local overlayF = health:CreateTexture(nil, "OVERLAY", nil, 6)
+    overlayF:SetAllPoints(health)
+    overlayF:Hide()
+    frame.GUIOverlayFocus = overlayF
 
     -- target / focus glow behind the bar
     local glow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -875,22 +880,24 @@ function NP:UpdateHighlight(frame)
         wash:Hide()
     end
 
-    -- texture overlay: target first, then focus
-    local overlay = frame.GUIOverlay
-    local ov = (d.isTarget and tg.overlay.enabled and tg.overlay) or (d.isFocus and fo.overlay.enabled and fo.overlay) or nil
-    if overlay then
+    -- texture overlays: target and focus each on their own texture, so a
+    -- focus taken as target keeps its focus overlay (drawn above the target's)
+    local function PaintOverlay(tex, ov, key)
+        if not tex then return end
         if ov and visible then
             local name = ov.texture or ""
-            if d.overlayTex ~= name then
-                d.overlayTex = name
-                overlay:SetTexture(self:OverlayTexture(name), "REPEAT", "REPEAT")
-                overlay:SetHorizTile(name == "stripes")
-                overlay:SetVertTile(name == "stripes")
+            if d[key] ~= name then
+                d[key] = name
+                tex:SetTexture(self:OverlayTexture(name), "REPEAT", "REPEAT")
+                tex:SetHorizTile(name == "stripes")
+                tex:SetVertTile(name == "stripes")
             end
-            overlay:SetVertexColor(ov.color[1], ov.color[2], ov.color[3], ov.alpha)
-            overlay:Show()
+            tex:SetVertexColor(ov.color[1], ov.color[2], ov.color[3], ov.alpha)
+            tex:Show()
         else
-            overlay:Hide()
+            tex:Hide()
         end
     end
+    PaintOverlay(frame.GUIOverlay, d.isTarget and tg.overlay.enabled and tg.overlay or nil, "overlayTex")
+    PaintOverlay(frame.GUIOverlayFocus, d.isFocus and fo.overlay.enabled and fo.overlay or nil, "overlayTexF")
 end
