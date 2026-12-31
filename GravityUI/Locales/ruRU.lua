@@ -7106,4 +7106,5 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Gold, item level or currency amount of the main reward below the pin."] = "Золото, уровень предмета или количество валюты основной награды под меткой.",
     ["Highlight the pin on hover"] = "Подсвечивать метку при наведении",
     ["Hovering a quest in the list marks its pin on the map."] = "При наведении на задание в списке его метка на карте подсвечивается.",
+    ["Showing: %s"] = "Показано: %s",
 } end)

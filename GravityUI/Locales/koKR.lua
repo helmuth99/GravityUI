@@ -7103,4 +7103,5 @@ GUI:RegisterLocale("koKR", function() return {
     ["Gold, item level or currency amount of the main reward below the pin."] = "핀 아래에 주 보상의 골드, 아이템 레벨 또는 화폐 수량을 표시합니다.",
     ["Highlight the pin on hover"] = "마우스를 올리면 핀 강조",
     ["Hovering a quest in the list marks its pin on the map."] = "목록에서 퀘스트에 마우스를 올리면 지도에서 해당 핀을 표시합니다.",
+    ["Showing: %s"] = "표시 중: %s",
 } end)

@@ -6984,4 +6984,5 @@ GUI:RegisterLocale("itIT", function() return {
     ["Gold, item level or currency amount of the main reward below the pin."] = "Oro, livello oggetto o quantità di valuta della ricompensa principale sotto il segnalino.",
     ["Highlight the pin on hover"] = "Evidenzia il segnalino al passaggio del mouse",
     ["Hovering a quest in the list marks its pin on the map."] = "Passare il mouse su una missione dell'elenco ne evidenzia il segnalino sulla mappa.",
+    ["Showing: %s"] = "Mostrati: %s",
 } end)

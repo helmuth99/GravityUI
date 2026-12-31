@@ -39,7 +39,7 @@ local M = GUI:NewModule("WorldQuests", {
     enabledByDefault = false,
     liveToggle = true,
     defaults = {
-        open        = true,          -- list open (toggle tab at the map)
+        open        = false,         -- list open (toggle tab at the map; folded at first)
         side        = "RIGHT",       -- RIGHT | LEFT of the map
         width       = 300,
         fontSize    = 12,
@@ -493,12 +493,26 @@ function M:AddFrom(queryMap, zone)
     end
 end
 
+function M:CollectContinent(mapID)
+    self.mode = "continent"
+    local children = Call(C_Map.GetMapChildrenInfo, mapID, ZONE, true)
+    if type(children) == "table" then
+        for _, z in ipairs(children) do
+            local zid = type(z) == "table" and Num(z.mapID)
+            if zid then self:AddFrom(zid, zid) end
+        end
+    end
+end
+
+-- M.shownMapID: set when the list shows a map above the one in the world
+-- map (city / micro / dungeon map without world quests of its own)
 function M:Collect()
     local map = rawget(_G, "WorldMapFrame")
     local mapID = map and Num(Call(map.GetMapID, map))
     wipe(self.list)
     wipe(seen)
     self.mapID = mapID
+    self.shownMapID = nil
     self.pending = 0
     local info = MapInfo(mapID)
     local mt = info and info.type
@@ -507,18 +521,36 @@ function M:Collect()
         return
     end
     if mt == CONTINENT then
-        self.mode = "continent"
-        local children = Call(C_Map.GetMapChildrenInfo, mapID, ZONE, true)
-        if type(children) == "table" then
-            for _, z in ipairs(children) do
-                local zid = type(z) == "table" and Num(z.mapID)
-                if zid then self:AddFrom(zid, zid) end
-            end
-        end
+        self:CollectContinent(mapID)
     elseif mt >= ZONE then
         self.mode = "zone"
         local zone = ZoneOf(mapID)
-        self:AddFrom(zone or mapID, zone)
+        local cur = zone or mapID
+        self:AddFrom(cur, zone)
+        -- nothing here: walk up (parent zone, at most up to the continent)
+        local shown
+        for _ = 1, 8 do
+            if #self.list > 0 then break end
+            local ci = MapInfo(cur)
+            local parent = ci and ci.parent
+            local pi = MapInfo(parent)
+            if not (pi and pi.type) or pi.type < CONTINENT then break end
+            if pi.type == CONTINENT then
+                self:CollectContinent(parent)
+                shown = parent
+                break
+            end
+            cur = ZoneOf(parent) or parent
+            self:AddFrom(cur, ZoneOf(parent))
+            shown = cur
+        end
+        if shown and #self.list > 0 then
+            self.shownMapID = shown
+        elseif zone and zone ~= mapID and #self.list > 0 then
+            self.shownMapID = zone          -- micro / dungeon map: its zone
+        else
+            self.mode = "zone"
+        end
     else
         self.mode = "world"
     end
@@ -906,12 +938,20 @@ function M:HookMap()
             if M:IsEnabled() then M:OnMapChanged() end
         end)
     end
+    -- layout follows maximize / minimize, the quest log side panel (width and
+    -- its side tabs) - positions settle a frame later
+    local function Relayout()
+        if M:IsEnabled() and M.QueueLayout then M:QueueLayout() end
+    end
     if EventRegistry and EventRegistry.RegisterCallback then
-        local function Relayout()
-            if M:IsEnabled() and M.LayoutPanel and M:Active() then M:LayoutPanel() end
-        end
         EventRegistry:RegisterCallback("WorldMapMaximized", Relayout, loadWaiter)
         EventRegistry:RegisterCallback("WorldMapMinimized", Relayout, loadWaiter)
+    end
+    map:HookScript("OnSizeChanged", Relayout)
+    local qmf = rawget(_G, "QuestMapFrame")
+    if qmf and qmf.HookScript then
+        qmf:HookScript("OnShow", Relayout)
+        qmf:HookScript("OnHide", Relayout)
     end
     if self.HookPins then self:HookPins(map) end
     return true

@@ -7044,4 +7044,5 @@ GUI:RegisterLocale("esES", function() return {
     ["Gold, item level or currency amount of the main reward below the pin."] = "Oro, nivel de objeto o cantidad de moneda de la recompensa principal bajo el marcador.",
     ["Highlight the pin on hover"] = "Resaltar el marcador al pasar el ratón",
     ["Hovering a quest in the list marks its pin on the map."] = "Al pasar el ratón por una misión de la lista se marca su marcador en el mapa.",
+    ["Showing: %s"] = "Mostrando: %s",
 } end)

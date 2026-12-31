@@ -1,7 +1,7 @@
 -------------------------------------------------------------------------------
 -- GravityUI - World Quests: panel at the world map
---   Own frame docked outside the map (right or left; maximized map: inside
---   its edge), a small tab at the map opens / closes it (remembered). Title
+--   Own frame docked outside the map (right or left, right of the quest log
+--   side tabs; maximized map: inside its edge), a small tab at the map opens / closes it (remembered). Title
 --   with count, sort + filter menus, search, the list (zone headers on
 --   continents), reward totals and a status line.
 --   Rows: reward icon + amount, further rewards, type icon, title (quest
@@ -612,6 +612,11 @@ function M:Render()
     end
     f.empty:SetText(empty or "")
     f.empty:SetShown(empty ~= nil)
+    if self.shownMapID then
+        f.showing:SetText(GUI:Tr("Showing: %s"):format(M.MapName(self.shownMapID)))
+    else
+        f.showing:SetText("")
+    end
     self:UpdateToolbar()
     self:RenderFooter()
 end
@@ -634,7 +639,7 @@ end
 local function BuildTab(map)
     local b = CreateFrame("Button", "GravityUI_WorldQuestsTab", map)
     b:SetSize(22, 56)
-    b:SetClampedToScreen(true)
+    b:SetClampedToScreen(false)
     GUI:Style(b, "control")
     W:AddHover(b)
     b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -655,15 +660,28 @@ local function BuildSearch(f)
     local eb = CreateFrame("EditBox", nil, f)
     eb:SetHeight(22)
     eb:SetAutoFocus(false)
-    eb:SetTextInsets(8, 22, 0, 0)
+    eb:SetTextInsets(24, 24, 0, 0)
     eb:SetMaxLetters(60)
     GUI:Style(eb, "control")
     T:Bind(eb, function(e, th)
         e:SetFont(th:Font(12))
         e:SetTextColor(th:Color("text"))
     end, "font")
+    -- magnifier + placeholder with fixed left / right edges (the text inset
+    -- starts right of the magnifier)
+    local glass = eb:CreateTexture(nil, "OVERLAY")
+    glass:SetSize(14, 14)
+    glass:SetPoint("LEFT", 6, 0)
+    if Atlas("common-search-magnifyingglass") then
+        glass:SetAtlas("common-search-magnifyingglass")
+    else
+        glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+    end
+    glass:SetVertexColor(0.7, 0.7, 0.72)
     local hint = W:Text(eb, 12, "textDim")
-    hint:SetPoint("LEFT", 8, 0)
+    hint:SetPoint("LEFT", eb, "LEFT", 24, 0)
+    hint:SetPoint("RIGHT", eb, "RIGHT", -24, 0)
+    hint:SetJustifyH("LEFT")
     hint:SetText("Search...")
     local clear = W:CloseButton(eb, function()
         eb:SetText("")
@@ -703,7 +721,7 @@ local function Build()
     local f = CreateFrame("Frame", "GravityUI_WorldQuests", map)
     f:SetSize(300, 400)
     f:EnableMouse(true)
-    f:SetClampedToScreen(true)
+    f:SetClampedToScreen(false)     -- (clamping could shift it against the map; room: LayoutPanel)
     GUI:Style(f, "window")
     panel = f
 
@@ -716,6 +734,12 @@ local function Build()
     local close = W:CloseButton(f, function() M:SetOpen(false) end)
     close:SetSize(22, 22)
     close:SetPoint("TOPRIGHT", -3, -3)
+    -- "Showing: <zone>" when the list falls back to the map above
+    f.showing = W:Text(f, 10, "textDim")
+    f.showing.guiNoTr = true
+    f.showing:SetJustifyH("RIGHT")
+    f.showing:SetPoint("LEFT", f.count, "RIGHT", 8, 0)
+    f.showing:SetPoint("RIGHT", close, "LEFT", -2, 0)
     local line = W:Tex(f, "ARTWORK")
     line:SetHeight(1)
     line:SetPoint("TOPLEFT", 1, -TITLE_H + 2)
@@ -774,60 +798,146 @@ local function Build()
 end
 
 -------------------------------------------------------------------------------
--- Layout (side, width, maximized map, footer height)
+-- Layout (side, width, maximized map, quest log side tabs, footer height)
+--   Windowed map: outside the map, top and bottom of WorldMapFrame (= its
+--   visible border frame). On the right it starts right of the quest log's
+--   side tabs (Quests / Events / Map Legend hang outside the map's right
+--   edge; their right edge is read, fallback 42 px). No room on the chosen
+--   side: the other side; no room on either: inside the map like maximized.
+--   Maximized map: inside the map canvas (left of the quest log), below the
+--   map's top-right buttons, above its quest log toggle at the bottom.
 -------------------------------------------------------------------------------
 local NEXT_STRATA = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG",
                       DIALOG = "FULLSCREEN", FULLSCREEN = "FULLSCREEN_DIALOG" }
+local SIDE_TABS = { "QuestsTab", "EventsTab", "MapLegendTab" }
+local TAB_FALLBACK = 42
+local TAB_W = 22
+
+local function Accessible(obj)
+    if not GUI.is122 then return true end
+    return GUI.Compat.CanAccess(obj)
+end
+
+local function PlainNum(fn, obj)
+    local ok, v = pcall(fn, obj)
+    if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) then return v end
+    return nil
+end
+
+-- how far the visible quest log side tabs reach past the map's right / left
+-- edge (map units; read only)
+local function SideTabExtents(map, mr, ml, ms)
+    local q = rawget(_G, "QuestMapFrame")
+    if not (q and Accessible(q) and q.IsVisible and q:IsVisible()) then return 0, 0 end
+    local list, seen = {}, {}
+    if type(q.TabButtons) == "table" then
+        for _, t in ipairs(q.TabButtons) do list[#list + 1] = t end
+    end
+    for _, k in ipairs(SIDE_TABS) do list[#list + 1] = q[k] end
+    local right, left, unknown = 0, 0, false
+    for _, t in ipairs(list) do
+        if type(t) == "table" and not seen[t] and t.IsVisible and Accessible(t) then
+            seen[t] = true
+            local ok, vis = pcall(t.IsVisible, t)
+            if ok and vis == true then
+                local r, l = PlainNum(t.GetRight, t), PlainNum(t.GetLeft, t)
+                local s = (PlainNum(t.GetEffectiveScale, t) or ms) / ms
+                if r and l then
+                    if r * s > mr then right = max(right, r * s - mr) end
+                    if l * s < ml then left = max(left, ml - l * s) end
+                else
+                    unknown = true
+                end
+            end
+        end
+    end
+    if unknown and right == 0 then right = TAB_FALLBACK end
+    return right, left
+end
+
+function M:QueueLayout()
+    if self.layoutQueued then return end
+    self.layoutQueued = true
+    C_Timer.After(0, function()
+        M.layoutQueued = false
+        if panel and M:IsEnabled() and M:Active() then M:LayoutPanel() end
+    end)
+end
 
 function M:LayoutPanel()
     local f = panel
     local map = rawget(_G, "WorldMapFrame")
     if not (f and map) then return end
     local db = DB()
+    local width = math.max(220, math.min(480, db.width or 300))
     local maxed = Call(map.IsMaximized, map) == true
-    local right = db.side ~= "LEFT"
-    local host = maxed and (map.ScrollContainer or map) or map
+    local wantRight = db.side ~= "LEFT"
+    local canvas = map.ScrollContainer or map
 
-    f:ClearAllPoints()
-    f:SetWidth(math.max(220, math.min(480, db.width or 300)))
-    if maxed then
-        if right then
-            f:SetPoint("TOPRIGHT", host, "TOPRIGHT", -6, -44)
-            f:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -6, 6)
-        else
-            f:SetPoint("TOPLEFT", host, "TOPLEFT", 6, -44)
-            f:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 6, 6)
+    -- outside room (map units)
+    local inside, right = maxed, wantRight
+    local rx, lx = 0, 0
+    if not maxed then
+        local mr, ml, ms = PlainNum(map.GetRight, map), PlainNum(map.GetLeft, map), PlainNum(map.GetEffectiveScale, map)
+        if mr and ml and ms and ms > 0 then
+            rx, lx = SideTabExtents(map, mr, ml, ms)
+            local us = (PlainNum(UIParent.GetEffectiveScale, UIParent) or ms) / ms
+            local sr = (PlainNum(UIParent.GetRight, UIParent) or 0) * us
+            local sl = (PlainNum(UIParent.GetLeft, UIParent) or 0) * us
+            local need = width + TAB_W + 4
+            local fitsR = sr <= 0 or (mr + rx + need) <= sr
+            local fitsL = (ml - lx - need) >= sl
+            if wantRight then
+                if fitsR then right = true elseif fitsL then right = false else inside = true end
+            else
+                if fitsL then right = false elseif fitsR then right = true else inside = true end
+            end
         end
-    elseif right then
-        f:SetPoint("TOPLEFT", map, "TOPRIGHT", 2, 0)
-        f:SetPoint("BOTTOMLEFT", map, "BOTTOMRIGHT", 2, 0)
-    else
-        f:SetPoint("TOPRIGHT", map, "TOPLEFT", -2, 0)
-        f:SetPoint("BOTTOMRIGHT", map, "BOTTOMLEFT", -2, 0)
     end
 
-    -- maximized: the panel lies on the map -> one drawing layer above it
+    f:ClearAllPoints()
+    f:SetWidth(width)
+    local border = map.BorderFrame or map
+    if inside then
+        -- below the map's top-right buttons, above the quest log toggle (bottom right)
+        if right then
+            f:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -6, -44)
+            f:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -6, 36)
+        else
+            f:SetPoint("TOPLEFT", canvas, "TOPLEFT", 6, -44)
+            f:SetPoint("BOTTOMLEFT", canvas, "BOTTOMLEFT", 6, 36)
+        end
+    elseif right then
+        f:SetPoint("TOPLEFT", border, "TOPRIGHT", rx + 2, 0)
+        f:SetPoint("BOTTOMLEFT", border, "BOTTOMRIGHT", rx + 2, 0)
+    else
+        f:SetPoint("TOPRIGHT", border, "TOPLEFT", -(lx + 2), 0)
+        f:SetPoint("BOTTOMRIGHT", border, "BOTTOMLEFT", -(lx + 2), 0)
+    end
+
+    -- inside: the panel lies on the map -> one drawing layer above it
     local strata = map:GetFrameStrata() or "HIGH"
-    if maxed then strata = NEXT_STRATA[strata] or strata end
+    if inside then strata = NEXT_STRATA[strata] or strata end
     f:SetFrameStrata(strata)
     tab:SetFrameStrata(strata)
     f:SetFrameLevel(map:GetFrameLevel() + 10)
     tab:SetFrameLevel(map:GetFrameLevel() + 12)
 
-    -- the tab sits on the free edge: next to the open panel, else at the map
+    -- our tab: on the free edge of the open panel, else next to the map
+    -- (right of Blizzard's side tabs) / inside at the canvas edge
     local open = db.open
-    local outward = (right and not maxed) or (not right and maxed)   -- tab right of its anchor
+    local outward = (right and not inside) or (not right and inside)   -- tab right of its anchor
     tab:ClearAllPoints()
     if open then
         if outward then tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -40)
         else tab:SetPoint("TOPRIGHT", f, "TOPLEFT", 1, -40) end
-    elseif maxed then
-        if right then tab:SetPoint("TOPRIGHT", host, "TOPRIGHT", -6, -84)
-        else tab:SetPoint("TOPLEFT", host, "TOPLEFT", 6, -84) end
+    elseif inside then
+        if right then tab:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -6, -84)
+        else tab:SetPoint("TOPLEFT", canvas, "TOPLEFT", 6, -84) end
     elseif right then
-        tab:SetPoint("TOPLEFT", map, "TOPRIGHT", 2, -40)
+        tab:SetPoint("TOPLEFT", border, "TOPRIGHT", rx + 2, -40)
     else
-        tab:SetPoint("TOPRIGHT", map, "TOPLEFT", -2, -40)
+        tab:SetPoint("TOPRIGHT", border, "TOPLEFT", -(lx + 2), -40)
     end
     -- arrow points where a click moves the panel: open -> towards the map edge (close)
     local pointsRight
@@ -857,6 +967,7 @@ function M:ShowPanel()
     if not panel and not Build() then return end
     ApplyFonts()
     self:LayoutPanel()
+    self:QueueLayout()       -- (side tab positions are known a frame later)
     local db = DB()
     if panel.search:GetText() ~= (db.search or "") then panel.search:SetText(db.search or "") end
     tab:Show()

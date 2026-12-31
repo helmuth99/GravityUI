@@ -7111,4 +7111,5 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Gold, item level or currency amount of the main reward below the pin."] = "在标记下方显示主要奖励的金币、物品等级或货币数量。",
     ["Highlight the pin on hover"] = "悬停时高亮标记",
     ["Hovering a quest in the list marks its pin on the map."] = "在列表中悬停任务时会在地图上标出其标记。",
+    ["Showing: %s"] = "显示：%s",
 } end)
