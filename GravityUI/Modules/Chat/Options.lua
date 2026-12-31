@@ -98,9 +98,6 @@ O.builders = B
 -------------------------------------------------------------------------------
 function B.General(L)
     local S = L:Section("Chat")
-    if CH:Blocked() then
-        Note(S, "|cffff5555" .. CH.V1_NOTE .. "|r")
-    end
     S:Toggle("Hide chat buttons", Get(Ref("buttons"), "hide"), Set(Ref("buttons"), "hide"),
         "Blizzard's side buttons (chat menu, channels, voice, text to speech, social), the scroll bar and the dock's "
         .. "overflow arrow. They stay where they are, just invisible and click-through.")

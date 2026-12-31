@@ -205,7 +205,6 @@ end
 --       addon = "Blizzard_InspectUI",       -- load-on-demand Blizzard addon (or list)
 --       default = "gravity",                -- default preset
 --       defaults = { ... },                 -- extra per-window settings
---       v1 = "styling.gamemenu.enabled", v1Default = true, -- v1 owns it -> stay off
 --       combat = true,                      -- apply / restore only out of combat
 --       setup = function(skin) end,         -- once (hooks), when first active
 --       apply = function(skin) end,         -- (re)apply look, idempotent
@@ -272,11 +271,6 @@ function Skin:Style()
     return s
 end
 
-function Skin:V1Owned()
-    if not self.v1 then return false end
-    return GUI:IsV1FeatureActive(self.v1, self.v1Default ~= false)
-end
-
 -- false when the window does not exist on the running client (WoW Forever)
 function Skin:IsSupported()
     return GUI:ClientSupports(self)
@@ -289,7 +283,6 @@ function Skin:Wanted()
     local db = US:DB()
     if db.disabled and self.group == "windows" then return false end
     if self:Style() == "off" then return false end
-    if self:V1Owned() then return false end
     return true
 end
 
@@ -395,19 +388,6 @@ function US:UpdateAll()
     for _, skin in ipairs(self.skinList) do self:UpdateSkin(skin) end
 end
 
--- v1 owns some windows: tell once which ones stay with v1
-function US:CheckV1()
-    if not GUI:IsV1Loaded() then return end
-    local names = {}
-    for _, skin in ipairs(self.skinList) do
-        if skin:Style() ~= "off" and skin:V1Owned() then names[#names + 1] = skin.label end
-    end
-    if #names > 0 then
-        GUI:NotifyV1Conflict("uistyling", "GravityUI v1 styles " .. table.concat(names, ", ")
-            .. " - these stay with v1 until it is disabled there (v1: UI Styling, then /reload).")
-    end
-end
-
 -------------------------------------------------------------------------------
 -- Addon load dispatch (one listener for every load-on-demand window)
 -------------------------------------------------------------------------------
@@ -471,7 +451,6 @@ end
 
 function US:OnEnable()
     self.ready = true
-    self:CheckV1()
     self:UpdateAll()
     if self.Bubbles then self.Bubbles:Enable() end
 end

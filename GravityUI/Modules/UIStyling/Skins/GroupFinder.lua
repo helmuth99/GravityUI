@@ -551,7 +551,6 @@ US:RegisterSkin({
     defaults = {
         keepArt = true,       -- keep the dungeon / raid finder and Mythic+ background pictures
     },
-    v1 = "styling.instanceFrames.enabled", v1Default = true,
     combat = true,
     setup = function(skin)
         GUI:On("UISTYLING_ADDON_LOADED", watcher, function(_, _, name)

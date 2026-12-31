@@ -531,7 +531,7 @@ local pending = false
 local ready = false       -- first pass done (after Blizzard's login dock pass)
 local function Flush()
     pending = false
-    if not ready or not CH:IsEnabled() or not GUI.db or CH:Blocked() then return end
+    if not ready or not CH:IsEnabled() or not GUI.db then return end
     CH:Apply()
 end
 
@@ -554,28 +554,11 @@ function CH:Apply()
 end
 
 -------------------------------------------------------------------------------
--- GravityUI v1 side by side: while v1 is loaded with its own chat skin
--- active, v2 leaves the chat alone (both would restyle the same frames)
--------------------------------------------------------------------------------
-local blockedAt, blockedVal = -100, false
-function CH:Blocked()
-    local now = GetTime()
-    if now - blockedAt > 5 then
-        blockedAt = now
-        blockedVal = GUI.IsV1FeatureActive and GUI:IsV1FeatureActive("uiimprovements.chat.enabled", true) or false
-    end
-    return blockedVal
-end
-
-CH.V1_NOTE = "GravityUI v1 skins the chat as well - this version's chat stays off until v1 or its chat is disabled "
-    .. "(v1: UI Styling > Chat > Enable GUI Chatbox, then /reload)."
-
--------------------------------------------------------------------------------
 -- Lifecycle
 -------------------------------------------------------------------------------
 -- every settings change (options window / Edit Mode panel) lands here
 function CH:Refresh()
-    if not GUI.db or not self:IsEnabled() or not ready or self:Blocked() then return end
+    if not GUI.db or not self:IsEnabled() or not ready then return end
     self:Apply()
     if self.ApplyMessages then self:ApplyMessages() end
     if self.SetupMover then self:SetupMover() end
@@ -584,10 +567,6 @@ end
 local function OnChatWindows() CH:Queue() end
 
 function CH:OnEnable()
-    if self:Blocked() then
-        GUI:NotifyV1Conflict("chat", self.V1_NOTE)
-        return
-    end
     self:Wake()
     idleAlpha = 1
     self:OnFast("idle", IdlePoll)

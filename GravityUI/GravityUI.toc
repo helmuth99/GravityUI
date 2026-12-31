@@ -4,7 +4,7 @@
 ## Author: Gravity
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\GravityUI\Media\Logo\icon
-## SavedVariables: GravityUIDB, GravityUI_DB
+## SavedVariables: GravityUIDB
 ## AddonCompartmentFunc: GravityUI_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: GravityUI_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: GravityUI_OnCompartmentLeave
@@ -50,7 +50,6 @@ Core\CVars.lua
 Core\Scale.lua
 Core\Performance.lua
 Core\Combat.lua
-Core\Legacy.lua
 
 # Community profiles (shipped with the addon, see Profiles\README.md)
 Profiles\Profiles.xml

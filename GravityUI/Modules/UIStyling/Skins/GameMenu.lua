@@ -323,7 +323,6 @@ US:RegisterSkin({
         buttonPosition = "top",      -- top | bottom | off (inside the box, above / below the buttons)
         showLogo       = true,       -- GravityUI logo on the button
     },
-    v1 = "styling.gamemenu.enabled", v1Default = true,
     note = "Button font size needs the theme font (Window Skins > Fonts > Theme font). The GravityUI button continues "
         .. "the button column inside the box; Blizzard's own button layout stays untouched.",
 

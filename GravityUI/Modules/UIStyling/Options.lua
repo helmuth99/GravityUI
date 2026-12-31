@@ -93,9 +93,6 @@ local function BuildBody(row, skin, width)
     end
     local S = L:Section("Style")
     if skin.note then Note(S, skin.note) end
-    if skin.v1 then
-        Note(S, "Stays with GravityUI v1 while v1 is loaded and styles this window there.")
-    end
     local o = function() return skin:DB().override end
     if not skin.noOverride then
         S:Toggle("Own background color", Get(o, "bg"), Set(o, "bg", RS), "Instead of the global background.")
@@ -224,7 +221,6 @@ local function WindowList(L, group)
         function row:Refresh()
             dd:Refresh()
             local d = skin.desc or ""
-            if skin:V1Owned() then d = "|cffffaa00Styled by GravityUI v1.|r " .. d end
             if not skin:IsSupported() then d = "|cff888888" .. GUI.UNSUPPORTED_TEXT .. ".|r " .. d end
             desc:SetText(d)
             if self.layout then self.layout:Refresh() end

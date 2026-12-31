@@ -433,7 +433,6 @@ US:RegisterSkin({
         barOrder     = "xrh",            -- see ORDERS
         hideBlizzard = false,            -- Blizzard's status tracking bars invisible
     },
-    v1 = "styling.xpRep.enabled", v1Default = true,
     note = "Move the bar in Edit Mode (\"XP / Reputation Bar\"). Blizzard's bars, when made invisible, still show "
         .. "their tooltip on mouse over; they can also be placed in Blizzard's Edit Mode.",
 

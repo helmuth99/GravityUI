@@ -455,7 +455,6 @@ SKIN = US:RegisterSkin({
     group = "windows",
     addon = "Blizzard_InspectUI",
     default = "gravity",
-    v1 = (not FOREVER) and "uiimprovements.character.inspectEnabled" or nil, v1Default = true,
     defaults = {
         panelScale = 1,
         titleClassColor = true, titleSize = 13, -- name in the title (US.NameTitle, Character.lua)

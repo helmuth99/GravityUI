@@ -23,6 +23,7 @@ CL.entries = {
         title   = "Import from GravityUI v1 / EllesmereUI removed",
         notes   = {
             { "improved", "The one-time import of settings from GravityUI v1 and EllesmereUI is removed (the transition is over) - a much smaller addon. The setup wizard for new users stays as it is; importing GravityUI profile strings, community profiles and GravityUI Standard are unchanged, and your profiles load exactly as before." },
+            { "improved", "The GravityUI v1 detection is gone as well (it never applied any more), and GravityUI no longer keeps the old v1 saved variables (GravityUI_DB) - your GravityUI 2.0 data is not touched." },
         },
     },
     {

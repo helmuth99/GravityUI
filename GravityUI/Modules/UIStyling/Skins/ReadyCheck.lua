@@ -85,7 +85,6 @@ US:RegisterSkin({
         if PT then PT.Defaults(d) end         -- countdown bar below the window
         return d
     end)(),
-    v1 = "styling.skinReadyCheck", v1Default = true,
     note = "The position of the ready check is set in the Frame Mover module.",
 
     apply = function(skin)
@@ -176,7 +175,6 @@ US:RegisterSkin({
     group = "windows",
     addon = "Blizzard_ChallengesUI",
     default = "gravity",
-    v1 = "styling.keystone.enabled", v1Default = true,
     note = "The rune animations and affix rings stay Blizzard's.",
 
     apply = function(skin)

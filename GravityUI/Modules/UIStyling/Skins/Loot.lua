@@ -303,7 +303,6 @@ US:RegisterSkin({
         transmogMarkers = true,               -- mark uncollected (learnable) appearances
         markerColor = { 1, 0.5, 1, 1 },
     },
-    v1 = "styling.loot.enabled", v1Default = true,
     apply = ApplyLoot,
     restore = RestoreLoot,
     options = function(L, ref, H)
@@ -766,7 +765,6 @@ US:RegisterSkin({
         showItemLevel = true,                 -- compact: item level on the icon
         showBind = true,                      -- compact: "BoE" / "BoU" after the name
     },
-    v1 = "styling.lootRoll.enabled", v1Default = true,
     setup = function(skin)
         GUI:CreateMover(MOVER, "Loot Rolls", ROLL_W, ROLL_H, { "BOTTOM", "BOTTOM", 0, 320 })
         GUI:SetMoverEnabled(MOVER, false)
@@ -893,7 +891,6 @@ US:RegisterSkin({
     key = "loothistory", label = "Loot Roll Results", order = 42,
     desc = "Window with the results of group loot rolls.",
     default = "gravity",
-    v1 = "styling.lootResults.enabled", v1Default = true,
     setup = function(skin)
         -- defensive: if the window is created later (load-on-demand), skin it once then
         if Usable(GroupLootHistoryFrame) then return end

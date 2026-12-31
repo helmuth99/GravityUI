@@ -312,7 +312,6 @@ US:RegisterSkin({
         belowMinimapMove = false, belowMinimapScale = 1,
         widgetPowerMove = false,  widgetPowerScale = 1,
     },
-    v1 = "styling.powerBar.enabled", v1Default = true,
     note = "Blizzard's own bar is only made invisible. Containers that belong to Blizzard's Edit Mode (e.g. the "
         .. "power bar widgets inside the Encounter Bar) are moved there.",
 

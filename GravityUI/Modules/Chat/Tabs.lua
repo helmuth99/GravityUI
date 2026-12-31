@@ -57,7 +57,7 @@ local rootAlpha                      -- last alpha set on root
 local tabsDirty = true               -- full pass (incl. art) on the next fast tick
 
 local function Style()
-    if not CH:IsEnabled() or CH:Blocked() then return "blizzard" end
+    if not CH:IsEnabled() then return "blizzard" end
     return DB().tabs.style or "modern"
 end
 

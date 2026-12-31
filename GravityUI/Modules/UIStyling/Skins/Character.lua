@@ -1519,8 +1519,6 @@ SKIN = US:RegisterSkin({
         or "Character window, item slot overlays (item level, enchants, gems), stats, reputation and currency.",
     group = "windows",
     default = "gravity",
-    -- v1 has no character skin on WoW Forever
-    v1 = (not FOREVER) and "uiimprovements.character.enabled" or nil, v1Default = true,
     defaults = {
         panelScale = 1,
         titleClassColor = true, titleSize = 13, -- name in the title (US.NameTitle)

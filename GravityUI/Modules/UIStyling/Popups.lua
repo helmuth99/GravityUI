@@ -188,7 +188,6 @@ local ANIM = { { value = "fade", text = "Fade in" }, { value = "none", text = "N
 skin = US:RegisterSkin({
     key = "popups", label = "Popups", order = 20, group = "menus",
     desc = "Static popups: group invites, duels, resurrection, trades and confirmations.",
-    v1 = "styling.staticPopups.enabled", v1Default = true,
     defaults = { animation = "fade", resGlow = true },
     setup = function(s)
         for _, p in ipairs(Popups()) do

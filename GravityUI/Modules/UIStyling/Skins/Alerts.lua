@@ -371,7 +371,6 @@ US:RegisterSkin({
         toastGrowth    = "DOWN",      -- UP | DOWN (event toasts: level up, zone, scenario)
         toastYOffset   = 0,
     },
-    v1 = "styling.alerts.enabled", v1Default = true,
     note = "Glow and shine flashes stay Blizzard's. \"Test\" shows preview toasts in the current style and position. "
         .. "Hiding loot or achievement toasts: Quality of Life > Autohide (\"Loot toasts\", \"Achievement toasts\").",
 
