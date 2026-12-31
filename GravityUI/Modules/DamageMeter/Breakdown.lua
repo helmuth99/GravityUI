@@ -37,22 +37,29 @@ local HEAD_H, TABS_H, SUM_H, COLS_H = 30, 24, 22, 18
 local TARGETS = "targets"         -- pseudo tab: the player's damage per enemy
 local OVERVIEW = "overview"       -- pseudo tab: everything at a glance
 local DEATH = "death"             -- pseudo tab: death recap of the player (shared view, Recap.lua)
+local POTIONS = "potions"         -- pseudo tab: potions / healthstones of the group (after combat)
 local TABS = {
     { OVERVIEW, "Overview" },
     { MT.DamageDone, "Damage" }, { TARGETS, "Targets" }, { MT.HealingDone, "Healing" }, { MT.Absorbs, "Absorbs" },
     { MT.DamageTaken, "Taken" }, { MT.AvoidableDamageTaken, "Avoidable" },
-    { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" }, { DEATH, "Death" },
+    { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" }, { DEATH, "Death" }, { POTIONS, "Potions" },
 }
 local TAB_OF = { [MT.Dps] = MT.DamageDone, [MT.Hps] = MT.HealingDone }
 local SUPPORTED = {}
-for _, t in ipairs(TABS) do if t[1] ~= TARGETS and t[1] ~= OVERVIEW and t[1] ~= DEATH then SUPPORTED[t[1]] = true end end
+for _, t in ipairs(TABS) do
+    if t[1] ~= TARGETS and t[1] ~= OVERVIEW and t[1] ~= DEATH and t[1] ~= POTIONS then SUPPORTED[t[1]] = true end
+end
 DM.BREAKDOWN_TYPES = SUPPORTED
 local PLIST_W = 160               -- player list width
 
--- the meter whose data a tab reads (Targets / Overview / Death: damage done)
-local function DataMeter(meter) return (meter == TARGETS or meter == OVERVIEW or meter == DEATH) and MT.DamageDone or meter end
--- page kind of a tab: overview / death / list (spells, targets)
-local function ModeOf(meter) return (meter == OVERVIEW and "overview") or (meter == DEATH and "death") or "list" end
+-- the meter whose data a tab reads (Targets / Overview / Death / Potions: damage done)
+local function DataMeter(meter)
+    return (meter == TARGETS or meter == OVERVIEW or meter == DEATH or meter == POTIONS) and MT.DamageDone or meter
+end
+-- page kind of a tab: overview / death / potions / list (spells, targets)
+local function ModeOf(meter)
+    return (meter == OVERVIEW and "overview") or (meter == DEATH and "death") or (meter == POTIONS and "potions") or "list"
+end
 
 local BW = { state = nil, sort = "amount", desc = true, scroll = 0 }
 DM.BW = BW
@@ -431,6 +438,16 @@ local function EnsureFrame()
     -- death page (view + tools from Recap.lua, built on first paint)
     f.dt = CreateFrame("Frame", nil, f)
     f.dt:Hide()
+    -- potions page (rows pooled, DM:PaintBreakdownPotions)
+    f.pt = CreateFrame("Frame", nil, f)
+    f.pt:SetClipsChildren(true)
+    f.pt:EnableMouseWheel(true)
+    f.pt:SetScript("OnMouseWheel", function(_, d)
+        BW.ptScroll = max(0, (BW.ptScroll or 0) - d * 2)
+        DM:RefreshBreakdownWindow()
+    end)
+    f.pt.rows = {}
+    f.pt:Hide()
     -- player list (left) and its expand button while collapsed
     local pl = CreateFrame("Frame", nil, f)
     GUI:CreateBackdrop(pl)
@@ -489,9 +506,9 @@ function DM:PaintBreakdownTabs()
         btn.line:SetVertexColor(r, g, b, 1)
         btn.line:SetShown(active)
         if active then btn.text:SetTextColor(1, 1, 1, 1)
-        elseif btn.meter == DEATH and #(BW.playerDeaths or {}) == 0 then
+        elseif (btn.meter == DEATH and #(BW.playerDeaths or {}) == 0) or (btn.meter == POTIONS and not BW.potionsUsed) then
             local dr, dg, db = T:Color("textDim")
-            btn.text:SetTextColor(dr, dg, db, 0.4)      -- no death of this player: dimmed (still clickable)
+            btn.text:SetTextColor(dr, dg, db, 0.4)      -- nothing to show: dimmed (still clickable)
         else btn.text:SetTextColor(T:Color("textDim")) end
     end
 end
@@ -563,10 +580,12 @@ function DM:LayoutBreakdownWindow()
     f.ov:SetShown(overview)
     f.dt:ClearAllPoints()
     f.dt:SetShown(mode == "death")
+    f.pt:ClearAllPoints()
+    f.pt:SetShown(mode == "potions")
     if mode ~= "list" then
         f.left:Hide()
         f.det:Hide()
-        local page = overview and f.ov or f.dt
+        local page = (overview and f.ov) or (mode == "death" and f.dt) or f.pt
         page:SetPoint("TOPLEFT", leftX, top)
         page:SetPoint("BOTTOMRIGHT", -8, 20)
     else
@@ -1475,6 +1494,7 @@ function DM:BreakdownReportLines()
         if not s then return nil, "Nothing to report." end
         return self:RecapReportLines({ recapID = Plain(s.deathRecapID), src = s })
     end
+    if st.meter == POTIONS then return self:PotionReportLines(st) end
     if st.meter == TARGETS then
         local data = self:PlayerTargets(st)
         local list = data and data.list
@@ -1503,6 +1523,13 @@ function DM:RefreshBreakdownWindow()
     if BW.mode ~= ModeOf(st.meter) then self:LayoutBreakdownWindow() end
     -- this player's deaths in the view (Death tab, dimmed tab without one)
     if self.DeathList then BW.playerDeaths = self:DeathList(st, BW.playerDeaths, st.guid, st.isPlayer) end
+    -- anyone used a potion / healthstone (Potions tab dimmed otherwise; after combat only)
+    BW.potionsUsed = false
+    if not InCombatLockdown() and self.PotionData then
+        for _, p in ipairs(self:PotionData(st) or {}) do
+            if p.amount > 0 then BW.potionsUsed = true break end
+        end
+    end
     Safe(self.PaintBreakdownTabs, self)
     local session = self:GetSession({ meter = DataMeter(st.meter), session = st.session, sessionID = st.sessionID })
     local list = session and session.combatSources
@@ -1523,6 +1550,10 @@ function DM:RefreshBreakdownWindow()
     end
     if st.meter == DEATH then
         Safe(self.PaintBreakdownDeath, self, f, st, fs)
+        return
+    end
+    if st.meter == POTIONS then
+        Safe(self.PaintBreakdownPotions, self, f, st, fs)
         return
     end
     if cmp and st.meter ~= TARGETS then
@@ -1968,8 +1999,7 @@ local function EnsureBlock(f, key)
         if b.key == "death" then
             OpenDeath(b.deathSrc)
         elseif b.key == "potions" then
-            local w = MeterWindow()
-            if w and w.OpenPotions then w:OpenPotions() end
+            DM:BreakdownGo(POTIONS)
         elseif b.tab then
             DM:BreakdownGo(b.tab)
         end
@@ -2397,4 +2427,121 @@ function DM:PaintBreakdownDeath(f, st, fs)
     BW.deathSrc = src
     dt.tools:Update(i, n, fs, true)
     dt.view:Paint(Plain(src.deathRecapID), src, st)
+end
+
+-------------------------------------------------------------------------------
+-- Potions tab: every player of the view with the potions / healthstones
+-- they healed with (DM:PotionData; after combat only - spell IDs and amounts
+-- are secret in combat). The shown player is highlighted, a click selects
+-- a player (like the player list). Rows are pooled.
+-------------------------------------------------------------------------------
+local function NewPotionRow(pt)
+    local r = CreateFrame("Button", nil, pt)
+    r:RegisterForClicks("LeftButtonUp")
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetTexture(GUI.Media.tex.white)
+    r.bg:SetAllPoints()
+    r.sel = r:CreateTexture(nil, "OVERLAY")
+    r.sel:SetTexture(GUI.Media.tex.white)
+    r.sel:SetPoint("TOPLEFT")
+    r.sel:SetPoint("BOTTOMLEFT")
+    r.sel:SetWidth(2)
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.name = Text(r)
+    r.items = Text(r)
+    r.value = Text(r, nil, "RIGHT")
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetTexture(GUI.Media.tex.white)
+    r.hl:SetAllPoints()
+    r.hl:SetVertexColor(1, 1, 1, 0.06)
+    r:SetScript("OnClick", function(self) if self.cand then Select(self.cand) end end)
+    r:SetScript("OnMouseWheel", function(_, d)
+        BW.ptScroll = max(0, (BW.ptScroll or 0) - d * 2)
+        DM:RefreshBreakdownWindow()
+    end)
+    return r
+end
+
+function DM:PaintBreakdownPotions(f, st, fs)
+    local pt = f.pt
+    DM:ApplyFont(f.summary, nil, fs)
+    if not pt.empty then
+        pt.empty = Text(pt, fs, "CENTER")
+        pt.empty:SetPoint("CENTER")
+        pt.empty:SetTextColor(0.6, 0.62, 0.66)
+    end
+    DM:ApplyFont(pt.empty, nil, fs)
+    local data = not InCombatLockdown() and self.PotionData and self:PotionData(st) or nil
+    if not data or #data == 0 then
+        for _, r in ipairs(pt.rows) do r:Hide(); r.cand = nil end
+        f.summary:SetText("")
+        pt.empty:SetText(GUI:Tr(InCombatLockdown() and "Shown after combat." or "No players in this view."))
+        pt.empty:Show()
+        return
+    end
+    pt.empty:Hide()
+    local used = 0
+    for _, p in ipairs(data) do if p.amount > 0 then used = used + 1 end end
+    f.summary:SetFormattedText("|cff9ea2aa%s|r %d / %d %s", GUI:Tr("Used:"), used, #data, GUI:Tr("players"))
+    local rowH = fs + 10
+    local ph = DM.Num(pt:GetHeight(), 0)
+    if ph <= 1 then ph = DM.Num(f:GetHeight(), DB().height or 400) - (HEAD_H + TABS_H + SUM_H + 30) end
+    local fit = max(1, floor(ph / rowH))
+    BW.ptScroll = min(BW.ptScroll or 0, max(0, #data - fit))
+    local style = (GUI.isForever or self:DB().bars.iconStyle == "class") and "class" or "spec"
+    local ar, ag, ab = Accent()
+    local pr, pg, pb = T:Color("panelLight")
+    local me = st.isPlayer and Plain(UnitGUID("player")) or st.guid
+    local k = 0
+    for i = BW.ptScroll + 1, min(#data, BW.ptScroll + fit) do
+        local p = data[i]
+        k = k + 1
+        local r = pt.rows[k]
+        if not r then r = NewPotionRow(pt); pt.rows[k] = r end
+        r:SetHeight(rowH - 1)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", pt, "TOPLEFT", 0, -(k - 1) * rowH)
+        r:SetPoint("TOPRIGHT", pt, "TOPRIGHT", 0, -(k - 1) * rowH)
+        local cur = me ~= nil and p.guid == me
+        r.bg:SetVertexColor(pr, pg, pb, cur and 0.9 or (k % 2 == 0 and 0.35 or 0.2))
+        r.sel:SetVertexColor(ar, ag, ab, 1)
+        r.sel:SetShown(cur)
+        r.icon:ClearAllPoints()
+        r.icon:SetPoint("LEFT", 4, 0)
+        r.icon:SetSize(rowH - 4, rowH - 4)
+        DM.SetSourceIcon(r.icon, p.src, style, 0.07)
+        for _, t in ipairs({ r.name, r.items, r.value }) do DM:ApplyFont(t, nil, fs) end
+        r.value:ClearAllPoints()
+        r.value:SetPoint("RIGHT", -8, 0)
+        r.value:SetWidth(fs * 8)
+        r.name:ClearAllPoints()
+        r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+        r.name:SetWidth(max(80, floor(DM.Num(pt:GetWidth(), 400) * 0.4)))
+        r.items:ClearAllPoints()
+        r.items:SetPoint("LEFT", r.name, "RIGHT", 6, 0)
+        r.items:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+        r.name:SetFormattedText("%s", p.nameValue)
+        local cr, cg, cb = ClassRGB(p.class)
+        r.name:SetTextColor(cr, cg, cb, 1)
+        local icons = ""
+        for n, id in ipairs(p.spells) do
+            if n > 6 then break end
+            local tex = DM.SpellIcon(id)
+            if not issecretvalue(tex) and tex then icons = icons .. ("|T%s:0|t "):format(tostring(tex)) end
+        end
+        r.items:SetText(icons)
+        if p.amount > 0 then
+            r.value:SetText(self:Abbrev(p.amount))
+            r.value:SetTextColor(0.45, 0.9, 0.5, 1)
+        else
+            r.value:SetText(GUI:Tr("Not used"))
+            r.value:SetTextColor(0.95, 0.6, 0.4, 1)
+        end
+        -- click: select the player (like the player list)
+        local c = r.cand or {}
+        c.src, c.guid, c.isPlayer, c.rank = p.src, p.guid, p.src.isLocalPlayer == true, i
+        r.cand = c
+        r:Show()
+    end
+    for j = k + 1, #pt.rows do pt.rows[j]:Hide(); pt.rows[j].cand = nil end
 end

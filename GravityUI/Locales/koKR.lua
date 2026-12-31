@@ -7032,4 +7032,7 @@ GUI:RegisterLocale("koKR", function() return {
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 설정: Icon Catcher 색상, 채팅 메시지, 소리, Lua 경고.",
     ["Blizzard (whisper)"] = "Blizzard (귓속말)",
     ["Played once per session on the first new error. Picking one plays it as a preview."] = "세션마다 첫 새 오류 때 한 번 재생됩니다. 선택하면 미리 들을 수 있습니다.",
+    ["Potions"] = "물약",
+    ["Shown after combat."] = "전투 후에 표시됩니다.",
+    ["players"] = "명",
 } end)

@@ -7037,4 +7037,7 @@ GUI:RegisterLocale("zhTW", function() return {
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 設定：Icon Catcher 顏色、聊天提示、音效、Lua 警告。",
     ["Blizzard (whisper)"] = "Blizzard（密語）",
     ["Played once per session on the first new error. Picking one plays it as a preview."] = "每次工作階段在第一個新錯誤時播放一次。選擇時會試聽。",
+    ["Potions"] = "藥水",
+    ["Shown after combat."] = "戰鬥後顯示。",
+    ["players"] = "名玩家",
 } end)

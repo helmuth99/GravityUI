@@ -7040,4 +7040,7 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 设置：Icon Catcher 颜色、聊天提示、声音、Lua 警告。",
     ["Blizzard (whisper)"] = "Blizzard（密语）",
     ["Played once per session on the first new error. Picking one plays it as a preview."] = "每次会话在第一个新错误时播放一次。选择时会试听。",
+    ["Potions"] = "药水",
+    ["Shown after combat."] = "战斗后显示。",
+    ["players"] = "名玩家",
 } end)

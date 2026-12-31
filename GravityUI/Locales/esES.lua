@@ -6972,4 +6972,7 @@ GUI:RegisterLocale("esES", function() return {
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Ajustes del Error Catcher: color del Icon Catcher, mensaje de chat, sonido, avisos de Lua.",
     ["Blizzard (whisper)"] = "Blizzard (susurro)",
     ["Played once per session on the first new error. Picking one plays it as a preview."] = "Se reproduce una vez por sesión con el primer error nuevo. Al elegirlo se reproduce como vista previa.",
+    ["Potions"] = "Pociones",
+    ["Shown after combat."] = "Se muestra después del combate.",
+    ["players"] = "jugadores",
 } end)
