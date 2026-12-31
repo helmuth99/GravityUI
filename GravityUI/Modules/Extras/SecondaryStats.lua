@@ -141,12 +141,24 @@ end
 -- rating, percent (either may be secret / nil)
 local READ = {
     crit = function()
+        -- like Blizzard's character sheet: the highest of spell (lowest school
+        -- from holy up), ranged and melee crit decides which rating is shown
+        local spell
+        for school = 2, (MAX_SPELL_SCHOOLS or 7) do
+            local v = Call(GetSpellCritChance, school)
+            if not Plain(v) or type(v) ~= "number" then spell = nil break end
+            spell = spell and min(spell, v) or v
+        end
+        local ranged, melee = Call(GetRangedCritChance), Call(GetCritChance)
+        if spell and Plain(ranged) and Plain(melee) and type(ranged) == "number" and type(melee) == "number" then
+            if spell >= ranged and spell >= melee then return Rating(CR_CRIT_SPELL or 11), spell end
+            if ranged >= melee then return Rating(CR_CRIT_RANGED or 10), ranged end
+            return Rating(CR_CRIT_MELEE or 9), melee
+        end
+        -- secret chances (restricted combat): cannot compare - by primary stat
         local primary = PrimaryStat()
-        local _, class = UnitClass("player")
         if primary == (LE_UNIT_STAT_INTELLECT or 4) then
             return Rating(CR_CRIT_SPELL or 11), Call(GetSpellCritChance, 2)
-        elseif class == "HUNTER" then
-            return Rating(CR_CRIT_RANGED or 10), Call(GetRangedCritChance)
         end
         return Rating(CR_CRIT_MELEE or 9), Call(GetCritChance)
     end,
