@@ -6953,4 +6953,11 @@ GUI:RegisterLocale("ruRU", function() return {
     ["(you, potion)"] = "(вы, зелье)",
     ["Show my defensives in my death recap"] = "Показывать мои защитные способности в моей сводке смерти",
     ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "Ваши защитные способности, зелья и камни здоровья за последние 30 секунд — дополнительными строками в сводке ваших смертей (записываются по вашим заклинаниям; для других игроков недоступно).",
+    ["Direction (green > yellow > red)"] = "Направление (зелёный > жёлтый > красный)",
+    ["Direction (own colors)"] = "Направление (свои цвета)",
+    ["Direction: the color shows how far you face away from the target."] = "Направление: цвет показывает, насколько вы отвернулись от цели.",
+    ["Straight ahead"] = "Прямо",
+    ["To the side"] = "Сбоку",
+    ["Behind you"] = "Позади",
+    ["Distance text"] = "Текст расстояния",
 } end)

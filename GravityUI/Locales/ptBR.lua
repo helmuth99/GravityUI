@@ -6886,4 +6886,11 @@ GUI:RegisterLocale("ptBR", function() return {
     ["(you, potion)"] = "(você, poção)",
     ["Show my defensives in my death recap"] = "Mostrar minhas defensivas no meu resumo de morte",
     ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "Suas próprias defensivas, poções de vida e pedras de vida dos últimos 30 segundos como linhas extras no resumo das suas mortes (registradas dos seus feitiços; indisponível para outros jogadores).",
+    ["Direction (green > yellow > red)"] = "Direção (verde > amarelo > vermelho)",
+    ["Direction (own colors)"] = "Direção (cores próprias)",
+    ["Direction: the color shows how far you face away from the target."] = "Direção: a cor mostra o quanto você está virado para longe do alvo.",
+    ["Straight ahead"] = "Em frente",
+    ["To the side"] = "Ao lado",
+    ["Behind you"] = "Atrás de você",
+    ["Distance text"] = "Texto de distância",
 } end)

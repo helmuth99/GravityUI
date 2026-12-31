@@ -72,6 +72,13 @@ local WP = EX:RegisterExtra({
         corpse = true,             -- point to the corpse while a ghost
         preview = true,            -- sample in Edit Mode
         locked = false,            -- false: the arrow can be dragged directly
+        colorMode = "direction",   -- direction (green > yellow > red) | directionCustom | accent | class | custom
+        colorAhead  = { 0, 1, 0.15, 1 },
+        colorSide   = { 1, 1, 0.15, 1 },
+        colorBehind = { 1, 0, 0.15, 1 },
+        color       = { 1, 1, 1, 1 },          -- colorMode "custom"
+        distColor   = { 1, 1, 1, 1 },
+        titleColor  = { 0.8, 0.8, 0.8, 1 },
     },
     mover = { key = "EX_Waypoint", label = "Waypoint Arrow", w = 160, h = 84,
               default = { "TOP", "TOP", 0, -150 } },
@@ -372,6 +379,9 @@ function WP:Layout()
 
     T:ApplyFont(self.distText, fs, "OUTLINE", nil, db.font)
     T:ApplyFont(self.titleText, max(6, fs - 1), "OUTLINE", nil, db.font)
+    local dc, tc = db.distColor or { 1, 1, 1, 1 }, db.titleColor or { 0.8, 0.8, 0.8, 1 }
+    self.distText:SetTextColor(dc[1], dc[2], dc[3], dc[4] or 1)
+    self.titleText:SetTextColor(tc[1], tc[2], tc[3], tc[4] or 1)
     self.distText:ClearAllPoints()
     self.distText:SetPoint("TOP", self.arrow, "BOTTOM", 0, -3)
     self.distText:SetShown(db.showText and true or false)
@@ -393,11 +403,37 @@ end
 -------------------------------------------------------------------------------
 -- Painting
 -------------------------------------------------------------------------------
--- deviation 0 (ahead) .. pi (behind) -> green, yellow, red
-local function DeviationColor(d)
+-- deviation 0 (ahead) .. pi (behind) -> green, yellow, red (or own colors)
+local function Mix(a, b, t)
+    return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t
+end
+
+local function DeviationColor(d, db)
     local t = d / pi
+    if db and db.colorMode == "directionCustom" then
+        local a, s, b = db.colorAhead or { 0, 1, 0.15 }, db.colorSide or { 1, 1, 0.15 }, db.colorBehind or { 1, 0, 0.15 }
+        if t < 0.5 then return Mix(a, s, t * 2) end
+        return Mix(s, b, (t - 0.5) * 2)
+    end
     if t < 0.5 then return t * 2, 1, 0.15 end
     return 1, 1 - (t - 0.5) * 2, 0.15
+end
+
+-- fixed arrow color (nil: follows the direction)
+local function FixedColor(db)
+    local m = db.colorMode
+    if m == "accent" then return T:Accent() end
+    if m == "class" then
+        local _, cls = UnitClass("player")
+        local c = cls and (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[cls]
+        if c then return c.r, c.g, c.b end
+        return 1, 1, 1
+    end
+    if m == "custom" then
+        local c = db.color or { 1, 1, 1 }
+        return c[1], c[2], c[3]
+    end
+    return nil
 end
 
 local function FormatTime(sec)
@@ -411,7 +447,9 @@ function WP:SetArrow(rot)
     self.arrow:SetRotation(rot)
     self.shadow:SetRotation(rot)
     local d = abs(((rot + pi) % (2 * pi)) - pi)
-    self.arrow:SetVertexColor(DeviationColor(d))
+    local db = self:DB()
+    local r, g, b = FixedColor(db)
+    if r then self.arrow:SetVertexColor(r, g, b) else self.arrow:SetVertexColor(DeviationColor(d, db)) end
 end
 
 function WP:SetTexts(dist, eta, title)
@@ -847,6 +885,25 @@ function WP:Sections(L, O, edit)
             "Shows a sample arrow while Edit Mode is open."),
         S:Toggle("Lock position", O.Get(r, "locked"), O.Set(self, r, "locked"),
             "Off: drag the arrow with the left mouse button to move it (right-click locks it). On: clicks go through the arrow; move it in Edit Mode."))
+
+    S = L:Section("Colors")
+    local custom = function() return r().arrow and r().colorMode == "directionCustom" end
+    S:DependsOn(S:Dropdown("Arrow color", {
+            { value = "direction", text = "Direction (green > yellow > red)" },
+            { value = "directionCustom", text = "Direction (own colors)" },
+            { value = "accent", text = "Accent color" },
+            { value = "class", text = "Class color" },
+            { value = "custom", text = "Custom color" },
+        }, O.Get(r, "colorMode"), O.Set(self, r, "colorMode"),
+        "Direction: the color shows how far you face away from the target."), arrowOn)
+    S:DependsOn(S:Color("Custom color", O.CGet(r, "color"), O.CSet(self, r, "color")),
+        function() return r().arrow and r().colorMode == "custom" end)
+    S:DependsOn(S:Color("Straight ahead", O.CGet(r, "colorAhead"), O.CSet(self, r, "colorAhead")), custom)
+    S:DependsOn(S:Color("To the side", O.CGet(r, "colorSide"), O.CSet(self, r, "colorSide")), custom)
+    S:DependsOn(S:Color("Behind you", O.CGet(r, "colorBehind"), O.CSet(self, r, "colorBehind")), custom)
+    S:DependAll(arrowOn,
+        S:Color("Distance text", O.CGet(r, "distColor"), O.CSet(self, r, "distColor")),
+        S:Color("Title text", O.CGet(r, "titleColor"), O.CSet(self, r, "titleColor")))
 
     S = L:Section("Text")
     S:DependAll(arrowOn,

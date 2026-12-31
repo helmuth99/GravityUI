@@ -6950,4 +6950,11 @@ GUI:RegisterLocale("koKR", function() return {
     ["(you, potion)"] = "(본인, 물약)",
     ["Show my defensives in my death recap"] = "내 죽음 요약에 내 방어 기술 표시",
     ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "최근 30초 동안 사용한 내 방어 쿨다운, 치유 물약, 생명석을 내 죽음 요약에 추가 줄로 표시합니다(내 시전에서 기록; 다른 플레이어는 지원하지 않음).",
+    ["Direction (green > yellow > red)"] = "방향 (초록 > 노랑 > 빨강)",
+    ["Direction (own colors)"] = "방향 (사용자 색상)",
+    ["Direction: the color shows how far you face away from the target."] = "방향: 색상은 목표에서 얼마나 벗어난 방향을 보고 있는지 나타냅니다.",
+    ["Straight ahead"] = "정면",
+    ["To the side"] = "측면",
+    ["Behind you"] = "뒤쪽",
+    ["Distance text"] = "거리 텍스트",
 } end)

@@ -6958,4 +6958,11 @@ GUI:RegisterLocale("zhCN", function() return {
     ["(you, potion)"] = "（你，药水）",
     ["Show my defensives in my death recap"] = "在我的死亡回顾中显示我的减伤技能",
     ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "将你最近 30 秒内的减伤技能、治疗药水和治疗石作为额外行显示在你自己的死亡回顾中（根据你的施法记录；其他玩家不可用）。",
+    ["Direction (green > yellow > red)"] = "方向（绿 > 黄 > 红）",
+    ["Direction (own colors)"] = "方向（自定义颜色）",
+    ["Direction: the color shows how far you face away from the target."] = "方向：颜色表示你偏离目标方向的程度。",
+    ["Straight ahead"] = "正前方",
+    ["To the side"] = "侧面",
+    ["Behind you"] = "身后",
+    ["Distance text"] = "距离文字",
 } end)
