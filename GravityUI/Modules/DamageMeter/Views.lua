@@ -529,6 +529,7 @@ local function PotionSpells()
     potionSpells = set
     return set
 end
+DM.PotionSpellSet = PotionSpells     -- also used by the own-cast log (Recap.lua)
 
 -- players of a view with their potion / healthstone healing (plain, cached
 -- until the data changes); nil in combat

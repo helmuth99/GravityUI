@@ -6946,4 +6946,11 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "Враги всегда используют детализацию внутри измерителя; смерти — настройку \"Щелчок по смерти открывает\" ниже.",
     ["Stripes (medium)"] = "Полосы (средние)",
     ["Stripes (wide)"] = "Полосы (широкие)",
+    ["No death in this segment."] = "В этом отрезке смертей нет.",
+    ["Potion / healthstone in this segment: used (%s healed)"] = "Зелье / камень здоровья в этом отрезке: использовано (вылечено %s)",
+    ["Potion / healthstone in this segment: not used"] = "Зелье / камень здоровья в этом отрезке: не использовано",
+    ["(you)"] = "(вы)",
+    ["(you, potion)"] = "(вы, зелье)",
+    ["Show my defensives in my death recap"] = "Показывать мои защитные способности в моей сводке смерти",
+    ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "Ваши защитные способности, зелья и камни здоровья за последние 30 секунд — дополнительными строками в сводке ваших смертей (записываются по вашим заклинаниям; для других игроков недоступно).",
 } end)

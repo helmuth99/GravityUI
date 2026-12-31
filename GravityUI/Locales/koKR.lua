@@ -6943,4 +6943,11 @@ GUI:RegisterLocale("koKR", function() return {
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "적은 항상 미터 안의 상세 보기를 사용합니다. 죽음은 아래의 \"죽음을 클릭하면 열기\"를 따릅니다.",
     ["Stripes (medium)"] = "줄무늬 (중간)",
     ["Stripes (wide)"] = "줄무늬 (넓게)",
+    ["No death in this segment."] = "이 구간에는 죽음이 없습니다.",
+    ["Potion / healthstone in this segment: used (%s healed)"] = "이 구간의 물약 / 생명석: 사용함 (%s 치유)",
+    ["Potion / healthstone in this segment: not used"] = "이 구간의 물약 / 생명석: 사용 안 함",
+    ["(you)"] = "(본인)",
+    ["(you, potion)"] = "(본인, 물약)",
+    ["Show my defensives in my death recap"] = "내 죽음 요약에 내 방어 기술 표시",
+    ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "최근 30초 동안 사용한 내 방어 쿨다운, 치유 물약, 생명석을 내 죽음 요약에 추가 줄로 표시합니다(내 시전에서 기록; 다른 플레이어는 지원하지 않음).",
 } end)

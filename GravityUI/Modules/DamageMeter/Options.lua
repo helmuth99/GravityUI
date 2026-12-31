@@ -536,6 +536,11 @@ function B.Breakdown(L)
     S:Dropdown("Clicking a death opens", DEATH_CLICK, Get(DBRef(), "deathClick"), Set(DBRef(), "deathClick"),
         "A click on a death (Deaths list, death block of the breakdown overview) opens its own death recap window - or the recap inside the meter as before.")
     S:Slider("Font size", 9, 16, 1, Get(rw, "fontSize"), Set(rw, "fontSize", RRW))
+    S:Toggle("Show my defensives in my death recap", function() return DM:DB().recapMine ~= false end, function(v)
+        DM:DB().recapMine = v and true or false
+        if DM.MyCastEvents then DM:MyCastEvents(v and DM.enabled) end
+        RRW()
+    end, "Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players).")
     S:Button(nil, "Reset window size and position", function() if DM.ResetRecapWindow then DM:ResetRecapWindow() end end)
     L:Text("The window shows one player: tabs for the metric, the segment button and previous / next player in its title. "
         .. "Drag the title to move it, the corner to resize it; Escape or X closes it. It updates live during combat.")

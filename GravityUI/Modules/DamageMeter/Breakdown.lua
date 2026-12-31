@@ -36,20 +36,23 @@ local HEAD_H, TABS_H, SUM_H, COLS_H = 30, 24, 22, 18
 
 local TARGETS = "targets"         -- pseudo tab: the player's damage per enemy
 local OVERVIEW = "overview"       -- pseudo tab: everything at a glance
+local DEATH = "death"             -- pseudo tab: death recap of the player (shared view, Recap.lua)
 local TABS = {
     { OVERVIEW, "Overview" },
     { MT.DamageDone, "Damage" }, { TARGETS, "Targets" }, { MT.HealingDone, "Healing" }, { MT.Absorbs, "Absorbs" },
     { MT.DamageTaken, "Taken" }, { MT.AvoidableDamageTaken, "Avoidable" },
-    { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" },
+    { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" }, { DEATH, "Death" },
 }
 local TAB_OF = { [MT.Dps] = MT.DamageDone, [MT.Hps] = MT.HealingDone }
 local SUPPORTED = {}
-for _, t in ipairs(TABS) do if t[1] ~= TARGETS and t[1] ~= OVERVIEW then SUPPORTED[t[1]] = true end end
+for _, t in ipairs(TABS) do if t[1] ~= TARGETS and t[1] ~= OVERVIEW and t[1] ~= DEATH then SUPPORTED[t[1]] = true end end
 DM.BREAKDOWN_TYPES = SUPPORTED
 local PLIST_W = 160               -- player list width
 
--- the meter whose data a tab reads (Targets / Overview: damage done)
-local function DataMeter(meter) return (meter == TARGETS or meter == OVERVIEW) and MT.DamageDone or meter end
+-- the meter whose data a tab reads (Targets / Overview / Death: damage done)
+local function DataMeter(meter) return (meter == TARGETS or meter == OVERVIEW or meter == DEATH) and MT.DamageDone or meter end
+-- page kind of a tab: overview / death / list (spells, targets)
+local function ModeOf(meter) return (meter == OVERVIEW and "overview") or (meter == DEATH and "death") or "list" end
 
 local BW = { state = nil, sort = "amount", desc = true, scroll = 0 }
 DM.BW = BW
@@ -425,6 +428,9 @@ local function EnsureFrame()
     f.ov:SetClipsChildren(true)
     f.ov.blocks = {}
     f.ov:Hide()
+    -- death page (view + tools from Recap.lua, built on first paint)
+    f.dt = CreateFrame("Frame", nil, f)
+    f.dt:Hide()
     -- player list (left) and its expand button while collapsed
     local pl = CreateFrame("Frame", nil, f)
     GUI:CreateBackdrop(pl)
@@ -482,7 +488,11 @@ function DM:PaintBreakdownTabs()
         local active = btn.meter == cur
         btn.line:SetVertexColor(r, g, b, 1)
         btn.line:SetShown(active)
-        if active then btn.text:SetTextColor(1, 1, 1, 1) else btn.text:SetTextColor(T:Color("textDim")) end
+        if active then btn.text:SetTextColor(1, 1, 1, 1)
+        elseif btn.meter == DEATH and #(BW.playerDeaths or {}) == 0 then
+            local dr, dg, db = T:Color("textDim")
+            btn.text:SetTextColor(dr, dg, db, 0.4)      -- no death of this player: dimmed (still clickable)
+        else btn.text:SetTextColor(T:Color("textDim")) end
     end
 end
 
@@ -546,19 +556,23 @@ function DM:LayoutBreakdownWindow()
         f.plExpand.Paint(false)
         leftX = 8 + 14
     end
-    local overview = BW.state ~= nil and BW.state.meter == OVERVIEW
-    BW.mode = overview
+    local mode = BW.state and ModeOf(BW.state.meter) or "list"
+    local overview = mode == "overview"
+    BW.mode = mode
     f.ov:ClearAllPoints()
     f.ov:SetShown(overview)
-    if overview then
+    f.dt:ClearAllPoints()
+    f.dt:SetShown(mode == "death")
+    if mode ~= "list" then
         f.left:Hide()
         f.det:Hide()
-        f.ov:SetPoint("TOPLEFT", leftX, top)
-        f.ov:SetPoint("BOTTOMRIGHT", -8, 20)
+        local page = overview and f.ov or f.dt
+        page:SetPoint("TOPLEFT", leftX, top)
+        page:SetPoint("BOTTOMRIGHT", -8, 20)
     else
         f.left:Show()
     end
-    local showDet = not overview and DB().details and w - leftX >= 512
+    local showDet = mode == "list" and DB().details and w - leftX >= 512
     local detW = showDet and max(200, floor((w - leftX) * 0.38)) or 0
     f.left:ClearAllPoints()
     f.left:SetPoint("TOPLEFT", leftX, top)
@@ -1456,6 +1470,11 @@ function DM:BreakdownReportLines()
     if InCombatLockdown() then return nil, "The values are secret during combat. Report after the fight." end
     local name = StateName(st)
     if name == "?" then return nil, "The values are secret during combat. Report after the fight." end
+    if st.meter == DEATH then
+        local s = BW.deathSrc
+        if not s then return nil, "Nothing to report." end
+        return self:RecapReportLines({ recapID = Plain(s.deathRecapID), src = s })
+    end
     if st.meter == TARGETS then
         local data = self:PlayerTargets(st)
         local list = data and data.list
@@ -1480,8 +1499,10 @@ function DM:RefreshBreakdownWindow()
     if not (f and st and f:IsShown()) then return end
     local fs = FontSize()
     st.meter = TabFor(st.meter)
-    -- overview <-> list pages swap their areas
-    if BW.mode ~= (st.meter == OVERVIEW) then self:LayoutBreakdownWindow() end
+    -- overview / death / list pages swap their areas
+    if BW.mode ~= ModeOf(st.meter) then self:LayoutBreakdownWindow() end
+    -- this player's deaths in the view (Death tab, dimmed tab without one)
+    if self.DeathList then BW.playerDeaths = self:DeathList(st, BW.playerDeaths, st.guid, st.isPlayer) end
     Safe(self.PaintBreakdownTabs, self)
     local session = self:GetSession({ meter = DataMeter(st.meter), session = st.session, sessionID = st.sessionID })
     local list = session and session.combatSources
@@ -1498,6 +1519,10 @@ function DM:RefreshBreakdownWindow()
     f.cmpBtn:SetWidth(max(70, min(170, DM.Num(f.cmpText:GetUnboundedStringWidth(), 60) + 16)))
     if st.meter == OVERVIEW then
         Safe(self.PaintBreakdownOverview, self, f, st, session, list, entry, rank, fs)
+        return
+    end
+    if st.meter == DEATH then
+        Safe(self.PaintBreakdownDeath, self, f, st, fs)
         return
     end
     if cmp and st.meter ~= TARGETS then
@@ -1865,12 +1890,10 @@ local function MeterWindow()
     return nil
 end
 
--- a death of the overview: the recap window (default) or the meter's drill-down
+-- a death of the overview: the Death tab, newest death of the player
 local function OpenDeath(src)
-    if not src then return end
-    if DM.DeathsUseRecapWindow and DM:DeathsUseRecapWindow() and DM:OpenRecapWindow(src, BW.state) then return end
-    local w = MeterWindow()
-    if w and w.OpenRecapFor then w:OpenRecapFor(src) end
+    BW.deathIndex = nil
+    DM:BreakdownGo(DEATH)
 end
 
 local function NewOvRow(block)
@@ -2315,4 +2338,63 @@ function DM:PaintBreakdownOverview(f, st, session, list, entry, rank, fs)
     else
         ov.empty:Hide()
     end
+end
+
+-------------------------------------------------------------------------------
+-- Death tab: the recap of the shown player's deaths in the view (shared
+-- view and tools from Recap.lua; newest death first shown, paging over all
+-- deaths of this player). Repainted through RefreshBreakdownWindow only.
+-------------------------------------------------------------------------------
+function DM:StepBreakdownDeath(dir)
+    local list = BW.playerDeaths or {}
+    local n = #list
+    if n == 0 then return end
+    local i = (BW.deathIndex or n) + dir
+    if i < 1 then i = n elseif i > n then i = 1 end
+    BW.deathIndex = i
+    if BW.frame and BW.frame.dt.view then BW.frame.dt.view.scroll = 0 end
+    if DM.Menu then DM.Menu:Close() end
+    self:RefreshBreakdownWindow()
+end
+
+function DM:PaintBreakdownDeath(f, st, fs)
+    local dt = f.dt
+    if not dt.view then
+        if not self.NewRecapView then return end
+        dt.view = self:NewRecapView(dt)
+        dt.tools = self:NewRecapTools(dt, function()
+            local s = BW.deathSrc
+            return s and { recapID = Plain(s.deathRecapID), src = s } or nil
+        end, function(dir) DM:StepBreakdownDeath(dir) end)
+        dt.tools.copy:SetPoint("TOPRIGHT", dt, "TOPRIGHT", -2, -2)
+        dt.view.frame:SetPoint("TOPLEFT", dt, "TOPLEFT", 0, -24)
+        dt.view.frame:SetPoint("BOTTOMRIGHT", dt, "BOTTOMRIGHT", 0, 0)
+        dt.view.onScroll = function() DM:RefreshBreakdownWindow() end
+    end
+    local list = BW.playerDeaths or {}
+    local n = #list
+    -- another player / segment: start at the newest death again
+    local key = table.concat({ tostring(st.guid), tostring(st.isPlayer), tostring(st.session), tostring(st.sessionID) }, ":")
+    if BW.deathKey ~= key then
+        BW.deathKey, BW.deathIndex = key, nil
+        dt.view.scroll = 0
+    end
+    DM:ApplyFont(f.summary, nil, fs)
+    f.summary:SetFormattedText("|cff9ea2aa%s|r %d", GUI:Tr("Deaths"), n)
+    local w = DM.Num(dt:GetWidth(), 0)
+    if w <= 1 then w = DM.Num(f:GetWidth(), DB().width or 620) - (f.plist:IsShown() and (PLIST_W + 24) or 30) end
+    if dt.view.fs ~= fs or dt.view.width ~= w then dt.view:Layout(fs, w) end
+    if n == 0 then
+        BW.deathSrc = nil
+        dt.tools:Update(nil, 0, fs, false)
+        dt.view:Clear(GUI:Tr("No death in this segment."))
+        return
+    end
+    local i = BW.deathIndex
+    if not i or i > n then i = n end
+    BW.deathIndex = i
+    local src = list[i]
+    BW.deathSrc = src
+    dt.tools:Update(i, n, fs, true)
+    dt.view:Paint(Plain(src.deathRecapID), src, st)
 end

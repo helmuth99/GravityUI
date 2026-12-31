@@ -161,6 +161,7 @@ local DEFAULTS = {
                  startPage = "overview",   -- overview | meter (the window's meter type) | last (last used tab)
                  playerList = "auto" },    -- auto (wide windows) | on | off
     deathClick = "window",        -- click on a death: window (death recap window) | meter (drill-down)
+    recapMine = true,             -- own defensives / potions (own-cast log) in your own death recap
     recapWindow = { width = 600, height = 340, fontSize = 12 },
     timer = {
         enabled = false, size = 26, font = "", outline = "global", align = "CENTER", decimal = false,
@@ -780,6 +781,7 @@ function DM:ClearSegments()
     if self.ClearRecapCache then self:ClearRecapCache() end
     wipe(self.encounters)
     self.encPending = nil
+    if self.ClearMyCasts then self:ClearMyCasts() end
     for _, w in pairs(self.windows) do w.sessionID, w.segInfo = nil, nil end
 end
 
@@ -1598,6 +1600,7 @@ function DM:OnEnable()
     self:RegisterEvents()
     self:ApplyBlizzardMeter()
     if self.SetupExtras then self:SetupExtras() end
+    if self.MyCastEvents then self:MyCastEvents(self:DB().recapMine ~= false) end
     if not self.hooked then
         self.hooked = true
         GUI:On("THEME_CHANGED", self, function() if DM.enabled then DM:Restyle() end end)
@@ -1625,6 +1628,7 @@ function DM:OnDisable()
     if self.HideTooltip then self:HideTooltip() end
     if self.HideBreakdownWindow then self:HideBreakdownWindow() end
     if self.HideRecapWindow then self:HideRecapWindow() end
+    if self.MyCastEvents then self:MyCastEvents(false) end
     self:ApplyBlizzardMeter(true)
 end
 
@@ -1634,6 +1638,7 @@ function DM:OnProfileChanged()
     self:BuildWindows()
     self:ApplyBlizzardMeter()
     if self.SetupExtras then self:SetupExtras() end
+    if self.MyCastEvents then self:MyCastEvents(self:DB().recapMine ~= false) end
     self:RestartTicker()
     self:Restyle()
 end

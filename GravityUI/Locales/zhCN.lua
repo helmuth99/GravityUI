@@ -6951,4 +6951,11 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "敌人始终使用统计窗口内的详细视图；死亡按下方的\"点击死亡时打开\"处理。",
     ["Stripes (medium)"] = "条纹（中）",
     ["Stripes (wide)"] = "条纹（宽）",
+    ["No death in this segment."] = "此片段中没有死亡。",
+    ["Potion / healthstone in this segment: used (%s healed)"] = "此片段中的药水 / 治疗石：已使用（治疗 %s）",
+    ["Potion / healthstone in this segment: not used"] = "此片段中的药水 / 治疗石：未使用",
+    ["(you)"] = "（你）",
+    ["(you, potion)"] = "（你，药水）",
+    ["Show my defensives in my death recap"] = "在我的死亡回顾中显示我的减伤技能",
+    ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "将你最近 30 秒内的减伤技能、治疗药水和治疗石作为额外行显示在你自己的死亡回顾中（根据你的施法记录；其他玩家不可用）。",
 } end)

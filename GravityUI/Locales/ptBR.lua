@@ -6879,4 +6879,11 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "Inimigos sempre usam o detalhamento dentro do medidor; mortes seguem \"Clicar em uma morte abre\" abaixo.",
     ["Stripes (medium)"] = "Listras (médias)",
     ["Stripes (wide)"] = "Listras (largas)",
+    ["No death in this segment."] = "Nenhuma morte neste segmento.",
+    ["Potion / healthstone in this segment: used (%s healed)"] = "Poção / pedra de vida neste segmento: usada (%s curado)",
+    ["Potion / healthstone in this segment: not used"] = "Poção / pedra de vida neste segmento: não usada",
+    ["(you)"] = "(você)",
+    ["(you, potion)"] = "(você, poção)",
+    ["Show my defensives in my death recap"] = "Mostrar minhas defensivas no meu resumo de morte",
+    ["Your own defensive cooldowns, health potions and healthstones of the last 30 seconds as extra rows in the recap of your own deaths (logged from your casts; not available for other players)."] = "Suas próprias defensivas, poções de vida e pedras de vida dos últimos 30 segundos como linhas extras no resumo das suas mortes (registradas dos seus feitiços; indisponível para outros jogadores).",
 } end)
