@@ -258,6 +258,12 @@ function B.Data(L)
     S:Toggle("Mark your own bar", Get(db, "playerMarker"), Set(db, "playerMarker", RF))
     S:Toggle("Reset button in the header", NotGet(db, "hideReset"), NotSet(db, "hideReset", R),
         "The window header button that clears all damage meter data.")
+
+    S = L:Section("Reports & Segments")
+    S:Slider("Report lines", 1, 25, 1, Get(db, "reportLines"), Set(db, "reportLines"),
+        "Report to chat: how many entries (top N) or death recap hits are sent. Reports work after combat.")
+    S:Toggle("Mark boss kills and wipes", Get(db, "markEncounters"), Set(db, "markEncounters", RF),
+        "A green check (kill) or red cross (wipe) in front of boss segments in the segment menus and the window title. Marks are kept until the data is reset or you log out.")
 end
 
 function B.Visibility(L)
@@ -521,6 +527,9 @@ function B.Breakdown(L)
         .. "Drag the title to move it, the corner to resize it; Escape or X closes it. It updates live during combat.")
     L:Text("Left click a row: spells (and the top 3 targets for damage done), the death recap or who damaged an enemy. "
         .. "Click again to go back, right click for the home screen. In combat only your own row, group members and deaths can be opened.")
+    L:Text("The death recap shows the killing blow on top; hover a hit for absorbed / blocked / resisted damage. "
+        .. "The chat button in its title reports the death (or the shown spells). \"Potions & Healthstones\" in the meter type menu lists "
+        .. "what each player healed with them. The breakdown window can compare a player with another player or segment (after combat).")
 end
 
 function B.Timer(L)

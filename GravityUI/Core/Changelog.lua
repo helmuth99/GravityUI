@@ -20,9 +20,13 @@ CL.entries = {
     {
         version = "5.48",
         date    = "2026-12-31",
-        title   = "Damage Meter death recap",
+        title   = "Damage Meter: death recap, death reports, potions, compare and kill / wipe",
         notes   = {
             { "fixed", "Damage Meter > Deaths: clicking a death always opens the death recap - for every group member, also in combat. It now shows who hit (or healed) them, environmental damage by name and marks avoidable / deadly hits. Recaps are kept as soon as a death shows up, so they stay readable later; if the game has no recap for a death, the panel says so instead of doing nothing." },
+            { "new", "Damage Meter death recap: a \"Killed by\" line (spell, source, overkill), absorbed amounts per hit and a tooltip per hit (blocked, resisted, health before the hit, critical / avoidable / deadly). The chat icon in the recap posts the death to Say / Party / Raid / Instance / Guild or a whisper (out of combat)." },
+            { "new", "Damage Meter > Switch meter type > Potions & Healthstones: who used a healing potion or healthstone in a fight and how much it healed - with a used / not used report." },
+            { "new", "Damage Meter breakdown window: \"Compare\" puts two players (or one player in two segments) side by side, spell by spell with the difference (out of combat)." },
+            { "new", "Damage Meter: boss segments show a kill or wipe mark in the segment menus, window title and reports (option under Data > Reports & Segments). Report lines can be set (1-25, default 5), and the spells of a player can be reported from the breakdown." },
         },
     },
     {

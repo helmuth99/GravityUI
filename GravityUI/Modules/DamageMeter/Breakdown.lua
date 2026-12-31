@@ -286,6 +286,28 @@ local function EnsureFrame()
     f.segText = Text(f.segBtn, max(9, FontSize() - 1))
     f.segText:SetPoint("LEFT", f.segIcon, "RIGHT", 5, 0)
     f.segBtn:SetScript("OnClick", function(self) DM.Menu:Open(self, DM:BreakdownSegmentMenu()) end)
+    -- report to chat (spells / targets of the shown player)
+    f.report = IconButton(hdr, "report", 16, GUI:Tr("Report to chat"), function(self)
+        DM.Menu:Open(self, DM:ChannelMenu(function() return DM:BreakdownReportLines() end))
+    end)
+    f.report:SetPoint("RIGHT", f.segBtn, "LEFT", -8, 0)
+    -- compare with another player / segment (after combat)
+    f.cmpBtn = CreateFrame("Button", nil, hdr)
+    f.cmpBtn:SetSize(90, 20)
+    f.cmpBtn:SetPoint("RIGHT", f.report, "LEFT", -8, 0)
+    GUI:Style(f.cmpBtn, "control")
+    W:AddHover(f.cmpBtn)
+    f.cmpText = Text(f.cmpBtn, max(9, FontSize() - 1), "CENTER")
+    f.cmpText:SetPoint("LEFT", 6, 0)
+    f.cmpText:SetPoint("RIGHT", -6, 0)
+    f.cmpBtn:SetScript("OnClick", function(self) DM.Menu:Open(self, DM:BreakdownCompareMenu()) end)
+    f.cmpBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(GUI:Tr("Compare"), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr("Spell by spell against another player or another segment (after combat)."), 0.75, 0.77, 0.8, true)
+        GameTooltip:Show()
+    end)
+    f.cmpBtn:SetScript("OnLeave", GameTooltip_Hide)
 
     -- metric tabs
     local tabs = CreateFrame("Frame", nil, f)
@@ -464,6 +486,7 @@ function DM:LayoutBreakdownWindow()
         x = x + DM.Num(b:GetWidth(), 70) + 2
     end
     -- details on the right when there is room
+    f.cmpBtn:SetShown(w >= 540)
     local showDet = DB().details and w >= 520
     local detW = showDet and max(200, floor(w * 0.36)) or 0
     local top = -(1 + HEAD_H + TABS_H + SUM_H + 8)
@@ -496,7 +519,7 @@ end
 local function SessionLabel(st)
     if st.sessionID then
         local s = DM:SegmentInfo(st.sessionID)
-        return (s and s.name) or "Combat", s and s.duration
+        return DM:EncounterMark(st.sessionID) .. ((s and s.name) or "Combat"), s and s.duration
     end
     if st.session == DM.SESSION_OVERALL then return "Overall", nil end
     return "Current fight", DM:CurrentDuration()
@@ -1149,6 +1172,224 @@ local function PaintList(self, f, st, fs)
     return view[sel], sum
 end
 
+-------------------------------------------------------------------------------
+-- Compare: the shown player against another player (same segment) or
+-- against the same player in another segment - spell by spell. After
+-- combat only (amounts and spell IDs are secret in combat).
+-------------------------------------------------------------------------------
+local function ShortName(n)
+    if issecretvalue(n) or type(n) ~= "string" or n == "" then return nil end
+    return (Ambiguate and Ambiguate(n, "short")) or n
+end
+
+local function StateName(st)
+    return ShortName(st.isPlayer and UnitName("player") or PlainString(st.name)) or "?"
+end
+
+local function ClearRows(f)
+    for _, r in ipairs(f.rows) do r:Hide() end
+end
+
+local function ClearDetails(f)
+    local det = f.det
+    for _, l in ipairs(det.lines) do l.l:SetText(""); l.v:SetText("") end
+    for _, l in ipairs(det.targets) do l.l:SetText(""); l.v:SetText("") end
+    det.tHead:SetText("")
+    det.icon:SetTexture(nil)
+    det.title:SetText("")
+    det.sub:SetText("")
+end
+
+-- spell rows of both sides: { id, pet, a, b } or nil, reason
+local function CompareRows(self, st, cmp)
+    local meter = st.meter
+    local dA = self:GetSource({ meter = meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, meter)
+    local dB = self:GetSource({ meter = meter, session = cmp.follow and st.session or cmp.session,
+                                sessionID = cmp.follow and st.sessionID or cmp.sessionID }, cmp.guid, nil, meter)
+    local map, rows = {}, {}
+    local function Add(spells, side)
+        if type(spells) ~= "table" then return true end
+        for _, s in ipairs(spells) do
+            local id, v, pet = s.spellID, s.totalAmount, s.creatureName
+            if issecretvalue(id) or issecretvalue(v) or issecretvalue(pet) then return false end
+            local key = tostring(id) .. ":" .. (type(pet) == "string" and pet or "")
+            local r = map[key]
+            if not r then
+                r = { id = id, pet = PlainString(pet), a = 0, b = 0 }
+                map[key] = r
+                rows[#rows + 1] = r
+            end
+            r[side] = r[side] + (tonumber(v) or 0)
+        end
+        return true
+    end
+    if not Add(dA and dA.combatSpells, "a") or not Add(dB and dB.combatSpells, "b") then
+        return nil, "Comparisons are available after combat (the values are secret during combat)."
+    end
+    table.sort(rows, function(x, y) return max(x.a, x.b) > max(y.a, y.b) end)
+    return rows
+end
+
+-- signed difference of A against B ("+12%"), colored
+local function DiffText(a, b)
+    if b <= 0 then return a > 0 and "|cff40d040+|r" or "" end
+    local p = (a - b) / b * 100
+    local color = p >= 0.5 and "40d040" or (p <= -0.5 and "ff5050" or "c8c8c8")
+    return ("|cff%s%+.0f%%|r"):format(color, p)
+end
+
+local function PaintCompare(self, f, st, fs)
+    local cmp = BW.compare
+    local nameA, nameB = StateName(st), cmp.label or "?"
+    f.colSpell.text:SetText(GUI:Tr("Spell"))
+    f.colAmount.text:SetText(nameA)
+    f.colPS.text:SetText(nameB)
+    f.colPct.text:SetText(GUI:Tr("Diff"))
+    BW.canSort = false
+    self:PaintBreakdownColumns()
+    DM:ApplyFont(f.summary, nil, fs)
+    local view = BW.view or {}
+    BW.view = view
+    wipe(view)
+    local rows, why
+    if InCombatLockdown() then
+        why = "Comparisons are available after combat (the values are secret during combat)."
+    else
+        rows, why = CompareRows(self, st, cmp)
+    end
+    if not rows then
+        ClearRows(f)
+        if f.det:IsShown() then ClearDetails(f) end
+        f.summary:SetText("")
+        f.empty:SetText(GUI:Tr(why))
+        f.empty:Show()
+        return
+    end
+    local ta, tb = 0, 0
+    for i, r in ipairs(rows) do view[i] = r; ta = ta + r.a; tb = tb + r.b end
+    f.summary:SetFormattedText("|cff9ea2aa%s|r %s     |cff9ea2aa%s|r %s     |cff9ea2aa%s|r %s",
+        nameA, self:Abbrev(ta), nameB, self:Abbrev(tb), GUI:Tr("Diff"), DiffText(ta, tb))
+    local maxV = 1
+    for _, r in ipairs(rows) do maxV = max(maxV, r.a, r.b) end
+    local rowH = BW.rowH or (fs + 9)
+    local listH = ListHeight(f)
+    local visible = max(1, math.ceil(listH / rowH))
+    BW.scroll = min(BW.scroll or 0, max(0, #view - floor(listH / rowH)))
+    local cw = BW.colW or { pct = 52, ps = 66, amount = 72 }
+    local barTex = self:Statusbar(self:DB().breakdown.texture)
+    if BW.selectedSpell then
+        for i, r in ipairs(view) do if r.id == BW.selectedSpell then BW.selectedIndex = i break end end
+    end
+    local sel = min(BW.selectedIndex or 1, #view)
+    local cr, cg, cb = ClassRGB(st.class)
+    local ar, ag, ab = Accent()
+    for k = 1, visible do
+        local idx = BW.scroll + k
+        local s = view[idx]
+        local r = f.rows[k]
+        if s then
+            if not r then r = NewRow(f); f.rows[k] = r end
+            r:SetHeight(rowH - 1)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(k - 1) * rowH)
+            r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(k - 1) * rowH)
+            r.index, r.spellID = idx, s.id
+            r.icon:ClearAllPoints()
+            r.icon:SetPoint("LEFT", 2, 0)
+            r.icon:SetSize(rowH - 3, rowH - 3)
+            r.icon:SetTexture(DM.SpellIcon(s.id))
+            r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            r.bar:ClearAllPoints()
+            r.bar:SetPoint("TOPLEFT", rowH + 2, 0)
+            r.bar:SetPoint("BOTTOMRIGHT")
+            r.bar:SetStatusBarTexture(barTex)
+            r.bar:SetStatusBarColor(cr, cg, cb, 0.55)
+            r.bar:SetMinMaxValues(0, maxV)
+            r.bar:SetValue(s.a)
+            local pr, pg, pb = T:Color("panelLight")
+            r.bg:SetVertexColor(pr, pg, pb, idx == sel and 0.9 or 0.35)
+            r.sel:SetVertexColor(ar, ag, ab, 1)
+            r.sel:SetShown(idx == sel)
+            for _, t in ipairs({ r.name, r.amount, r.ps, r.pct }) do DM:ApplyFont(t, nil, fs) end
+            r.pct:ClearAllPoints(); r.pct:SetPoint("RIGHT", r, "RIGHT", -4, 0); r.pct:SetWidth(cw.pct)
+            r.ps:ClearAllPoints(); r.ps:SetPoint("RIGHT", r.pct, "LEFT", -4, 0); r.ps:SetWidth(cw.ps)
+            r.amount:ClearAllPoints(); r.amount:SetPoint("RIGHT", r.ps, "LEFT", -4, 0); r.amount:SetWidth(cw.amount)
+            r.name:ClearAllPoints(); r.name:SetPoint("LEFT", r.bar, "LEFT", 4, 0); r.name:SetPoint("RIGHT", r.amount, "LEFT", -6, 0)
+            local n = DM.SpellName(s.id)
+            n = (not issecretvalue(n) and type(n) == "string") and n or ("Spell " .. tostring(s.id))
+            if s.pet then r.name:SetFormattedText(DAMAGE_METER_SPELL_ENTRY_CREATURE or "%s (%s)", n, s.pet) else r.name:SetText(n) end
+            r.amount:SetText(s.a > 0 and self:Abbrev(s.a) or "-")
+            r.ps:SetText(s.b > 0 and self:Abbrev(s.b) or "-")
+            r.pct:SetText(DiffText(s.a, s.b))
+            r.ps:SetTextColor(1, 1, 1, 1)
+            r.pct:SetTextColor(1, 1, 1, 1)
+            r:Show()
+        elseif r then
+            r:Hide()
+        end
+    end
+    for k = visible + 1, #f.rows do f.rows[k]:Hide() end
+    if #view == 0 then
+        f.empty:SetText(GUI:Tr("No data for this player in this view."))
+        f.empty:Show()
+    else
+        f.empty:Hide()
+    end
+    -- details: the selected spell on both sides
+    if not f.det:IsShown() then return end
+    ClearDetails(f)
+    local s = view[sel]
+    if not s then return end
+    local n = DM.SpellName(s.id)
+    local det = f.det
+    det.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    det.icon:SetTexture(DM.SpellIcon(s.id))
+    det.title:SetText((not issecretvalue(n) and type(n) == "string") and n or ("Spell " .. tostring(s.id)))
+    det.sub:SetText(s.pet or "")
+    local lines = {
+        { nameA, self:Abbrev(s.a) .. ((ta > 0) and ("  (%.1f%%)"):format(s.a / ta * 100) or "") },
+        { nameB, self:Abbrev(s.b) .. ((tb > 0) and ("  (%.1f%%)"):format(s.b / tb * 100) or "") },
+        { GUI:Tr("Difference"), self:Abbrev(math.abs(s.a - s.b)) .. "  " .. DiffText(s.a, s.b) },
+    }
+    local y = -54
+    for i, row in ipairs(lines) do
+        local l = det.lines[i]
+        l.l:ClearAllPoints(); l.v:ClearAllPoints()
+        l.l:SetPoint("TOPLEFT", det, "TOPLEFT", 10, y)
+        l.v:SetPoint("TOPRIGHT", det, "TOPRIGHT", -10, y)
+        l.l:SetTextColor(0.62, 0.64, 0.68, 1)
+        l.v:SetTextColor(1, 1, 1, 1)
+        l.l:SetText(row[1])
+        l.v:SetText(row[2])
+        y = y - (FontSize() + 6)
+    end
+end
+
+-- report: spells (or targets) of the shown player
+function DM:BreakdownReportLines()
+    local st = BW.state
+    if not st then return nil, "Nothing to report." end
+    if InCombatLockdown() then return nil, "The values are secret during combat. Report after the fight." end
+    local name = StateName(st)
+    if name == "?" then return nil, "The values are secret during combat. Report after the fight." end
+    if st.meter == TARGETS then
+        local data = self:PlayerTargets(st)
+        local list = data and data.list
+        if type(list) ~= "table" or #list == 0 then return nil, "Nothing to report." end
+        local lines = { ("GravityUI: %s - %s (%s)"):format(name, GUI:Tr("Targets"), self:StateLabel(st)) }
+        local total = data.total or 0
+        for i = 1, min(self:ReportCount(), #list) do
+            local t = list[i]
+            local n = PlainString(t.name) or "?"
+            if t.count and t.count > 1 then n = ("%s x%d"):format(n, t.count) end
+            lines[#lines + 1] = total > 0 and ("%d. %s  %s (%.1f%%)"):format(i, n, self:Abbrev(t.amount), t.amount / total * 100)
+                or ("%d. %s  %s"):format(i, n, self:Abbrev(t.amount))
+        end
+        return lines
+    end
+    return self:SpellReportLines({ meter = st.meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, st.meter, name)
+end
+
 function DM:RefreshBreakdownWindow()
     local f, st = BW.frame, BW.state
     if not (f and st and f:IsShown()) then return end
@@ -1159,6 +1400,21 @@ function DM:RefreshBreakdownWindow()
     local list = session and session.combatSources
     local entry, rank = FindEntry(list, st)
     Safe(PaintHeader, self, f, st, entry, fs)
+    -- compare button / mode (not on the Targets tab)
+    local cmp = BW.compare
+    if cmp and cmp.guid == st.guid and cmp.isPlayer == st.isPlayer
+        and (cmp.follow or (cmp.session == st.session and cmp.sessionID == st.sessionID)) then
+        BW.compare, cmp = nil, nil
+    end
+    f.cmpText:SetText(cmp and (GUI:Tr("vs") .. " " .. (cmp.label or "?")) or GUI:Tr("Compare"))
+    f.cmpBtn:SetWidth(max(70, min(170, DM.Num(f.cmpText:GetUnboundedStringWidth(), 60) + 16)))
+    if cmp and st.meter ~= TARGETS then
+        Safe(PaintCompare, self, f, st, fs)
+        return
+    end
+    f.colAmount.text:SetText("Amount")
+    f.colPS.text:SetText("Per sec")
+    f.colPct.text:SetText("%")
     if st.meter == TARGETS then
         f.colSpell.text:SetText("Target")
         local data
@@ -1201,6 +1457,8 @@ local function Select(c)
     st.name = Plain(c.src.name)
     st.nameValue = DM:SourceName(c.src)
     st.class = PlainString(c.src.classFilename)
+    -- a segment comparison belongs to the previous player
+    if BW.compare and not BW.compare.follow then BW.compare = nil end
     BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
     DM:RefreshBreakdownWindow()
 end
@@ -1244,7 +1502,7 @@ function DM:BreakdownSegmentMenu()
     for _, s in ipairs(self:Segments()) do
         local id = s.id
         items[#items + 1] = {
-            text = s.name, timer = s.duration and self:FormatTime(s.duration) or nil,
+            text = self:EncounterMark(id) .. s.name, timer = s.duration and self:FormatTime(s.duration) or nil,
             active = function() return st.sessionID == id end,
             onClick = function() st.sessionID = id; BW.selectedSpell = nil; DM:RefreshBreakdownWindow() end,
         }
@@ -1254,6 +1512,47 @@ function DM:BreakdownSegmentMenu()
         onClick = function() st.sessionID, st.session = nil, DM.SESSION_CURRENT; DM:RefreshBreakdownWindow() end }
     items[#items + 1] = { text = "Overall", active = function() return not st.sessionID and st.session == DM.SESSION_OVERALL end,
         onClick = function() st.sessionID, st.session = nil, DM.SESSION_OVERALL; DM:RefreshBreakdownWindow() end }
+    return items
+end
+
+-- compare with: another player (same segment) or the same player in another segment
+function DM:BreakdownCompareMenu()
+    local st = BW.state
+    local items = {}
+    if not st then return items end
+    items[#items + 1] = { text = "Off", active = function() return BW.compare == nil end,
+        onClick = function() BW.compare = nil; DM:RefreshBreakdownWindow() end }
+    local function Pick(c)
+        BW.compare = c
+        BW.selectedSpell, BW.scroll = nil, 0
+        DM:RefreshBreakdownWindow()
+    end
+    local function IsCur(c)
+        local x = BW.compare
+        return x ~= nil and x.guid == c.guid and x.follow == c.follow and x.session == c.session and x.sessionID == c.sessionID
+    end
+    items[#items + 1] = { header = "Players" }
+    for _, c in ipairs(Candidates()) do
+        local same = (st.isPlayer and c.isPlayer) or (not st.isPlayer and c.guid ~= nil and c.guid == st.guid)
+        if not same and c.guid then
+            local name = ShortName(c.isPlayer and UnitName("player") or PlainString(c.src.name))
+            if name then
+                local cc = { guid = c.guid, isPlayer = c.isPlayer, follow = true, label = name }
+                items[#items + 1] = { text = ("%d. %s"):format(c.rank, name), active = function() return IsCur(cc) end,
+                    onClick = function() Pick(cc) end }
+            end
+        end
+    end
+    items[#items + 1] = { header = "Same player, other segment" }
+    local segs = { { session = DM.SESSION_CURRENT, label = GUI:Tr("Current fight") }, { session = DM.SESSION_OVERALL, label = GUI:Tr("Overall") } }
+    for _, s in ipairs(self:Segments()) do segs[#segs + 1] = { sessionID = s.id, session = st.session, label = s.name, mark = self:EncounterMark(s.id) } end
+    for _, s in ipairs(segs) do
+        local isCurSeg = (s.sessionID and s.sessionID == st.sessionID) or (not s.sessionID and not st.sessionID and s.session == st.session)
+        if not isCurSeg then
+            local cc = { guid = st.guid, isPlayer = st.isPlayer, session = s.session, sessionID = s.sessionID, label = s.label }
+            items[#items + 1] = { text = (s.mark or "") .. s.label, active = function() return IsCur(cc) end, onClick = function() Pick(cc) end }
+        end
+    end
     return items
 end
 
@@ -1282,6 +1581,7 @@ function DM:OpenBreakdownWindow(w, src)
         class = PlainString(src.classFilename),
     }
     BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
+    BW.compare = nil
     local f = EnsureFrame()
     f:Show()
     f:Raise()
@@ -1309,7 +1609,7 @@ end
 function DM:RestyleBreakdownWindow()
     local f = BW.frame
     if not (f and f:IsShown()) then return end
-    for _, b in ipairs({ f.prev, f.next, f.close }) do b.Paint(false) end
+    for _, b in ipairs({ f.prev, f.next, f.close, f.report }) do b.Paint(false) end
     DM:ApplyFont(f.det.title, nil, FontSize() + 1)
     DM:ApplyFont(f.det.sub, nil, max(9, FontSize() - 2))
     DM:ApplyFont(f.det.tHead, nil, max(9, FontSize() - 1))

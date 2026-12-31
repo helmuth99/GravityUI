@@ -242,7 +242,8 @@ end
 -- reason); secret recaps are read fresh every time. HasRecapEvents is the
 -- cheap gate Blizzard's API offers.
 local RECAP_FIELDS = { "event", "spellId", "spellName", "environmentalType", "amount", "overkill",
-                       "currentHP", "timestamp", "sourceName", "hideCaster", "avoidable", "deadly" }
+                       "currentHP", "timestamp", "sourceName", "hideCaster", "avoidable", "deadly",
+                       "absorbed", "blocked", "resisted", "school", "critical" }
 local RECAP_CACHE_MAX = 300
 local NO_RECAP_MSG = "The game has no death recap for this death."
 DM.recapCache, DM.recapTried, DM.recapCount = {}, {}, 0
@@ -319,6 +320,86 @@ local function AtlasMarkup(atlas)
 end
 local MARK_AVOIDABLE, MARK_DEADLY
 
+local function IsHeal(ev) return ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL" end
+
+-- shown name of a recap event: spell, melee or environment (may be secret)
+local function RecapEventName(e, ev, heal)
+    local name = e.spellName
+    if ev == "ENVIRONMENTAL_DAMAGE" then
+        -- falling, drowning, lava ...: Blizzard's localized action names
+        local env = PlainString(e.environmentalType)
+        name = env and (_G["ACTION_ENVIRONMENTAL_DAMAGE_" .. env:upper()] or env) or name
+    end
+    if not issecretvalue(name) and (type(name) ~= "string" or name == "") then
+        name = heal and "Heal" or (ev == "SWING_DAMAGE" and (ACTION_SWING or "Melee")) or "Unknown"
+    end
+    return name
+end
+
+-- attacker / healer of a recap event, nil when hidden or unknown
+local function RecapCaster(e)
+    local hide, caster = e.hideCaster, e.sourceName
+    if issecretvalue(hide) or hide == true then return nil end
+    if issecretvalue(caster) or (type(caster) == "string" and caster ~= "") then return caster end
+    return nil
+end
+
+-- the killing blow: newest event that is no heal (events are newest first)
+function DM:KillingBlow(recapID)
+    local events = self:ReadRecap(recapID)
+    if not events then return nil end
+    for i = 1, #events do
+        local e = events[i]
+        if not IsHeal(Plain(e.event)) then return e end
+    end
+    return nil
+end
+
+-- "Killed by <spell> (<caster>): <amount>, <overkill> overkill" (false: none)
+function DM:KilledByText(fs, recapID)
+    local e = self:KillingBlow(recapID)
+    if not e then fs:SetText("") return false end
+    local name = RecapEventName(e, Plain(e.event), false)
+    local caster = RecapCaster(e)
+    local amt = self:Abbrev(e.amount)
+    local over = Plain(e.overkill)
+    if type(over) == "number" and over > 0 then
+        local o = self:Abbrev(over)
+        if caster then
+            fs:SetFormattedText(GUI:Tr("Killed by %s (%s): %s, %s overkill"), name, caster, amt, o)
+        else
+            fs:SetFormattedText(GUI:Tr("Killed by %s: %s, %s overkill"), name, amt, o)
+        end
+    elseif caster then
+        fs:SetFormattedText(GUI:Tr("Killed by %s (%s): %s"), name, caster, amt)
+    else
+        fs:SetFormattedText(GUI:Tr("Killed by %s: %s"), name, amt)
+    end
+    return true
+end
+
+-- hover details of one recap hit (plain values only, else nil)
+local function RecapInfo(self, e, heal, caster, pct)
+    local amt, over, ab, bl, rs = e.amount, e.overkill, e.absorbed, e.blocked, e.resisted
+    local vals = { amt, over, ab, bl, rs, caster, e.avoidable, e.deadly, e.critical }
+    for k = 1, 9 do
+        if issecretvalue(vals[k]) then return nil end
+    end
+    local info = {}
+    local function Add(label, v) info[#info + 1] = { GUI:Tr(label), v } end
+    if type(amt) == "number" then Add(heal and "Healing" or "Damage", self:Abbrev(amt)) end
+    if type(over) == "number" and over > 0 then Add("Overkill", self:Abbrev(over)) end
+    if type(ab) == "number" and ab > 0 then Add("Absorbed", self:Abbrev(ab)) end
+    if type(bl) == "number" and bl > 0 then Add("Blocked", self:Abbrev(bl)) end
+    if type(rs) == "number" and rs > 0 then Add("Resisted", self:Abbrev(rs)) end
+    if pct then Add("Health before the hit", ("%d%%"):format(pct)) end
+    if caster then Add(heal and "Healer" or "Attacker", caster) end
+    if e.critical == true then Add("Critical", GUI:Tr("Yes")) end
+    if e.avoidable == true then Add("Avoidable", GUI:Tr("Yes")) end
+    if e.deadly == true then Add("Deadly", GUI:Tr("Yes")) end
+    return #info > 0 and info or nil
+end
+
 -- death recap: chronological, killing blow last
 function DM:RecapEntries(recapID, limit)
     local out = {}
@@ -336,22 +417,13 @@ function DM:RecapEntries(recapID, limit)
     local tLast = last and Plain(last.timestamp)
     local fatal
     for i = #list, 1, -1 do
-        local ev = Plain(list[i].event)
-        if not (ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL") then fatal = i break end
+        if not IsHeal(Plain(list[i].event)) then fatal = i break end
     end
     for i = first, #list do
         local e = list[i]
         local ev = Plain(e.event)
-        local heal = ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL"
-        local name = e.spellName
-        if ev == "ENVIRONMENTAL_DAMAGE" then
-            -- falling, drowning, lava ...: Blizzard's localized action names
-            local env = PlainString(e.environmentalType)
-            name = env and (_G["ACTION_ENVIRONMENTAL_DAMAGE_" .. env:upper()] or env) or name
-        end
-        if not issecretvalue(name) and (type(name) ~= "string" or name == "") then
-            name = heal and "Heal" or (ev == "SWING_DAMAGE" and (ACTION_SWING or "Melee")) or "Unknown"
-        end
+        local heal = IsHeal(ev)
+        local name = RecapEventName(e, ev, heal)
         local ts = Plain(e.timestamp)
         local icon = MELEE_ICON
         if issecretvalue(e.spellId) or e.spellId ~= nil then icon = SpellIcon(e.spellId) end
@@ -362,11 +434,8 @@ function DM:RecapEntries(recapID, limit)
         local fmt, a = "", {}
         if tLast and ts then fmt = "-%.1fs "; a[#a + 1] = max(0, tLast - ts) end
         fmt = fmt .. "%s"; a[#a + 1] = name
-        local hide, caster = e.hideCaster, e.sourceName
-        if not issecretvalue(hide) and hide ~= true
-            and (issecretvalue(caster) or (type(caster) == "string" and caster ~= "")) then
-            fmt = fmt .. " (%s)"; a[#a + 1] = caster
-        end
+        local caster = RecapCaster(e)
+        if caster then fmt = fmt .. " (%s)"; a[#a + 1] = caster end
         local deadly, avoid = e.deadly, e.avoidable
         if not issecretvalue(deadly) and not issecretvalue(avoid) then
             local mark = (deadly == true and MARK_DEADLY) or (avoid == true and MARK_AVOIDABLE) or nil
@@ -381,30 +450,154 @@ function DM:RecapEntries(recapID, limit)
         else
             entry.max, entry.val = 1, 0
         end
-        local amt = e.amount
-        local sign = heal and "+" or "-"
-        local over = Plain(e.overkill)
         local pct
         local php, pmh = Plain(hp), Plain(mh)
         if type(php) == "number" and type(pmh) == "number" and pmh > 0 then pct = floor(php / pmh * 100 + 0.5) end
+        -- value: amount [overkill] [absorbed] [health %] (pieces as plain strings)
+        local vf, va = (heal and "+" or "-") .. "%s", { self:Abbrev(e.amount) }
+        local over = Plain(e.overkill)
         if i == fatal and type(over) == "number" and over > 0 then
-            if pct then
-                entry.value = { sign .. "%s |cffff4040(%s overkill)|r (%d%%)", self:Abbrev(amt), self:Abbrev(over), pct }
-            else
-                entry.value = { sign .. "%s |cffff4040(%s overkill)|r", self:Abbrev(amt), self:Abbrev(over) }
-            end
-        elseif pct then
-            entry.value = { sign .. "%s (%d%%)", self:Abbrev(amt), pct }
-        else
-            entry.value = { sign .. "%s", self:Abbrev(amt) }
+            vf = vf .. " |cffff4040(%s)|r"; va[#va + 1] = GUI:Tr("%s overkill"):format(self:Abbrev(over))
         end
+        local ab = Plain(e.absorbed)
+        if type(ab) == "number" and ab > 0 then
+            vf = vf .. " |cff8fb8ff(%s)|r"; va[#va + 1] = GUI:Tr("%s absorbed"):format(self:Abbrev(ab))
+        end
+        if pct then vf = vf .. " (%d%%)"; va[#va + 1] = pct end
+        entry.value = { vf, va[1], va[2], va[3], va[4] }
+        entry.info = RecapInfo(self, e, heal, caster, pct)
         out[#out + 1] = entry
     end
     return out
 end
 
+-------------------------------------------------------------------------------
+-- Potions & Healthstones: what health potions / healthstones healed per
+-- player (their Healing Done spells). Out of combat only: spell IDs are
+-- secret in combat. Blizzard's data has no cast counts, only the amount.
+-- The heal spells come from the Buff Reminder's item lists
+-- (C_Item.GetItemSpell: current potions incl. 12.2, healthstones) plus
+-- fixed heal spell IDs (Healthstone 6262; Midnight potions 1262857 /
+-- 1234768 as used by Details!). Items whose data isn't cached yet are
+-- requested and read again (at most every 10 s).
+-------------------------------------------------------------------------------
+local POTION_SPELLS_FIXED = { 6262, 1262857, 1234768 }
+local potionSpells, potionMissing, potionTried
+
+local function PotionSpells()
+    if potionSpells and not potionMissing then return potionSpells end
+    local now = GetTime()
+    if potionSpells and potionTried and now - potionTried < 10 then return potionSpells end
+    potionTried = now
+    local set = potionSpells or {}
+    for _, id in ipairs(POTION_SPELLS_FIXED) do set[id] = true end
+    potionMissing = false
+    local BR = GUI:GetModule("BuffReminder")
+    local D = BR and BR.Data
+    local GetSpellOfItem = (C_Item and C_Item.GetItemSpell) or rawget(_G, "GetItemSpell")
+    if type(D) == "table" and GetSpellOfItem then
+        for _, list in ipairs({ D.HEAL_POTIONS or {}, D.HEALTHSTONES or {} }) do
+            for _, item in ipairs(list) do
+                local ok, _, spellID = pcall(GetSpellOfItem, item)
+                if ok and not issecretvalue(spellID) and type(spellID) == "number" then
+                    set[spellID] = true
+                else
+                    potionMissing = true
+                    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
+                end
+            end
+        end
+    end
+    potionSpells = set
+    return set
+end
+
+-- players of a view with their potion / healthstone healing (plain, cached
+-- until the data changes); nil in combat
+function DM:PotionData(st)
+    if InCombatLockdown() or type(st) ~= "table" then return nil end
+    local key = "potions:" .. tostring(st.sessionID or ("t" .. tostring(st.session)))
+    local cached = self.targetCache[key]
+    if cached then return cached end
+    local set = PotionSpells()
+    local roster, order = {}, {}
+    for _, m in ipairs({ MT.HealingDone, MT.DamageDone }) do
+        local s = self:GetSession({ meter = m, session = st.session, sessionID = st.sessionID })
+        local list = s and s.combatSources
+        if type(list) == "table" then
+            for _, src in ipairs(list) do
+                local guid = self:ResolveGUID(src)
+                local class = PlainString(src.classFilename)       -- players (enemies have none)
+                if guid and class and not roster[guid] then
+                    local p = { guid = guid, class = class, src = src, nameValue = self:SourceName(src),
+                                sortName = PlainString(src.name) or "", amount = 0, spells = {} }
+                    roster[guid] = p
+                    order[#order + 1] = p
+                end
+            end
+        end
+    end
+    local hst = { meter = MT.HealingDone, session = st.session, sessionID = st.sessionID }
+    for _, p in ipairs(order) do
+        local data = self:GetSource(hst, p.guid, nil, MT.HealingDone)
+        local spells = data and data.combatSpells
+        if type(spells) == "table" then
+            for _, sp in ipairs(spells) do
+                local id, v = sp.spellID, sp.totalAmount
+                if not issecretvalue(id) and not issecretvalue(v) and set[id] then
+                    p.amount = p.amount + (tonumber(v) or 0)
+                    p.spells[#p.spells + 1] = id
+                end
+            end
+        end
+    end
+    table.sort(order, function(a, b)
+        if a.amount ~= b.amount then return a.amount > b.amount end
+        return a.sortName < b.sortName
+    end)
+    self.targetCache[key] = order
+    return order
+end
+
+function DM:PotionEntries(st)
+    local out = {}
+    local data = self:PotionData(st)
+    if not data then return out end
+    local top = 0
+    for _, p in ipairs(data) do top = max(top, p.amount) end
+    for _, p in ipairs(data) do
+        local icons = ""
+        for k, id in ipairs(p.spells) do
+            if k > 3 then break end
+            local tex = SpellIcon(id)
+            if not issecretvalue(tex) and tex then icons = icons .. ("|T%s:0|t"):format(tostring(tex)) end
+        end
+        local used = p.amount > 0
+        local e = { iconKind = "source", src = p.src, max = top > 0 and top or 1, val = p.amount,
+                    color = used and ClassRGB(p.class, true) or { 0.25, 0.25, 0.25 }, label = { "%s", p.nameValue } }
+        e.value = used and { "%s %s", icons, self:Abbrev(p.amount) } or { "%s", "-" }
+        out[#out + 1] = e
+    end
+    return out
+end
+
+-- open the Potions & Healthstones list in the drill-down panel
+function Window:OpenPotions()
+    if DM.preview or self.editPreview then GUI:Print(GUI:Tr("Test bars have no details.")) return end
+    if self.homeShown then self:HideHome(true) end
+    self.bdTarget = { potions = true, state = self:State(), meter = MT.HealingDone }
+    local p = self:EnsureBreakdown()
+    p.scroll = 0
+    self.breakdownOpen = true
+    p:Show()
+    if DM.HideTooltip then DM:HideTooltip() end
+    self:RefreshBreakdown()
+    self:Paint()
+end
+
 -- entries for a target (+ the separate targets block)
 function DM:EntriesFor(target, limit)
+    if target.potions then return self:PotionEntries(target.state), nil, "potions" end
     if target.recapID then return self:RecapEntries(target.recapID, limit), nil, "recap" end
     if target.meter == MT.EnemyDamageTaken then return self:AttackerEntries(target, limit), nil, "attackers" end
     local spells = self:SpellEntries(target, limit)
@@ -412,7 +605,9 @@ function DM:EntriesFor(target, limit)
 end
 
 function DM:TargetTitle(fs, target)
-    if target.recapID then
+    if target.potions then
+        fs:SetText(GUI:Tr("Potions & Healthstones"))
+    elseif target.recapID then
         fs:SetFormattedText("%s's Death Recap", target.name)
     elseif target.meter == MT.EnemyDamageTaken then
         fs:SetFormattedText("%s's Damage Taken", target.name)
@@ -450,13 +645,18 @@ local function NewEntryRow(parent, onClick)
     r.hl:SetVertexColor(1, 1, 1, 0.06)
     if onClick then r:SetScript("OnClick", onClick) end
     r:SetScript("OnEnter", function(self)
-        local id = self.spellID
-        if id and DM:DB().breakdown.spellTooltips and self.allowSpellTip then
-            GameTooltip:SetOwner(self, "ANCHOR_NONE")
-            GameTooltip:SetPoint("TOPRIGHT", self, "TOPLEFT", -6, 0)
-            pcall(GameTooltip.SetSpellByID, GameTooltip, id)
-            GameTooltip:Show()
+        if not self.allowSpellTip then return end
+        local id = DM:DB().breakdown.spellTooltips and self.spellID or nil
+        local info = self.info          -- death recap hit: plain detail lines
+        if not (id or info) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_NONE")
+        GameTooltip:SetPoint("TOPRIGHT", self, "TOPLEFT", -6, 0)
+        if id then pcall(GameTooltip.SetSpellByID, GameTooltip, id) end
+        if info then
+            if id then GameTooltip:AddLine(" ") end
+            for _, l in ipairs(info) do GameTooltip:AddDoubleLine(l[1], l[2], 0.7, 0.72, 0.76, 1, 1, 1) end
         end
+        GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
     return r
@@ -514,6 +714,7 @@ local function PaintEntry(r, e)
     Fmt(r.label, e.label)
     Fmt(r.value, e.value)
     r.spellID = e.spellID
+    r.info = e.info
     r:Show()
 end
 
@@ -870,12 +1071,38 @@ function Window:EnsureBreakdown()
     p.title = p.head:CreateFontString(nil, "OVERLAY")
     DM:ApplyFont(p.title, nil, 10)
     p.title:SetPoint("LEFT", p.back, "RIGHT", 5, 0)
-    p.title:SetPoint("RIGHT", -4, 0)
+    p.title:SetPoint("RIGHT", -22, 0)
     p.title:SetJustifyH("LEFT")
     p.title:SetWordWrap(false)
+    -- report to chat (death recap, spells, potions)
+    p.report = CreateFrame("Button", nil, p.head)
+    p.report:SetSize(13, 13)
+    p.report:SetPoint("RIGHT", -5, 0)
+    p.report.tex = p.report:CreateTexture(nil, "ARTWORK")
+    p.report.tex:SetAllPoints()
+    p.report.tex:SetTexture(DM:Icon("report"))
+    p.report.tex:SetVertexColor(0.7, 0.72, 0.76, 1)
+    p.report:SetScript("OnEnter", function(self)
+        self.tex:SetVertexColor(1, 1, 1, 1)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(GUI:Tr("Report to chat"), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr("After combat: values are secret during combat."), 0.75, 0.77, 0.8, true)
+        GameTooltip:Show()
+    end)
+    p.report:SetScript("OnLeave", function(self) self.tex:SetVertexColor(0.7, 0.72, 0.76, 1); GameTooltip_Hide() end)
+    p.report:SetScript("OnClick", function(self)
+        local target = w.bdTarget
+        if not target then return end
+        DM.Menu:Open(self, DM:ChannelMenu(function() return DM:TargetReportLines(target) end))
+    end)
     p.content = CreateFrame("Frame", nil, p)
     p.rows = {}
     p.tRows = {}
+    -- death recap: killing blow line above the hits
+    p.kill = p.content:CreateFontString(nil, "OVERLAY")
+    p.kill:SetJustifyH("LEFT")
+    p.kill:SetWordWrap(false)
+    p.kill:SetTextColor(1, 0.82, 0.3)
     p.divider = p.content:CreateTexture(nil, "ARTWORK")
     p.divider:SetTexture(GUI.Media.tex.white)
     p.divider:SetVertexColor(1, 1, 1, 0.15)
@@ -945,6 +1172,21 @@ function Window:RefreshBreakdown()
     local tex = DM:Statusbar(DM:DB().breakdown.texture)
     local size = DM:DB().text.left.size or 11
     local y = 0
+    p.report:SetShown(kind == "recap" or kind == "spells" or kind == "potions")
+    if kind == "recap" and #entries > 0 then
+        DM:ApplyFont(p.kill, nil, size)
+        p.kill:ClearAllPoints()
+        p.kill:SetPoint("TOPLEFT", p.content, "TOPLEFT", 4, -2)
+        p.kill:SetPoint("TOPRIGHT", p.content, "TOPRIGHT", -4, -2)
+        if DM:KilledByText(p.kill, target.recapID) then
+            p.kill:Show()
+            y = -(size + 8)
+        else
+            p.kill:Hide()
+        end
+    else
+        p.kill:Hide()
+    end
     local n = min(#entries, 40)
     for i = 1, n do
         local r = p.rows[i]
@@ -993,7 +1235,14 @@ function Window:RefreshBreakdown()
     end
     for i = tn + 1, #p.tRows do p.tRows[i]:Hide() end
     p.msg:SetWidth(max(60, DM.Num(p:GetWidth(), 200) - 20))
-    p.msg:SetText(n == 0 and (kind == "recap" and DM:NoRecapText() or GUI:Tr("No details for this entry.")) or "")
+    local msg = ""
+    if n == 0 then
+        if kind == "recap" then msg = DM:NoRecapText()
+        elseif kind == "potions" then
+            msg = GUI:Tr(InCombatLockdown() and "Available after combat (the values are secret during combat)." or "No players in this view.")
+        else msg = GUI:Tr("No details for this entry.") end
+    end
+    p.msg:SetText(msg)
     p.content:SetHeight(max(1, -y))
     local viewH = DM.Num(p:GetHeight(), 0) - 18
     p.maxScroll = max(0, -y - viewH)
@@ -1080,6 +1329,7 @@ function DM:ShowTooltip(w, row)
     local y = -(TIP_HEAD + 2)
     local function Hide(list, from) for i = from, #list do list[i]:Hide() end end
     if not target then
+        if tip.kill then tip.kill:Hide() end
         tip.title:SetFormattedText("%s", DM:SourceName(row.src))
         tip.msg:SetText(why or SECRET_MSG)
         tip.msg:Show()
@@ -1092,6 +1342,24 @@ function DM:ShowTooltip(w, row)
     end
     DM:TargetTitle(tip.title, target)
     tip.msg:Hide()
+    -- death recap: killing blow line on top
+    if not tip.kill then
+        tip.kill = tip:CreateFontString(nil, "OVERLAY")
+        DM:ApplyFont(tip.kill, nil, 10)
+        tip.kill:SetJustifyH("LEFT")
+        tip.kill:SetWordWrap(true)
+        tip.kill:SetTextColor(1, 0.82, 0.3)
+    end
+    tip.kill:Hide()
+    if target.recapID then
+        tip.kill:ClearAllPoints()
+        tip.kill:SetPoint("TOPLEFT", tip, "TOPLEFT", 6, y - 2)
+        tip.kill:SetPoint("TOPRIGHT", tip, "TOPRIGHT", -6, y - 2)
+        if DM:KilledByText(tip.kill, target.recapID) then
+            tip.kill:Show()
+            y = y - (max(14, DM.Num(tip.kill:GetStringHeight(), 12)) + 6)
+        end
+    end
     local limit = db.breakdown.moreSpells and 15 or 8
     local entries, targets = DM:EntriesFor(target, limit)
     local tex = DM:Statusbar(db.breakdown.texture)

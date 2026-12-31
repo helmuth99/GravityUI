@@ -809,12 +809,16 @@ end
 -------------------------------------------------------------------------------
 -- Title / timer
 -------------------------------------------------------------------------------
-function Window:TitleText()
+function Window:TitleText(plain)
     local wdb = self:DB()
     local label = DM:TypeLabel(wdb.meter)
     if self.sessionID then
         local s = self.segInfo
-        return label .. " - " .. ((s and s.name) or "Combat")
+        local mark = DM:EncounterMark(self.sessionID, plain)
+        if plain and mark ~= "" then
+            return label .. " - " .. ((s and s.name) or "Combat") .. " " .. mark
+        end
+        return label .. " - " .. mark .. ((s and s.name) or "Combat")
     end
     if wdb.session == DM.SESSION_OVERALL then return "Overall " .. label end
     return label
@@ -1430,7 +1434,7 @@ function Window:SegmentMenu()
     for _, s in ipairs(segs) do
         local id = s.id
         items[#items + 1] = {
-            text = s.name, timer = s.duration and DM:FormatTime(s.duration) or nil,
+            text = DM:EncounterMark(id) .. s.name, timer = s.duration and DM:FormatTime(s.duration) or nil,
             active = function() return w.sessionID == id end,
             onClick = function() w:SetSegment(nil, id) end,
         }
@@ -1466,30 +1470,152 @@ function Window:ModeMenu()
     end
     items[#items + 1] = "-"
     items[#items + 1] = { text = "Home screen", onClick = function() w:ShowHome() end }
+    items[#items + 1] = { text = "Potions & Healthstones", onClick = function() w:OpenPotions() end,
+                          tooltip = "Who healed how much with health potions and healthstones (after combat)." }
     return items
 end
 
 -------------------------------------------------------------------------------
--- Report to chat (out of combat, plain values only)
+-- Report to chat (out of combat, plain values only). Every report is sent
+-- straight from the menu click (a hardware event: SAY / YELL outside
+-- instances need one). SendChatMessage takes no secret values and is
+-- blocked while C_ChatInfo.InChatMessagingLockdown() is true.
 -------------------------------------------------------------------------------
-local CHANNELS = { { "SAY", "Say" }, { "PARTY", "Party" }, { "RAID", "Raid" }, { "INSTANCE_CHAT", "Instance" }, { "GUILD", "Guild" } }
+local CHANNELS = { { "SAY", "Say" }, { "PARTY", "Party" }, { "RAID", "Raid" }, { "INSTANCE_CHAT", "Instance" },
+                   { "GUILD", "Guild" }, { "WHISPER", "Whisper target" } }
+local SECRET_REPORT = "The values are secret during combat. Report after the fight."
+local MAX_LINE = 250
+
+-- lines per report (top N / last N hits)
+function DM:ReportCount()
+    return max(1, min(25, floor(tonumber(self:DB().reportLines) or 5)))
+end
+
+-- display label of a view state's segment
+function DM:StateLabel(st)
+    if st.sessionID then
+        local s = self:SegmentInfo(st.sessionID)
+        return (s and s.name) or GUI:Tr("Combat")
+    end
+    if st.session == self.SESSION_OVERALL then return GUI:Tr("Overall") end
+    return GUI:Tr("Current fight")
+end
+
+-- plain short name of a source (nil while secret)
+local function ReportName(src)
+    if type(src) ~= "table" then return nil end
+    local n = src.isLocalPlayer == true and UnitName("player") or PlainString(src.name)
+    if issecretvalue(n) or type(n) ~= "string" then return nil end
+    return (Ambiguate and Ambiguate(n, "short")) or n
+end
+DM.ReportName = ReportName
+
+-- cut a chat line on a UTF-8 character boundary
+local function Cut(s)
+    if #s <= 255 then return s end
+    local i = 255
+    while i > 1 do
+        local b = s:byte(i + 1)
+        if not b or b < 0x80 or b >= 0xC0 then break end
+        i = i - 1
+    end
+    return s:sub(1, i)
+end
+
+-- joins items into as few chat lines as possible (first line with a prefix)
+local function Pack(lines, prefix, items)
+    local cur = prefix
+    for _, it in ipairs(items) do
+        local add = (cur == prefix) and it or (", " .. it)
+        if #cur + #add > MAX_LINE and cur ~= prefix then
+            lines[#lines + 1] = cur
+            cur = "  " .. it
+        else
+            cur = cur .. add
+        end
+    end
+    if cur ~= prefix then lines[#lines + 1] = cur end
+end
+
+local function ChannelDisabled(ch)
+    if ch == "PARTY" then return not IsInGroup() end
+    if ch == "RAID" then return not IsInRaid() end
+    if ch == "INSTANCE_CHAT" then return not IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) end
+    if ch == "GUILD" then return not IsInGuild() end
+    if ch == "WHISPER" then
+        local isPlayer = UnitIsPlayer("target")
+        if issecretvalue(isPlayer) or not isPlayer then return true end
+        local n = UnitName("target")
+        return issecretvalue(n) or n == nil
+    end
+    return false
+end
+
+-- sends plain lines to a channel (prints why when it can't)
+function DM:SendReport(lines, channel)
+    if InCombatLockdown() then GUI:Print(GUI:Tr("Reports are available after combat.")) return end
+    local CI = C_ChatInfo
+    if CI and CI.InChatMessagingLockdown then
+        local ok, locked = pcall(CI.InChatMessagingLockdown)
+        if ok and (issecretvalue(locked) or locked) then
+            GUI:Print(GUI:Tr("Chat messages from addons are blocked right now. Report after the fight."))
+            return
+        end
+    end
+    local send = (CI and CI.SendChatMessage) or SendChatMessage
+    if not send or type(lines) ~= "table" then return end
+    local target
+    if channel == "WHISPER" then
+        local n, realm = UnitName("target")
+        if issecretvalue(n) or issecretvalue(realm) or type(n) ~= "string" then return end
+        target = (type(realm) == "string" and realm ~= "") and (n .. "-" .. realm) or n
+    end
+    for _, l in ipairs(lines) do
+        if type(l) == "string" and not issecretvalue(l) and l ~= "" then
+            pcall(send, Cut(l), channel, nil, target)
+        end
+    end
+end
+
+-- channel menu: provider() returns lines or nil, reason (called on click)
+function DM:ChannelMenu(provider, header)
+    local items = {}
+    if header then items[1] = { header = header } end
+    for _, c in ipairs(CHANNELS) do
+        local ch = c[1]
+        items[#items + 1] = {
+            text = c[2], disabled = function() return ChannelDisabled(ch) end,
+            onClick = function()
+                if InCombatLockdown() then GUI:Print(GUI:Tr("Reports are available after combat.")) return end
+                local lines, err = provider()
+                if not lines then GUI:Print(GUI:Tr(err or "Nothing to report.")) return end
+                DM:SendReport(lines, ch)
+            end,
+        }
+    end
+    return items
+end
 
 function Window:ReportLines(n)
     local list = self.list
     if not list or self.count == 0 or DM.preview or self.editPreview then return nil, "Nothing to report." end
     local meter = self:DB().meter
-    local lines = { ("GravityUI: %s"):format(self:TitleText()) }
+    local lines = { ("GravityUI: %s"):format(self:TitleText(true)) }
     for i = 1, min(n, self.count) do
         local s = list[i]
         local name, total, ps = s.name, s.totalAmount, s.amountPerSecond
         if s.isLocalPlayer == true then name = UnitName("player") end
         if issecretvalue(name) or issecretvalue(total) or issecretvalue(ps) then
-            return nil, "The values are secret during combat. Report after the fight."
+            return nil, SECRET_REPORT
         end
         name = type(name) == "string" and ((Ambiguate and Ambiguate(name, "short")) or name) or "?"
         local value
         if meter == MT.Deaths then
             value = DM:DeathTimeText(self, s)
+            -- deaths: what killed them (when the recap is known)
+            local e = DM.KillingBlow and DM:KillingBlow(Plain(s.deathRecapID))
+            local sp = e and e.spellName
+            if PlainString(sp) then value = value .. "  " .. sp end
         elseif (TYPE_INFO[meter] or {}).count then
             value = tostring(total or 0)
         else
@@ -1501,27 +1627,130 @@ function Window:ReportLines(n)
 end
 
 function Window:Report(channel, n)
-    if InCombatLockdown() then GUI:Print("Reports are available after combat.") return end
-    local lines, err = self:ReportLines(n or 5)
-    if not lines then GUI:Print(err) return end
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return end
-    for _, l in ipairs(lines) do pcall(send, l, channel) end
+    local lines, err = self:ReportLines(n or DM:ReportCount())
+    if not lines then GUI:Print(GUI:Tr(err)) return end
+    DM:SendReport(lines, channel)
 end
 
 function Window:ReportMenu()
     local w = self
-    local items = {}
-    for _, c in ipairs(CHANNELS) do
-        local ch = c[1]
-        local disabled = function()
-            if ch == "PARTY" then return not IsInGroup() end
-            if ch == "RAID" then return not IsInRaid() end
-            if ch == "INSTANCE_CHAT" then return not IsInGroup(LE_PARTY_CATEGORY_INSTANCE or 2) end
-            if ch == "GUILD" then return not IsInGuild() end
-            return false
-        end
-        items[#items + 1] = { text = c[2] .. " (top 5)", disabled = disabled, onClick = function() w:Report(ch, 5) end }
+    local n = DM:ReportCount()
+    return DM:ChannelMenu(function() return w:ReportLines(n) end, GUI:Tr("Top %d"):format(n))
+end
+
+-- spells of one source (drill-down / breakdown window)
+function DM:SpellReportLines(st, guid, cid, meter, name)
+    if InCombatLockdown() then return nil, SECRET_REPORT end
+    if not name then return nil, SECRET_REPORT end
+    local data = self:GetSource(st, guid, cid, meter)
+    local spells = data and data.combatSpells
+    if type(spells) ~= "table" or #spells == 0 then return nil, "Nothing to report." end
+    local view, sum = {}, 0
+    for i, s in ipairs(spells) do
+        local v, id = s.totalAmount, s.spellID
+        if issecretvalue(v) or issecretvalue(id) or issecretvalue(s.creatureName) then return nil, SECRET_REPORT end
+        view[i] = s
+        sum = sum + (tonumber(v) or 0)
     end
-    return items
+    table.sort(view, function(a, b) return (tonumber(a.totalAmount) or 0) > (tonumber(b.totalAmount) or 0) end)
+    local info = TYPE_INFO[meter] or {}
+    local lines = { ("GravityUI: %s - %s (%s)"):format(name, self:TypeLabel(meter), self:StateLabel(st)) }
+    for i = 1, min(self:ReportCount(), #view) do
+        local s = view[i]
+        local sname = self.SpellName and self.SpellName(s.spellID)
+        if issecretvalue(sname) or type(sname) ~= "string" then sname = "?" end
+        local pet = PlainString(s.creatureName)
+        if pet then sname = sname .. " (" .. pet .. ")" end
+        local v = tonumber(s.totalAmount) or 0
+        local amount = info.count and tostring(v) or self:Abbrev(v)
+        if sum > 0 then
+            lines[#lines + 1] = ("%d. %s  %s (%.1f%%)"):format(i, sname, amount, v / sum * 100)
+        else
+            lines[#lines + 1] = ("%d. %s  %s"):format(i, sname, amount)
+        end
+    end
+    return lines
+end
+
+-- "<name> died to <spell> (<caster>): <amount> (<overkill> overkill)" and
+-- the last hits (oldest first, compact)
+function DM:RecapReportLines(target)
+    if InCombatLockdown() then return nil, SECRET_REPORT end
+    local events = self:ReadRecap(target.recapID)
+    if not events then return nil, "The game has no death recap for this death." end
+    local name = ReportName(target.src)
+    if not name then return nil, SECRET_REPORT end
+    for _, e in ipairs(events) do
+        for _, k in ipairs({ "event", "spellName", "sourceName", "amount", "overkill", "timestamp", "hideCaster", "environmentalType" }) do
+            if issecretvalue(e[k]) then return nil, SECRET_REPORT end
+        end
+    end
+    local function Caster(e)
+        if e.hideCaster == true then return nil end
+        local c = e.sourceName
+        if type(c) == "string" and c ~= "" then return (Ambiguate and Ambiguate(c, "short")) or c end
+        return nil
+    end
+    local function SpellOf(e)
+        local ev = e.event
+        local n = e.spellName
+        if ev == "ENVIRONMENTAL_DAMAGE" and type(e.environmentalType) == "string" then
+            n = _G["ACTION_ENVIRONMENTAL_DAMAGE_" .. e.environmentalType:upper()] or e.environmentalType
+        end
+        if type(n) ~= "string" or n == "" then
+            n = (ev == "SPELL_HEAL" or ev == "SPELL_PERIODIC_HEAL") and GUI:Tr("Heal")
+                or (ev == "SWING_DAMAGE" and (ACTION_SWING or "Melee")) or "?"
+        end
+        return n
+    end
+    local kb = self:KillingBlow(target.recapID) or events[1]
+    local kname = SpellOf(kb)
+    local kc = Caster(kb)
+    if kc then kname = kname .. " (" .. kc .. ")" end
+    local head = "GravityUI: " .. GUI:Tr("%s died to %s"):format(name, kname)
+    local amt = tonumber(kb.amount)
+    if amt then head = head .. ": " .. self:Abbrev(amt) end
+    local over = tonumber(kb.overkill)
+    if over and over > 0 then head = head .. " (" .. GUI:Tr("%s overkill"):format(self:Abbrev(over)) .. ")" end
+    local lines = { head }
+    -- last N hits, oldest first, time before death
+    local n = self:ReportCount()
+    local tDeath = tonumber(events[1].timestamp)
+    local items = {}
+    for i = min(n, #events), 1, -1 do
+        local e = events[i]
+        local heal = e.event == "SPELL_HEAL" or e.event == "SPELL_PERIODIC_HEAL"
+        local t = tonumber(e.timestamp)
+        local s = ((tDeath and t) and ("-%.1fs "):format(max(0, tDeath - t)) or "") .. SpellOf(e)
+        local a = tonumber(e.amount)
+        if a then s = s .. " " .. (heal and "+" or "-") .. self:Abbrev(a) end
+        items[#items + 1] = s
+    end
+    Pack(lines, GUI:Tr("Last hits:") .. " ", items)
+    return lines
+end
+
+-- lines for whatever the drill-down panel shows
+function DM:TargetReportLines(target)
+    if not target then return nil, "Nothing to report." end
+    if target.potions then return self:PotionReportLines(target.state) end
+    if target.recapID then return self:RecapReportLines(target) end
+    if target.meter == MT.EnemyDamageTaken then return nil, "Nothing to report." end
+    return self:SpellReportLines(target.state, target.guid, target.cid, target.meter, ReportName(target.src))
+end
+
+-- Potions & Healthstones: who used them (amount healed), who didn't
+function DM:PotionReportLines(st)
+    if InCombatLockdown() then return nil, SECRET_REPORT end
+    local data = self.PotionData and self:PotionData(st)
+    if not data or #data == 0 then return nil, "Nothing to report." end
+    local lines = { ("GravityUI: %s (%s)"):format(GUI:Tr("Potions & Healthstones"), self:StateLabel(st)) }
+    local used, none = {}, {}
+    for _, p in ipairs(data) do
+        local n = ReportName(p.src) or "?"
+        if p.amount > 0 then used[#used + 1] = ("%s %s"):format(n, self:Abbrev(p.amount)) else none[#none + 1] = n end
+    end
+    Pack(lines, GUI:Tr("Used:") .. " ", used)
+    Pack(lines, GUI:Tr("Not used:") .. " ", none)
+    return lines
 end

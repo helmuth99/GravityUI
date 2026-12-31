@@ -155,6 +155,8 @@ local DEFAULTS = {
     },
     breakdown = { hover = true, spellTooltips = true, texture = "match", scale = 1, anchor = "row", moreSpells = true },
     clickAction = "window",      -- left click on a player: window (breakdown window) | drill (inside the meter)
+    reportLines = 5,              -- report to chat: top N entries / last N death recap hits
+    markEncounters = true,        -- boss kill / wipe marks on segments
     bdWindow = { width = 620, height = 400, fontSize = 12, details = true },
     timer = {
         enabled = false, size = 26, font = "", outline = "global", align = "CENTER", decimal = false,
@@ -668,7 +670,75 @@ function DM:Segments()
             end
         end
     end
+    if self.encPending then self:ResolveEncounter(out) end
     return out
+end
+
+-------------------------------------------------------------------------------
+-- Boss kill / wipe marks for segments. ENCOUNTER_START notes the newest
+-- session ID, ENCOUNTER_END the result; once the fight is over the first new
+-- session (the one named like the encounter, when names match) gets the
+-- result. Session IDs only live for this login (Blizzard keeps none in
+-- saved data either), so the marks are kept in memory until the data reset.
+-------------------------------------------------------------------------------
+DM.encounters = {}
+
+local function NewestSessionID()
+    local fn = API("GetAvailableCombatSessions")
+    if not fn then return 0 end
+    local ok, list = pcall(fn)
+    if not ok or type(list) ~= "table" then return 0 end
+    local top = 0
+    for _, s in ipairs(list) do
+        local id = type(s) == "table" and Plain(s.sessionID)
+        if type(id) == "number" and id > top then top = id end
+    end
+    return top
+end
+
+function DM:NoteEncounterStart(name)
+    if self.encPending and self.encPending.done then self:ResolveEncounter(self:Segments()) end
+    self.encPending = { name = PlainString(name), after = NewestSessionID(), at = GetTime() }
+end
+
+function DM:NoteEncounterEnd(name, success)
+    local p = self.encPending
+    if not p then return end
+    if issecretvalue(success) then self.encPending = nil return end
+    p.done, p.success = true, success == 1
+    p.name = p.name or PlainString(name)
+end
+
+-- out: Segments() list; assigns the pending result once its session exists
+function DM:ResolveEncounter(out)
+    local p = self.encPending
+    if not (p and p.done) or S.inCombat then return end
+    local pick
+    for _, s in ipairs(out) do
+        if s.id >= p.after and p.name and s.name == p.name then pick = s.id break end
+    end
+    if not pick then
+        for _, s in ipairs(out) do
+            if s.id > p.after and (not pick or s.id < pick) then pick = s.id end
+        end
+    end
+    if pick then
+        self.encounters[pick] = { name = p.name, success = p.success }
+        self.encPending = nil
+    elseif GetTime() - (p.at or 0) > 1800 then
+        self.encPending = nil
+    end
+end
+
+-- mark of a segment: icon (menus / title) or text (chat); "" when unknown
+local MARK_KILL = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t "
+local MARK_WIPE = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:0|t "
+function DM:EncounterMark(id, plain)
+    if not id or not self:DB().markEncounters then return "" end
+    local e = self.encounters[id]
+    if not e then return "" end
+    if plain then return e.success and GUI:Tr("(Kill)") or GUI:Tr("(Wipe)") end
+    return e.success and MARK_KILL or MARK_WIPE
 end
 
 function DM:SegmentInfo(id)
@@ -704,6 +774,8 @@ function DM:ClearSegments()
     if self.ClearCaches then self:ClearCaches() end
     -- kept death recaps belong to the segments (not cleared per fight)
     if self.ClearRecapCache then self:ClearRecapCache() end
+    wipe(self.encounters)
+    self.encPending = nil
     for _, w in pairs(self.windows) do w.sessionID, w.segInfo = nil, nil end
 end
 
@@ -1111,6 +1183,7 @@ function DM:OnCombatEnd()
         DM:RefreshAll()
         DM:Snapshot()
         DM:UpdateVisibility()
+        if DM.encPending then DM:Segments() end   -- boss kill / wipe mark
     end)
 end
 
@@ -1303,8 +1376,11 @@ end
 function DM:RegisterEvents()
     self:RegisterEvent("PLAYER_REGEN_DISABLED", function() DM:OnCombatStart() end)
     self:RegisterEvent("PLAYER_REGEN_ENABLED", function() DM:OnCombatEnd() end)
-    self:RegisterEvent("ENCOUNTER_START", function() DM:OnEncounterStart() end)
-    self:RegisterEvent("ENCOUNTER_END", function(_, _, _, _, _, _, success) DM:OnEncounterEnd(success) end)
+    self:RegisterEvent("ENCOUNTER_START", function(_, _, _, name) DM:NoteEncounterStart(name); DM:OnEncounterStart() end)
+    self:RegisterEvent("ENCOUNTER_END", function(_, _, _, name, _, _, success)
+        DM:NoteEncounterEnd(name, success)
+        DM:OnEncounterEnd(success)
+    end)
     self:RegisterEvent("PLAYER_ENTERING_WORLD", function() DM:OnEnteringWorld(); DM:WatchGroupUnits() end)
     self:RegisterEvent("ZONE_CHANGED_NEW_AREA", function() DM:UpdateVisibility() end)
     self:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED", function() DM:UpdateVisibility() end)
