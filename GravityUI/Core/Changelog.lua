@@ -19,8 +19,8 @@ GUI.Changelog = CL
 CL.entries = {
     {
         version = "5.46",
-        date    = "2026-12-30",
-        title   = "Focus overlay stays on the target, 12.2 damage meter bars",
+        date    = "2026-12-31",
+        title   = "Focus overlay, Secondary Stats crit, 12.2 damage meter bars and Calibration Chamber",
         notes   = {
             { "improved", "12.2 PTR: the Damage Meter bars follow the amounts in combat again (build 71601 hands them out as usable values) instead of staying full until the fight ends. Death recap health keeps its fixed bar." },
             { "fixed", "Nameplates > Highlights: the focus texture overlay (e.g. stripes) stays on when you take your focus as target - target and focus overlays now show together instead of the target's replacing the focus one." },
