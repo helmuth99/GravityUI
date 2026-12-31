@@ -6966,4 +6966,6 @@ GUI:RegisterLocale("ptBR", function() return {
     ["The same error is counted (xN) instead of listed again. Up to 200 errors are kept across sessions (one session per login or reload); the oldest go first."] = "O mesmo erro é contado (xN) em vez de listado de novo. Até 200 erros são mantidos entre sessões (uma sessão por login ou recarga); os mais antigos saem primeiro.",
     ["Errors that happen before GravityUI is loaded - in addons that load earlier - can't be caught by GravityUI. With BugGrabber installed GravityUI takes over its errors, which also covers those."] = "Erros que acontecem antes do GravityUI carregar - em addons que carregam antes - não podem ser capturados pelo GravityUI. Com o BugGrabber instalado, o GravityUI assume os erros dele, o que também cobre esses.",
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Configurações do Error Catcher: cor do Icon Catcher, mensagem no chat, som, avisos de Lua.",
+    ["Blizzard (whisper)"] = "Blizzard (sussurro)",
+    ["Played once per session on the first new error. Picking one plays it as a preview."] = "Tocado uma vez por sessão no primeiro erro novo. Ao escolher, toca uma prévia.",
 } end)

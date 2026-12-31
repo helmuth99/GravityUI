@@ -38,6 +38,7 @@ GUI:RegisterGlobalDefaults("errorcatcher", {
     catcherTint   = true,       -- Icon Catcher toggle red on new errors
     chat          = false,      -- chat line on the first new error of a session
     sound         = false,      -- sound on the first new error of a session
+    soundName     = "",         -- "" = Blizzard's whisper sound, else a LibSharedMedia sound
     filter        = "all",      -- window: gui | other | all
     sessionView   = "current",  -- window: current | previous | all
 })
@@ -197,7 +198,12 @@ local function Notify()
         GUI:Print(GUI:Tr("A Lua error was caught. Type %s to view it."):format("|cFF30D1FF" .. GUI.slash .. " errors|r"))
     end
     if g.sound then
-        pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081, "Master")
+        local path = g.soundName and g.soundName ~= "" and g.soundName ~= "None" and GUI.Media:Sound(g.soundName)
+        if path then
+            pcall(PlaySoundFile, path, "Master")
+        else
+            pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081, "Master")
+        end
     end
 end
 

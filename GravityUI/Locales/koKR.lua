@@ -7030,4 +7030,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["The same error is counted (xN) instead of listed again. Up to 200 errors are kept across sessions (one session per login or reload); the oldest go first."] = "같은 오류는 다시 나열되지 않고 횟수(xN)로 집계됩니다. 세션에 걸쳐 최대 200개의 오류가 보관되며 (접속 또는 리로드마다 한 세션), 가장 오래된 것부터 삭제됩니다.",
     ["Errors that happen before GravityUI is loaded - in addons that load earlier - can't be caught by GravityUI. With BugGrabber installed GravityUI takes over its errors, which also covers those."] = "GravityUI가 로드되기 전에 발생한 오류(먼저 로드되는 애드온의 오류)는 GravityUI가 수집할 수 없습니다. BugGrabber가 설치되어 있으면 GravityUI가 그 오류를 가져오므로 이러한 오류도 포함됩니다.",
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 설정: Icon Catcher 색상, 채팅 메시지, 소리, Lua 경고.",
+    ["Blizzard (whisper)"] = "Blizzard (귓속말)",
+    ["Played once per session on the first new error. Picking one plays it as a preview."] = "세션마다 첫 새 오류 때 한 번 재생됩니다. 선택하면 미리 들을 수 있습니다.",
 } end)

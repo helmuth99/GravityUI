@@ -7035,4 +7035,6 @@ GUI:RegisterLocale("zhTW", function() return {
     ["The same error is counted (xN) instead of listed again. Up to 200 errors are kept across sessions (one session per login or reload); the oldest go first."] = "相同的錯誤會計數（xN），而不會重複列出。跨工作階段最多保留 200 個錯誤（每次登入或重新載入為一個工作階段）；最舊的最先刪除。",
     ["Errors that happen before GravityUI is loaded - in addons that load earlier - can't be caught by GravityUI. With BugGrabber installed GravityUI takes over its errors, which also covers those."] = "在 GravityUI 載入之前發生的錯誤（在更早載入的插件中）無法被 GravityUI 捕捉。安裝 BugGrabber 後，GravityUI 會接手其錯誤，從而也涵蓋這些錯誤。",
     ["Error Catcher settings: Icon Catcher color, chat message, sound, Lua warnings."] = "Error Catcher 設定：Icon Catcher 顏色、聊天提示、音效、Lua 警告。",
+    ["Blizzard (whisper)"] = "Blizzard（密語）",
+    ["Played once per session on the first new error. Picking one plays it as a preview."] = "每次工作階段在第一個新錯誤時播放一次。選擇時會試聽。",
 } end)

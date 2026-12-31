@@ -55,6 +55,18 @@ local function Build(content, width)
         "One line per session, the first time an error is caught.")
     S:Toggle("Sound on the first new error", function() return G().sound end, Set("sound"),
         "Once per session, the first time an error is caught.")
+    S:DependsOn(S:Dropdown("Sound", function()
+            local out = { { value = "", text = "Blizzard (whisper)" } }
+            for _, it in ipairs(W:MediaItems("sound")) do out[#out + 1] = it end
+            return out
+        end, function() return G().soundName or "" end, function(v)
+            G().soundName = v
+            -- preview
+            local path = v ~= "" and v ~= "None" and GUI.Media:Sound(v)
+            if path then pcall(PlaySoundFile, path, "Master")
+            else pcall(PlaySound, (SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 3081, "Master") end
+        end, "Played once per session on the first new error. Picking one plays it as a preview."),
+        function() return G().sound end)
 
     S = L:Section("Stored errors")
     W:SetTooltip(S:DangerButton(nil, "Clear all", function() EC:Clear() end, GUI:Tr("Delete all stored errors?")),
