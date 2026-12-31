@@ -6980,4 +6980,5 @@ GUI:RegisterLocale("deDE", function() return {
     ["Highlight the pin on hover"] = "Pin beim Überfahren hervorheben",
     ["Hovering a quest in the list marks its pin on the map."] = "Das Überfahren einer Quest in der Liste markiert ihren Pin auf der Karte.",
     ["Showing: %s"] = "Anzeige: %s",
+    ["Left-click: show or hide the world quest list."] = "Linksklick: Weltquest-Liste ein- oder ausblenden.",
 } end)

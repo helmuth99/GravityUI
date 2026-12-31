@@ -7112,4 +7112,5 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Highlight the pin on hover"] = "悬停时高亮标记",
     ["Hovering a quest in the list marks its pin on the map."] = "在列表中悬停任务时会在地图上标出其标记。",
     ["Showing: %s"] = "显示：%s",
+    ["Left-click: show or hide the world quest list."] = "左键：显示或隐藏世界任务列表。",
 } end)

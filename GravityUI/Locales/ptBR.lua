@@ -7040,4 +7040,5 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Highlight the pin on hover"] = "Destacar o marcador ao passar o mouse",
     ["Hovering a quest in the list marks its pin on the map."] = "Passar o mouse sobre uma missão da lista marca seu marcador no mapa.",
     ["Showing: %s"] = "Mostrando: %s",
+    ["Left-click: show or hide the world quest list."] = "Clique esquerdo: mostrar ou ocultar a lista de missões mundiais.",
 } end)

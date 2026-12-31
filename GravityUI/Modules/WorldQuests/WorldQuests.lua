@@ -993,5 +993,8 @@ function M:OnProfileChanged()
 end
 
 GUI:On("THEME_CHANGED", M, function()
-    if M:IsEnabled() and M:Active() and M.Render then M:Render() end
+    if M:IsEnabled() and M:Active() then
+        if M.Render then M:Render() end
+        if M.StyleTab then M:StyleTab() end
+    end
 end)

@@ -7107,4 +7107,5 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Highlight the pin on hover"] = "Подсвечивать метку при наведении",
     ["Hovering a quest in the list marks its pin on the map."] = "При наведении на задание в списке его метка на карте подсвечивается.",
     ["Showing: %s"] = "Показано: %s",
+    ["Left-click: show or hide the world quest list."] = "ЛКМ: показать или скрыть список локальных заданий.",
 } end)

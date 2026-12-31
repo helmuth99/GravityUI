@@ -1,7 +1,9 @@
 -------------------------------------------------------------------------------
 -- GravityUI - World Quests: panel at the world map
 --   Own frame docked outside the map (right or left, right of the quest log
---   side tabs; maximized map: inside its edge), a small tab at the map opens / closes it (remembered). Title
+--   side tab column; maximized map: inside its edge). Our toggle tab is a
+--   fourth side tab below Blizzard's Quests / Events / Map Legend tabs (at
+--   the map edge while they are hidden); open state remembered. Title
 --   with count, sort + filter menus, search, the list (zone headers on
 --   continents), reward totals and a status line.
 --   Rows: reward icon + amount, further rewards, type icon, title (quest
@@ -22,7 +24,6 @@ local floor, max, min = math.floor, math.max, math.min
 local ipairs, pairs = ipairs, pairs
 
 local TITLE_H, TOOL_Y, SEARCH_Y, LIST_Y = 28, 30, 56, 84
-local ARROW_TEX = "Interface\\AddOns\\GravityUI\\Media\\Textures\\Arrow"
 
 local panel, tab
 local rows = {}
@@ -628,31 +629,155 @@ end
 -------------------------------------------------------------------------------
 -- Build
 -------------------------------------------------------------------------------
-local function Chevron(parent)
-    local a = parent:CreateTexture(nil, "OVERLAY")
-    a:SetTexture(ARROW_TEX)
-    a:SetSize(10, 10)
-    T:Bind(a, function(t, th) t:SetVertexColor(th:Accent()) end, "accent")
-    return a
+-------------------------------------------------------------------------------
+-- Toggle tab: a side tab like Blizzard's quest log tabs (Quests / Events /
+-- Map Legend). Blizzard look: the same atlases (common-sidetab*); while the
+-- UI Styling skin "World Map" restyles those tabs, the same flat box of the
+-- skin kit. Selected look while the list is open. Size: read from the
+-- visible Blizzard tabs (fallback: the tab atlas size).
+-------------------------------------------------------------------------------
+local TAB_ICON = "Worldquest-icon"
+
+local function MapSkin()
+    local US = GUI:GetModule("UIStyling")
+    if not (US and US.IsEnabled and US:IsEnabled() and US.GetSkin) then return nil end
+    local sk = US:GetSkin("worldmap")
+    if sk and sk.IsActive and sk:IsActive() and sk.Box and sk.BoxBorder then return sk end
+    return nil
+end
+
+function M:TabSize(col)
+    local w, h
+    if col then
+        local okW, cw = pcall(col.GetWidth, col)
+        local okH, ch = pcall(col.GetHeight, col)
+        if okW and okH and type(cw) == "number" and type(ch) == "number"
+            and not (issecretvalue and (issecretvalue(cw) or issecretvalue(ch))) and cw > 4 and ch > 4 then
+            w, h = cw, ch
+        end
+    end
+    if not w then
+        local info = Atlas("common-sidetab") and C_Texture.GetAtlasInfo("common-sidetab")
+        if type(info) == "table" and type(info.width) == "number" and type(info.height) == "number" then
+            w, h = info.width, info.height - 5
+        else
+            w, h = 40, 48
+        end
+    end
+    tab.iconSize = nil
+    if col then
+        local ic = col.Icon
+        if type(ic) == "table" and ic.GetWidth then
+            local ok, iw = pcall(ic.GetWidth, ic)
+            if ok and type(iw) == "number" and not (issecretvalue and issecretvalue(iw)) and iw > 4 then
+                tab.iconSize = math.min(iw, h - 6)
+            end
+        end
+    end
+    tab.iconSize = tab.iconSize or math.floor(math.min(w, h) * 0.6)
+    return w, h
+end
+
+function M:StyleTab(mirrored)
+    local b = tab
+    if not b then return end
+    if mirrored ~= nil then b.mirrored = mirrored end
+    local open = DB().open and true or false
+    local sk = MapSkin()
+    local rot = b.mirrored and math.pi or 0
+    b.icon:SetSize(b.iconSize or 24, b.iconSize or 24)
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("CENTER", (b.mirrored and 3 or -3) + (b.pressed and 1 or 0), b.pressed and -1 or 0)
+    b.icon:SetDesaturated(not open)
+    b.icon:SetAlpha(open and 1 or 0.8)
+    if sk then
+        -- the skin's look of the side tabs (flat box, accent border when selected / hovered)
+        b.bg:Hide()
+        b.sel:Hide()
+        b.hl:SetAlpha(0)
+        if b.flat then b.flat:Hide() end
+        sk:Box(b, { kind = "control", inset = b.mirrored and { 5, 2, 2, 2 } or { 2, 2, 5, 2 } })
+        if open or b.hover then
+            sk:BoxBorder(b, T:Accent())
+        else
+            local r, g, bl, a = T:Color("border")
+            sk:BoxBorder(b, r, g, bl, a or 1)
+        end
+        b.skinned = true
+        return
+    end
+    if b.skinned then
+        -- skin switched off: its own restore hides its box
+        b.skinned = false
+    end
+    if b.blizz then
+        b.bg:SetRotation(rot)
+        b.sel:SetRotation(rot)
+        b.hl:SetRotation(rot)
+        b.bg:Show()
+        b.sel:SetShown(open)
+        b.hl:SetAlpha(1)
+    else
+        -- no Blizzard tab art in this client: own flat box
+        if not b.flat then
+            b.flat = CreateFrame("Frame", nil, b)
+            b.flat:SetAllPoints()
+            b.flat:SetFrameLevel(b:GetFrameLevel())
+            GUI:Style(b.flat, "control")
+        end
+        b.flat:Show()
+        if open or b.hover then GUI:SetBorderColor(b.flat, T:Accent())
+        else GUI:SetBorderColor(b.flat, T:Color("border")) end
+    end
 end
 
 local function BuildTab(map)
     local b = CreateFrame("Button", "GravityUI_WorldQuestsTab", map)
-    b:SetSize(22, 56)
+    b:SetSize(40, 48)
     b:SetClampedToScreen(false)
-    GUI:Style(b, "control")
-    W:AddHover(b)
+    b:RegisterForClicks("LeftButtonUp")
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetPoint("CENTER")
     b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetSize(16, 16)
-    b.icon:SetPoint("TOP", 0, -8)
-    if Atlas("Worldquest-icon") then b.icon:SetAtlas("Worldquest-icon") else b.icon:SetTexture(M.WAIT_ICON) end
-    b.arrow = Chevron(b)
-    b.arrow:SetPoint("BOTTOM", 0, 9)
+    b.sel = b:CreateTexture(nil, "OVERLAY")
+    b.sel:SetPoint("CENTER")
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hl:SetPoint("CENTER")
+    b.blizz = Atlas("common-sidetab") ~= nil
+    if b.blizz then
+        b.bg:SetAtlas("common-sidetab", true)
+        if Atlas("common-sidetab-selected") then b.sel:SetAtlas("common-sidetab-selected", true) else b.sel:Hide() end
+        if Atlas("common-sidetab-hover") then b.hl:SetAtlas("common-sidetab-hover", true) end
+    end
+    if Atlas(TAB_ICON) then b.icon:SetAtlas(TAB_ICON) else b.icon:SetTexture(M.WAIT_ICON) end
     b:SetScript("OnClick", function()
-        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         M:SetOpen(not DB().open)
     end)
-    W:SetTooltip(b, "World Quests", "Shows or hides the world quest list of GravityUI.")
+    b:SetScript("OnMouseDown", function(self, button)
+        if button == "LeftButton" then
+            self.pressed = true
+            M:StyleTab()
+        end
+    end)
+    b:SetScript("OnMouseUp", function(self)
+        self.pressed = false
+        M:StyleTab()
+    end)
+    b:SetScript("OnEnter", function(self)
+        self.hover = true
+        M:StyleTab()
+        if GUI.is122 and not GUI.TooltipUsable(GameTooltip, self) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT", -4, -4)
+        GameTooltip:AddLine(GUI:Tr("World Quests"), 1, 1, 1)
+        GameTooltip:AddLine(GUI:Tr("Left-click: show or hide the world quest list."), 0.75, 0.77, 0.8, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hover = false
+        M:StyleTab()
+        GameTooltip:Hide()
+    end)
     return b
 end
 
@@ -801,17 +926,23 @@ end
 -- Layout (side, width, maximized map, quest log side tabs, footer height)
 --   Windowed map: outside the map, top and bottom of WorldMapFrame (= its
 --   visible border frame). On the right it starts right of the quest log's
---   side tabs (Quests / Events / Map Legend hang outside the map's right
---   edge; their right edge is read, fallback 42 px). No room on the chosen
---   side: the other side; no room on either: inside the map like maximized.
+--   side tab column (Quests / Events / Map Legend hang outside the map's
+--   right edge; their right edge is read, fallback 42 px). Our own toggle
+--   tab is a fourth tab in that column (TOP at the BOTTOM of the lowest
+--   visible Blizzard tab, their size and gap read at runtime). Without
+--   visible side tabs it sits at the map edge and the panel docks next to it.
+--   No room on the chosen side: the other side; no room on either: inside
+--   the map like maximized.
 --   Maximized map: inside the map canvas (left of the quest log), below the
 --   map's top-right buttons, above its quest log toggle at the bottom.
+-- Blizzard frames are only read (positions / sizes); every SetPoint is on
+-- our own frames.
 -------------------------------------------------------------------------------
 local NEXT_STRATA = { BACKGROUND = "LOW", LOW = "MEDIUM", MEDIUM = "HIGH", HIGH = "DIALOG",
                       DIALOG = "FULLSCREEN", FULLSCREEN = "FULLSCREEN_DIALOG" }
 local SIDE_TABS = { "QuestsTab", "EventsTab", "MapLegendTab" }
 local TAB_FALLBACK = 42
-local TAB_W = 22
+local TAB_GAP = 3                 -- Blizzard's gap between the side tabs (QuestMapFrame.xml)
 
 local function Accessible(obj)
     if not GUI.is122 then return true end
@@ -819,14 +950,16 @@ local function Accessible(obj)
 end
 
 local function PlainNum(fn, obj)
+    if type(fn) ~= "function" then return nil end
     local ok, v = pcall(fn, obj)
     if ok and type(v) == "number" and not (issecretvalue and issecretvalue(v)) then return v end
     return nil
 end
 
--- how far the visible quest log side tabs reach past the map's right / left
--- edge (map units; read only)
-local function SideTabExtents(map, mr, ml, ms)
+-- the visible quest log side tabs (read only):
+--   right, left  how far they reach past the map's right / left edge (map units)
+--   col          lowest visible tab (our tab goes below it), gap between two tabs
+local function SideTabs(mr, ml, ms)
     local q = rawget(_G, "QuestMapFrame")
     if not (q and Accessible(q) and q.IsVisible and q:IsVisible()) then return 0, 0 end
     local list, seen = {}, {}
@@ -835,24 +968,38 @@ local function SideTabExtents(map, mr, ml, ms)
     end
     for _, k in ipairs(SIDE_TABS) do list[#list + 1] = q[k] end
     local right, left, unknown = 0, 0, false
+    local col, colBottom, lastVisible
+    local tops = {}
     for _, t in ipairs(list) do
         if type(t) == "table" and not seen[t] and t.IsVisible and Accessible(t) then
             seen[t] = true
             local ok, vis = pcall(t.IsVisible, t)
             if ok and vis == true then
+                lastVisible = t
                 local r, l = PlainNum(t.GetRight, t), PlainNum(t.GetLeft, t)
+                local top, bottom = PlainNum(t.GetTop, t), PlainNum(t.GetBottom, t)
                 local s = (PlainNum(t.GetEffectiveScale, t) or ms) / ms
-                if r and l then
+                if r and l and mr and ml then
                     if r * s > mr then right = max(right, r * s - mr) end
                     if l * s < ml then left = max(left, ml - l * s) end
                 else
                     unknown = true
                 end
+                if bottom and (not colBottom or bottom < colBottom) then col, colBottom = t, bottom end
+                if top and bottom then tops[#tops + 1] = { top, bottom } end
             end
         end
     end
     if unknown and right == 0 then right = TAB_FALLBACK end
-    return right, left
+    col = col or lastVisible
+    -- gap: between two vertically neighbouring tabs
+    local gap
+    table.sort(tops, function(a, b) return a[1] > b[1] end)
+    for i = 2, #tops do
+        local g = tops[i - 1][2] - tops[i][1]
+        if g >= 0 and g < 20 then gap = g break end
+    end
+    return right, left, col, gap
 end
 
 function M:QueueLayout()
@@ -873,39 +1020,46 @@ function M:LayoutPanel()
     local maxed = Call(map.IsMaximized, map) == true
     local wantRight = db.side ~= "LEFT"
     local canvas = map.ScrollContainer or map
+    local mr, ml, ms = PlainNum(map.GetRight, map), PlainNum(map.GetLeft, map), PlainNum(map.GetEffectiveScale, map)
+    ms = (ms and ms > 0) and ms or 1
+
+    -- Blizzard's side tab column (also on the maximized map, when shown)
+    local rx, lx, col, gap = SideTabs(mr, ml, ms)
+    local tw, th = self:TabSize(col)
 
     -- outside room (map units)
     local inside, right = maxed, wantRight
-    local rx, lx = 0, 0
-    if not maxed then
-        local mr, ml, ms = PlainNum(map.GetRight, map), PlainNum(map.GetLeft, map), PlainNum(map.GetEffectiveScale, map)
-        if mr and ml and ms and ms > 0 then
-            rx, lx = SideTabExtents(map, mr, ml, ms)
-            local us = (PlainNum(UIParent.GetEffectiveScale, UIParent) or ms) / ms
-            local sr = (PlainNum(UIParent.GetRight, UIParent) or 0) * us
-            local sl = (PlainNum(UIParent.GetLeft, UIParent) or 0) * us
-            local need = width + TAB_W + 4
-            local fitsR = sr <= 0 or (mr + rx + need) <= sr
-            local fitsL = (ml - lx - need) >= sl
-            if wantRight then
-                if fitsR then right = true elseif fitsL then right = false else inside = true end
-            else
-                if fitsL then right = false elseif fitsR then right = true else inside = true end
-            end
+    if not maxed and mr and ml then
+        local us = (PlainNum(UIParent.GetEffectiveScale, UIParent) or ms) / ms
+        local sr = (PlainNum(UIParent.GetRight, UIParent) or 0) * us
+        local sl = (PlainNum(UIParent.GetLeft, UIParent) or 0) * us
+        local extraR = col and rx or (rx + tw)
+        local extraL = col and lx or (lx + tw)
+        local fitsR = sr <= 0 or (mr + extraR + width + 4) <= sr
+        local fitsL = (ml - extraL - width - 4) >= sl
+        if wantRight then
+            if fitsR then right = true elseif fitsL then right = false else inside = true end
+        else
+            if fitsL then right = false elseif fitsR then right = true else inside = true end
         end
+    end
+    -- without Blizzard's column our tab stands at the map edge, the panel next to it
+    if not col then
+        if right then rx = rx + tw else lx = lx + tw end
     end
 
     f:ClearAllPoints()
     f:SetWidth(width)
     local border = map.BorderFrame or map
+    local inTab = (inside and not col) and tw or 0      -- inside: room for our tab at the edge
     if inside then
         -- below the map's top-right buttons, above the quest log toggle (bottom right)
         if right then
-            f:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -6, -44)
-            f:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -6, 36)
+            f:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -6 - inTab, -44)
+            f:SetPoint("BOTTOMRIGHT", canvas, "BOTTOMRIGHT", -6 - inTab, 36)
         else
-            f:SetPoint("TOPLEFT", canvas, "TOPLEFT", 6, -44)
-            f:SetPoint("BOTTOMLEFT", canvas, "BOTTOMLEFT", 6, 36)
+            f:SetPoint("TOPLEFT", canvas, "TOPLEFT", 6 + inTab, -44)
+            f:SetPoint("BOTTOMLEFT", canvas, "BOTTOMLEFT", 6 + inTab, 36)
         end
     elseif right then
         f:SetPoint("TOPLEFT", border, "TOPRIGHT", rx + 2, 0)
@@ -919,30 +1073,37 @@ function M:LayoutPanel()
     local strata = map:GetFrameStrata() or "HIGH"
     if inside then strata = NEXT_STRATA[strata] or strata end
     f:SetFrameStrata(strata)
-    tab:SetFrameStrata(strata)
     f:SetFrameLevel(map:GetFrameLevel() + 10)
-    tab:SetFrameLevel(map:GetFrameLevel() + 12)
 
-    -- our tab: on the free edge of the open panel, else next to the map
-    -- (right of Blizzard's side tabs) / inside at the canvas edge
-    local open = db.open
-    local outward = (right and not inside) or (not right and inside)   -- tab right of its anchor
-    tab:ClearAllPoints()
-    if open then
-        if outward then tab:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -40)
-        else tab:SetPoint("TOPRIGHT", f, "TOPLEFT", 1, -40) end
-    elseif inside then
-        if right then tab:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -6, -84)
-        else tab:SetPoint("TOPLEFT", canvas, "TOPLEFT", 6, -84) end
-    elseif right then
-        tab:SetPoint("TOPLEFT", border, "TOPRIGHT", rx + 2, -40)
-    else
-        tab:SetPoint("TOPRIGHT", border, "TOPLEFT", -(lx + 2), -40)
+    -- our tab: fourth tab below Blizzard's column, else at the edge (art
+    -- mirrored when the frame it belongs to lies right of it)
+    local tabStrata = map:GetFrameStrata() or "HIGH"
+    if col then
+        local okS, cs = pcall(col.GetFrameStrata, col)
+        if okS and type(cs) == "string" and not (issecretvalue and issecretvalue(cs)) then tabStrata = cs end
     end
-    -- arrow points where a click moves the panel: open -> towards the map edge (close)
-    local pointsRight
-    if open then pointsRight = not outward else pointsRight = outward end
-    tab.arrow:SetRotation(pointsRight and (-math.pi / 2) or (math.pi / 2))
+    if inside and not col then tabStrata = strata end
+    tab:SetFrameStrata(tabStrata)
+    tab:SetFrameLevel(map:GetFrameLevel() + 12)
+    tab:ClearAllPoints()
+    local mirrored = false
+    if col then
+        tab:SetPoint("TOP", col, "BOTTOM", 0, -(gap or TAB_GAP))
+    elseif inside then
+        if right then
+            tab:SetPoint("TOPRIGHT", canvas, "TOPRIGHT", -6, -84)
+        else
+            tab:SetPoint("TOPLEFT", canvas, "TOPLEFT", 6, -84)
+            mirrored = true
+        end
+    elseif right then
+        tab:SetPoint("TOPLEFT", border, "TOPRIGHT", 0, -40)
+    else
+        tab:SetPoint("TOPRIGHT", border, "TOPLEFT", 0, -40)
+        mirrored = true
+    end
+    tab:SetSize(tw, th)
+    self:StyleTab(mirrored)
 
     -- footer: status line (+ two lines of totals)
     local fs = 11

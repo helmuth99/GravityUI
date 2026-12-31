@@ -6985,4 +6985,5 @@ GUI:RegisterLocale("itIT", function() return {
     ["Highlight the pin on hover"] = "Evidenzia il segnalino al passaggio del mouse",
     ["Hovering a quest in the list marks its pin on the map."] = "Passare il mouse su una missione dell'elenco ne evidenzia il segnalino sulla mappa.",
     ["Showing: %s"] = "Mostrati: %s",
+    ["Left-click: show or hide the world quest list."] = "Clic sinistro: mostra o nascondi l'elenco delle missioni mondiali.",
 } end)

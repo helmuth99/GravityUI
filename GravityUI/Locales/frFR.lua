@@ -6973,4 +6973,5 @@ GUI:RegisterLocale("frFR", function() return {
     ["Highlight the pin on hover"] = "Mettre le marqueur en évidence au survol",
     ["Hovering a quest in the list marks its pin on the map."] = "Survoler une quête de la liste met en évidence son marqueur sur la carte.",
     ["Showing: %s"] = "Affichage : %s",
+    ["Left-click: show or hide the world quest list."] = "Clic gauche : afficher ou masquer la liste des expéditions.",
 } end)

@@ -7104,4 +7104,5 @@ GUI:RegisterLocale("koKR", function() return {
     ["Highlight the pin on hover"] = "마우스를 올리면 핀 강조",
     ["Hovering a quest in the list marks its pin on the map."] = "목록에서 퀘스트에 마우스를 올리면 지도에서 해당 핀을 표시합니다.",
     ["Showing: %s"] = "표시 중: %s",
+    ["Left-click: show or hide the world quest list."] = "왼쪽 클릭: 전역 퀘스트 목록 표시/숨기기.",
 } end)
