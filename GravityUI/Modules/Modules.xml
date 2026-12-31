@@ -143,6 +143,11 @@
     <Script file="QuestTracker\Visibility.lua"/>
     <Script file="QuestTracker\Extras.lua"/>
     <Script file="QuestTracker\Options.lua"/>
+    <!-- World Quests (quest list docked to the world map, reward icons on the map pins) -->
+    <Script file="WorldQuests\WorldQuests.lua"/>
+    <Script file="WorldQuests\Panel.lua"/>
+    <Script file="WorldQuests\Pins.lua"/>
+    <Script file="WorldQuests\Options.lua"/>
     <!-- Chat (chat box, tabs, input box, message extras, bubbles) -->
     <Script file="Chat\Chat.lua"/>
     <Script file="Chat\Frames.lua"/>

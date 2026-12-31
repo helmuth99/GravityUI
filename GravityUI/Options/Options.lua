@@ -64,7 +64,7 @@ local CATEGORY = {
     mythicplus = "Group & Mythic+", worldmarks = "Group & Mythic+", guildtools = "Group & Mythic+",
     combatlogging = "Group & Mythic+", grouptrackers = "Group & Mythic+",
     minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface", chat = "Interface",
-    tooltip = "Interface", uistyling = "Interface", bags = "Interface",
+    tooltip = "Interface", uistyling = "Interface", bags = "Interface", worldquests = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
     afkscreen = "Utilities", extras = "Utilities", perfmonitor = "Utilities", errorcatcher = "Utilities",
     forever = "Utilities",   -- (WoW Forever only)
