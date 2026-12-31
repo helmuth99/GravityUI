@@ -6949,4 +6949,6 @@ GUI:RegisterLocale("zhCN", function() return {
     ["Clicking a death opens"] = "点击死亡时打开",
     ["A click on a death (Deaths list, death block of the breakdown overview) opens its own death recap window - or the recap inside the meter as before."] = "点击死亡（死亡列表、详细窗口概览中的死亡区块）会打开独立的死亡回顾窗口，或像以前一样在统计窗口内显示回顾。",
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "敌人始终使用统计窗口内的详细视图；死亡按下方的\"点击死亡时打开\"处理。",
+    ["Stripes (medium)"] = "条纹（中）",
+    ["Stripes (wide)"] = "条纹（宽）",
 } end)

@@ -211,10 +211,14 @@ function NP:SetBarShown(sb, shown)
     if shadows[sb] then shadows[sb]:SetShown(shown and self.db.border.shadow and true or false) end
 end
 
--- overlay texture choices: "" = flat color, "stripes", or a statusbar name
+-- overlay texture choices: "" = flat color, "stripes" (fine / medium /
+-- wide, tiled), or a statusbar name
+local STRIPE_TEX = { stripes = "stripe", stripesMedium = "stripeMedium", stripesWide = "stripeWide" }
+function NP.IsTiled(name) return STRIPE_TEX[name or ""] ~= nil end
 function NP:OverlayTexture(name)
     if not name or name == "" then return WHITE end
-    if name == "stripes" then return GUI.Media.tex.stripe end
+    local st = STRIPE_TEX[name]
+    if st then return GUI.Media.tex[st] or GUI.Media.tex.stripe end
     return GUI.Media:Statusbar(name)
 end
 
@@ -823,8 +827,8 @@ function NP:SetWash(d, wash, texName, c, alpha)
     if d.washTex ~= texName then
         d.washTex = texName
         wash:SetTexture(self:OverlayTexture(texName), "REPEAT", "REPEAT")
-        wash:SetHorizTile(texName == "stripes")
-        wash:SetVertTile(texName == "stripes")
+        wash:SetHorizTile(NP.IsTiled(texName))
+        wash:SetVertTile(NP.IsTiled(texName))
         wash:SetBlendMode(texName == "" and "ADD" or "BLEND")
     end
     wash:SetVertexColor(c[1], c[2], c[3], alpha)
@@ -889,8 +893,8 @@ function NP:UpdateHighlight(frame)
             if d[key] ~= name then
                 d[key] = name
                 tex:SetTexture(self:OverlayTexture(name), "REPEAT", "REPEAT")
-                tex:SetHorizTile(name == "stripes")
-                tex:SetVertTile(name == "stripes")
+                tex:SetHorizTile(NP.IsTiled(name))
+                tex:SetVertTile(NP.IsTiled(name))
             end
             tex:SetVertexColor(ov.color[1], ov.color[2], ov.color[3], ov.alpha)
             tex:Show()

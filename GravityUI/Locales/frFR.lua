@@ -6808,4 +6808,6 @@ GUI:RegisterLocale("frFR", function() return {
     ["Clicking a death opens"] = "Cliquer sur une mort ouvre",
     ["A click on a death (Deaths list, death block of the breakdown overview) opens its own death recap window - or the recap inside the meter as before."] = "Un clic sur une mort (liste des morts, bloc de mort de l'aperçu du détail) ouvre sa propre fenêtre de récapitulatif, ou le récapitulatif dans le compteur comme avant.",
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "Les ennemis utilisent toujours le détail dans le compteur ; les morts suivent \"Cliquer sur une mort ouvre\" ci-dessous.",
+    ["Stripes (medium)"] = "Rayures (moyennes)",
+    ["Stripes (wide)"] = "Rayures (larges)",
 } end)

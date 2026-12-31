@@ -6944,4 +6944,6 @@ GUI:RegisterLocale("ruRU", function() return {
     ["Clicking a death opens"] = "Щелчок по смерти открывает",
     ["A click on a death (Deaths list, death block of the breakdown overview) opens its own death recap window - or the recap inside the meter as before."] = "Щелчок по смерти (список смертей, блок смерти в обзоре детализации) открывает отдельное окно сводки смерти — или, как раньше, сводку внутри измерителя.",
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "Враги всегда используют детализацию внутри измерителя; смерти — настройку \"Щелчок по смерти открывает\" ниже.",
+    ["Stripes (medium)"] = "Полосы (средние)",
+    ["Stripes (wide)"] = "Полосы (широкие)",
 } end)

@@ -6941,4 +6941,6 @@ GUI:RegisterLocale("koKR", function() return {
     ["Clicking a death opens"] = "죽음을 클릭하면 열기",
     ["A click on a death (Deaths list, death block of the breakdown overview) opens its own death recap window - or the recap inside the meter as before."] = "죽음(죽음 목록, 상세 창 개요의 죽음 블록)을 클릭하면 별도의 죽음 요약 창이 열리거나, 이전처럼 미터 안에서 요약이 열립니다.",
     ["Enemies always use the drill-down inside the meter; deaths follow \"Clicking a death opens\" below."] = "적은 항상 미터 안의 상세 보기를 사용합니다. 죽음은 아래의 \"죽음을 클릭하면 열기\"를 따릅니다.",
+    ["Stripes (medium)"] = "줄무늬 (중간)",
+    ["Stripes (wide)"] = "줄무늬 (넓게)",
 } end)

@@ -76,7 +76,8 @@ local function BorderItems()
 end
 
 local function OverlayItems()
-    local out = { { value = "", text = "Flat color" }, { value = "stripes", text = "Stripes" } }
+    local out = { { value = "", text = "Flat color" }, { value = "stripes", text = "Stripes" },
+                  { value = "stripesMedium", text = "Stripes (medium)" }, { value = "stripesWide", text = "Stripes (wide)" } }
     for _, it in ipairs(W:MediaItems("statusbar")) do out[#out + 1] = it end
     return out
 end
