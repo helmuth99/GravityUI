@@ -20,7 +20,7 @@ CL.entries = {
     {
         version = "5.47",
         date    = "2026-12-31",
-        title   = "New Aura Tracker, import from GravityUI v1 / EllesmereUI removed",
+        title   = "Aura Tracker, one search bar, Damage Meter button order and 12.2 Season 3 prepared",
         notes   = {
             { "new", "Extras > Aura Tracker (off by default): track your own buffs such as Power Infusion as icons with cooldown swipe, remaining time, stacks and an optional name - plus a sound when the buff is gained or fades. Add any aura by spell ID, \"Add Power Infusion\" sets it up in one click; own position in Edit Mode." },
             { "improved", "Options: one search bar instead of two - a large search field at the top of the window with a switch \"All / <module>\" to search every setting or only the open module. Nothing found in the module? One click searches all modules instead." },
