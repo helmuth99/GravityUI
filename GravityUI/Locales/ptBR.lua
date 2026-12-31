@@ -6750,4 +6750,5 @@ GUI:RegisterLocale("ptBR", function() return {
     ["Extra Frames: Block 4"] = "Quadros extras: bloco 4",
     ["GravityUI: chat recall is not available here - use Alt + Up / Down."] = "GravityUI: recuperar linhas não está disponível aqui - use Alt + Cima / Baixo.",
     ["Up / Down recall the lines you sent. Secure commands (/cast, /ping ...) and recall during encounters / Mythic+ stay on Alt+Up / Down. Off = Alt+Up / Down like Blizzard."] = "Cima / Baixo recuperam as linhas enviadas. Comandos seguros (/cast, /ping ...) e a recuperação durante encontros / Mítica+ continuam em Alt + Cima / Baixo. Desligado = Alt + Cima / Baixo como a Blizzard.",
+    ["Calibration Chamber Panel"] = "Painel da câmara de calibração",
 } end)

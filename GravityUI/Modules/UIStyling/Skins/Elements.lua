@@ -62,6 +62,13 @@ local ELEMENTS = {
       button = "ShardTransferImminentMinimizeButton",
       desc = "WoW Forever: the \"World refresh in ... Minutes\" notice.", w = 250, h = 50, point = "CENTER",
       default = { "BOTTOMLEFT", "BOTTOMLEFT", 160, 300 } },
+    -- 12.2: the Calibration Chamber (training room) encounter panel, loaded on
+    -- demand (Blizzard_TrainingRoom) and laid out by Blizzard's right-side
+    -- managed frame container below the minimap
+    { id = "trainingRoom", frame = "TrainingRoomEncounterPanel", mover = "BlizzTrainingRoom",
+      label = "Calibration Chamber Panel", retail = true, addon = "Blizzard_TrainingRoom",
+      desc = "The encounter timer / reset cooldowns panel in the Calibration Chamber.", w = 304, h = 159,
+      point = "TOP", default = { "TOPRIGHT", "TOPRIGHT", -40, -260 } },
 }
 
 -- other addons that already position an element (read only)
@@ -76,6 +83,7 @@ end
 
 -- offered on this client at all (Forever-only elements are left out on Retail)
 local function Offered(el)
+    if el.retail and GUI.isForever then return false end
     return not el.forever or GUI.isForever
 end
 
@@ -220,7 +228,8 @@ end
 ElementRows = function(S, ref, H, el)
     if not Offered(el) then return end
     local f = Frame(el)
-    if not f then
+    -- (load-on-demand elements: switchable before Blizzard loads them)
+    if not f and not el.addon then
         H.Note(S, el.label .. ": not available on this client.")
         return
     end
@@ -229,7 +238,7 @@ ElementRows = function(S, ref, H, el)
         H.Note(S, el.label .. ": positioned and styled by " .. owner .. " (its Unlock Mode) - left to it.")
         return
     end
-    if EditModeOwned(f) then
+    if f and EditModeOwned(f) then
         H.Note(S, el.label .. ": part of Blizzard's Edit Mode - use Blizzard's Edit Mode.")
         return
     end
@@ -258,16 +267,34 @@ SKIN = US:RegisterSkin({
         .. "(position per profile).",
 
     setup = function(skin)
-        for _, el in ipairs(ELEMENTS) do
+        local hooked = {}
+        local function HookElement(el)
             local f = Frame(el)
-            if f then
-                skin:SecureHook(f, "SetPoint", function()
-                    if WantMove(el, f) then Place(el) end
-                end, "element-pos-" .. el.id)
-                if el.flat then
-                    skin:HookScript(f, "OnShow", function() Style(el) end, "element-style-" .. el.id)
-                end
+            if not f or hooked[el.id] then return false end
+            hooked[el.id] = true
+            skin:SecureHook(f, "SetPoint", function()
+                if WantMove(el, f) then Place(el) end
+            end, "element-pos-" .. el.id)
+            if el.flat then
+                skin:HookScript(f, "OnShow", function() Style(el) end, "element-style-" .. el.id)
             end
+            return true
+        end
+        local late = false
+        for _, el in ipairs(ELEMENTS) do
+            if not HookElement(el) and el.addon and Offered(el) then late = true end
+        end
+        -- load-on-demand elements (e.g. the Calibration Chamber panel): hooked
+        -- and placed when their Blizzard addon loads
+        if late then
+            GUI:On("UISTYLING_ADDON_LOADED", ELEMENTS, function()
+                for _, el in ipairs(ELEMENTS) do
+                    if el.addon and Offered(el) and HookElement(el) and skin:IsActive() then
+                        Place(el)
+                        Style(el)
+                    end
+                end
+            end)
         end
     end,
 
