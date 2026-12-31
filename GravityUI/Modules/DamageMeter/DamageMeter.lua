@@ -157,7 +157,9 @@ local DEFAULTS = {
     clickAction = "window",      -- left click on a player: window (breakdown window) | drill (inside the meter)
     reportLines = 5,              -- report to chat: top N entries / last N death recap hits
     markEncounters = true,        -- boss kill / wipe marks on segments
-    bdWindow = { width = 620, height = 400, fontSize = 12, details = true },
+    bdWindow = { width = 620, height = 400, fontSize = 12, details = true,
+                 startPage = "overview",   -- overview | meter (the window's meter type) | last (last used tab)
+                 playerList = "auto" },    -- auto (wide windows) | on | off
     timer = {
         enabled = false, size = 26, font = "", outline = "global", align = "CENTER", decimal = false,
         width = 70, height = 32, bgColor = { 0, 0, 0, 0 }, borderColor = { 0, 0, 0, 1 }, borderSize = 0,

@@ -5,7 +5,11 @@
 -- Shows one player for one meter type and segment:
 --   header   spec icon, name (class colored), previous / next player,
 --            player list, segment picker, close (X / Escape)
---   tabs     Damage | Targets | Healing | Absorbs | Taken | Avoidable | Interrupts | Dispels
+--   tabs     Overview | Damage | Targets | Healing | Absorbs | Taken | Avoidable | Interrupts | Dispels
+--   overview everything at a glance: summary + blocks (damage / healing /
+--            taken spells, targets, interrupts + dispels, death, potions);
+--            a block title opens its tab, a spell row its tab with the spell
+--   players  collapsible list on the left (engine order of the shown meter)
 --   summary  total, per second, share, rank, duration
 --   list     every spell / ability: icon, bar, amount, per second, share;
 --            sortable while the values are plain (engine order in combat)
@@ -27,22 +31,25 @@ local MT, TYPE_INFO = DM.MT, DM.TYPE_INFO
 local floor, max, min = math.floor, math.max, math.min
 
 local NAME = "GravityUI_DamageMeterBreakdown"
-local MIN_W, MIN_H = 420, 260
+local MIN_W, MIN_H = 460, 300
 local HEAD_H, TABS_H, SUM_H, COLS_H = 30, 24, 22, 18
 
 local TARGETS = "targets"         -- pseudo tab: the player's damage per enemy
+local OVERVIEW = "overview"       -- pseudo tab: everything at a glance
 local TABS = {
+    { OVERVIEW, "Overview" },
     { MT.DamageDone, "Damage" }, { TARGETS, "Targets" }, { MT.HealingDone, "Healing" }, { MT.Absorbs, "Absorbs" },
     { MT.DamageTaken, "Taken" }, { MT.AvoidableDamageTaken, "Avoidable" },
     { MT.Interrupts, "Interrupts" }, { MT.Dispels, "Dispels" },
 }
 local TAB_OF = { [MT.Dps] = MT.DamageDone, [MT.Hps] = MT.HealingDone }
 local SUPPORTED = {}
-for _, t in ipairs(TABS) do if t[1] ~= TARGETS then SUPPORTED[t[1]] = true end end
+for _, t in ipairs(TABS) do if t[1] ~= TARGETS and t[1] ~= OVERVIEW then SUPPORTED[t[1]] = true end end
 DM.BREAKDOWN_TYPES = SUPPORTED
+local PLIST_W = 160               -- player list width
 
--- the meter whose data a tab reads (Targets: damage done)
-local function DataMeter(meter) return meter == TARGETS and MT.DamageDone or meter end
+-- the meter whose data a tab reads (Targets / Overview: damage done)
+local function DataMeter(meter) return (meter == TARGETS or meter == OVERVIEW) and MT.DamageDone or meter end
 
 local BW = { state = nil, sort = "amount", desc = true, scroll = 0 }
 DM.BW = BW
@@ -326,7 +333,7 @@ local function EnsureFrame()
         b.meter = t[1]
         b.text = Text(b, max(9, FontSize() - 1), "CENTER")
         b.text:SetPoint("CENTER", 0, 1)
-        b.text:SetText(t[2])
+        b.text:SetText(GUI:Tr(t[2]))
         b.line = b:CreateTexture(nil, "ARTWORK")
         b.line:SetTexture(GUI.Media.tex.white)
         b.line:SetPoint("BOTTOMLEFT", 4, 0)
@@ -335,6 +342,7 @@ local function EnsureFrame()
         b:SetScript("OnClick", function(self)
             if not BW.state then return end
             BW.state.meter = self.meter
+            DB().lastTab = self.meter
             BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
             DM:RefreshBreakdownWindow()
         end)
@@ -411,6 +419,26 @@ local function EnsureFrame()
     det.note:SetTextColor(0.58, 0.6, 0.64)
     det.note:SetText("Blizzard's damage meter data has no hit, crit, average or maximum numbers.")
 
+    -- overview page (blocks are pooled, built by DM:PaintBreakdownOverview)
+    f.ov = CreateFrame("Frame", nil, f)
+    f.ov:SetClipsChildren(true)
+    f.ov.blocks = {}
+    f.ov:Hide()
+    -- player list (left) and its expand button while collapsed
+    local pl = CreateFrame("Frame", nil, f)
+    GUI:CreateBackdrop(pl)
+    pl:EnableMouseWheel(true)
+    pl:SetScript("OnMouseWheel", function(_, d) DM:ScrollBreakdownPlayers(d) end)
+    pl.title = Text(pl, max(9, FontSize() - 1))
+    pl.title:SetPoint("TOPLEFT", 8, -6)
+    pl.title:SetTextColor(0.6, 0.62, 0.66)
+    pl.title:SetText(GUI:Tr("Players"))
+    pl.collapse = IconButton(pl, "back", 12, GUI:Tr("Hide the player list"), function() DM:SetBreakdownPlayerList(false) end)
+    pl.collapse:SetPoint("TOPRIGHT", -5, -5)
+    pl.rows = {}
+    f.plist = pl
+    f.plExpand = IconButton(f, "back", 12, GUI:Tr("Show the player list"), function() DM:SetBreakdownPlayerList(true) end, math.pi)
+
     -- resize grip
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16)
@@ -476,22 +504,63 @@ function DM:LayoutBreakdownWindow()
     f.hdr.bg:SetVertexColor(tr, tg, tb, 0.9)
     f.hdr.line:SetVertexColor(T:Color("border"))
     f.tabs.line:SetVertexColor(1, 1, 1, 0.07)
-    -- tabs
+    -- tabs (squeezed to the window width when they don't fit)
     local x = 0
-    for _, b in ipairs(f.tabs.buttons) do
+    local natural, total = {}, 0
+    for i, b in ipairs(f.tabs.buttons) do
         DM:ApplyFont(b.text, nil, max(9, fs - 1))
-        b:SetWidth(max(54, DM.Num(b.text:GetUnboundedStringWidth(), 50) + 18))
+        natural[i] = max(48, DM.Num(b.text:GetUnboundedStringWidth(), 50) + 16)
+        total = total + natural[i] + 2
+    end
+    local scale = min(1, max(0.5, (w - 12) / max(1, total)))
+    for i, b in ipairs(f.tabs.buttons) do
+        b:SetWidth(floor(natural[i] * scale))
+        b.text:SetWidth(max(10, floor(natural[i] * scale) - 4))
         b:ClearAllPoints()
         b:SetPoint("BOTTOMLEFT", x, 0)
-        x = x + DM.Num(b:GetWidth(), 70) + 2
+        x = x + floor(natural[i] * scale) + 2
     end
     -- details on the right when there is room
     f.cmpBtn:SetShown(w >= 540)
-    local showDet = DB().details and w >= 520
-    local detW = showDet and max(200, floor(w * 0.36)) or 0
     local top = -(1 + HEAD_H + TABS_H + SUM_H + 8)
+    -- player list on the left (or its expand button)
+    local plOn = DM:BreakdownPlayerListShown(w)
+    local leftX = 8
+    f.plist:ClearAllPoints()
+    f.plExpand:ClearAllPoints()
+    f.plist:SetShown(plOn)
+    f.plExpand:SetShown(not plOn)
+    if plOn then
+        f.plist:SetPoint("TOPLEFT", 8, top)
+        f.plist:SetPoint("BOTTOMLEFT", 8, 20)
+        f.plist:SetWidth(PLIST_W)
+        local pr, pg, pb = T:Color("panel")
+        GUI:SetBackdropColor(f.plist, pr, pg, pb, 0.75)
+        GUI:SetBorderColor(f.plist, T:Color("border"))
+        DM:ApplyFont(f.plist.title, nil, max(9, fs - 1))
+        f.plist.collapse.Paint(false)
+        leftX = 8 + PLIST_W + 8
+    else
+        f.plExpand:SetPoint("TOPLEFT", 6, top - 2)
+        f.plExpand.Paint(false)
+        leftX = 8 + 14
+    end
+    local overview = BW.state ~= nil and BW.state.meter == OVERVIEW
+    BW.mode = overview
+    f.ov:ClearAllPoints()
+    f.ov:SetShown(overview)
+    if overview then
+        f.left:Hide()
+        f.det:Hide()
+        f.ov:SetPoint("TOPLEFT", leftX, top)
+        f.ov:SetPoint("BOTTOMRIGHT", -8, 20)
+    else
+        f.left:Show()
+    end
+    local showDet = not overview and DB().details and w - leftX >= 512
+    local detW = showDet and max(200, floor((w - leftX) * 0.38)) or 0
     f.left:ClearAllPoints()
-    f.left:SetPoint("TOPLEFT", 8, top)
+    f.left:SetPoint("TOPLEFT", leftX, top)
     f.left:SetPoint("BOTTOMRIGHT", -(8 + detW + (showDet and 8 or 0)), 20)
     f.det:SetShown(showDet)
     if showDet then
@@ -951,6 +1020,13 @@ local function PaintTargetList(self, f, st, data, fs)
     local barTex = self:Statusbar(self:DB().breakdown.texture)
     local sel = BW.selectedIndex or 1
     if sel > #view then sel = #view end
+    -- opened from the overview: scroll the chosen entry into view
+    if BW.reveal then
+        BW.reveal = nil
+        local fit = max(1, floor(listH / rowH))
+        if sel > BW.scroll + fit then BW.scroll = min(max(0, #view - fit), sel - fit)
+        elseif sel <= BW.scroll then BW.scroll = max(0, sel - 1) end
+    end
     local ar, ag, ab = Accent()
     for k = 1, visible do
         local idx = BW.scroll + k
@@ -1109,6 +1185,13 @@ local function PaintList(self, f, st, fs)
     end
     local sel = BW.selectedIndex or 1
     if sel > #view then sel = #view end
+    -- opened from the overview: scroll the chosen entry into view
+    if BW.reveal then
+        BW.reveal = nil
+        local fit = max(1, floor(listH / rowH))
+        if sel > BW.scroll + fit then BW.scroll = min(max(0, #view - fit), sel - fit)
+        elseif sel <= BW.scroll then BW.scroll = max(0, sel - 1) end
+    end
     local ar, ag, ab = Accent()
     for k = 1, visible do
         local idx = BW.scroll + k
@@ -1387,7 +1470,8 @@ function DM:BreakdownReportLines()
         end
         return lines
     end
-    return self:SpellReportLines({ meter = st.meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, st.meter, name)
+    local meter = DataMeter(st.meter)        -- Overview: damage done spells
+    return self:SpellReportLines({ meter = meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, meter, name)
 end
 
 function DM:RefreshBreakdownWindow()
@@ -1395,11 +1479,14 @@ function DM:RefreshBreakdownWindow()
     if not (f and st and f:IsShown()) then return end
     local fs = FontSize()
     st.meter = TabFor(st.meter)
+    -- overview <-> list pages swap their areas
+    if BW.mode ~= (st.meter == OVERVIEW) then self:LayoutBreakdownWindow() end
     Safe(self.PaintBreakdownTabs, self)
     local session = self:GetSession({ meter = DataMeter(st.meter), session = st.session, sessionID = st.sessionID })
     local list = session and session.combatSources
     local entry, rank = FindEntry(list, st)
     Safe(PaintHeader, self, f, st, entry, fs)
+    if f.plist:IsShown() then Safe(self.PaintBreakdownPlayers, self, f, st, fs) end
     -- compare button / mode (not on the Targets tab)
     local cmp = BW.compare
     if cmp and cmp.guid == st.guid and cmp.isPlayer == st.isPlayer
@@ -1408,6 +1495,10 @@ function DM:RefreshBreakdownWindow()
     end
     f.cmpText:SetText(cmp and (GUI:Tr("vs") .. " " .. (cmp.label or "?")) or GUI:Tr("Compare"))
     f.cmpBtn:SetWidth(max(70, min(170, DM.Num(f.cmpText:GetUnboundedStringWidth(), 60) + 16)))
+    if st.meter == OVERVIEW then
+        Safe(self.PaintBreakdownOverview, self, f, st, session, list, entry, rank, fs)
+        return
+    end
     if cmp and st.meter ~= TARGETS then
         Safe(PaintCompare, self, f, st, fs)
         return
@@ -1578,9 +1669,19 @@ function DM:OpenBreakdownWindow(w, src)
     BW.state = {
         meter = meter, session = wdb.session, sessionID = w.sessionID,
         guid = guid, isPlayer = isPlayer, name = Plain(src.name), nameValue = self:SourceName(src),
-        class = PlainString(src.classFilename),
+        class = PlainString(src.classFilename), baseMeter = meter,
     }
-    BW.selectedIndex, BW.selectedSpell, BW.scroll = 1, nil, 0
+    -- start page: Overview (default) / the window's meter type / last used tab
+    local start = DB().startPage or "overview"
+    if start == "overview" then
+        BW.state.meter = OVERVIEW
+    elseif start == "last" then
+        local last = DB().lastTab
+        local valid = false
+        for _, t in ipairs(TABS) do if t[1] == last then valid = true break end end
+        BW.state.meter = valid and last or OVERVIEW
+    end
+    BW.selectedIndex, BW.selectedSpell, BW.scroll, BW.plScroll = 1, nil, 0, 0
     BW.compare = nil
     local f = EnsureFrame()
     f:Show()
@@ -1619,4 +1720,592 @@ function DM:RestyleBreakdownWindow()
     for _, l in ipairs(f.det.targets) do DM:ApplyFont(l.l, nil, FontSize()); DM:ApplyFont(l.v, nil, FontSize()) end
     self:LayoutBreakdownWindow()
     self:RefreshBreakdownWindow()
+end
+
+-------------------------------------------------------------------------------
+-- Player list (left, collapsible). Engine order of the shown meter (the tab's
+-- meter; Overview / Targets: the meter the window was opened from). Names
+-- and amounts may be secret: they only reach SetText / SetFormattedText.
+-- Rows are pooled; the list is only painted while it is shown.
+-------------------------------------------------------------------------------
+-- "auto" (default): shown when the window is wide enough
+function DM:BreakdownPlayerListShown(width)
+    local pref = DB().playerList or "auto"
+    if pref == "on" then return true end
+    if pref == "off" then return false end
+    return (width or DM.Num(BW.frame and BW.frame:GetWidth(), DB().width or 620)) >= 700
+end
+
+function DM:SetBreakdownPlayerList(on)
+    DB().playerList = on and "on" or "off"
+    self:LayoutBreakdownWindow()
+    self:RefreshBreakdownWindow()
+    GUI:NotifySettingsChanged()
+end
+
+function DM:ScrollBreakdownPlayers(d)
+    BW.plScroll = max(0, (BW.plScroll or 0) - d * 2)
+    self:RefreshBreakdownWindow()
+end
+
+local function NewPlayerRow(pl)
+    local r = CreateFrame("Button", nil, pl)
+    r:RegisterForClicks("LeftButtonUp")
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetTexture(GUI.Media.tex.white)
+    r.bg:SetAllPoints()
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.name = Text(r)
+    r.value = Text(r, nil, "RIGHT")
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetTexture(GUI.Media.tex.white)
+    r.hl:SetAllPoints()
+    r.hl:SetVertexColor(1, 1, 1, 0.06)
+    r:SetScript("OnClick", function(self) if self.cand then Select(self.cand) end end)
+    r:SetScript("OnMouseWheel", function(_, d) DM:ScrollBreakdownPlayers(d) end)
+    return r
+end
+
+function DM:PaintBreakdownPlayers(f, st, fs)
+    local pl = f.plist
+    local meter = (SUPPORTED[st.meter] and st.meter) or st.baseMeter or MT.DamageDone
+    local session = self:GetSession({ meter = meter, session = st.session, sessionID = st.sessionID })
+    local list = session and session.combatSources
+    if type(list) ~= "table" then list = {} end
+    local info = TYPE_INFO[meter] or {}
+    local rowH = fs + 8
+    local top = fs + 12
+    local ph = DM.Num(pl:GetHeight(), 0)
+    if ph <= 1 then ph = DM.Num(f:GetHeight(), DB().height or 400) - (HEAD_H + TABS_H + SUM_H + 30) end
+    local fit = max(1, floor((ph - top - 4) / rowH))
+    BW.plScroll = min(BW.plScroll or 0, max(0, #list - fit))
+    local style = (GUI.isForever or self:DB().bars.iconStyle == "class") and "class" or "spec"
+    local ar, ag, ab = Accent()
+    local pr, pg, pb = T:Color("panelLight")
+    for k = 1, fit do
+        local src = list[BW.plScroll + k]
+        local r = pl.rows[k]
+        if src then
+            if not r then r = NewPlayerRow(pl); pl.rows[k] = r end
+            r:SetHeight(rowH - 1)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", pl, "TOPLEFT", 3, -(top + (k - 1) * rowH))
+            r:SetPoint("TOPRIGHT", pl, "TOPRIGHT", -3, -(top + (k - 1) * rowH))
+            r.icon:ClearAllPoints()
+            r.icon:SetPoint("LEFT", 2, 0)
+            r.icon:SetSize(rowH - 4, rowH - 4)
+            DM.SetSourceIcon(r.icon, src, style, 0.07)
+            DM:ApplyFont(r.name, nil, max(9, fs - 1))
+            DM:ApplyFont(r.value, nil, max(9, fs - 1))
+            r.value:ClearAllPoints()
+            r.value:SetPoint("RIGHT", -4, 0)
+            r.name:ClearAllPoints()
+            r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+            r.name:SetPoint("RIGHT", r.value, "LEFT", -4, 0)
+            r.name:SetText(self:SourceName(src))
+            local cr, cg, cb = ClassRGB(PlainString(src.classFilename))
+            r.name:SetTextColor(cr, cg, cb, 1)
+            local v = src.totalAmount
+            if info.perSec then v = src.amountPerSecond end
+            r.value:SetFormattedText("%s", self:Abbrev(v))
+            r.value:SetTextColor(0.8, 0.82, 0.86, 1)
+            local guid = self:ResolveGUID(src)
+            local isPlayer = src.isLocalPlayer == true
+            local cur = (st.isPlayer and isPlayer) or (not st.isPlayer and guid ~= nil and guid == st.guid)
+            r.bg:SetVertexColor(cur and ar or pr, cur and ag or pg, cur and ab or pb, cur and 0.25 or 0.0)
+            -- rows without a readable identity (secret, not in the group) can't be opened
+            local c = r.cand or {}
+            if guid or isPlayer then
+                c.src, c.guid, c.isPlayer, c.rank = src, guid, isPlayer, BW.plScroll + k
+                r.cand = c
+                r:SetAlpha(1)
+            else
+                r.cand = nil
+                r:SetAlpha(0.45)
+            end
+            r:Show()
+        elseif r then
+            r:Hide()
+            r.cand = nil
+        end
+    end
+    for k = fit + 1, #pl.rows do pl.rows[k]:Hide(); pl.rows[k].cand = nil end
+end
+
+-------------------------------------------------------------------------------
+-- Overview: summary line + a grid of blocks (two columns from 620 px window
+-- width). Blocks without data are left out; rows per block follow the
+-- height. Only built while the page is shown; frames are pooled per block.
+-- In combat values stay secret (engine order, no shares, no targets /
+-- potions); they only reach SetFormattedText and status bars.
+-------------------------------------------------------------------------------
+local OV_KEYS = { "damage", "targets", "healing", "taken", "kicks", "death", "potions" }
+local OV_GAP, OV_MAX = 8, 10
+
+-- open a tab from the overview (optionally with a spell / entry selected)
+function DM:BreakdownGo(tab, spell, index)
+    local st = BW.state
+    if not st or not tab then return end
+    st.meter = tab
+    DB().lastTab = tab
+    BW.selectedSpell = spell
+    BW.selectedIndex = index or 1
+    BW.scroll = 0
+    BW.reveal = (spell ~= nil) or (index ~= nil and index > 1)
+    self:RefreshBreakdownWindow()
+end
+
+-- the first shown meter window (death recap / potions open there)
+local function MeterWindow()
+    for _, w in pairs(DM.windows) do
+        if w.active and w.IsDisplayed and w:IsDisplayed() then return w end
+    end
+    GUI:Print(GUI:Tr("Show a damage meter window to open this."))
+    return nil
+end
+
+local function NewOvRow(block)
+    local r = CreateFrame("Button", nil, block)
+    r:RegisterForClicks("LeftButtonUp")
+    r.icon = r:CreateTexture(nil, "ARTWORK")
+    r.bar = CreateFrame("StatusBar", nil, r)
+    r.bar:EnableMouse(false)
+    r.track = r:CreateTexture(nil, "BACKGROUND")
+    r.track:SetTexture(GUI.Media.tex.white)
+    r.track:SetVertexColor(0, 0, 0, 0.25)
+    local tf = CreateFrame("Frame", nil, r)
+    tf:SetAllPoints()
+    tf:SetFrameLevel(r.bar:GetFrameLevel() + 2)
+    tf:EnableMouse(false)
+    r.label = Text(tf)
+    r.value = Text(tf, nil, "RIGHT")
+    r.hl = r:CreateTexture(nil, "HIGHLIGHT")
+    r.hl:SetTexture(GUI.Media.tex.white)
+    r.hl:SetAllPoints()
+    r.hl:SetVertexColor(1, 1, 1, 0.06)
+    r:SetScript("OnClick", function(self)
+        local b = self.block
+        if self.goRecap or (b and b.key == "death") then
+            local w = MeterWindow()
+            if w and w.OpenRecapFor and b.deathSrc then w:OpenRecapFor(b.deathSrc) end
+        elseif self.goTab then
+            DM:BreakdownGo(self.goTab, self.goSpell, self.goIndex)
+        elseif b and b.tab then
+            DM:BreakdownGo(b.tab)
+        end
+    end)
+    r:SetScript("OnEnter", function(self)
+        local id = DM:DB().breakdown.spellTooltips and self.goSpell or nil
+        local info = self.info
+        if not (id or info) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if id then pcall(GameTooltip.SetSpellByID, GameTooltip, id) end
+        if info then
+            if id then GameTooltip:AddLine(" ") end
+            for _, l in ipairs(info) do GameTooltip:AddDoubleLine(l[1], l[2], 0.7, 0.72, 0.76, 1, 1, 1) end
+        end
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", GameTooltip_Hide)
+    return r
+end
+
+local function EnsureBlock(f, key)
+    local b = f.ov.blocks[key]
+    if b then return b end
+    b = CreateFrame("Frame", nil, f.ov)
+    GUI:CreateBackdrop(b)
+    b.key = key
+    b.head = CreateFrame("Button", nil, b)
+    b.head:RegisterForClicks("LeftButtonUp")
+    b.head:SetPoint("TOPLEFT", 1, -1)
+    b.head:SetPoint("TOPRIGHT", -1, -1)
+    b.head.bg = b.head:CreateTexture(nil, "BACKGROUND")
+    b.head.bg:SetTexture(GUI.Media.tex.white)
+    b.head.bg:SetAllPoints()
+    b.title = Text(b.head)
+    b.title:SetPoint("LEFT", 7, 0)
+    b.more = b.head:CreateTexture(nil, "ARTWORK")
+    b.more:SetTexture(DM:Icon("back"))
+    b.more:SetTexCoord(1, 0, 0, 1)
+    b.more:SetSize(9, 9)
+    b.more:SetPoint("RIGHT", -6, 0)
+    b.sum = Text(b.head, nil, "RIGHT")
+    b.sum:SetPoint("RIGHT", b.more, "LEFT", -5, 0)
+    b.title:SetPoint("RIGHT", b.sum, "LEFT", -6, 0)
+    b.head:SetScript("OnClick", function()
+        if b.key == "death" then
+            local w = MeterWindow()
+            if w and w.OpenRecapFor and b.deathSrc then w:OpenRecapFor(b.deathSrc) end
+        elseif b.key == "potions" then
+            local w = MeterWindow()
+            if w and w.OpenPotions then w:OpenPotions() end
+        elseif b.tab then
+            DM:BreakdownGo(b.tab)
+        end
+    end)
+    b.head:SetScript("OnEnter", function(self) self.bg:SetVertexColor(1, 1, 1, 0.08) end)
+    b.head:SetScript("OnLeave", function() DM:PaintBreakdownBlockHead(b) end)
+    b.line = Text(b)                  -- extra text line (death: killed by; notes)
+    b.line:SetWordWrap(false)
+    b.rows = {}
+    f.ov.blocks[key] = b
+    return b
+end
+
+function DM:PaintBreakdownBlockHead(b)
+    local tr, tg, tb = T:Color("panelLight")
+    b.head.bg:SetVertexColor(tr, tg, tb, 0.55)
+end
+
+-- spells of the shown player for a meter as overview rows (engine order
+-- while secret; sorted with shares when plain)
+local function SpellRows(self, st, meter, color)
+    local data = self:GetSource({ meter = meter, session = st.session, sessionID = st.sessionID }, st.guid, st.cid, meter)
+    local spells = data and data.combatSpells
+    if type(spells) ~= "table" or #spells == 0 then return nil end
+    local plain, sum = true, 0
+    for _, s in ipairs(spells) do
+        if issecretvalue(s.totalAmount) then plain = false break end
+        sum = sum + (tonumber(s.totalAmount) or 0)
+    end
+    local view = spells
+    if plain then
+        view = {}
+        for i, s in ipairs(spells) do view[i] = s end
+        table.sort(view, function(a, b) return (tonumber(a.totalAmount) or 0) > (tonumber(b.totalAmount) or 0) end)
+    end
+    local maxV
+    if plain then
+        maxV = tonumber(view[1].totalAmount) or 1
+    else
+        maxV = data.maxAmount
+        if not issecretvalue(maxV) and (type(maxV) ~= "number" or maxV <= 0) then maxV = BarValue(spells[1].totalAmount) end
+    end
+    local info = TYPE_INFO[meter] or {}
+    local out = {}
+    for i = 1, min(OV_MAX, #view) do
+        local s = view[i]
+        local v = s.totalAmount
+        local e = { icon = DM.SpellIcon(s.spellID), label = SpellLabel(s), max = maxV, val = BarValue(v), color = color,
+                    goTab = meter, goSpell = Plain(s.spellID) }
+        local amount = self:Abbrev(v)
+        if info.count then
+            if issecretvalue(v) then amount = v else amount = tostring(tonumber(v) or 0) end
+        end
+        if plain and sum > 0 then
+            e.value = { "%s  |cff9ea2aa%.0f%%|r", amount, (tonumber(v) or 0) / sum * 100 }
+        else
+            e.value = { "%s", amount }
+        end
+        out[#out + 1] = e
+    end
+    return out
+end
+
+local function EntryOf(self, st, meter)
+    local session = self:GetSession({ meter = meter, session = st.session, sessionID = st.sessionID })
+    return FindEntry(session and session.combatSources, st), session
+end
+
+-- deaths of the shown player in the view: newest death source + count
+local function DeathOf(self, st)
+    local session = self:GetSession({ meter = MT.Deaths, session = st.session, sessionID = st.sessionID })
+    local list = session and session.combatSources
+    if type(list) ~= "table" then return nil, 0 end
+    local newest, n = nil, 0
+    for _, src in ipairs(list) do
+        local rid = src.deathRecapID
+        if not issecretvalue(rid) and type(rid) == "number" and rid > 0 and not self:IsFeigned(src) then
+            local mine
+            if st.isPlayer then mine = src.isLocalPlayer == true
+            else local g = self:ResolveGUID(src); mine = g ~= nil and g == st.guid end
+            if mine then
+                n = n + 1
+                newest = newest or src            -- the engine lists the newest death first
+            end
+        end
+    end
+    return newest, n
+end
+
+-- collects the blocks: { key, title, tab, sum = {fmt, ...}, rows, line, msg }
+local function CollectBlocks(self, st)
+    local blocks = {}
+    local r, g, b = ClassRGB(st.class)
+    local cc = { r, g, b }
+    local inCombat = InCombatLockdown()
+    -- damage
+    local rows = SpellRows(self, st, MT.DamageDone, cc)
+    if rows then
+        local e = EntryOf(self, st, MT.DamageDone)
+        blocks[#blocks + 1] = { key = "damage", title = "Damage", tab = MT.DamageDone, rows = rows,
+            sum = e and { "%s", self:Abbrev(e.totalAmount) } }
+    end
+    -- targets (out of combat)
+    if inCombat then
+        if rows then blocks[#blocks + 1] = { key = "targets", title = "Targets", tab = TARGETS, rows = {}, msg = "Targets are listed after combat." } end
+    else
+        local data = self:PlayerTargets(st)
+        local list = data and data.list
+        if type(list) == "table" and #list > 0 then
+            local trows = {}
+            local top = list[1].amount > 0 and list[1].amount or 1
+            local total = data.total or 0
+            for i = 1, min(OV_MAX, #list) do
+                local t = list[i]
+                local label = (t.count or 1) > 1 and { "%s  |cff9ea2aax%d|r", t.nameValue, t.count } or { "%s", t.nameValue }
+                trows[i] = { icon = t.boss and SKULL or nil, iconPlain = true, label = label, max = top, val = t.amount,
+                             color = { 0.87, 0.19, 0.19 }, goTab = TARGETS, goIndex = i,
+                             value = total > 0 and { "%s  |cff9ea2aa%.0f%%|r", self:Abbrev(t.amount), t.amount / total * 100 }
+                                     or { "%s", self:Abbrev(t.amount) } }
+            end
+            blocks[#blocks + 1] = { key = "targets", title = "Targets", tab = TARGETS, rows = trows,
+                sum = { "%d", #list } }
+        end
+    end
+    -- healing
+    rows = SpellRows(self, st, MT.HealingDone, { 0.3, 0.75, 0.4 })
+    if rows then
+        local e = EntryOf(self, st, MT.HealingDone)
+        blocks[#blocks + 1] = { key = "healing", title = "Healing", tab = MT.HealingDone, rows = rows,
+            sum = e and { "%s", self:Abbrev(e.totalAmount) } }
+    end
+    -- damage taken (+ avoidable total)
+    rows = SpellRows(self, st, MT.DamageTaken, { 0.55, 0.35, 0.85 })
+    if rows then
+        local av = EntryOf(self, st, MT.AvoidableDamageTaken)
+        local e = EntryOf(self, st, MT.DamageTaken)
+        local sum
+        local taken = ""
+        if e then taken = self:Abbrev(e.totalAmount) end
+        if av then
+            sum = { "%s  |cffffd040%s %s|r", taken, GUI:Tr("Avoidable"), self:Abbrev(av.totalAmount) }
+        elseif e then
+            sum = { "%s", taken }
+        end
+        blocks[#blocks + 1] = { key = "taken", title = "Damage Taken", tab = MT.DamageTaken, rows = rows, sum = sum }
+    end
+    -- interrupts / dispels
+    local ki, di = EntryOf(self, st, MT.Interrupts), EntryOf(self, st, MT.Dispels)
+    if ki or di then
+        local krows = {}
+        local ir = ki and SpellRows(self, st, MT.Interrupts, { 0.3, 0.6, 1 }) or {}
+        local dr = di and SpellRows(self, st, MT.Dispels, { 0.2, 0.85, 0.8 }) or {}
+        local i, j = 1, 1
+        while (ir[i] or dr[j]) and #krows < OV_MAX do        -- alternate, so both show up
+            if ir[i] then krows[#krows + 1] = ir[i]; i = i + 1 end
+            if dr[j] and #krows < OV_MAX then krows[#krows + 1] = dr[j]; j = j + 1 end
+        end
+        local kn, dn2 = "0", "0"
+        if ki then kn = ki.totalAmount end
+        if di then dn2 = di.totalAmount end
+        blocks[#blocks + 1] = { key = "kicks", title = "Interrupts · Dispels", tab = ki and MT.Interrupts or MT.Dispels, rows = krows,
+            sum = { "%s · %s", kn, dn2 } }
+    end
+    -- death (newest death in the view; rows = the last hits)
+    local dsrc, dn = DeathOf(self, st)
+    if dsrc and self.RecapEntries then
+        local rid = Plain(dsrc.deathRecapID)
+        local drows = {}
+        for _, e in ipairs(self:RecapEntries(rid, OV_MAX)) do
+            e.goRecap = true
+            drows[#drows + 1] = e
+        end
+        blocks[#blocks + 1] = { key = "death", title = "Death", rows = drows, deathSrc = dsrc, recapID = rid,
+            sum = dn > 1 and { "x%d", dn } or nil, reverse = true,
+            msg = #drows == 0 and (self.NoRecapText and self:NoRecapText()) or nil }
+    end
+    -- potions & healthstones (out of combat)
+    if not inCombat and self.PotionData then
+        local data = self:PotionData(st)
+        local me = st.isPlayer and Plain(UnitGUID("player")) or st.guid
+        if data and me then
+            for _, p in ipairs(data) do
+                if p.guid == me then
+                    local icons = ""
+                    for k, id in ipairs(p.spells) do
+                        if k > 4 then break end
+                        local tex = DM.SpellIcon(id)
+                        if not issecretvalue(tex) and tex then icons = icons .. ("|T%s:0|t "):format(tostring(tex)) end
+                    end
+                    local used = p.amount > 0
+                    blocks[#blocks + 1] = { key = "potions", title = "Potions & Healthstones", rows = {},
+                        line = used and { "%s%s  %s", icons, GUI:Tr("Used:"), self:Abbrev(p.amount) } or { "%s", GUI:Tr("Not used") },
+                        lineColor = used and { 0.4, 0.9, 0.5 } or { 0.9, 0.55, 0.4 } }
+                    break
+                end
+            end
+        end
+    end
+    return blocks
+end
+
+local function PaintOvRow(self, r, e, w, h, fs, barTex)
+    r:SetHeight(h - 1)
+    r.icon:ClearAllPoints()
+    r.icon:SetPoint("LEFT", 0, 0)
+    r.icon:SetSize(h - 2, h - 2)
+    if issecretvalue(e.icon) or e.icon then
+        r.icon:SetTexture(e.icon)
+        if e.iconPlain then r.icon:SetTexCoord(0, 1, 0, 1) else r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+        r.icon:Show()
+    else
+        r.icon:SetTexture(nil)
+    end
+    r.bar:ClearAllPoints()
+    r.bar:SetPoint("TOPLEFT", h, 0)
+    r.bar:SetPoint("BOTTOMRIGHT")
+    r.bar:SetStatusBarTexture(barTex)
+    r.track:ClearAllPoints()
+    r.track:SetAllPoints(r.bar)
+    local c = e.color or { 0.5, 0.5, 0.5 }
+    r.bar:SetStatusBarColor(c[1], c[2], c[3], 0.55)
+    local m, v = e.max, e.val
+    if not issecretvalue(m) and m == nil then m = 1 end
+    if not issecretvalue(v) and v == nil then v = 0 end
+    if GUI.is122 then
+        -- 12.2: untagged secret amounts / recap health: fixed fill (DM.SetBar122)
+        DM.SetBar122(r.bar, v, m, e.secretFill)
+    else
+        r.bar:SetMinMaxValues(0, m)
+        r.bar:SetValue(v)
+    end
+    DM:ApplyFont(r.label, nil, max(9, fs - 1))
+    DM:ApplyFont(r.value, nil, max(9, fs - 1))
+    r.value:ClearAllPoints()
+    r.value:SetPoint("RIGHT", r.bar, "RIGHT", -3, 0)
+    r.label:ClearAllPoints()
+    r.label:SetPoint("LEFT", r.bar, "LEFT", 3, 0)
+    r.label:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+    local l, val = e.label, e.value
+    if l then r.label:SetFormattedText(l[1], l[2], l[3], l[4], l[5]) else r.label:SetText("") end
+    if val then r.value:SetFormattedText(val[1], val[2], val[3], val[4], val[5]) else r.value:SetText("") end
+    r.goTab, r.goSpell, r.goIndex, r.goRecap, r.info = e.goTab, e.goSpell, e.goIndex, e.goRecap, e.info
+    r:Show()
+end
+
+function DM:PaintBreakdownOverview(f, st, session, list, entry, rank, fs)
+    -- summary: damage, DPS, healing, HPS, rank, duration
+    DM:ApplyFont(f.summary, nil, fs)
+    local heal = EntryOf(self, st, MT.HealingDone)
+    local parts, args = {}, {}
+    local function Part(label, v)
+        parts[#parts + 1] = "|cff9ea2aa" .. GUI:Tr(label) .. "|r %s"
+        args[#args + 1] = v
+    end
+    if entry then Part("Damage", self:Abbrev(entry.totalAmount)); Part("DPS", self:Abbrev(entry.amountPerSecond)) end
+    if heal then Part("Healing", self:Abbrev(heal.totalAmount)); Part("HPS", self:Abbrev(heal.amountPerSecond)) end
+    if rank and type(list) == "table" then Part("Rank", ("#%d / %d"):format(rank, #list)) end
+    local _, dur = SessionLabel(st)
+    local pdur = tonumber(Plain(dur))
+    if pdur and pdur > 0 then Part("Duration", self:FormatTime(pdur)) end
+    f.summary:SetFormattedText(table.concat(parts, "     "), args[1], args[2], args[3], args[4], args[5], args[6])
+
+    -- blocks
+    local blocks = CollectBlocks(self, st)
+    local used = {}
+    local ov = f.ov
+    local width = DM.Num(ov:GetWidth(), 0)
+    local height = DM.Num(ov:GetHeight(), 0)
+    if width <= 1 then width = DM.Num(f:GetWidth(), DB().width or 620) - (f.plist:IsShown() and (PLIST_W + 24) or 30) end
+    if height <= 1 then height = DM.Num(f:GetHeight(), DB().height or 400) - (HEAD_H + TABS_H + SUM_H + 30) end
+    local cols = DM.Num(f:GetWidth(), 620) >= 620 and 2 or 1
+    local colW = floor((width - (cols - 1) * OV_GAP) / cols)
+    local rowH = fs + 7
+    local headH = fs + 8
+    local gridRows = math.ceil(#blocks / cols)
+    local per = gridRows > 0 and floor((height - (gridRows - 1) * OV_GAP) / gridRows) or height
+    local n = max(1, min(OV_MAX, floor((per - headH - 8) / rowH)))
+    local barTex = self:Statusbar(self:DB().breakdown.texture)
+    local y, x, rowMax = 0, 0, 0
+    for i, data in ipairs(blocks) do
+        local b = EnsureBlock(f, data.key)
+        used[data.key] = true
+        b.tab, b.deathSrc = data.tab, data.deathSrc
+        -- head
+        b.head:SetHeight(headH)
+        DM:ApplyFont(b.title, nil, fs)
+        DM:ApplyFont(b.sum, nil, max(9, fs - 1))
+        b.title:SetText(GUI:Tr(data.title))
+        b.title:SetTextColor(Accent())
+        local s = data.sum
+        if s then b.sum:SetFormattedText(s[1], s[2], s[3], s[4]) else b.sum:SetText("") end
+        b.sum:SetTextColor(0.85, 0.87, 0.9, 1)
+        b.more:SetVertexColor(1, 1, 1, 0.5)
+        self:PaintBreakdownBlockHead(b)
+        local pr, pg, pb = T:Color("panel")
+        GUI:SetBackdropColor(b, pr, pg, pb, 0.7)
+        GUI:SetBorderColor(b, T:Color("border"))
+        -- extra line (death: killed by / potions / notes)
+        local by = -(headH + 4)
+        local lineShown = false
+        DM:ApplyFont(b.line, nil, max(9, fs - 1))
+        b.line:ClearAllPoints()
+        b.line:SetPoint("TOPLEFT", b, "TOPLEFT", 7, by)
+        b.line:SetPoint("TOPRIGHT", b, "TOPRIGHT", -7, by)
+        b.line:SetTextColor(0.6, 0.62, 0.66, 1)
+        if data.key == "death" and data.recapID and self.KilledByText and self:KilledByText(b.line, data.recapID) then
+            b.line:SetTextColor(1, 0.82, 0.3, 1)
+            lineShown = true
+        elseif data.line then
+            local l = data.line
+            b.line:SetFormattedText(l[1], l[2], l[3], l[4])
+            local c = data.lineColor
+            if c then b.line:SetTextColor(c[1], c[2], c[3], 1) end
+            lineShown = true
+        elseif data.msg then
+            b.line:SetText(GUI:Tr(data.msg))
+            lineShown = true
+        end
+        b.line:SetShown(lineShown)
+        if lineShown then by = by - (fs + 4) end
+        -- rows (death: the last hits up to the killing blow)
+        local rows = data.rows
+        local count = min(n - (lineShown and 1 or 0), #rows)
+        if data.key ~= "death" and count < 1 and #rows > 0 then count = 1 end
+        local first = 1
+        if data.reverse and #rows > count then first = #rows - count + 1 end
+        local k = 0
+        for idx = first, first + count - 1 do
+            local e = rows[idx]
+            if not e then break end
+            k = k + 1
+            local r = b.rows[k]
+            if not r then r = NewOvRow(b); b.rows[k] = r end
+            r.block = b
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", b, "TOPLEFT", 5, by)
+            r:SetPoint("TOPRIGHT", b, "TOPRIGHT", -5, by)
+            PaintOvRow(self, r, e, colW, rowH, fs, barTex)
+            by = by - rowH
+        end
+        for j = k + 1, #b.rows do b.rows[j]:Hide() end
+        local bh = -by + 5
+        -- grid placement
+        local col = (i - 1) % cols
+        if col == 0 and i > 1 then y = y - rowMax - OV_GAP; rowMax = 0 end
+        x = col * (colW + OV_GAP)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", ov, "TOPLEFT", x, y)
+        b:SetSize(colW, bh)
+        rowMax = max(rowMax, bh)
+        b:Show()
+    end
+    for _, key in ipairs(OV_KEYS) do
+        local b = ov.blocks[key]
+        if b and not used[key] then b:Hide() end
+    end
+    if not ov.empty then
+        ov.empty = Text(ov, fs, "CENTER")
+        ov.empty:SetPoint("CENTER")
+        ov.empty:SetTextColor(0.6, 0.62, 0.66)
+    end
+    if #blocks == 0 then
+        DM:ApplyFont(ov.empty, nil, fs)
+        ov.empty:SetText(GUI:Tr(InCombatLockdown() and "Details are secret during combat." or "No data for this player in this view."))
+        ov.empty:Show()
+    else
+        ov.empty:Hide()
+    end
 end

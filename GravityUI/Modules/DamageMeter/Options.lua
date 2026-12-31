@@ -44,6 +44,8 @@ local ANIM = Items({ { "none", "None" }, { "slide", "Slide in" }, { "fly", "Fly 
 local SH_COLOR = Items({ { "custom", "Custom color" }, { "class", "Class color" }, { "accent", "Accent color" } })
 local ICON_COLOR = Items({ { "accent", "Accent color" }, { "white", "White" }, { "custom", "Custom color" } })
 local CLICK_ACTION = Items({ { "window", "Open breakdown window" }, { "drill", "Drill down in the meter" } })
+local START_PAGE = Items({ { "overview", "Overview" }, { "meter", "Meter type of the window" }, { "last", "Last used tab" } })
+local PLAYER_LIST = Items({ { "auto", "Automatic (wide windows)" }, { "on", "Always" }, { "off", "Off" } })
 local HOME_COLORS = Items({ { "category", "Category colors" }, { "accent", "Accent color" }, { "white", "White" } })
 
 local function TypeItems(withOff)
@@ -521,6 +523,10 @@ function B.Breakdown(L)
     local function RBW() DM:RestyleBreakdownWindow() end
     S = L:Section("Player Breakdown Window")
     S:Slider("Font size", 9, 16, 1, Get(bw, "fontSize"), Set(bw, "fontSize", RBW))
+    S:Dropdown("Start page", START_PAGE, Get(bw, "startPage"), Set(bw, "startPage"),
+        "The page the window opens with: the Overview (everything at a glance), the meter type of the window you clicked, or the tab you used last.")
+    S:Dropdown("Player list", PLAYER_LIST, Get(bw, "playerList"), Set(bw, "playerList", RBW),
+        "List of the players on the left (click to switch). Automatic: shown when the window is at least 700 pixels wide. The arrow in the window collapses / expands it too.")
     S:Toggle("Spell details on the right", Get(bw, "details"), Set(bw, "details", RBW), "Shown when the window is at least 520 pixels wide.")
     S:Button(nil, "Reset window size and position", function() DM:ResetBreakdownWindow() end)
     L:Text("The window shows one player: tabs for the metric, the segment button and previous / next player in its title. "

@@ -595,6 +595,24 @@ function Window:OpenPotions()
     self:Paint()
 end
 
+-- open the death recap of a Deaths source in the drill-down panel (from the
+-- breakdown window's overview)
+function Window:OpenRecapFor(src)
+    if type(src) ~= "table" then return end
+    local rid = Plain(src.deathRecapID)
+    if type(rid) ~= "number" or rid <= 0 then return end
+    if self.homeShown then self:HideHome(true) end
+    self.bdTarget = { meter = MT.Deaths, src = src, name = DM:SourceName(src), class = PlainString(src.classFilename),
+                      isPlayer = src.isLocalPlayer == true, state = self:State(), recapID = rid }
+    local p = self:EnsureBreakdown()
+    p.scroll = 0
+    self.breakdownOpen = true
+    p:Show()
+    if DM.HideTooltip then DM:HideTooltip() end
+    self:RefreshBreakdown()
+    self:Paint()
+end
+
 -- entries for a target (+ the separate targets block)
 function DM:EntriesFor(target, limit)
     if target.potions then return self:PotionEntries(target.state), nil, "potions" end
