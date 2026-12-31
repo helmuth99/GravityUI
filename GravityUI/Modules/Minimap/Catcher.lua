@@ -259,8 +259,9 @@ function MM:ScanButtons()
     end
     -- 4. Addon Compartment entries
     if self.SyncCompartment then self:SyncCompartment() end
-    -- 5. own button
+    -- 5. own button (+ drawer buttons of other modules, Drawer.lua)
     if self.EnsureOwnButton then self:EnsureOwnButton() end
+    if self.EnsureExtraButtons then self:EnsureExtraButtons() end
 end
 
 -- cheap poll: rescan only when something new was parented to the map frames
@@ -288,7 +289,14 @@ function MM:WantCaught(f, e)
     if not cfg.enabled then return false end
     if e.source == "blizzard" then return self:WantBlizzardCaught(e.element) end
     if cfg.ignore[e.id] then return false end
-    if e.source == "own" then return cfg.ownButton and true or false end
+    if e.source == "own" then
+        -- drawer buttons of other modules decide themselves (MM:RegisterDrawerButton)
+        if e.want then
+            local ok, v = pcall(e.want)
+            return (ok and v) and true or false
+        end
+        return cfg.ownButton and true or false
+    end
     if e.source == "compartment" then return cfg.compartment and true or false end
     if e.source == "child" and not cfg.scanChildren and not e.included then return false end
     if e.source == "include" or e.included then

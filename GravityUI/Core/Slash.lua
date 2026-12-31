@@ -10,7 +10,8 @@
 --   /gui debug           toggle debug output
 --   /gui block           list the frames under the mouse (click blockers)
 -- Standalone (registered after login, only where no other addon owns the
--- command): /rl, /kb, /cdm, /alt, /guic, /gcl, /glog, /gravityreset
+-- command): /rl, /kb, /cdm, /alt, /guic, /gcl, /glog, /gravityreset, /bugs
+--   /gui errors          Error Catcher window
 -------------------------------------------------------------------------------
 local _, GUI = ...
 
@@ -193,6 +194,7 @@ local STANDALONE = {
     { "/guiroles", nil, "Guild Tools: promote the assistants now" },
     { "/gravitymarks", nil, "World Marks: show the Set Marks button" },
     { "/gravityreset", nil, "reset the options window" },
+    { "/bugs", nil, "Error Catcher" },
 }
 -- registered by the modules themselves (always present)
 local ALWAYS = { ["/guialt"] = true, ["/gbr"] = true, ["/guiinv"] = true, ["/guiroles"] = true, ["/gravitymarks"] = true }
@@ -210,6 +212,7 @@ local function Help()
     Line(c .. " reset movers", "reset all frame positions")
     Line(c .. " reset window", "reset size, position and scale of the options window")
     Line(c .. " perf", "Performance Monitor")
+    Line(c .. " errors", "Error Catcher (caught Lua errors)")
     Line(c .. " nptest", "nameplate test mode (sample auras and casts)")
     Line(c .. " block", "list the frames under the mouse (finds click blockers)")
     Line(c .. " debug", "toggle debug output")
@@ -296,6 +299,10 @@ local function Main(msg)
             local PM = GUI:GetModule("PerformanceMonitor")
             if PM then PM:ToggleWindow() elseif P then P:Toggle() end
         end
+    elseif cmd == "errors" or cmd == "bugs" or cmd == "error" then
+        -- Error Catcher window
+        local EC = GUI:GetModule("ErrorCatcher")
+        if EC then EC:Toggle() else GUI:Print("The Error Catcher is not available.") end
     elseif cmd == "ef" or cmd == "extra" then
         -- Party & Raid extra frames: add / remove your target (macro friendly)
         local PR = GUI:GetModule("PartyRaid")
@@ -371,6 +378,14 @@ local function RegisterStandalone()
     Register("GRAVITYUI_GUIC", { "/guic" }, Forward("GRAVITYUIBUFFS"), true)
     Register("GRAVITYUI_GCL", { "/gcl", "/glog" }, CombatLog, true)
     Register("GRAVITYUI_RESETWINDOW", { "/gravityreset" }, ResetWindow, true)
+    -- /bugs: only where free and not next to BugSack (its users may expect it there)
+    local bugSack = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("BugSack")
+    if not bugSack then
+        Register("GRAVITYUI_BUGS", { "/bugs" }, function()
+            local EC = GUI:GetModule("ErrorCatcher")
+            if EC then EC:Toggle() end
+        end, true)
+    end
 end
 GUI:On("GUI_READY", SL, function() C_Timer.After(0, RegisterStandalone) end)
 

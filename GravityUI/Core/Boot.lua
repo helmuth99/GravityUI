@@ -12,6 +12,8 @@ function Boot:ADDON_LOADED(_, name)
     GUI:UnregisterEvent("ADDON_LOADED", Boot)
 
     GUI:InitDB()
+    -- Error Catcher: errors caught so far move into the SavedVariables
+    if GUI.ErrorCapture then GUI.ErrorCapture:AttachDB() end
     if GUI.Locale then GUI.Locale:Fix() end   -- language fixed: other languages freed
     GUI.Colors:Apply()    -- profile color overrides into the shared oUF colors
     GUI:InitializeModules()

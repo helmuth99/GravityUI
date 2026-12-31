@@ -66,7 +66,7 @@ local CATEGORY = {
     minimap = "Interface", datapanels = "Interface", questtracker = "Interface", framemover = "Interface", chat = "Interface",
     tooltip = "Interface", uistyling = "Interface", bags = "Interface",
     qol = "Utilities", altmanager = "Utilities", skyriding = "Utilities", mail = "Utilities",
-    afkscreen = "Utilities", extras = "Utilities", perfmonitor = "Utilities",
+    afkscreen = "Utilities", extras = "Utilities", perfmonitor = "Utilities", errorcatcher = "Utilities",
     forever = "Utilities",   -- (WoW Forever only)
 }
 local function PageGroup(p)

@@ -13,6 +13,9 @@
 ## X-Curse-Project-ID: 1102290
 ## X-Wago-ID: 96E7e8Gg
 
+# Error Catcher capture (first file: also catches load errors of the libraries and GravityUI itself)
+Core\ErrorCapture.lua
+
 # Libraries
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.xml

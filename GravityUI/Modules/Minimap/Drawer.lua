@@ -25,6 +25,68 @@ local ICONS = {
 }
 MM.CATCHER_ICONS = ICONS
 
+-------------------------------------------------------------------------------
+-- Extensions (other modules hook in here, e.g. the Error Catcher)
+--   MM:RegisterToggleExtension(key, {
+--       tint    = function() return r, g, b end,   -- toggle color (nil = normal look)
+--       tooltip = function(tt, cfg) end,           -- extra lines in the toggle tooltip
+--       clicks  = function(cfg) return { { button = "LeftButton", shift = true|nil,
+--                     label = "English text", fn = function() end }, ... } end,
+--   })   a click listed here replaces the toggle's own action for that click
+--   MM:RegisterDrawerButton({ id = "GlobalName", label = "...", icon = path, crop = true,
+--       want = function() return bool end,         -- in the drawer at all?
+--       onClick = function(btn, button) end, onEnter = function(btn) end,
+--       update = function(btn) end })              -- own look (tint / badge)
+--   MM:RefreshExtensions()                         -- their state changed
+-- Drawer buttons are own proxy buttons (source "own"): created on the next
+-- scan, caught while want() is true, parked hidden otherwise.
+-------------------------------------------------------------------------------
+local toggleExt, toggleExtOrder = {}, {}
+local drawerButtons = {}
+
+function MM:RegisterToggleExtension(key, def)
+    if not toggleExt[key] then toggleExtOrder[#toggleExtOrder + 1] = key end
+    toggleExt[key] = def
+end
+
+function MM:RegisterDrawerButton(def)
+    drawerButtons[#drawerButtons + 1] = def
+end
+
+local function ExtTint()
+    for _, key in ipairs(toggleExtOrder) do
+        local fn = toggleExt[key].tint
+        if fn then
+            local ok, r, g, b = pcall(fn)
+            if ok and type(r) == "number" then return r, g, b end
+        end
+    end
+    return nil
+end
+
+local function ExtClicks(cfg)
+    local out = {}
+    for _, key in ipairs(toggleExtOrder) do
+        local fn = toggleExt[key].clicks
+        if fn then
+            local ok, list = pcall(fn, cfg)
+            if ok and type(list) == "table" then
+                for _, c in ipairs(list) do out[#out + 1] = c end
+            end
+        end
+    end
+    return out
+end
+
+-- the extension click for this mouse button + Shift state (or nil)
+local function ExtClaim(cfg, button)
+    local shift = IsShiftKeyDown() and true or false
+    for _, c in ipairs(ExtClicks(cfg)) do
+        if c.button == button and (c.shift and true or false) == shift then return c end
+    end
+    return nil
+end
+
 function MM:DrawerPanel()
     return panel or UIParent
 end
@@ -209,6 +271,34 @@ function MM:EnsureOwnButton()
     e.id, e.label = "GravityUI", "GravityUI"
 end
 
+-- drawer buttons of other modules (MM:RegisterDrawerButton)
+function MM:EnsureExtraButtons()
+    for _, def in ipairs(drawerButtons) do
+        -- created on first use only (a module that is off creates nothing)
+        local wanted = true
+        if def.want then
+            local ok, v = pcall(def.want)
+            wanted = (ok and v) and true or false
+        end
+        if not def.button and wanted then
+            local b = ProxyButton(def.id)
+            b.icon:SetTexture(def.icon or [[Interface\Icons\INV_Misc_QuestionMark]])
+            if def.crop then b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+            b:SetScript("OnClick", function(self, button)
+                if def.onClick then def.onClick(self, button) end
+            end)
+            b:SetScript("OnEnter", function(self)
+                if def.onEnter then def.onEnter(self) end
+            end)
+            b:SetScript("OnLeave", GameTooltip_Hide)
+            def.button = b
+            local e = self:Consider(b, "own")
+            e.id, e.label, e.want = def.id, def.label or def.id, def.want
+            if def.update then pcall(def.update, b) end
+        end
+    end
+end
+
 local proxies = {}   -- id -> proxy button
 local function StripCodes(s)
     return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""))
@@ -309,6 +399,16 @@ local function StyleToggle()
         else
             GUI:SetBackdropColor(toggle, 0, 0, 0, 0)
             GUI:SetBorderSize(toggle, 0)
+        end
+    end
+    -- an extension asks for attention (Error Catcher: new errors)
+    local tr, tg, tb = ExtTint()
+    if tr then
+        if cfg.style == "BAR" then
+            GUI:SetBackdropColor(toggle, tr, tg, tb, 1)
+        else
+            toggle.icon:SetVertexColor(tr, tg, tb)
+            if cfg.showBackground then GUI:SetBorderColor(toggle, tr, tg, tb) end
         end
     end
     local r, g, b = T:Color("bg")
@@ -624,7 +724,26 @@ local function ToggleTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:AddLine(T:AccentText("Icon Catcher"))
     GameTooltip:AddLine(("%d addon buttons"):format((MM.drawerCount or 0) + (MM.rowCount or 0)), 1, 1, 1)
-    if cfg.openOn == "click" then GameTooltip:AddLine("Left-click: open / close", 0.8, 0.8, 0.8) end
+    for _, key in ipairs(toggleExtOrder) do
+        local fn = toggleExt[key].tooltip
+        if fn then pcall(fn, GameTooltip, cfg) end
+    end
+    -- clicks: extension clicks replace the plain ones
+    local clicks = ExtClicks(cfg)
+    local left
+    for _, c in ipairs(clicks) do
+        if c.button == "LeftButton" and not c.shift then left = c end
+    end
+    if left then
+        GameTooltip:AddLine(GUI:Tr("Left-click: %s"):format(GUI:Tr(left.label)), 0.8, 0.8, 0.8)
+    elseif cfg.openOn == "click" then
+        GameTooltip:AddLine("Left-click: open / close", 0.8, 0.8, 0.8)
+    end
+    for _, c in ipairs(clicks) do
+        if c.button == "LeftButton" and c.shift then
+            GameTooltip:AddLine(GUI:Tr("Shift-click: %s"):format(GUI:Tr(c.label)), 0.8, 0.8, 0.8)
+        end
+    end
     GameTooltip:AddLine("Right-click: Icon Catcher settings", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
@@ -644,6 +763,12 @@ function MM:BuildDrawer()
     hl:SetAllPoints()
     hl:SetColorTexture(1, 1, 1, 0.12)
     toggle:SetScript("OnClick", function(_, button)
+        local claim = ExtClaim(CDB(), button)
+        if claim then
+            local ok, err = pcall(claim.fn)
+            if not ok then geterrorhandler()(err) end
+            return
+        end
         if button == "RightButton" then
             GUI.Options:Open("minimap", "catcher")
         elseif CDB().openOn == "click" or not MM:IsDrawerOpen() then
@@ -709,5 +834,32 @@ function MM:RefreshDrawer()
             self:SkinCaught(f, e)
         end
     end
+    for _, def in ipairs(drawerButtons) do
+        if def.button and def.update then pcall(def.update, def.button) end
+    end
     self:LayoutDrawer()
+end
+
+-- state of an extension changed: toggle color, drawer button look and
+-- whether a drawer button is wanted at all
+function MM:RefreshExtensions()
+    if not (self.isSetup and toggle) then return end
+    StyleToggle()
+    local changed = false
+    for _, def in ipairs(drawerButtons) do
+        local want = false
+        if def.want then
+            local ok, v = pcall(def.want)
+            want = (ok and v) and true or false
+        end
+        if def.lastWant ~= want then
+            def.lastWant = want
+            changed = true
+        end
+        if def.button and def.update then pcall(def.update, def.button) end
+    end
+    if changed then
+        if CDB().enabled then self:ScanButtons() end   -- creates a button on first use
+        self:ApplyCatches()
+    end
 end

@@ -230,6 +230,10 @@
     <!-- Performance Monitor (profiler window around the core engine GUI.Perf) -->
     <Script file="PerfMonitor\PerfMonitor.lua"/>
     <Script file="PerfMonitor\Options.lua"/>
+    <!-- Error Catcher (Lua errors / blocked actions; capture engine: Core\ErrorCapture.lua, first file of the TOC) -->
+    <Script file="ErrorCatcher\ErrorCatcher.lua"/>
+    <Script file="ErrorCatcher\Window.lua"/>
+    <Script file="ErrorCatcher\Options.lua"/>
     <!-- Forever (WoW Forever only: mana cost preview, pet happiness, surnames, uprank, quest rewards, gathering skill, map fade, auto companion; every file returns on Retail) -->
     <Script file="Forever\Forever.lua"/>
     <Script file="Forever\PowerCost.lua"/>
